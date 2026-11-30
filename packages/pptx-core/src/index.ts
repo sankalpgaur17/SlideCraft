@@ -8,3 +8,5 @@ export type { PackageKind } from './package.js';
 export { writePackage } from './write.js';
 export type { Relationship } from './opc/rels.js';
 export type { XmlDocument } from './xml/tree.js';
+export { verifyPackage } from './verify.js';
+export type { IntegrityProblem, IntegrityReport } from './verify.js';

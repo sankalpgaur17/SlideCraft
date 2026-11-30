@@ -33,11 +33,13 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 - Branches: push work-in-progress to the session's `claude/*` branch (containers are ephemeral). `main` only via PR after the user tests and agrees.
 - Conventional commits; CI (lint, typecheck, test, build) must be green.
 - Keep answers short.
+- Run `pnpm install && pnpm test` from repo root; CI job `ci` must be green.
 
 ## Status
 
-- Step 1 (`pptx-core` reader/writer + generated corpus + round-trip tests): design approved 2026-11-30; plan at `docs/superpowers/plans/2026-11-30-pptx-core-step1.md` awaiting user review. No code yet.
+- Step 1 complete on branch claude/laughing-gauss-lr6lbc, awaiting final review + user approval for PR to main. 124 tests passing; coverage 99.08% lines (97.49% statements, 92.08% branches) for `packages/pptx-core/src`.
+- Known gaps: LibreOffice open-check deferred to step 7; Strict OOXML refused (`STRICT_OOXML`); deferred minor findings tracked for step 3 (serializer does not validate mutated text, addPart special names).
 
 ## Next step
 
-User reviews plan + picks execution method → build step 1 test-first (Task 1 onward).
+Step 2 — document model + inheritance resolver (brainstorm first).
