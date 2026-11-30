@@ -87,10 +87,12 @@ packages/pptx-core/
 ### Task 1: Monorepo scaffold, CI, errors, limits, CRC32
 
 **Files:**
+
 - Create: everything in the root list above; `packages/pptx-core/{package.json,tsconfig.json,tsconfig.test.json,vitest.config.ts}`; `src/env.d.ts`, `src/errors.ts`, `src/limits.ts`, `src/zip/crc32.ts`, `src/index.ts` (exports errors + limits for now)
 - Test: `packages/pptx-core/test/crc32.test.ts`, `test/errors.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `enum`-like `const ErrorCode` (string values = keys): `NOT_ZIP, ZIP_CORRUPT, ZIP_TOO_MANY_ENTRIES, ZIP_TOO_LARGE, ZIP_ENTRY_TOO_LARGE, ZIP_RATIO_EXCEEDED, ZIP_UNSAFE_PATH, ZIP_DUPLICATE_ENTRY, ZIP_UNSUPPORTED_METHOD, ZIP_ENCRYPTED_ENTRY, ZIP_TOO_LARGE_TO_WRITE, ENCRYPTED, LEGACY_PPT, STRICT_OOXML, MISSING_CONTENT_TYPES, MISSING_MAIN_PART, UNSUPPORTED_FORMAT, XML_DOCTYPE_FORBIDDEN, XML_MALFORMED, PART_NOT_FOUND, PART_EXISTS, PART_REACHABLE, CRC_MISMATCH`; `type ErrorCode`.
   - `class PptxError extends Error { readonly code: ErrorCode; readonly detail?: Record<string, unknown>; constructor(code, message, detail?) }`
@@ -100,17 +102,22 @@ packages/pptx-core/
 - [ ] **Step 1:** Create root workspace files. Root scripts: `lint` = `eslint .`, `format` = `prettier --check .`, `typecheck` = `pnpm -r typecheck`, `test` = `pnpm -r test`, `build` = `pnpm -r build`. Package scripts: `typecheck` = `tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit`, `test` = `vitest run --coverage`, `build` = `tsc -p tsconfig.json` to `dist/`. `"type": "module"`, `"sideEffects": false`. Add deps `fflate`, `saxes`; devDeps `pptxgenjs`, `vitest`, `@vitest/coverage-v8`, `typescript@~6.0.3`, `eslint`, `typescript-eslint`, `prettier`, `@types/node@^22`. Run `pnpm install`; commit `pnpm-lock.yaml`.
 - [ ] **Step 2:** `tsconfig.base.json`: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `module`/`moduleResolution` `NodeNext`, `target` ES2022, `verbatimModuleSyntax`. Package `tsconfig.json`: `lib: ["ES2022"]`, `types: []`, `include: ["src"]` — this is the browser-safety check (any `Buffer`/`document` fails typecheck). `env.d.ts` declares only `TextEncoder.encode(s): Uint8Array` and `TextDecoder(label?, {fatal?}).decode(u8): string`.
 - [ ] **Step 3: Write failing tests**
+
 ```ts
 // crc32.test.ts
 expect(crc32(new TextEncoder().encode('123456789'))).toBe(0xcbf43926);
 expect(crc32(new Uint8Array())).toBe(0);
-const a = new TextEncoder().encode('hello '), b = new TextEncoder().encode('world');
+const a = new TextEncoder().encode('hello '),
+  b = new TextEncoder().encode('world');
 expect(crc32(b, crc32(a))).toBe(crc32(new TextEncoder().encode('hello world')));
 // errors.test.ts
 const e = new PptxError(ErrorCode.ENCRYPTED, 'x', { a: 1 });
-expect(e).toBeInstanceOf(Error); expect(e.code).toBe('ENCRYPTED'); expect(e.detail).toEqual({ a: 1 });
+expect(e).toBeInstanceOf(Error);
+expect(e.code).toBe('ENCRYPTED');
+expect(e.detail).toEqual({ a: 1 });
 expect(DEFAULT_LIMITS.maxEntries).toBe(10_000);
 ```
+
 - [ ] **Step 4:** Run `pnpm --filter @slidecraft/pptx-core exec vitest run` → FAIL (modules missing).
 - [ ] **Step 5:** Implement `errors.ts`, `limits.ts`, `crc32.ts`.
 - [ ] **Step 6:** Run tests → PASS. Run `pnpm lint && pnpm typecheck` → clean.
@@ -122,10 +129,12 @@ expect(DEFAULT_LIMITS.maxEntries).toBe(10_000);
 ### Task 2: ZIP reader with limits and CFB detection
 
 **Files:**
+
 - Create: `src/zip/cfb.ts`, `src/zip/read.ts`, `test/helpers/zip-builder.ts`
 - Test: `test/zip-read.test.ts`, `test/cfb.test.ts`
 
 **Interfaces:**
+
 - Consumes: `PptxError`, `ErrorCode`, `Limits`, `DEFAULT_LIMITS`, `crc32`.
 - Produces:
   - `detectCfb(bytes: Uint8Array): 'encrypted' | 'legacy-ppt' | null` — `null` unless the first 8 bytes are `D0 CF 11 E0 A1 B1 1A E1`; `'encrypted'` if the UTF-16LE string `EncryptionInfo` occurs anywhere in the buffer, else `'legacy-ppt'`.
@@ -135,6 +144,7 @@ expect(DEFAULT_LIMITS.maxEntries).toBe(10_000);
   - test helper `buildZip(files: Array<{ name: string; data: Uint8Array; method?: 0 | 8; declaredSize?: number; dataDescriptor?: boolean; zip64?: boolean; encryptedFlag?: boolean }>): Uint8Array` — writes local headers, central directory, EOCD (and ZIP64 EOCD + locator + extra field when `zip64`).
 
 `readZip` algorithm (the order matters for safety):
+
 1. Find EOCD signature `0x06054b50` scanning back from the end (max 65,557 bytes); none → `NOT_ZIP`.
 2. If entry count/offset fields are `0xFFFF`/`0xFFFFFFFF` or a ZIP64 locator (`0x07064b50`) precedes EOCD, read the ZIP64 EOCD (`0x06064b50`) for count/size/offset.
 3. Check entry count against `maxEntries` **before** reading entries.
@@ -167,10 +177,12 @@ expect(DEFAULT_LIMITS.maxEntries).toBe(10_000);
 ### Task 3: ZIP writer
 
 **Files:**
+
 - Create: `src/zip/write.ts`
 - Test: `test/zip-write.test.ts`
 
 **Interfaces:**
+
 - Consumes: `ZipEntry`, `readZip`, `inflateEntry`, `crc32`.
 - Produces: `interface WriteEntry { name: string; method: 0 | 8; crc32: number; compressedSize: number; uncompressedSize: number; data: Uint8Array /* compressed bytes */ }` (a `ZipEntry` is assignable with `data = raw`); `writeZip(entries: WriteEntry[]): Uint8Array`; `deflateEntry(name: string, content: Uint8Array): WriteEntry` (fflate `deflateSync`, level 6; empty content → method 0).
 
@@ -190,10 +202,12 @@ Writer emits local header (version 20, flag bit 11 set, fixed DOS time `0x0000`/
 ### Task 4: XML tree, parser, serialiser
 
 **Files:**
+
 - Create: `src/xml/tree.ts`, `src/xml/parse.ts`, `src/xml/serialize.ts`
 - Test: `test/xml.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `type XmlNode = XmlElement | XmlText | XmlComment | XmlPI | XmlCData`
   - `interface XmlElement { type: 'element'; name: string /* qualified, e.g. "p:sp" */; attrs: Array<[string, string]> /* source order, includes xmlns */; children: XmlNode[]; selfClosing: boolean }`
@@ -218,10 +232,12 @@ Writer emits local header (version 20, flag bit 11 set, fixed DOS time `0x0000`/
 ### Task 5: OPC names, content types, relationships
 
 **Files:**
+
 - Create: `src/opc/names.ts`, `src/opc/content-types.ts`, `src/opc/rels.ts`
 - Test: `test/opc.test.ts`
 
 **Interfaces:**
+
 - Consumes: `XmlDocument`, `parseXmlBytes`, `serializeXmlBytes`.
 - Produces:
   - `normalizePartName(zipName: string): string` → leading `/`, percent-decoded (`my%20image.png` → `/my image.png`).
@@ -247,11 +263,13 @@ Writer emits local header (version 20, flag bit 11 set, fixed DOS time `0x0000`/
 ### Task 6: `openPackage` and the read API, plus the generated corpus
 
 **Files:**
+
 - Create: `src/package.ts`, `src/open.ts`, `test/helpers/corpus.ts`, `test/helpers/fixtures.ts`
 - Modify: `src/index.ts`
 - Test: `test/open.test.ts`
 
 **Interfaces:**
+
 - Consumes: Tasks 1–5.
 - Produces:
   - `type PackageKind = 'pptx' | 'pptm' | 'potx' | 'ppsx'`
@@ -285,11 +303,13 @@ Writer emits local header (version 20, flag bit 11 set, fixed DOS time `0x0000`/
 ### Task 7: Internal editing API, reachability, `writePackage`
 
 **Files:**
+
 - Create: `src/internal.ts`, `src/reachability.ts`, `src/write.ts`
 - Modify: `src/package.ts` (dirty tracking), `src/index.ts` (export `writePackage`), `packages/pptx-core/package.json` (`"./internal"` export)
 - Test: `test/write.test.ts`
 
 **Interfaces:**
+
 - Consumes: `PptxPackage`, ZIP writer, OPC helpers.
 - Produces (all in `internal.ts`, not re-exported from `index.ts`):
   - `setPartXml(pkg, partName, doc: XmlDocument): void` (marks dirty)
@@ -320,11 +340,13 @@ Writer emits local header (version 20, flag bit 11 set, fixed DOS time `0x0000`/
 ### Task 8: Verifier, corpus-wide invariants, coverage gate, handoff
 
 **Files:**
+
 - Create: `src/verify.ts`, `test/invariants.test.ts`
 - Modify: `src/index.ts`, `CLAUDE.md`, `README.md` (create: what the repo is, how to run `pnpm install && pnpm test`)
 - Test: `test/verify.test.ts`
 
 **Interfaces:**
+
 - Consumes: everything above.
 - Produces:
   - `interface IntegrityProblem { code: 'DANGLING_RELATIONSHIP' | 'MISSING_CONTENT_TYPE' | 'SLIDE_LIST_MISMATCH' | 'COUNT_CHANGED'; part?: string; detail: string }`

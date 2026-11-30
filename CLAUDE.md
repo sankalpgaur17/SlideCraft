@@ -3,12 +3,14 @@
 Read this first in every session. Keep it updated at the end of each session (status, decisions, next step).
 
 ## What we're building
+
 SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint decks into clean, professional, still-editable decks. AI reads the whole deck (slide images + structured brief) and decides what to fix and what to keep; a deterministic engine (`pptx-core`) applies and verifies every change.
 
 - Original product context: `docs/slidecraft-context.md`
 - Current design (overrides the context where they differ): `docs/superpowers/specs/2026-11-30-ai-fixing-and-pptx-core-design.md`
 
 ## Key decisions (log — newest last)
+
 - 2026-11-30: AI in the loop for all fixing tools (rules measure → AI judges → rules apply + verify).
 - 2026-11-30: Approach C — deck goes to server, every slide rendered, AI sees full slide + brief. Files deleted within 1 h, never used for training.
 - 2026-11-30: Pricing (provisional) — quality scan free, no login; mechanical tools free; one free AI fix per account as working assumption. Overall and per-feature pricing to be decided later.
@@ -20,9 +22,11 @@ SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint d
 - 2026-11-30: Stack for step 1 — TypeScript, pnpm monorepo, Vitest, fflate, saxes-based order-preserving XML tree.
 
 ## Non-negotiables
+
 Never modify the original file. Output is native, editable PowerPoint. AI never edits the file; it proposes schema-validated operations. Numbers, dates, names, currency, %, URLs always preserved (automatic check). Unsupported features: preserve, skip, report.
 
 ## How we work
+
 - Nothing on the user's machine: all code lives in this GitHub repo; work happens in Claude Code cloud sessions.
 - Process (Superpowers skills): brainstorm → design doc approved → writing-plans → test-driven implementation → verification → code review.
 - One build step at a time; plan first and wait for user approval; tests first, shown passing before "done".
@@ -31,7 +35,9 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 - Keep answers short.
 
 ## Status
+
 - Step 1 (`pptx-core` reader/writer + generated corpus + round-trip tests): design approved 2026-11-30; plan at `docs/superpowers/plans/2026-11-30-pptx-core-step1.md` awaiting user review. No code yet.
 
 ## Next step
+
 User reviews plan + picks execution method → build step 1 test-first (Task 1 onward).
