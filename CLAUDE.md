@@ -17,6 +17,7 @@ SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint d
 - 2026-11-30: Tool catalogue revised — see design §2a (4 new fix tools, Clean file = old 12+13, brand compliance kept, bulk slide manager dropped, redesign/summarise/editable OCR later).
 - 2026-11-30: Translate — all 10 languages at launch: English, Hindi, Arabic, Chinese (Simplified), Japanese, French, Spanish, German, Portuguese, Italian.
 - 2026-11-30: Step 1 execution — subagent-driven (builder + reviewer per task).
+- 2026-11-30: `main` is protected: PR required, status check `ci` required, branch must be up to date, no force pushes.
 - 2026-11-30: UX — one click "Make it professional"; review groups: Fixed / Kept on purpose / Need your call.
 - 2026-11-30: Test corpus — generated decks only for now (pptxgenjs + hostile fixtures in code). Never commit `corpus/`.
 - 2026-11-30: Stack for step 1 — TypeScript, pnpm monorepo, Vitest, fflate, saxes-based order-preserving XML tree.
@@ -37,7 +38,7 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 
 ## Status
 
-- Step 1 (`pptx-core` reader/writer) complete on branch `claude/laughing-gauss-lr6lbc`: per-task reviews + final whole-branch review done, all findings fixed. 136 tests passing, ~99% line coverage, CI green. Awaiting user approval of PR to `main`.
+- Step 1 (`pptx-core` reader/writer) complete on branch `claude/laughing-gauss-lr6lbc`: per-task reviews + final whole-branch review done, all findings fixed. 136 tests passing, ~99% line coverage, CI green. Merged to `main` via PR #1 on 2026-11-30.
 - Known gaps: LibreOffice open-check deferred to step 7; Strict OOXML refused (`STRICT_OOXML`).
 - Follow-ups and build rulings: `docs/superpowers/plans/2026-11-30-pptx-core-step1-followups.md` (one item must be fixed before step 3).
 
