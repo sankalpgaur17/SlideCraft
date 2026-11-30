@@ -1,0 +1,34 @@
+# CLAUDE.md — SlideCraft
+
+Read this first in every session. Keep it updated at the end of each session (status, decisions, next step).
+
+## What we're building
+SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint decks into clean, professional, still-editable decks. AI reads the whole deck (slide images + structured brief) and decides what to fix and what to keep; a deterministic engine (`pptx-core`) applies and verifies every change.
+
+- Original product context: `docs/slidecraft-context.md`
+- Current design (overrides the context where they differ): `docs/superpowers/specs/2026-11-30-ai-fixing-and-pptx-core-design.md`
+
+## Key decisions (log — newest last)
+- 2026-11-30: AI in the loop for all fixing tools (rules measure → AI judges → rules apply + verify).
+- 2026-11-30: Approach C — deck goes to server, every slide rendered, AI sees full slide + brief. Files deleted within 1 h, never used for training.
+- 2026-11-30: Pricing — quality scan free, no login; one free fix per account (login required); everything else paid.
+- 2026-11-30: UX — one click "Make it professional"; review groups: Fixed / Kept on purpose / Need your call.
+- 2026-11-30: Test corpus — generated decks only for now (pptxgenjs + hostile fixtures in code). Never commit `corpus/`.
+- 2026-11-30: Stack for step 1 — TypeScript, pnpm monorepo, Vitest, fflate, saxes-based order-preserving XML tree.
+
+## Non-negotiables
+Never modify the original file. Output is native, editable PowerPoint. AI never edits the file; it proposes schema-validated operations. Numbers, dates, names, currency, %, URLs always preserved (automatic check). Unsupported features: preserve, skip, report.
+
+## How we work
+- Nothing on the user's machine: all code lives in this GitHub repo; work happens in Claude Code cloud sessions.
+- Process (Superpowers skills): brainstorm → design doc approved → writing-plans → test-driven implementation → verification → code review.
+- One build step at a time; plan first and wait for user approval; tests first, shown passing before "done".
+- Branches: push work-in-progress to the session's `claude/*` branch (containers are ephemeral). `main` only via PR after the user tests and agrees.
+- Conventional commits; CI (lint, typecheck, test, build) must be green.
+- Keep answers short.
+
+## Status
+- Step 1 (`pptx-core` reader/writer + generated corpus + round-trip tests): **design written, awaiting user approval**. No code yet.
+
+## Next step
+User approves design → write implementation plan (`docs/superpowers/plans/`) → build step 1 test-first.
