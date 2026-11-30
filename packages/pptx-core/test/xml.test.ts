@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PptxError } from '../src/errors.js';
-import { parseXml, parseXmlBytes } from '../src/xml/parse.js';
+import { MAX_XML_DEPTH, parseXml, parseXmlBytes } from '../src/xml/parse.js';
 import { serializeXml, serializeXmlBytes } from '../src/xml/serialize.js';
 import type { XmlElement } from '../src/xml/tree.js';
 
@@ -123,5 +123,34 @@ describe('xml bytes BOM', () => {
     const doc = parseXmlBytes(b);
     expect(doc.bom).toBe(true);
     expect(serializeXmlBytes(doc)).toEqual(b);
+  });
+});
+
+describe('xml epilog and depth (fix round 1)', () => {
+  it('keeps an epilog PI whose body contains <?', () => {
+    const s = '<r/><?a <? ?>';
+    expect(parseXml(s).epilog).toBe('<?a <? ?>');
+    expect(rt(s)).toBe(s);
+  });
+
+  it('keeps epilog comments containing <? and </r>', () => {
+    const s = '<r/>\n<!-- <? </r> -->\n';
+    expect(parseXml(s).epilog).toBe('\n<!-- <? </r> -->\n');
+    expect(rt(s)).toBe(s);
+  });
+
+  it('computes the root end in UTF-16 units with astral chars and CRLF in the root', () => {
+    const s = '<?xml version="1.0"?>\n<r>😀\r\n<a t="😀"/></r><!--😀-->\n';
+    const doc = parseXml(s);
+    expect(doc.epilog).toBe('<!--😀-->\n');
+    expect(doc.prolog).toBe('<?xml version="1.0"?>\n');
+  });
+
+  it('caps nesting depth at MAX_XML_DEPTH', () => {
+    const nest = (n: number): string => '<a>'.repeat(n) + '</a>'.repeat(n);
+    expect(MAX_XML_DEPTH).toBe(1000);
+    expect(() => serializeXml(parseXml(nest(1000)))).not.toThrow();
+    expect(codeOf(() => parseXml(nest(1001)))).toBe('XML_MALFORMED');
+    expect(codeOf(() => parseXml(nest(20000)))).toBe('XML_MALFORMED');
   });
 });

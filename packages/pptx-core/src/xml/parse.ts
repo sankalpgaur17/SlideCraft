@@ -33,27 +33,18 @@ function findPrologEnd(text: string): number {
   }
 }
 
-/** Index where the epilog (trailing whitespace, comments, PIs after the root) begins. */
-function findEpilogStart(text: string, floor: number): number {
-  let end = text.length;
-  for (;;) {
-    let j = end;
-    while (j > floor && isWs(text[j - 1] as string)) j--;
-    let start = -1;
-    if (text.startsWith('-->', j - 3) && j - 3 >= floor) start = text.lastIndexOf('<!--', j - 3);
-    else if (text.startsWith('?>', j - 2) && j - 2 >= floor) start = text.lastIndexOf('<?', j - 2);
-    if (start < floor || start < 0) return j;
-    end = start;
-  }
-}
+/** Maximum element nesting depth; far above real OOXML, keeps recursion bounded. */
+export const MAX_XML_DEPTH = 1000;
 
 export function parseXml(input: string): XmlDocument {
   const bom = input.charCodeAt(0) === 0xfeff;
   const text = bom ? input.slice(1) : input;
 
-  const parser = new SaxesParser({ xmlns: false, position: false });
+  const parser = new SaxesParser({ xmlns: false, position: true });
   let root: XmlElement | undefined;
   const stack: XmlElement[] = [];
+  // saxes `position` is a UTF-16 index into the written string (column counts code points).
+  let rootEnd = -1;
 
   const push = (node: XmlNode): void => {
     const parent = stack[stack.length - 1];
@@ -64,6 +55,7 @@ export function parseXml(input: string): XmlDocument {
     throw doctypeForbidden();
   });
   parser.on('opentag', (tag) => {
+    if (stack.length >= MAX_XML_DEPTH) throw malformed(`nesting deeper than ${MAX_XML_DEPTH}`);
     const el: XmlElement = {
       type: 'element',
       name: tag.name,
@@ -77,6 +69,7 @@ export function parseXml(input: string): XmlDocument {
   });
   parser.on('closetag', () => {
     stack.pop();
+    if (stack.length === 0) rootEnd = parser.position;
   });
   parser.on('text', (value) => {
     if (stack.length === 0) return;
@@ -104,12 +97,11 @@ export function parseXml(input: string): XmlDocument {
   }
   if (!root) throw malformed('no root element');
 
-  const epilogStart = findEpilogStart(text, prologEnd);
   return {
     prolog: text.slice(0, prologEnd),
     bom,
     root,
-    epilog: text.slice(epilogStart),
+    epilog: text.slice(rootEnd),
   };
 }
 
