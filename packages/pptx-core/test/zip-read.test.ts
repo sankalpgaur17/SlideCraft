@@ -127,6 +127,20 @@ describe('readZip', () => {
     expect(codeOf(() => readZip(badCd))).toBe(ErrorCode.ZIP_CORRUPT);
   });
 
+  it('rejects a ZIP64 locator pointing out of range and a truncated ZIP64 extra field', () => {
+    const zip = buildZip([{ name: 'a.txt', data: bytes('a'), method: 0, zip64: true }]);
+    const eocdAt = zip.length - 22;
+    const bad = zip.slice();
+    new DataView(bad.buffer).setUint32(eocdAt - 20 + 8, 0x7ffffff0, true);
+    expect(codeOf(() => readZip(bad))).toBe(ErrorCode.ZIP_CORRUPT);
+
+    const cdOffset = new DataView(zip.buffer).getUint32(eocdAt - 20 - 56 + 48, true);
+    const trunc = zip.slice();
+    // shrink the ZIP64 extra field's declared size so it cannot hold the three values
+    new DataView(trunc.buffer).setUint16(cdOffset + 46 + 5 + 2, 4, true);
+    expect(codeOf(() => readZip(trunc))).toBe(ErrorCode.ZIP_CORRUPT);
+  });
+
   it('enforces maxEntries before reading entries', () => {
     const files = Array.from({ length: 10_001 }, (_, i) => ({
       name: `f${i}`,

@@ -20,7 +20,10 @@ const SIG_CENTRAL = 0x02014b50;
 const SIG_LOCAL = 0x04034b50;
 const EOCD_MIN = 22;
 const MAX_EOCD_SCAN = 65_557;
-const INFLATE_CHUNK = 64 * 1024;
+const MAX_INFLATE_CHUNK = 64 * 1024;
+const MIN_INFLATE_CHUNK = 1024;
+// Deflate can amplify roughly 1032:1, so input chunks are sized to keep one push's output near the declared size.
+const MAX_DEFLATE_RATIO = 1032;
 
 function corrupt(message: string): PptxError {
   return new PptxError(ErrorCode.ZIP_CORRUPT, message);
@@ -223,9 +226,13 @@ export function inflateEntry(entry: ZipEntry): Uint8Array {
         chunks.push(chunk);
       });
       const raw = entry.raw;
+      const chunkSize = Math.max(
+        MIN_INFLATE_CHUNK,
+        Math.min(MAX_INFLATE_CHUNK, Math.floor(entry.uncompressedSize / MAX_DEFLATE_RATIO) + 1),
+      );
       if (raw.length === 0) inf.push(raw, true);
-      for (let o = 0; o < raw.length; o += INFLATE_CHUNK) {
-        const end = Math.min(o + INFLATE_CHUNK, raw.length);
+      for (let o = 0; o < raw.length; o += chunkSize) {
+        const end = Math.min(o + chunkSize, raw.length);
         inf.push(raw.subarray(o, end), end === raw.length);
       }
     } catch (e) {
