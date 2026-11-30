@@ -20,6 +20,7 @@ const FLAG_UTF8 = 0x0800;
 const DOS_TIME = 0x0000;
 const DOS_DATE = 0x0021; // 1980-01-01
 const MAX_ENTRIES = 0xffff;
+const MAX_NAME = 0xffff;
 const LIMIT_32 = 0x1_0000_0000;
 
 function tooLarge(message: string): PptxError {
@@ -45,6 +46,9 @@ export function writeZip(entries: WriteEntry[]): Uint8Array {
   if (entries.length > MAX_ENTRIES) throw tooLarge('Too many entries to write');
   const enc = new TextEncoder();
   const names = entries.map((e) => enc.encode(e.name));
+  names.forEach((n, i) => {
+    if (n.length > MAX_NAME) throw tooLarge(`Entry name too long to write: ${entries[i]!.name}`);
+  });
 
   let total = 0;
   const offsets: number[] = [];
@@ -56,6 +60,9 @@ export function writeZip(entries: WriteEntry[]): Uint8Array {
       e.data.length >= LIMIT_32
     ) {
       throw tooLarge(`Entry too large to write: ${e.name}`);
+    }
+    if (e.compressedSize !== e.data.length) {
+      throw new PptxError(ErrorCode.ZIP_CORRUPT, `Entry size does not match its data: ${e.name}`);
     }
     offsets.push(total);
     total += 30 + names[i]!.length + e.data.length;

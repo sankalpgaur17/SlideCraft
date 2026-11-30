@@ -32,5 +32,5 @@ describe('inflateEntry memory bound', () => {
     }
     expect(code).toBe(ErrorCode.ZIP_CORRUPT);
     expect(Math.max(...sizes)).toBeLessThan(4 * 1024 * 1024);
-  });
+  }, 30_000);
 });

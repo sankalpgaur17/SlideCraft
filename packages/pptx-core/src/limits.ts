@@ -11,10 +11,10 @@ export interface Limits {
   ratioCheckMinSize: number;
 }
 
-export const DEFAULT_LIMITS: Limits = {
+export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   maxEntries: 10_000,
   maxTotalUncompressed: 500 * 1024 * 1024,
   maxEntryUncompressed: 100 * 1024 * 1024,
   maxRatio: 200,
   ratioCheckMinSize: 1_048_576,
-};
+});

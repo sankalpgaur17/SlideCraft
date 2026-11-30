@@ -1,4 +1,4 @@
-import { openPackage } from './open.js';
+import { openPackage, type OpenOptions } from './open.js';
 import type { XmlElement } from './xml/tree.js';
 
 const SLIDE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide';
@@ -31,8 +31,12 @@ function countSldIds(root: XmlElement): number {
  * Re-opens `bytes` and checks structural integrity. Open errors propagate as `PptxError`.
  * With `baseline`, differing part, relationship or slide counts are reported as `COUNT_CHANGED`.
  */
-export function verifyPackage(bytes: Uint8Array, baseline?: IntegrityReport): IntegrityReport {
-  const pkg = openPackage(bytes);
+export function verifyPackage(
+  bytes: Uint8Array,
+  baseline?: IntegrityReport,
+  options?: OpenOptions,
+): IntegrityReport {
+  const pkg = openPackage(bytes, options);
   const problems: IntegrityProblem[] = [];
   const parts = pkg.listParts();
 
