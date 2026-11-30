@@ -1,6 +1,6 @@
 import { ErrorCode, PptxError } from './errors.js';
 import { contentTypeOf, removeOverride, setOverride } from './opc/content-types.js';
-import { normalizePartName, relsPartFor } from './opc/names.js';
+import { canonPart, partKey, relsPartFor, zipNameFor } from './opc/names.js';
 import { addRel, parseRels, removeRel, type RelsPart } from './opc/rels.js';
 import type { PptxPackage } from './package.js';
 import { reachableParts } from './reachability.js';
@@ -17,7 +17,7 @@ const notFound = (name: string): PptxError =>
   new PptxError(ErrorCode.PART_NOT_FOUND, `Part not found: ${name}`, { part: name });
 
 function existing(pkg: PptxPackage, partName: string): string {
-  const key = normalizePartName(partName).toLowerCase();
+  const key = partKey(partName);
   if (!pkg.index.has(key)) throw notFound(partName);
   return key;
 }
@@ -44,7 +44,7 @@ export function setPartBytes(pkg: PptxPackage, partName: string, bytes: Uint8Arr
 }
 
 function registerNew(pkg: PptxPackage, name: string, contentType: string): string {
-  const key = name.toLowerCase();
+  const key = partKey(name);
   pkg.index.set(key, { partName: name });
   pkg.added.push(key);
   pkg.dirty.add(key);
@@ -62,8 +62,19 @@ export function addPart(
   bytes: Uint8Array,
   contentType: string,
 ): void {
-  const name = normalizePartName(partName);
-  if (pkg.index.has(name.toLowerCase())) {
+  const name = canonPart(partName);
+  const segs = name.split('/');
+  const unsafe = (why: string): PptxError =>
+    new PptxError(ErrorCode.ZIP_UNSAFE_PATH, `Cannot add part ${why}: ${partName}`, {
+      part: partName,
+    });
+  if (name === '/') throw unsafe('with an empty name');
+  if (partKey(name) === '/[content_types].xml') throw unsafe('named like the content types part');
+  if (name.toLowerCase().endsWith('.rels') && segs[segs.length - 2]?.toLowerCase() !== '_rels') {
+    throw unsafe('named like a relationships part outside a _rels folder');
+  }
+  zipNameFor(name); // rejects names that cannot be encoded
+  if (pkg.index.has(partKey(name))) {
     throw new PptxError(ErrorCode.PART_EXISTS, `Part already exists: ${name}`, { part: name });
   }
   const key = registerNew(pkg, name, contentType);
@@ -92,16 +103,23 @@ export function removePart(pkg: PptxPackage, partName: string): void {
     }
   };
   drop(key);
-  const relsKey = relsPartFor(item.partName).toLowerCase();
+  const relsKey = partKey(relsPartFor(item.partName));
   if (pkg.index.has(relsKey)) drop(relsKey);
 }
 
-function mutableRels(pkg: PptxPackage, sourcePart: string, create: boolean): RelsPart | undefined {
-  const source = sourcePart === '/' ? '/' : normalizePartName(sourcePart);
+/** Rels of `sourcePart` marked dirty; `validate` runs first so a failure leaves the part clean. */
+function mutableRels(
+  pkg: PptxPackage,
+  sourcePart: string,
+  create: boolean,
+  validate?: (rels: RelsPart | undefined) => void,
+): RelsPart | undefined {
+  const source = sourcePart === '/' ? '/' : canonPart(sourcePart);
   if (source !== '/' && !pkg.hasPart(source)) throw notFound(sourcePart);
   const relsName = relsPartFor(source);
-  const key = relsName.toLowerCase();
+  const key = partKey(relsName);
   let rels = pkg.relsFor(source);
+  validate?.(rels);
   if (!rels) {
     if (!create) return undefined;
     rels = parseRels(new TextEncoder().encode(EMPTY_RELS));
@@ -127,12 +145,13 @@ export function addRelationship(
 
 /** Remove the relationship `id` from `sourcePart`. */
 export function removeRelationship(pkg: PptxPackage, sourcePart: string, id: string): void {
-  const rels = mutableRels(pkg, sourcePart, false);
-  if (!rels?.rels.some((r) => r.id === id)) {
-    throw new PptxError(ErrorCode.PART_NOT_FOUND, `Relationship not found: ${id}`, {
-      part: sourcePart,
-      id,
-    });
-  }
-  removeRel(rels, id);
+  const rels = mutableRels(pkg, sourcePart, false, (r) => {
+    if (!r?.rels.some((x) => x.id === id)) {
+      throw new PptxError(ErrorCode.PART_NOT_FOUND, `Relationship not found: ${id}`, {
+        part: sourcePart,
+        id,
+      });
+    }
+  });
+  removeRel(rels as RelsPart, id);
 }

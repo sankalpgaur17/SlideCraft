@@ -1,6 +1,6 @@
 import { ErrorCode, PptxError } from './errors.js';
 import { contentTypeOf, type ContentTypes } from './opc/content-types.js';
-import { normalizePartName, relsPartFor, resolveTarget } from './opc/names.js';
+import { canonPart, partKey, relsPartFor, resolveTarget } from './opc/names.js';
 import { parseRels, serializeRels, type Relationship, type RelsPart } from './opc/rels.js';
 import { parseXmlBytes } from './xml/parse.js';
 import { serializeXmlBytes } from './xml/serialize.js';
@@ -70,7 +70,7 @@ export class PptxPackage {
   }
 
   hasPart(name: string): boolean {
-    return this.index.has(normalizePartName(name).toLowerCase());
+    return this.index.has(partKey(name));
   }
 
   contentType(name: string): string | undefined {
@@ -79,7 +79,7 @@ export class PptxPackage {
 
   /** Inflated bytes of a part (cached; callers must not mutate the result). */
   getBytes(name: string): Uint8Array {
-    const key = normalizePartName(name).toLowerCase();
+    const key = partKey(name);
     const cached = this.bytesCache.get(key);
     if (cached) return cached;
     const item = this.index.get(key);
@@ -103,7 +103,7 @@ export class PptxPackage {
 
   /** Parsed XML of a part (cached; callers must not mutate the result). */
   getXml(name: string): XmlDocument {
-    const key = normalizePartName(name).toLowerCase();
+    const key = partKey(name);
     const cached = this.xmlCache.get(key);
     if (cached) return cached;
     const doc = parseXmlBytes(this.getBytes(name));
@@ -126,9 +126,9 @@ export class PptxPackage {
 
   /** @internal */
   relsFor(sourcePart: string): RelsPart | undefined {
-    const source = sourcePart === '/' ? '/' : normalizePartName(sourcePart);
+    const source = sourcePart === '/' ? '/' : canonPart(sourcePart);
     const relsName = relsPartFor(source);
-    const key = relsName.toLowerCase();
+    const key = partKey(relsName);
     const cached = this.relsCache.get(key);
     if (cached) return cached;
     if (!this.index.has(key)) return undefined;

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { PptxError } from '../src/errors.js';
-import { normalizePartName, relsPartFor, resolveTarget, zipNameFor } from '../src/opc/names.js';
+import {
+  decodePartName,
+  partKey,
+  relsPartFor,
+  resolveTarget,
+  zipNameFor,
+} from '../src/opc/names.js';
 import {
   contentTypeOf,
   ensureDefault,
@@ -19,19 +25,27 @@ const RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relation
 
 describe('part names', () => {
   it('normalizes and decodes', () => {
-    expect(normalizePartName('ppt/media/my%20image.png')).toBe('/ppt/media/my image.png');
-    expect(normalizePartName('/a/b')).toBe('/a/b');
+    expect(decodePartName('ppt/media/my%20image.png')).toBe('/ppt/media/my image.png');
+    expect(decodePartName('/a/b')).toBe('/a/b');
   });
   it('collapses empty and dot segments', () => {
-    expect(normalizePartName('a//b')).toBe('/a/b');
-    expect(normalizePartName('a/./b')).toBe('/a/b');
+    expect(decodePartName('a//b')).toBe('/a/b');
+    expect(decodePartName('a/./b')).toBe('/a/b');
   });
   it('leaves malformed percent sequences undecoded', () => {
-    expect(normalizePartName('a/%E0%A4%A.xml')).toBe('/a/%E0%A4%A.xml');
+    expect(decodePartName('a/%E0%A4%A.xml')).toBe('/a/%E0%A4%A.xml');
   });
-  it('zipNameFor strips the slash', () => {
+  it('zipNameFor percent-encodes and strips the slash', () => {
     expect(zipNameFor('/ppt/a.xml')).toBe('ppt/a.xml');
     expect(zipNameFor('ppt/a.xml')).toBe('ppt/a.xml');
+    expect(zipNameFor('/ppt/media/my img.png')).toBe('ppt/media/my%20img.png');
+    expect(zipNameFor('/ppt/p%41.xml')).toBe('ppt/p%2541.xml');
+  });
+  it('zipNameFor rejects unencodable names', () => {
+    expect(() => zipNameFor('/a/\ud800.xml')).toThrow(PptxError);
+  });
+  it('partKey does not decode', () => {
+    expect(partKey('/A/p%41.XML')).toBe('/a/p%41.xml');
   });
   it('relsPartFor', () => {
     expect(relsPartFor('/ppt/slides/slide1.xml')).toBe('/ppt/slides/_rels/slide1.xml.rels');

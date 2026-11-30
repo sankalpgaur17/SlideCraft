@@ -1,7 +1,7 @@
 import { ErrorCode, PptxError } from './errors.js';
 import { DEFAULT_LIMITS, type Limits } from './limits.js';
 import { contentTypeOf, parseContentTypes } from './opc/content-types.js';
-import { normalizePartName } from './opc/names.js';
+import { decodePartName, partKey } from './opc/names.js';
 import { PptxPackage, type PackageKind, type PartRef } from './package.js';
 import { detectCfb } from './zip/cfb.js';
 import { inflateEntry, readZip } from './zip/read.js';
@@ -48,8 +48,8 @@ export function openPackage(bytes: Uint8Array, options: OpenOptions = {}): PptxP
   const index = new Map<string, PartRef>();
   for (const e of entries) {
     if (e === ctEntry) continue;
-    const name = normalizePartName(e.name);
-    const key = name.toLowerCase();
+    const name = decodePartName(e.name);
+    const key = partKey(name);
     if (index.has(key)) {
       throw new PptxError(
         ErrorCode.ZIP_DUPLICATE_ENTRY,
@@ -77,7 +77,8 @@ export function openPackage(bytes: Uint8Array, options: OpenOptions = {}): PptxP
     throw new PptxError(ErrorCode.MISSING_MAIN_PART, 'No officeDocument relationship in package');
   }
   const mainPart = pkg0.resolve('/', transitional);
-  if (mainPart === null || !pkg0.hasPart(mainPart)) {
+  const mainRef = mainPart === null ? undefined : index.get(partKey(mainPart));
+  if (mainPart === null || !mainRef) {
     throw new PptxError(ErrorCode.MISSING_MAIN_PART, 'Main presentation part is missing');
   }
 
@@ -99,7 +100,7 @@ export function openPackage(bytes: Uint8Array, options: OpenOptions = {}): PptxP
       { contentType: type },
     );
   }
-  return new PptxPackage(kind, (index.get(mainPart.toLowerCase()) as PartRef).partName, {
+  return new PptxPackage(kind, mainRef.partName, {
     entries,
     index,
     contentTypes,

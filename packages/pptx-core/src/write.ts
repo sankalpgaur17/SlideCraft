@@ -1,4 +1,4 @@
-import { normalizePartName, zipNameFor } from './opc/names.js';
+import { decodePartName, partKey, zipNameFor } from './opc/names.js';
 import { serializeContentTypes } from './opc/content-types.js';
 import type { PptxPackage } from './package.js';
 import type { ZipEntry } from './zip/read.js';
@@ -26,7 +26,7 @@ export function writePackage(pkg: PptxPackage): Uint8Array {
   ];
   for (const e of pkg.entries) {
     if (e === ctEntry) continue;
-    const key = normalizePartName(e.name).toLowerCase();
+    const key = partKey(decodePartName(e.name));
     const item = pkg.index.get(key);
     if (!item || item.entry !== e) continue; // removed or replaced
     out.push(pkg.dirty.has(key) ? deflateEntry(e.name, pkg.getBytes(item.partName)) : copy(e));

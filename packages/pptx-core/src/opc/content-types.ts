@@ -2,7 +2,7 @@ import { ErrorCode, PptxError } from '../errors.js';
 import { parseXmlBytes } from '../xml/parse.js';
 import { serializeXmlBytes } from '../xml/serialize.js';
 import type { XmlDocument, XmlElement } from '../xml/tree.js';
-import { normalizePartName } from './names.js';
+import { canonPart, decodePartName, encodePartName, partKey } from './names.js';
 
 export interface ContentTypes {
   /** lower-case extension -> content type */
@@ -17,8 +17,6 @@ const attr = (el: XmlElement, name: string): string | undefined =>
 
 const elements = (doc: XmlDocument, name: string): XmlElement[] =>
   doc.root.children.filter((c): c is XmlElement => c.type === 'element' && c.name === name);
-
-const key = (partName: string): string => normalizePartName(partName).toLowerCase();
 
 export function parseContentTypes(bytes: Uint8Array): ContentTypes {
   const doc = parseXmlBytes(bytes);
@@ -37,15 +35,15 @@ export function parseContentTypes(bytes: Uint8Array): ContentTypes {
   for (const el of elements(doc, 'Override')) {
     const name = attr(el, 'PartName');
     const type = attr(el, 'ContentType');
-    if (name !== undefined && type !== undefined && !overrides.has(key(name))) {
-      overrides.set(key(name), type);
+    if (name !== undefined && type !== undefined && !overrides.has(partKey(decodePartName(name)))) {
+      overrides.set(partKey(decodePartName(name)), type);
     }
   }
   return { defaults, overrides, doc };
 }
 
 export function contentTypeOf(ct: ContentTypes, partName: string): string | undefined {
-  const k = key(partName);
+  const k = partKey(partName);
   const o = ct.overrides.get(k);
   if (o !== undefined) return o;
   const slash = k.lastIndexOf('/');
@@ -60,16 +58,11 @@ function setAttr(el: XmlElement, name: string, value: string): void {
   else el.attrs.push([name, value]);
 }
 
-/** Percent-encode each path segment for use in a PartName attribute. */
-function encodePartName(name: string): string {
-  return name.split('/').map(encodeURIComponent).join('/');
-}
-
 export function setOverride(ct: ContentTypes, partName: string, type: string): void {
-  const k = key(partName);
+  const k = partKey(partName);
   const existing = elements(ct.doc, 'Override').find((el) => {
     const n = attr(el, 'PartName');
-    return n !== undefined && key(n) === k;
+    return n !== undefined && partKey(decodePartName(n)) === k;
   });
   if (existing) setAttr(existing, 'ContentType', type);
   else {
@@ -77,7 +70,7 @@ export function setOverride(ct: ContentTypes, partName: string, type: string): v
       type: 'element',
       name: 'Override',
       attrs: [
-        ['PartName', encodePartName(normalizePartName(partName))],
+        ['PartName', encodePartName(canonPart(partName))],
         ['ContentType', type],
       ],
       children: [],
@@ -88,11 +81,11 @@ export function setOverride(ct: ContentTypes, partName: string, type: string): v
 }
 
 export function removeOverride(ct: ContentTypes, partName: string): void {
-  const k = key(partName);
+  const k = partKey(partName);
   ct.doc.root.children = ct.doc.root.children.filter((c) => {
     if (c.type !== 'element' || c.name !== 'Override') return true;
     const n = attr(c, 'PartName');
-    return n === undefined || key(n) !== k;
+    return n === undefined || partKey(decodePartName(n)) !== k;
   });
   ct.overrides.delete(k);
 }
