@@ -21,7 +21,27 @@ Success: a user drops in a deck, clicks one button, and gets a deck they would p
 | D6 | UX default: one click **"Make it professional"**; result screen shows before/after and three groups: **Fixed** (collapsed, each change undoable), **Kept on purpose** (with reason), **Need your call** (only low-confidence items, target 0–3 per deck). *(Claude's proposal; user asked Claude to decide.)* | §10 per-change accept/reject as default |
 | D7 | Test corpus: **generated decks only** for now; real decks added later in a private store. | §11 corpus sourcing |
 | D8 | Git: work is pushed to the session's `claude/*` branch as it goes (the cloud container is ephemeral); `main` only receives code through a PR after the user has tested and agreed. | — |
+| D10 | **Pricing is provisional.** Settled so far: quality scan free with no login; mechanical tools (compress, merge, split, clean file, extract, PDF→PPT picture mode) free. The overall monetary model and per-feature pricing will be decided later; D3–D4 are working assumptions until then. | §9 |
+| D11 | Tool catalogue revised (see §2a). | §4 |
 | D9 | Everything lives in the GitHub repo or cloud sessions; nothing on the user's machine. `CLAUDE.md` holds the running context and is updated every session. | — |
+
+## 2a. Tool catalogue (revised, agreed 2026-11-30)
+
+🤖 = AI judges what to do (rules measure, apply, verify).
+
+**Make it professional** 🤖 (one click): fonts, font sizes, colours/theme, alignment and spacing, overlaps/off-slide, empty placeholders, slide numbers/footer, stretched/blurry images, table and chart tidy-up.
+
+| Group | Launch tools |
+|---|---|
+| Fix 🤖 | Font fixer · Font size normaliser · Colour/theme changer · Alignment and spacing · Find and replace · Slide numbers and footer · **Convert 4:3 → 16:9** (new) · **Apply my company template** (new) · **Fix Canva/Google Slides exports** (new) · **Stretched/blurry image fixer** (new) · Brand compliance (rules from reference deck or brand kit) |
+| Free mechanical | Compressor · Merge decks · Split deck · **Clean file** (notes, comments, metadata, links, macros — old tools 12 + 13) · Extract images · Extract text · Extract speaker notes · PDF/images → PPT (picture mode) · Quality scan · PPT → PDF/images |
+| Checks 🤖 | Accessibility checker · Spelling and consistency · Regional/Hindi font repair |
+| AI writing 🤖 | Text tightener · Tone changer · Title improver · Translate deck · Speaker notes generator · Alt text generator · Data to chart |
+
+Inside Make it professional and the scan only (no own page): overlap/off-slide detector, empty placeholder remover, table and chart tidy-up.
+
+Later releases: Slide redesign, Summarise / cut to N slides, editable PDF→PPT (OCR).
+Dropped: Bulk slide manager.
 
 Unchanged non-negotiables: original file never modified; output is native editable PowerPoint; AI never edits the file directly (it proposes schema-validated operations); numbers, dates, names, currency, percentages, URLs are preserved by an automatic checker; unsupported features are preserved, skipped and reported; files deleted from the server within 1 hour; vendors must not train on submitted data.
 
