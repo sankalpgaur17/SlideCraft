@@ -29,7 +29,7 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 - Keep answers short.
 
 ## Status
-- Step 1 (`pptx-core` reader/writer + generated corpus + round-trip tests): **design written, awaiting user approval**. No code yet.
+- Step 1 (`pptx-core` reader/writer + generated corpus + round-trip tests): design approved 2026-11-30; plan at `docs/superpowers/plans/2026-11-30-pptx-core-step1.md` awaiting user review. No code yet.
 
 ## Next step
-User approves design → write implementation plan (`docs/superpowers/plans/`) → build step 1 test-first.
+User reviews plan + picks execution method → build step 1 test-first (Task 1 onward).
