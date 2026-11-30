@@ -37,8 +37,9 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 
 ## Status
 
-- Step 1 complete on branch claude/laughing-gauss-lr6lbc, awaiting final review + user approval for PR to main. 124 tests passing; coverage 99.08% lines (97.49% statements, 92.08% branches) for `packages/pptx-core/src`.
-- Known gaps: LibreOffice open-check deferred to step 7; Strict OOXML refused (`STRICT_OOXML`); deferred minor findings tracked for step 3 (serializer does not validate mutated text, addPart special names).
+- Step 1 (`pptx-core` reader/writer) complete on branch `claude/laughing-gauss-lr6lbc`: per-task reviews + final whole-branch review done, all findings fixed. 136 tests passing, ~99% line coverage, CI green. Awaiting user approval of PR to `main`.
+- Known gaps: LibreOffice open-check deferred to step 7; Strict OOXML refused (`STRICT_OOXML`).
+- Follow-ups and build rulings: `docs/superpowers/plans/2026-11-30-pptx-core-step1-followups.md` (one item must be fixed before step 3).
 
 ## Next step
 
