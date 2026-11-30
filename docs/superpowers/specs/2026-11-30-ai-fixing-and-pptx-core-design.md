@@ -23,6 +23,7 @@ Success: a user drops in a deck, clicks one button, and gets a deck they would p
 | D8 | Git: work is pushed to the session's `claude/*` branch as it goes (the cloud container is ephemeral); `main` only receives code through a PR after the user has tested and agreed. | — |
 | D10 | **Pricing is provisional.** Settled so far: quality scan free with no login; mechanical tools (compress, merge, split, clean file, extract, PDF→PPT picture mode) free. The overall monetary model and per-feature pricing will be decided later; D3–D4 are working assumptions until then. | §9 |
 | D11 | Tool catalogue revised (see §2a). | §4 |
+| D12 | Translate deck launches with all 10 languages: English, Hindi, Arabic, Chinese (Simplified), Japanese, French, Spanish, German, Portuguese, Italian. The context doc's "first six" fallback scope is dropped. | §7 |
 | D9 | Everything lives in the GitHub repo or cloud sessions; nothing on the user's machine. `CLAUDE.md` holds the running context and is updated every session. | — |
 
 ## 2a. Tool catalogue (revised, agreed 2026-11-30)

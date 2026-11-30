@@ -13,6 +13,8 @@ SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint d
 - 2026-11-30: Approach C — deck goes to server, every slide rendered, AI sees full slide + brief. Files deleted within 1 h, never used for training.
 - 2026-11-30: Pricing (provisional) — quality scan free, no login; mechanical tools free; one free AI fix per account as working assumption. Overall and per-feature pricing to be decided later.
 - 2026-11-30: Tool catalogue revised — see design §2a (4 new fix tools, Clean file = old 12+13, brand compliance kept, bulk slide manager dropped, redesign/summarise/editable OCR later).
+- 2026-11-30: Translate — all 10 languages at launch: English, Hindi, Arabic, Chinese (Simplified), Japanese, French, Spanish, German, Portuguese, Italian.
+- 2026-11-30: Step 1 execution — subagent-driven (builder + reviewer per task).
 - 2026-11-30: UX — one click "Make it professional"; review groups: Fixed / Kept on purpose / Need your call.
 - 2026-11-30: Test corpus — generated decks only for now (pptxgenjs + hostile fixtures in code). Never commit `corpus/`.
 - 2026-11-30: Stack for step 1 — TypeScript, pnpm monorepo, Vitest, fflate, saxes-based order-preserving XML tree.
