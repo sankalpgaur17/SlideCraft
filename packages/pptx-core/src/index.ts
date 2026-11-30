@@ -5,5 +5,6 @@ export { openPackage } from './open.js';
 export type { OpenOptions } from './open.js';
 export { PptxPackage } from './package.js';
 export type { PackageKind } from './package.js';
+export { writePackage } from './write.js';
 export type { Relationship } from './opc/rels.js';
 export type { XmlDocument } from './xml/tree.js';

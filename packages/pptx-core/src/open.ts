@@ -2,7 +2,7 @@ import { ErrorCode, PptxError } from './errors.js';
 import { DEFAULT_LIMITS, type Limits } from './limits.js';
 import { contentTypeOf, parseContentTypes } from './opc/content-types.js';
 import { normalizePartName } from './opc/names.js';
-import { PptxPackage, type PackageKind } from './package.js';
+import { PptxPackage, type PackageKind, type PartRef } from './package.js';
 import { detectCfb } from './zip/cfb.js';
 import { inflateEntry, readZip } from './zip/read.js';
 
@@ -45,15 +45,30 @@ export function openPackage(bytes: Uint8Array, options: OpenOptions = {}): PptxP
   if (!ctEntry) {
     throw new PptxError(ErrorCode.MISSING_CONTENT_TYPES, '[Content_Types].xml is missing');
   }
-  const index = new Map<string, string>();
+  const index = new Map<string, PartRef>();
   for (const e of entries) {
     if (e === ctEntry) continue;
     const name = normalizePartName(e.name);
-    index.set(name.toLowerCase(), name);
+    const key = name.toLowerCase();
+    if (index.has(key)) {
+      throw new PptxError(
+        ErrorCode.ZIP_DUPLICATE_ENTRY,
+        `Duplicate part after normalisation: ${name}`,
+        {
+          part: name,
+        },
+      );
+    }
+    index.set(key, { partName: name, entry: e });
   }
 
   const contentTypes = parseContentTypes(inflateEntry(ctEntry));
-  const pkg0 = new PptxPackage('pptx', '', { entries, index, contentTypes });
+  const pkg0 = new PptxPackage('pptx', '', {
+    entries,
+    index,
+    contentTypes,
+    contentTypesEntry: ctEntry,
+  });
 
   const rels = pkg0.relationships('/');
   const transitional = rels.find((r) => r.type === REL_OFFICE_DOCUMENT);
@@ -84,9 +99,10 @@ export function openPackage(bytes: Uint8Array, options: OpenOptions = {}): PptxP
       { contentType: type },
     );
   }
-  return new PptxPackage(kind, index.get(mainPart.toLowerCase()) as string, {
+  return new PptxPackage(kind, (index.get(mainPart.toLowerCase()) as PartRef).partName, {
     entries,
     index,
     contentTypes,
+    contentTypesEntry: ctEntry,
   });
 }

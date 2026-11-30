@@ -60,6 +60,11 @@ function setAttr(el: XmlElement, name: string, value: string): void {
   else el.attrs.push([name, value]);
 }
 
+/** Percent-encode each path segment for use in a PartName attribute. */
+function encodePartName(name: string): string {
+  return name.split('/').map(encodeURIComponent).join('/');
+}
+
 export function setOverride(ct: ContentTypes, partName: string, type: string): void {
   const k = key(partName);
   const existing = elements(ct.doc, 'Override').find((el) => {
@@ -72,7 +77,7 @@ export function setOverride(ct: ContentTypes, partName: string, type: string): v
       type: 'element',
       name: 'Override',
       attrs: [
-        ['PartName', normalizePartName(partName)],
+        ['PartName', encodePartName(normalizePartName(partName))],
         ['ContentType', type],
       ],
       children: [],
