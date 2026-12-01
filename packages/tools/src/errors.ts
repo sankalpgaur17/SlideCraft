@@ -1,6 +1,7 @@
 export const ToolErrorCode = {
   INVALID_CHOICE: 'INVALID_CHOICE',
   NO_FONT_TARGET: 'NO_FONT_TARGET',
+  INVALID_OPTION: 'INVALID_OPTION',
 } as const;
 
 export type ToolErrorCode = (typeof ToolErrorCode)[keyof typeof ToolErrorCode];

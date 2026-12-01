@@ -29,6 +29,8 @@ export interface FontFixResult {
     fixed: number;
     kept: { runId: string; reason: string }[];
     unsure: UnsureItem[];
+    /** Unplanned runs whose undefined font became defined by a new theme script entry. */
+    fontNowDefined: string[];
     aiNotes: string[];
     findings: ReviewFinding[];
     usage: Usage & { calls: number };
@@ -40,9 +42,42 @@ export interface FixFontsOptions {
   choice?: Partial<FontChoice>;
   /** AI provider for the unsure items and the final review (spec §5.5); rules-only without. */
   ai?: AiProvider;
+  /** Longest wait for one AI call in ms (default 60 000); a timeout counts as a provider error. */
+  aiTimeoutMs?: number;
 }
 
 const MAX_ATTEMPTS = 3;
+const DEFAULT_AI_TIMEOUT_MS = 60_000;
+
+/** Timers exist in browsers and Node alike; typed here as the libs include neither DOM nor Node. */
+const timers = globalThis as unknown as {
+  setTimeout(fn: () => void, ms: number): unknown;
+  clearTimeout(id: unknown): void;
+};
+
+/** A provider whose calls reject when the wrapped provider does not answer within `ms`. */
+function withTimeout(provider: AiProvider, ms: number): AiProvider {
+  return {
+    complete(req) {
+      let timer: unknown;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = timers.setTimeout(() => reject(new Error(`AI call timed out after ${ms} ms`)), ms);
+      });
+      return Promise.race([provider.complete(req), timeout]).finally(() =>
+        timers.clearTimeout(timer),
+      );
+    },
+  };
+}
+
+function checkTimeout(ms: number | undefined): number {
+  if (ms === undefined) return DEFAULT_AI_TIMEOUT_MS;
+  if (!Number.isFinite(ms) || ms <= 0)
+    throw new ToolError(ToolErrorCode.INVALID_OPTION, 'aiTimeoutMs must be a positive number', {
+      aiTimeoutMs: ms,
+    });
+  return ms;
+}
 
 function checkChoice(choice: Partial<FontChoice> | undefined): void {
   const faces = [choice?.heading, choice?.body, ...Object.values(choice?.scripts ?? {})];
@@ -158,14 +193,16 @@ function applyReverts(
  * [AI: classify the unsure runs] → plan → apply → re-check every planned run (any not at its
  * target is left unchanged and reported as unsure, then the plan is recomputed) → [AI: review,
  * reverting changes it rejects] → write → verify against the original bytes. Without
- * `options.ai`, or when an AI step fails, the result is rules-only (with notes). Never mutates
- * `input`; a failed verification throws `PptxError(EDIT_VERIFY_FAILED)`.
+ * `options.ai`, or when an AI step fails (including a call over `options.aiTimeoutMs`), the
+ * result is rules-only (with notes). Never mutates `input`; a failed verification throws
+ * `PptxError(EDIT_VERIFY_FAILED)`.
  */
 export async function fixFonts(
   input: Uint8Array,
   options: FixFontsOptions = {},
 ): Promise<FontFixResult> {
   checkChoice(options.choice);
+  const timeoutMs = checkTimeout(options.aiTimeoutMs);
   const pkg = openPackage(input);
   const deck = loadDeck(pkg);
   const analysis = analyseFonts(deck);
@@ -175,7 +212,7 @@ export async function fixFonts(
     body: options.choice?.body ?? suggested.body,
     scripts: { ...suggested.scripts, ...options.choice?.scripts },
   };
-  const ai = options.ai;
+  const ai = options.ai && withTimeout(options.ai, timeoutMs);
   const tally = new AiTally();
   const original = new Map(analysis.runs.map((r) => [r.runId, fontView(deck.resolveRun(r.runId))]));
 
@@ -241,6 +278,7 @@ export async function fixFonts(
       fixed: plan.fixedRuns.filter((id) => !revertedSet.has(id)).length,
       kept: [...plan.kept, ...reverted.map((runId) => ({ runId, reason: 'reviewReverted' }))],
       unsure: plan.unsure,
+      fontNowDefined: plan.fontNowDefined,
       aiNotes: tally.notes,
       findings,
       usage: tally.usage,

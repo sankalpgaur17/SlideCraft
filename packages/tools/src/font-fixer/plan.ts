@@ -21,6 +21,12 @@ export interface FontFixPlan {
   fixedRuns: string[];
   kept: { runId: string; reason: string }[];
   unsure: UnsureItem[];
+  /**
+   * Runs not planned (kept, unsure, unplanned) whose font was undefined (no theme script entry)
+   * and becomes defined by a new theme script entry that planned runs need. Their new font is
+   * in `expectedFonts`; they are listed so the change is reported, not silently accepted.
+   */
+  fontNowDefined: string[];
 }
 
 type Role = 'heading' | 'body';
@@ -41,8 +47,12 @@ const runOp = (id: string, slot: FontSlot, typeface: string): Operation => ({
   typeface,
 });
 
-/** Theme operations: heading/body latin fonts and script entries for every master's theme. */
-function themeOps(deck: Deck, choice: FontChoice): Operation[] {
+/**
+ * Theme operations: heading/body latin fonts and script entries for every master's theme.
+ * A missing script entry is added only for scripts of planned runs (`needed`): adding it would
+ * give every other run of that script a font it did not have.
+ */
+function themeOps(deck: Deck, choice: FontChoice, needed: ReadonlySet<string>): Operation[] {
   const ops: Operation[] = [];
   const seen = new Set<string>();
   for (const master of deck.masterParts) {
@@ -59,8 +69,9 @@ function themeOps(deck: Deck, choice: FontChoice): Operation[] {
           slot: 'latin',
           typeface: latin[c],
         });
-      for (const [script, face] of Object.entries(choice.scripts))
-        if (face && tf[c].scripts.get(script) !== face)
+      for (const [script, face] of Object.entries(choice.scripts)) {
+        const current = tf[c].scripts.get(script);
+        if (face && current !== face && (current !== undefined || needed.has(script)))
           ops.push({
             op: 'setThemeScriptFont',
             theme: tf.part,
@@ -68,6 +79,7 @@ function themeOps(deck: Deck, choice: FontChoice): Operation[] {
             script,
             typeface: face,
           });
+      }
     }
   }
   return ops;
@@ -91,6 +103,9 @@ const viewOf = (deck: Deck, id: string): FontView => fontView(deck.resolveRun(id
  * from it is planned with the same role), then pins for every other run whose font would change.
  * Works out the effect by applying the operations to the deck in a trial edit that is undone
  * before returning, so all returned operations are meant for one `apply` call.
+ *
+ * Temporarily mutates `deck` (and restores it before returning): not safe to call while
+ * anything else uses the same `Deck` concurrently.
  */
 export function planFontFix(
   deck: Deck,
@@ -146,7 +161,8 @@ export function planWith(
   }
 
   const before = new Map([...infos.keys()].map((id) => [id, viewOf(deck, id)]));
-  const theme = themeOps(deck, choice);
+  const needed = new Set([...roles.keys()].map((id) => infos.get(id)!.script));
+  const theme = themeOps(deck, choice, needed);
   const edit = beginEdit(deck);
   try {
     if (theme.length) edit.apply(theme);
@@ -195,6 +211,7 @@ export function planWith(
     const pins: Operation[] = [];
     const missed: string[] = [];
     const fixedRuns: string[] = [];
+    const fontNowDefined = new Set<string>();
     for (const [id, old] of before) {
       const now = viewOf(deck, id);
       if (roles.has(id)) {
@@ -207,14 +224,24 @@ export function planWith(
       for (const s of SLOTS) {
         if (now[s] === old[s]) continue;
         if (old[s] !== undefined) pins.push(runOp(id, s, old[s]!));
-        else expectedFonts.set(id, { ...expectedFonts.get(id), [s]: now[s] });
+        else {
+          expectedFonts.set(id, { ...expectedFonts.get(id), [s]: now[s] });
+          fontNowDefined.add(id);
+        }
       }
     }
     if (missed.length) {
       edit.undoAll();
       return planWith(deck, analysis, choice, overrides, new Set([...demoted, ...missed]));
     }
-    return { ops: [...theme, ...fontOps, ...pins], expectedFonts, fixedRuns, kept, unsure };
+    return {
+      ops: [...theme, ...fontOps, ...pins],
+      expectedFonts,
+      fixedRuns,
+      kept,
+      unsure,
+      fontNowDefined: [...fontNowDefined],
+    };
   } finally {
     edit.undoAll();
   }
