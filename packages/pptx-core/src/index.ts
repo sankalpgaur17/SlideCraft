@@ -10,3 +10,36 @@ export type { Relationship } from './opc/rels.js';
 export type { XmlDocument } from './xml/tree.js';
 export { verifyPackage } from './verify.js';
 export type { IntegrityProblem, IntegrityReport } from './verify.js';
+export { Deck, loadDeck } from './model/deck.js';
+export type {
+  Autofit,
+  Bounds,
+  Bullet,
+  ColourRef,
+  ColourTransform,
+  DeckWarning,
+  Fill,
+  LocalXfrm,
+  Outline,
+  Paragraph,
+  Placeholder,
+  PlaceholderType,
+  Resolved,
+  ResolvedColour,
+  ResolvedParagraph,
+  ResolvedRun,
+  ResolvedShape,
+  Run,
+  Script,
+  Section,
+  Shape,
+  ShapeKind,
+  Slide,
+  SlideSize,
+  SkippedItem,
+  Source,
+  Spacing,
+  TableCell,
+  TableModel,
+  WarningCode,
+} from './model/types.js';

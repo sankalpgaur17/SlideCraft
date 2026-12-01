@@ -7,6 +7,8 @@ import { reachableParts } from './reachability.js';
 import type { XmlDocument } from './xml/tree.js';
 
 export { reachableParts };
+export { elementOf } from './model/shapes.js';
+export { nsView, NS } from './model/ns.js';
 
 const RELS_TYPE = 'application/vnd.openxmlformats-package.relationships+xml';
 const EMPTY_RELS =
