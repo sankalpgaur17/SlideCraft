@@ -28,3 +28,37 @@ describe('public model API', () => {
     expect(internal.NS).toBeDefined();
   });
 });
+
+describe('public edit API', () => {
+  it('exports the edit engine: session, validation and verifier', async () => {
+    for (const name of ['beginEdit', 'validateOperation', 'verifyEdit', 'assertEditOk'] as const)
+      expect(typeof index[name], name).toBe('function');
+    const bytes = (await generateCorpus()).find((d) => d.name === 'text-basic')!.bytes;
+    const deck = index.loadDeck(index.openPackage(bytes));
+    const edit: index.EditSession = index.beginEdit(deck);
+    const op: index.Operation = {
+      op: 'setThemeFont',
+      theme: deck.themeParts[0]!,
+      collection: 'minor',
+      slot: 'latin',
+      typeface: 'Verdana',
+    };
+    expect(index.validateOperation(op).ok).toBe(true);
+    const [change]: index.ChangeRecord[] = edit.apply([op]);
+    expect(edit.undo(change!.id)).toEqual([change!.id]);
+    const report: index.EditReport = index.verifyEdit(bytes, edit.write(), {
+      allowedParts: () => false,
+      expectedFonts: new Map(),
+    } satisfies index.EditExpectations);
+    expect(report.ok).toBe(true);
+    expect(() => index.assertEditOk(report)).not.toThrow();
+  });
+
+  it('keeps edit internals out of the public entry point', () => {
+    expect('applyOperation' in index).toBe(false);
+    expect('restoreElement' in index).toBe(false);
+    expect('commit' in index).toBe(false);
+    const none: index.EditDifference[] = [];
+    expect(none).toEqual([]);
+  });
+});

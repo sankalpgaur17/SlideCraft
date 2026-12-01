@@ -5,6 +5,7 @@ A website that fixes, cleans and redesigns existing PowerPoint decks into clean,
 ## Layout
 
 - `packages/pptx-core` — isomorphic TypeScript engine that safely opens, edits and writes .pptx/.pptm/.potx/.ppsx packages.
+- `packages/tools` — fixing tools built on `pptx-core` (step 3: the font fixer).
 - `docs/` — product context, design specs and plans (start with `docs/slidecraft-context.md`).
 
 ## Run
@@ -26,4 +27,16 @@ const deck = loadDeck(openPackage(bytes));
 const run = deck.slides[0].shapes[0].paragraphs[0].runs[0];
 const { size, effectiveFont } = deck.resolveRun(run.id);
 console.log(size.value, size.source, effectiveFont.value, deck.warnings);
+```
+
+## Tools
+
+`@slidecraft/tools` holds the fixing tools. `fixFonts` analyses every run, picks a heading and a body font, switches fonts to theme references through a verified edit session and checks the result against the original (text, sizes, colours and positions unchanged). With an `AiProvider` it also asks the AI to classify unsure runs and to review the fix (it can only revert or flag); without one it runs rules-only. No AI vendor is built in; `FakeProvider` is for tests.
+
+```ts
+import { fixFonts } from '@slidecraft/tools';
+
+const { bytes, report, verify } = await fixFonts(input, { choice: { heading: 'Georgia' } });
+console.log(report.fixed, report.kept.length, report.unsure.length, verify.ok);
+// `bytes` is a new .pptx; `input` is never modified
 ```

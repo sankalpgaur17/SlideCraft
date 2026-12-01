@@ -45,8 +45,9 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 - Step 2 (document model + inheritance resolver) complete on branch `claude/laughing-gauss-lr6lbc`: 310 tests passing, 99.48% line coverage; per-task reviews + final whole-branch review done, all blocking findings fixed; merged to `main` via PR #2 on 2026-12-01. Known gaps: non-placeholder text chain unverified against PowerPoint until step 7; text measurement/overflow later; table cell borders later.
 - Known gaps (step 1): LibreOffice open-check deferred to step 7; Strict OOXML refused (`STRICT_OOXML`).
 - Follow-ups and build rulings: `docs/superpowers/plans/2026-11-30-pptx-core-step1-followups.md` (one item must be fixed before step 3).
+- Step 3 (edit engine in `pptx-core/src/ops` + font fixer and provider-neutral AI steps in `packages/tools`) complete on branch `claude/laughing-gauss-lr6lbc`, awaiting final review + user approval: pptx-core 386 tests, 99.47% line coverage; tools 53 tests, 98.71% line coverage. Gaps: no AI vendor adapter yet (only `AiProvider` + `FakeProvider`); slide images for the AI need the render step; selectable-font list to verify; planner retry path (`fixFonts` re-plan after a missed target) untested.
 - Step 2 follow-ups and rulings: `docs/superpowers/plans/2026-12-01-document-model-resolver-followups.md` (three items to handle in step 3).
 
 ## Next step
 
-Step 3 — operation layer, writer integration, verifier, font fixer (brainstorm first). First fix the step-1 follow-up: serializer must validate mutated text (docs/superpowers/plans/2026-11-30-pptx-core-step1-followups.md).
+Step 4 — first web page (upload → free scan → fix fonts → review → download), plus more fix tools grouped per step (see CLAUDE.md speed rule); brainstorm briefly first.
