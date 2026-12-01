@@ -1,0 +1,226 @@
+import type { PptxPackage } from '../package.js';
+import { notesBodyText, buildSections, readPresentation, REL_TYPE } from './presentation.js';
+import { nsView } from './ns.js';
+import type {
+  DeckWarning,
+  Section,
+  Shape,
+  SkippedItem,
+  Slide,
+  SlideSize,
+} from './types.js';
+
+export class Deck {
+  readonly slideSize: SlideSize;
+  readonly slides: readonly Slide[];
+  readonly sections: readonly Section[];
+  readonly masterParts: readonly string[];
+  readonly layoutParts: readonly string[];
+  readonly themeParts: readonly string[];
+
+  /** @internal */
+  readonly pkg: PptxPackage;
+  private readonly _warnings: DeckWarning[] = [];
+  private readonly warnKeys = new Set<string>();
+
+  /** @internal use loadDeck */
+  constructor(pkg: PptxPackage) {
+    this.pkg = pkg;
+    const info = readPresentation(pkg);
+    this.slideSize = info.slideSize;
+    const main = pkg.mainPart;
+    const mainRels = pkg.relationships(main);
+    const target = (from: string, rId: string, type: string): string | null => {
+      const rel = this.relsOf(from).find((r) => r.id === rId && r.type === type);
+      return rel ? pkg.resolve(from, rel) : null;
+    };
+
+    // masters, layouts, themes
+    const masters: string[] = [];
+    const layouts: string[] = [];
+    const themes: string[] = [];
+    const push = (list: string[], p: string): void => {
+      if (!list.includes(p)) list.push(p);
+    };
+    const masterRels = info.masterRIds.length
+      ? info.masterRIds.map((id) =>
+          mainRels.find((r) => r.id === id && r.type === REL_TYPE.slideMaster),
+        )
+      : mainRels.filter((r) => r.type === REL_TYPE.slideMaster);
+    for (const rel of masterRels) {
+      const mp = rel ? pkg.resolve(main, rel) : null;
+      if (mp === null || !pkg.hasPart(mp)) {
+        this.warn({
+          code: 'BAD_REFERENCE',
+          part: main,
+          detail: 'Slide master reference does not point to an existing part',
+        });
+        continue;
+      }
+      push(masters, mp);
+      for (const lr of pkg.relationships(mp)) {
+        if (lr.type !== REL_TYPE.slideLayout) continue;
+        const lp = pkg.resolve(mp, lr);
+        if (lp !== null && pkg.hasPart(lp)) push(layouts, lp);
+        else
+          this.warn({
+            code: 'MISSING_LAYOUT',
+            part: mp,
+            detail: `Layout ${lr.target} listed by the master is missing`,
+          });
+      }
+      const tr = pkg.relationships(mp).find((r) => r.type === REL_TYPE.theme);
+      const tp = tr ? pkg.resolve(mp, tr) : null;
+      if (tp !== null && pkg.hasPart(tp)) push(themes, tp);
+      else
+        this.warn({
+          code: 'MISSING_THEME',
+          part: mp,
+          detail: 'Slide master has no usable theme part',
+        });
+    }
+    this.masterParts = masters;
+    this.layoutParts = layouts;
+    this.themeParts = themes;
+
+    // slides
+    const slides: Slide[] = [];
+    const indexBySldId = new Map<number, number>();
+    for (const entry of info.sldIds) {
+      const sp = target(main, entry.rId, REL_TYPE.slide);
+      if (sp === null || !pkg.hasPart(sp)) {
+        this.warn({
+          code: 'BAD_REFERENCE',
+          part: main,
+          detail: `Slide ${entry.sldId} (${entry.rId}) points to a missing slide part`,
+        });
+        continue;
+      }
+      const index = slides.length + 1;
+      indexBySldId.set(entry.sldId, index);
+      const { layoutPart, masterPart } = this.chain(sp);
+      slides.push(new SlideImpl(this, index, entry.sldId, sp, layoutPart, masterPart));
+    }
+    this.slides = slides;
+    this.sections = buildSections(info.sectionDefs, indexBySldId);
+  }
+
+  private relsOf(from: string): ReturnType<PptxPackage['relationships']> {
+    return this.pkg.relationships(from);
+  }
+
+  /** Follows slide to layout to master, tracking visited parts to stop loops. */
+  private chain(slidePart: string): { layoutPart: string | null; masterPart: string | null } {
+    const pkg = this.pkg;
+    const lrel = pkg.relationships(slidePart).find((r) => r.type === REL_TYPE.slideLayout);
+    const lp = lrel ? pkg.resolve(slidePart, lrel) : null;
+    if (lp === null || !pkg.hasPart(lp)) {
+      this.warn({
+        code: 'MISSING_LAYOUT',
+        part: slidePart,
+        detail: 'Slide has no usable layout part',
+      });
+      return { layoutPart: null, masterPart: null };
+    }
+    const visited = new Set<string>([slidePart, lp]);
+    let current = lp;
+    for (;;) {
+      const mrel = pkg.relationships(current).find((r) => r.type === REL_TYPE.slideMaster);
+      if (!mrel) {
+        if (current === lp) {
+          this.warn({
+            code: 'MISSING_MASTER',
+            part: lp,
+            detail: 'Layout has no slide master relationship',
+          });
+          return { layoutPart: lp, masterPart: null };
+        }
+        return { layoutPart: lp, masterPart: current };
+      }
+      const next = pkg.resolve(current, mrel);
+      if (next === null || !pkg.hasPart(next)) {
+        this.warn({
+          code: 'MISSING_MASTER',
+          part: current,
+          detail: 'Slide master part is missing',
+        });
+        return { layoutPart: lp, masterPart: null };
+      }
+      if (visited.has(next)) {
+        this.warn({
+          code: 'REFERENCE_LOOP',
+          part: current,
+          detail: `Layout/master relationships loop back to ${next}`,
+        });
+        return { layoutPart: lp, masterPart: null };
+      }
+      visited.add(next);
+      current = next;
+    }
+  }
+
+  get warnings(): readonly DeckWarning[] {
+    return this._warnings;
+  }
+
+  /** Parses every slide, so every skipped item is known. */
+  get skipped(): readonly SkippedItem[] {
+    const out: SkippedItem[] = [];
+    for (const s of this.slides) void s.shapes;
+    return out;
+  }
+
+  /** @internal Adds a warning unless an identical one exists. */
+  warn(w: DeckWarning): void {
+    const key = `${w.code}|${w.part ?? ''}|${w.detail}`;
+    if (this.warnKeys.has(key)) return;
+    this.warnKeys.add(key);
+    this._warnings.push(w);
+  }
+}
+
+class SlideImpl implements Slide {
+  private _shapes: readonly Shape[] | undefined;
+  private _notes: string | null | undefined;
+
+  constructor(
+    private readonly deck: Deck,
+    readonly index: number,
+    readonly sldId: number,
+    readonly partName: string,
+    readonly layoutPart: string | null,
+    readonly masterPart: string | null,
+  ) {}
+
+  get hidden(): boolean {
+    const doc = this.deck.pkg.getXml(this.partName);
+    return nsView(doc).attr(doc.root, 'show') === '0';
+  }
+
+  get shapes(): readonly Shape[] {
+    // Task 3 parses the shape tree here.
+    this._shapes ??= [];
+    return this._shapes;
+  }
+
+  get notesText(): string | null {
+    if (this._notes !== undefined) return this._notes;
+    const pkg = this.deck.pkg;
+    const rel = pkg.relationships(this.partName).find((r) => r.type === REL_TYPE.notesSlide);
+    const np = rel ? pkg.resolve(this.partName, rel) : null;
+    if (np === null || !pkg.hasPart(np)) {
+      if (rel)
+        this.deck.warn({
+          code: 'BAD_REFERENCE',
+          part: this.partName,
+          detail: 'Notes slide part is missing',
+        });
+      this._notes = null;
+    } else this._notes = notesBodyText(pkg, np);
+    return this._notes;
+  }
+}
+
+export function loadDeck(pkg: PptxPackage): Deck {
+  return new Deck(pkg);
+}
