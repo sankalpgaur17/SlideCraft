@@ -215,7 +215,7 @@ describe('shape tree', () => {
     expect(w).toHaveLength(2);
     expect(w[0]!.part).toBe(deck.slides[0]!.partName);
     expect(w[0]!.detail).toContain('rId99');
-    deck.slides[0]!.shapes;
+    void deck.slides[0]!.shapes;
     expect(deck.warnings).toHaveLength(2);
   });
 
