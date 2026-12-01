@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": [],
+    "noEmit": true,
+    "paths": { "@slidecraft/pptx-core": ["../pptx-core/src/index.ts"] }
+  },
+  "include": ["src", "../pptx-core/src/env.d.ts"]
+}

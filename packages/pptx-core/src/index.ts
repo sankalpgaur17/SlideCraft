@@ -39,6 +39,7 @@ export type {
   SkippedItem,
   Source,
   Spacing,
+  ThemeFonts,
   TableCell,
   TableModel,
   WarningCode,
@@ -51,3 +52,4 @@ export { beginEdit } from './ops/session.js';
 export type { EditSession } from './ops/session.js';
 export { assertEditOk, fontView, verifyEdit } from './ops/verify-edit.js';
 export type { EditDifference, EditExpectations, EditReport } from './ops/verify-edit.js';
+export type { StyledTextReason, ThemeFontScheme } from './model/text-info.js';

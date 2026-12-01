@@ -18,6 +18,8 @@ import type { ParagraphContext } from './text-chain.js';
 import { resolveShapeModel, resolveSlideBackground } from './shape-resolve.js';
 import { resolveCellFillOf } from './tables.js';
 import { fontInheritorsOf, fontOriginOf } from './font-origin.js';
+import { masterBodySizeOf, styledTextOf, themeFontsOf } from './text-info.js';
+import type { StyledTextReason, ThemeFontScheme } from './text-info.js';
 import type { FontSlot, FontTarget } from '../ops/types.js';
 import { resolveParagraphProps, resolveRunProps } from './text.js';
 import type {
@@ -250,6 +252,24 @@ export class Deck {
       this.cache.fontInheritors.set(key, hit);
     }
     return [...hit];
+  }
+
+  /** Fonts of the theme used by a slide master (frozen), or null when it has no usable theme. */
+  themeFonts(masterPart: string): ThemeFontScheme | null {
+    return themeFontsOf(this, masterPart);
+  }
+
+  /** Points of the master's body text level 1 (`p:txStyles/p:bodyStyle`), when defined. */
+  masterBodySize(masterPart: string): number | undefined {
+    return masterBodySizeOf(this, masterPart);
+  }
+
+  /**
+   * Why a run's text is styled like WordArt (body warp or 3-D, run outline or picture, gradient
+   * or pattern fill), or null for plain text.
+   */
+  styledText(runId: string): StyledTextReason | null {
+    return styledTextOf(this, runId);
   }
 
   /** Resolved paragraph properties (cached, frozen). */
