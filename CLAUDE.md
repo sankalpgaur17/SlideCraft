@@ -44,4 +44,4 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 
 ## Next step
 
-Step 2 — document model + inheritance resolver (brainstorm first).
+Step 2 — design approved 2026-12-01 (`docs/superpowers/specs/2026-12-01-document-model-resolver-design.md`); plan at `docs/superpowers/plans/2026-12-01-document-model-resolver.md` awaiting user review.
