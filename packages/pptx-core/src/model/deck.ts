@@ -4,8 +4,10 @@ import { parseId } from './ids.js';
 import { parseSlideModel } from './shapes.js';
 import type { SlideModel } from './shapes.js';
 import { notesBodyText, buildSections, readPresentation, REL_TYPE } from './presentation.js';
-import { nsView } from './ns.js';
+import { NS, nsView } from './ns.js';
+import { parseTheme } from './theme.js';
 import type {
+  ColourMap,
   DeckWarning,
   Paragraph,
   Run,
@@ -14,7 +16,23 @@ import type {
   SkippedItem,
   Slide,
   SlideSize,
+  Theme,
 } from './types.js';
+
+const DEFAULT_COLOUR_MAP: ReadonlyArray<[string, string]> = [
+  ['bg1', 'lt1'],
+  ['tx1', 'dk1'],
+  ['bg2', 'lt2'],
+  ['tx2', 'dk2'],
+  ['accent1', 'accent1'],
+  ['accent2', 'accent2'],
+  ['accent3', 'accent3'],
+  ['accent4', 'accent4'],
+  ['accent5', 'accent5'],
+  ['accent6', 'accent6'],
+  ['hlink', 'hlink'],
+  ['folHlink', 'folHlink'],
+];
 
 export class Deck {
   readonly slideSize: SlideSize;
@@ -28,6 +46,7 @@ export class Deck {
   readonly pkg: PptxPackage;
   private readonly _warnings: DeckWarning[] = [];
   private readonly warnKeys = new Set<string>();
+  private readonly themes = new Map<string, Theme | null>();
 
   /** @internal use loadDeck */
   constructor(pkg: PptxPackage) {
@@ -196,6 +215,69 @@ export class Deck {
       throw new PptxError(ErrorCode.MODEL_ID_NOT_FOUND, `No model object with id "${id}"`, { id });
     }
     return found;
+  }
+
+  /**
+   * @internal Theme of a slide master (cached), or null when the master has no usable theme.
+   * The MISSING_THEME warning is raised at load time, so none is added here.
+   */
+  themeFor(masterPart: string): Theme | null {
+    const hit = this.themes.get(masterPart);
+    if (hit !== undefined) return hit;
+    const pkg = this.pkg;
+    const rel = pkg.relationships(masterPart).find((r) => r.type === REL_TYPE.theme);
+    const tp = rel ? pkg.resolve(masterPart, rel) : null;
+    const theme = tp !== null && pkg.hasPart(tp) ? parseTheme(pkg, tp) : null;
+    this.themes.set(masterPart, theme);
+    return theme;
+  }
+
+  /**
+   * @internal Colour map (e.g. tx1 to dk1) in effect for a slide (1-based index), a layout or a master:
+   * the master's p:clrMap, replaced by the layout's, then the slide's overrideClrMapping when present.
+   */
+  colourMapFor(target: { slide: number } | { layout: string } | { master: string }): ColourMap {
+    let master: string | null = null;
+    let layout: string | null = null;
+    let slidePart: string | null = null;
+    if ('slide' in target) {
+      const s = this.slides[target.slide - 1];
+      if (s) {
+        slidePart = s.partName;
+        layout = s.layoutPart;
+        master = s.masterPart;
+      }
+    } else if ('layout' in target) {
+      layout = target.layout;
+      master = this.masterOfLayout(layout);
+    } else master = target.master;
+
+    const map = new Map<string, string>(DEFAULT_COLOUR_MAP);
+    if (master !== null && this.pkg.hasPart(master)) {
+      const doc = this.pkg.getXml(master);
+      const ns = nsView(doc);
+      const el = ns.child(doc.root, NS.P, 'clrMap');
+      if (el)
+        for (const [k, v] of el.attrs)
+          if (k !== 'xmlns' && !k.startsWith('xmlns:') && !k.includes(':')) map.set(k, v);
+    }
+    for (const part of [layout, slidePart]) {
+      if (part === null || !this.pkg.hasPart(part)) continue;
+      const doc = this.pkg.getXml(part);
+      const ns = nsView(doc);
+      const ovr = ns.child(doc.root, NS.P, 'clrMapOvr');
+      const over = ovr ? ns.child(ovr, NS.A, 'overrideClrMapping') : undefined;
+      if (over)
+        for (const [k, v] of over.attrs)
+          if (k !== 'xmlns' && !k.startsWith('xmlns:') && !k.includes(':')) map.set(k, v);
+    }
+    return map;
+  }
+
+  private masterOfLayout(layout: string): string | null {
+    const rel = this.pkg.relationships(layout).find((r) => r.type === REL_TYPE.slideMaster);
+    const mp = rel ? this.pkg.resolve(layout, rel) : null;
+    return mp !== null && this.pkg.hasPart(mp) ? mp : null;
   }
 
   /** @internal Adds a warning unless an identical one exists. */

@@ -1,3 +1,5 @@
+import type { XmlElement } from '../xml/tree.js';
+
 export type Source =
   | 'run'
   | 'paragraph'
@@ -152,3 +154,49 @@ export interface Slide {
   /** Lazy. */
   readonly notesText: string | null;
 }
+
+// Theme and colour (step 2, task 4)
+
+export type ColourRef =
+  | { kind: 'srgb'; value: string }
+  | { kind: 'scheme'; name: string }
+  | { kind: 'system'; name: string }
+  | { kind: 'preset'; name: string }
+  | { kind: 'scrgb' }
+  | { kind: 'hsl' };
+
+export interface ColourTransform {
+  name: string;
+  /** Raw OOXML integer, or null when the attribute is absent. */
+  val: number | null;
+}
+
+export interface ResolvedColour {
+  /** 'RRGGBB', upper-case. */
+  rgb: string;
+  /** 0 to 1. */
+  alpha: number;
+  ref: ColourRef;
+  transforms: readonly ColourTransform[];
+}
+
+export interface ThemeFonts {
+  latin: string;
+  eastAsian: string;
+  complexScript: string;
+  scripts: ReadonlyMap<string, string>;
+}
+
+export interface Theme {
+  part: string;
+  /** Scheme name (dk1, lt1, dk2, lt2, accent1-6, hlink, folHlink) to RRGGBB. */
+  colours: ReadonlyMap<string, string>;
+  major: ThemeFonts;
+  minor: ThemeFonts;
+  fillStyles: readonly XmlElement[];
+  lineStyles: readonly XmlElement[];
+  bgFillStyles: readonly XmlElement[];
+}
+
+/** Colour-map slot to scheme colour, e.g. 'tx1' to 'dk1'. */
+export type ColourMap = ReadonlyMap<string, string>;
