@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { openPackage } from '../src/index.js';
 import { loadDeck } from '../src/model/deck.js';
 import type { Deck } from '../src/model/deck.js';
-import { elementAtPath, pathOf } from '../src/model/font-origin.js';
+import { allRunIds, elementAtPath, pathOf } from '../src/model/font-origin.js';
+import { NS, nsView } from '../src/model/ns.js';
+import { elementOf } from '../src/model/shapes.js';
+import type { FontSlot, FontTarget } from '../src/ops/types.js';
+import { generateCorpus } from './helpers/corpus.js';
+import { buildFixtureDecks } from './helpers/fixture-decks.js';
 import { buildDeck, sp, txBody } from './helpers/deck-builder.js';
 import type { DeckSpec } from './helpers/deck-builder.js';
 
@@ -155,5 +160,64 @@ describe('fontInheritors', () => {
     const bad = doc.root.children.findIndex((c) => c.type !== 'element');
     if (bad >= 0) expect(elementAtPath(doc, [bad])).toBeUndefined();
     expect(pathOf(doc, deck.pkg.getXml('/ppt/presentation.xml').root)).toBeNull();
+  });
+});
+
+describe('fontOrigin agrees with resolveRun (differential)', () => {
+  const SLOT_KEY = {
+    latin: 'latin',
+    eastAsian: 'eastAsian',
+    complexScript: 'complexScript',
+  } as const;
+  const SLOT_LOCAL = { latin: 'latin', eastAsian: 'ea', complexScript: 'cs' } as const;
+  const THEMEISH = new Set(['theme', 'builtInDefault', 'unknown']);
+  const THEME_REF = /^\+(mj|mn)-(lt|ea|cs)$/;
+
+  /** True when the origin holder points the slot at the theme (`+mn-lt` …) or is a fontRef. */
+  function refersToTheme(deck: Deck, origin: FontTarget, runId: string, slot: FontSlot): boolean {
+    let holder;
+    let ns;
+    if (origin.kind === 'run') {
+      const doc = deck.pkg.getXml(deck.slides[Number(/^s(\d+)/.exec(runId)![1]) - 1]!.partName);
+      ns = nsView(doc);
+      holder = ns.child(elementOf.get(deck.getRun(runId))!, NS.A, 'rPr');
+    } else {
+      const doc = deck.pkg.getXml(origin.part);
+      ns = nsView(doc);
+      holder = elementAtPath(doc, origin.path);
+    }
+    if (!holder) return false;
+    if (ns.local(holder) === 'fontRef') return true;
+    const c = ns.child(holder, NS.A, SLOT_LOCAL[slot]);
+    return THEME_REF.test((c && ns.attr(c, 'typeface')) ?? '');
+  }
+
+  async function allDecks(): Promise<Array<{ name: string; bytes: Uint8Array }>> {
+    return [...buildFixtureDecks(), ...(await generateCorpus())];
+  }
+
+  it('origin is null exactly when the font comes from the theme/default/unknown', async () => {
+    let checked = 0;
+    for (const { name, bytes } of await allDecks()) {
+      const deck = loadDeck(openPackage(bytes));
+      for (const id of allRunIds(deck)) {
+        const r = deck.resolveRun(id);
+        for (const slot of ['latin', 'eastAsian', 'complexScript'] as const) {
+          const src = r.fonts[SLOT_KEY[slot]].source;
+          const origin = deck.fontOrigin(id, slot);
+          const where = `${name} ${id} ${slot} (${src})`;
+          checked++;
+          if (origin === null) {
+            expect(THEMEISH.has(src), where).toBe(true);
+          } else if (THEMEISH.has(src)) {
+            // a level holding "+mn-lt" (or a fontRef to an empty theme slot) still defines the font
+            expect(refersToTheme(deck, origin, id, slot), where).toBe(true);
+          } else {
+            expect(origin.kind === 'run' ? 'run' : origin.owner, where).toBe(src);
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
   });
 });

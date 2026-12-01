@@ -24,6 +24,8 @@ export const ErrorCode = {
   PART_REACHABLE: 'PART_REACHABLE',
   CRC_MISMATCH: 'CRC_MISMATCH',
   MODEL_ID_NOT_FOUND: 'MODEL_ID_NOT_FOUND',
+  OP_INVALID: 'OP_INVALID',
+  OP_TARGET_NOT_FOUND: 'OP_TARGET_NOT_FOUND',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

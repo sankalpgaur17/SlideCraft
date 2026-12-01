@@ -64,7 +64,11 @@ function findOrigin(deck: Deck, runId: string, slot: FontSlot): Found | null {
     if (lv.unknownReason) return null; // barrier: the font is unknown
     if (lv.fontRef) {
       if (lv.fontRef.collection === null) continue;
-      return { owner: lv.source, part: lv.part, holder: lv.fontRef.el, level: null };
+      // a table style with a direct colour keeps `a:tcTxStyle` as the colour holder
+      const el = lv.fontRef.el;
+      const ref = lv.ns.local(el) === 'fontRef' ? el : lv.ns.child(el, NS.A, 'fontRef');
+      if (!ref) continue;
+      return { owner: lv.source, part: lv.part, holder: ref, level: null };
     }
     const holder = lv.fontHolder ?? lv.rPr;
     const c = holder && lv.ns.child(holder, NS.A, SLOT_LOCAL[slot]);

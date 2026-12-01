@@ -16,7 +16,7 @@ describe('PptxError', () => {
   });
   it('ErrorCode values equal their keys', () => {
     for (const [k, v] of Object.entries(ErrorCode)) expect(v).toBe(k);
-    expect(Object.keys(ErrorCode)).toHaveLength(25);
+    expect(Object.keys(ErrorCode)).toHaveLength(27);
   });
 });
 

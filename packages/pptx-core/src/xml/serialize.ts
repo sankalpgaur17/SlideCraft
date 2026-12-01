@@ -110,3 +110,10 @@ export function serializeXml(doc: XmlDocument): string {
 export function serializeXmlBytes(doc: XmlDocument): Uint8Array {
   return new TextEncoder().encode(serializeXml(doc));
 }
+
+/** Serialises one element (no prolog; namespace declarations of ancestors are not added). */
+export function serializeElement(el: XmlElement): string {
+  const out: string[] = [];
+  writeElement(el, out, '');
+  return out.join('');
+}
