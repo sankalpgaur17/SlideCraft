@@ -21,7 +21,7 @@ SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint d
 - 2026-11-30: UX — one click "Make it professional"; review groups: Fixed / Kept on purpose / Need your call.
 - 2026-11-30: Test corpus — generated decks only for now (pptxgenjs + hostile fixtures in code). Never commit `corpus/`.
 - 2026-11-30: Stack for step 1 — TypeScript, pnpm monorepo, Vitest, fflate, saxes-based order-preserving XML tree.
-- 2026-12-02: Principle — rules first, AI only for judgment calls rules can't make (save tokens); minimal user interaction, best output. Later: one AI review call at the end of a fix.
+- 2026-12-02: Principle — rules first, AI only for judgment calls rules can't make (save tokens); minimal user interaction, best output. One AI review call at the end of a fix (built in step 3). AI vendor/models not chosen yet: provider-neutral `AiProvider` interface; decide later.
 - 2026-12-01: Step 2 document model — lazy cached model; provenance (`source`) on every resolved value; namespace-aware element/attribute matching (never compare `p:sp`-style qualified names).
 
 ## Non-negotiables

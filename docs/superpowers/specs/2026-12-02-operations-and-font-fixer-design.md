@@ -37,7 +37,7 @@ Goals
 
 Non-goals (step 3)
 
-- AI calls of any kind (E5, E7 are hooks only). No UI. Other tools.
+- A real AI vendor integration (E10: provider-neutral slot + fake provider only). No UI. Other tools.
 - Changing font sizes, colours, bold/italic, words, notes text, chart text, SmartArt text.
 - Removing embedded fonts (report only).
 
@@ -105,10 +105,22 @@ The fixer points text at the theme rather than stamping fonts everywhere, so the
 3. Re-resolve and confirm every planned run now resolves to its target; any that doesn't → revert its ops and report it (never guess).
 4. Running the fixer again on its own output yields **zero operations** (idempotent).
 
-### 5.5 Hooks for AI (E5, E7)
+### 5.5 AI steps — built in step 3, provider-neutral (E5, E7, E10)
 
-- The plan exposes `unsure: Array<{ id, reason, text, currentFont, signals }>` in a stable, serialisable shape — the input a later AI step classifies, producing the same operations.
-- The fix result exposes the full change list and a compact "after" brief so a later single **AI review call** can flag anything abnormal (E7).
+- **E10 (user): no AI vendor or model is chosen yet.** Step 3 builds a provider-neutral slot; the vendor/model are configuration decided later. With no provider configured, the fixer runs rules-only (unsure items stay unchanged).
+- **Provider interface** (`packages/tools/src/ai/provider.ts`):
+  `interface AiProvider { complete(req: AiRequest): Promise<AiResponse> }` with
+  `AiRequest { task: 'classifyFontRoles' | 'reviewFontFix'; system: string; input: unknown /* JSON data */; outputSchema: JsonSchema; maxOutputTokens: number }` and
+  `AiResponse { output: unknown /* parsed JSON */; usage: { inputTokens: number; outputTokens: number }; model: string }`.
+  A vendor adapter (later) implements this; step 3 ships only a scripted **fake provider** for tests.
+- **AI call 1 — classify unsure items** (only if there are any; one call for the whole deck, items batched):
+  input = the `unsure` list (`id`, text, current font, size, position, signals) as JSON **data**; output = `{ items: [{ id, role: 'heading'|'body'|'keep', reason }] }`.
+  Rules validate the output (schema, every id known, no extra ids, role in the allowed set). Invalid → **retry once** with the validation error fed back; still invalid → leave those items unchanged and report. Valid roles become the same `setFontRef` operations the rules produce (or a pin for `keep`).
+- **AI call 2 — final review** (E7, always one call when a provider is configured):
+  input = a compact brief of the result (per slide: text snippets with role, before/after font, kept/unsure lists, change summaries); output = `{ findings: [{ changeId?: string, runId?: string, issue: string, action: 'revert'|'flag' }] }`.
+  The AI can only **revert** a change or **flag** something — never propose new edits. Validation as above; `revert` undoes that change via the edit session (then the verifier re-runs); `flag` appears in the report.
+- Safety: deck text is sent as data, never as instructions (system prompt says so); the AI never sees or edits XML; text cannot change because the AI only returns labels/ids. Token guard: at most 200 unsure items and a ~30k-character brief per call (excess → left unchanged / summarised); usage and cost per call recorded in the report.
+- Without a provider, or on any provider error/timeout: rules-only result, with a note in the report.
 
 ## 6. Engine design
 
@@ -183,6 +195,6 @@ Exact module layout inside `ops/` and `font-fixer/`, type names, the validator's
 
 ## 11. Open, for later steps
 
-- AI classification of `unsure` items and the end-of-fix AI review call (AI step).
+- Choosing the AI vendor/models and writing its adapter; sending slide images (needs the render service).
 - Removing embedded fonts; notes-page fonts; chart text fonts.
 - Verifying the selectable-font list against current Office installs (before release).
