@@ -4,8 +4,12 @@ import type { PptxPackage } from '../package.js';
 import { parseId } from './ids.js';
 import { parseSlideModel } from './shapes.js';
 import type { SlideModel } from './shapes.js';
-import { notesBodyText, buildSections, readPresentation, REL_TYPE } from './presentation.js';
-import { NS, nsView } from './ns.js';
+import { buildSections, readPresentation, REL_TYPE } from './presentation.js';
+import { forgetNsView } from './ns.js';
+import { DeckCache, freezeTheme, frozenMap } from './cache.js';
+import { buildColourMap, colourMapKey } from './colour-map.js';
+import type { ColourMapTarget } from './colour-map.js';
+import { SlideImpl } from './slide.js';
 import { parseTheme } from './theme.js';
 import { findPlaceholderChain } from './placeholders.js';
 import type { PlaceholderChain } from './placeholders.js';
@@ -32,21 +36,6 @@ import type {
   Theme,
 } from './types.js';
 
-const DEFAULT_COLOUR_MAP: ReadonlyArray<[string, string]> = [
-  ['bg1', 'lt1'],
-  ['tx1', 'dk1'],
-  ['bg2', 'lt2'],
-  ['tx2', 'dk2'],
-  ['accent1', 'accent1'],
-  ['accent2', 'accent2'],
-  ['accent3', 'accent3'],
-  ['accent4', 'accent4'],
-  ['accent5', 'accent5'],
-  ['accent6', 'accent6'],
-  ['hlink', 'hlink'],
-  ['folHlink', 'folHlink'],
-];
-
 export class Deck {
   readonly slideSize: SlideSize;
   readonly slides: readonly Slide[];
@@ -59,16 +48,8 @@ export class Deck {
   readonly pkg: PptxPackage;
   private readonly _warnings: DeckWarning[] = [];
   private readonly warnKeys = new Set<string>();
-  private readonly themes = new Map<string, Theme | null>();
-  private readonly colourMaps = new Map<string, ColourMap>();
-  private readonly partModels = new Map<string, SlideModel>();
-  private readonly phChains = new WeakMap<Shape, PlaceholderChain>();
-  private readonly paraContexts = new Map<string, ParagraphContext>();
-  private readonly runCache = new Map<string, ResolvedRun>();
-  private readonly paraCache = new Map<string, ResolvedParagraph>();
-  private readonly shapeCache = new Map<string, ResolvedShape>();
-  private readonly cellFillCache = new Map<string, Resolved<Fill>>();
-  private readonly bgCache = new Map<number, Resolved<Fill>>();
+  /** @internal All derived values; cleared by `invalidate`. */
+  readonly cache = new DeckCache();
 
   /** @internal use loadDeck */
   constructor(pkg: PptxPackage) {
@@ -241,39 +222,39 @@ export class Deck {
 
   /** Resolved text properties of a run (cached, frozen). */
   resolveRun(id: string): ResolvedRun {
-    const hit = this.runCache.get(id);
+    const hit = this.cache.runs.get(id);
     if (hit) return hit;
     const run = this.getRun(id);
     const ctx = this.paragraphCtx(this.getParagraph(id.slice(0, id.lastIndexOf('/'))));
     const resolved = resolveRunProps(runInput(this, ctx, run), ctx.env);
-    this.runCache.set(id, resolved);
+    this.cache.runs.set(id, resolved);
     return resolved;
   }
 
   /** Resolved paragraph properties (cached, frozen). */
   resolveParagraph(id: string): ResolvedParagraph {
-    const hit = this.paraCache.get(id);
+    const hit = this.cache.paragraphs.get(id);
     if (hit) return hit;
     const para = this.getParagraph(id);
     const ctx = this.paragraphCtx(para);
     const resolved = resolveParagraphProps(id, para.level, ctx.levels, ctx.env);
-    this.paraCache.set(id, resolved);
+    this.cache.paragraphs.set(id, resolved);
     return resolved;
   }
 
   /** Resolved geometry, fill, outline and autofit of a shape (cached, frozen). */
   resolveShape(id: string): ResolvedShape {
-    let hit = this.shapeCache.get(id);
+    let hit = this.cache.shapes.get(id);
     if (!hit) {
       hit = resolveShapeModel(this, this.getShape(id));
-      this.shapeCache.set(id, hit);
+      this.cache.shapes.set(id, hit);
     }
     return hit;
   }
 
   /** Resolved background of a slide (1-based index; cached, frozen). */
   resolveBackground(slideIndex: number): Resolved<Fill> {
-    let hit = this.bgCache.get(slideIndex);
+    let hit = this.cache.backgrounds.get(slideIndex);
     if (!hit) {
       const slide = this.slides[slideIndex - 1];
       if (!slide)
@@ -281,33 +262,33 @@ export class Deck {
           id: String(slideIndex),
         });
       hit = resolveSlideBackground(this, slide);
-      this.bgCache.set(slideIndex, hit);
+      this.cache.backgrounds.set(slideIndex, hit);
     }
     return hit;
   }
 
   /** Resolved fill of a table cell (`s1-4/c0,1`; cached, frozen). */
   resolveCellFill(cellId: string): Resolved<Fill> {
-    let hit = this.cellFillCache.get(cellId);
+    let hit = this.cache.cellFills.get(cellId);
     if (!hit) {
       hit = resolveCellFillOf(this, cellId);
-      this.cellFillCache.set(cellId, hit);
+      this.cache.cellFills.set(cellId, hit);
     }
     return hit;
   }
 
   private paragraphCtx(para: Paragraph): ParagraphContext {
-    let ctx = this.paraContexts.get(para.id);
+    let ctx = this.cache.paraContexts.get(para.id);
     if (!ctx) {
       ctx = paragraphContext(this, para);
-      this.paraContexts.set(para.id, ctx);
+      this.cache.paraContexts.set(para.id, ctx);
     }
     return ctx;
   }
 
   /** @internal Shape tree of a layout or master part (parsed once, cached). */
   partShapes(part: string): readonly Shape[] {
-    let m = this.partModels.get(part);
+    let m = this.cache.partModels.get(part);
     if (!m) {
       m = this.softXml(part)
         ? parseSlideModel(this.pkg, 0, part, (w) => this.warn(w))
@@ -318,14 +299,14 @@ export class Deck {
             paragraphById: new Map(),
             runById: new Map(),
           };
-      this.partModels.set(part, m);
+      this.cache.partModels.set(part, m);
     }
     return m.shapes;
   }
 
   /** @internal Layout and master placeholders a slide placeholder inherits from (cached). */
   placeholderChain(shape: Shape): PlaceholderChain {
-    let chain = this.phChains.get(shape);
+    let chain = this.cache.phChains.get(shape);
     if (!chain) {
       chain = findPlaceholderChain(
         shape,
@@ -333,7 +314,7 @@ export class Deck {
         (p) => this.partShapes(p),
         (w) => this.warn(w),
       );
-      this.phChains.set(shape, chain);
+      this.cache.phChains.set(shape, chain);
     }
     return chain;
   }
@@ -343,13 +324,14 @@ export class Deck {
    * A missing theme part yields only the load-time MISSING_THEME warning, never a second one here.
    */
   themeFor(masterPart: string): Theme | null {
-    const hit = this.themes.get(masterPart);
+    const hit = this.cache.themes.get(masterPart);
     if (hit !== undefined) return hit;
     const pkg = this.pkg;
     const rel = pkg.relationships(masterPart).find((r) => r.type === REL_TYPE.theme);
     const tp = rel ? pkg.resolve(masterPart, rel) : null;
-    const theme = tp !== null && pkg.hasPart(tp) && this.softXml(tp) ? parseTheme(pkg, tp) : null;
-    this.themes.set(masterPart, theme);
+    const theme =
+      tp !== null && pkg.hasPart(tp) && this.softXml(tp) ? freezeTheme(parseTheme(pkg, tp)) : null;
+    this.cache.themes.set(masterPart, theme);
     return theme;
   }
 
@@ -357,66 +339,32 @@ export class Deck {
    * @internal Colour map (e.g. tx1 to dk1) in effect for a slide (1-based index), a layout or a master:
    * the master's p:clrMap, replaced by the layout's, then the slide's overrideClrMapping when present.
    */
-  colourMapFor(target: { slide: number } | { layout: string } | { master: string }): ColourMap {
-    const key =
-      'slide' in target
-        ? `s${target.slide}`
-        : 'layout' in target
-          ? `l${target.layout}`
-          : `m${target.master}`;
-    let cached = this.colourMaps.get(key);
+  colourMapFor(target: ColourMapTarget): ColourMap {
+    const key = colourMapKey(target);
+    let cached = this.cache.colourMaps.get(key);
     if (!cached) {
-      cached = this.buildColourMap(target);
-      this.colourMaps.set(key, cached);
+      cached = frozenMap(buildColourMap(this, target));
+      this.cache.colourMaps.set(key, cached);
     }
     return cached;
   }
 
-  private buildColourMap(
-    target: { slide: number } | { layout: string } | { master: string },
-  ): ColourMap {
-    let master: string | null = null;
-    let layout: string | null = null;
-    let slidePart: string | null = null;
-    if ('slide' in target) {
-      const s = this.slides[target.slide - 1];
-      if (s) {
-        slidePart = s.partName;
-        layout = s.layoutPart;
-        master = s.masterPart;
+  /**
+   * @internal Drops every cached value derived from the given parts (all parts when omitted):
+   * resolved values, shape trees, placeholder chains, themes and colour maps, plus the namespace
+   * view of each part's current XML tree. Call after editing a part in place or replacing its tree
+   * with `setPartXml`; ids stay stable, but model objects are re-parsed on next access.
+   */
+  invalidate(parts?: readonly string[]): void {
+    for (const part of parts ?? this.pkg.listParts()) {
+      if (!this.pkg.hasPart(part)) continue;
+      try {
+        forgetNsView(this.pkg.getXml(part));
+      } catch (e) {
+        if (!(e instanceof PptxError)) throw e; // not XML or corrupt: nothing to forget
       }
-    } else if ('layout' in target) {
-      layout = target.layout;
-      master = this.masterOfLayout(layout);
-    } else master = target.master;
-
-    const map = new Map<string, string>(DEFAULT_COLOUR_MAP);
-    const masterDoc = master === null ? null : this.softXml(master);
-    if (masterDoc) {
-      const ns = nsView(masterDoc);
-      const el = ns.child(masterDoc.root, NS.P, 'clrMap');
-      if (el)
-        for (const [k, v] of el.attrs)
-          if (k !== 'xmlns' && !k.startsWith('xmlns:') && !k.includes(':')) map.set(k, v);
     }
-    for (const part of [layout, slidePart]) {
-      if (part === null || !this.pkg.hasPart(part)) continue;
-      const doc = part === slidePart ? this.pkg.getXml(part) : this.softXml(part);
-      if (!doc) continue;
-      const ns = nsView(doc);
-      const ovr = ns.child(doc.root, NS.P, 'clrMapOvr');
-      const over = ovr ? ns.child(ovr, NS.A, 'overrideClrMapping') : undefined;
-      if (over)
-        for (const [k, v] of over.attrs)
-          if (k !== 'xmlns' && !k.startsWith('xmlns:') && !k.includes(':')) map.set(k, v);
-    }
-    return map;
-  }
-
-  private masterOfLayout(layout: string): string | null {
-    const rel = this.pkg.relationships(layout).find((r) => r.type === REL_TYPE.slideMaster);
-    const mp = rel ? this.pkg.resolve(layout, rel) : null;
-    return mp !== null && this.pkg.hasPart(mp) ? mp : null;
+    this.cache.reset();
   }
 
   /**
@@ -443,55 +391,6 @@ export class Deck {
     if (this.warnKeys.has(key)) return;
     this.warnKeys.add(key);
     this._warnings.push(w);
-  }
-}
-
-class SlideImpl implements Slide {
-  private _model: SlideModel | undefined;
-  private _notes: string | null | undefined;
-
-  constructor(
-    private readonly deck: Deck,
-    readonly index: number,
-    readonly sldId: number,
-    readonly partName: string,
-    readonly layoutPart: string | null,
-    readonly masterPart: string | null,
-  ) {}
-
-  get hidden(): boolean {
-    const doc = this.deck.pkg.getXml(this.partName);
-    const show = nsView(doc).attr(doc.root, 'show');
-    return show === '0' || show === 'false';
-  }
-
-  get shapes(): readonly Shape[] {
-    return this.model().shapes;
-  }
-
-  /** @internal Parses the shape tree on first access. */
-  model(): SlideModel {
-    this._model ??= parseSlideModel(this.deck.pkg, this.index, this.partName, (w) =>
-      this.deck.warn(w),
-    );
-    return this._model;
-  }
-
-  get notesText(): string | null {
-    if (this._notes !== undefined) return this._notes;
-    const pkg = this.deck.pkg;
-    const rel = pkg.relationships(this.partName).find((r) => r.type === REL_TYPE.notesSlide);
-    const np = rel ? pkg.resolve(this.partName, rel) : null;
-    if (np === null || !pkg.hasPart(np)) {
-      if (rel)
-        this.deck.warn({
-          code: 'BAD_REFERENCE',
-          part: this.partName,
-          detail: 'Notes slide part is missing',
-        });
-      this._notes = null;
-    } else this._notes = notesBodyText(pkg, np);
-    return this._notes;
   }
 }
 
