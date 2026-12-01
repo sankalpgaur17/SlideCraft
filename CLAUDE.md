@@ -13,7 +13,7 @@ SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint d
 
 - 2026-11-30: AI in the loop for all fixing tools (rules measure → AI judges → rules apply + verify).
 - 2026-11-30: Approach C — deck goes to server, every slide rendered, AI sees full slide + brief. Files deleted within 1 h, never used for training.
-- 2026-11-30: Pricing (provisional) — quality scan free, no login; mechanical tools free; one free AI fix per account as working assumption. Overall and per-feature pricing to be decided later.
+- 2026-12-01: No login / no sign-up. Free = quality scan + mechanical (non-AI) tools. All AI tools paid (no free AI try). Guest checkout: email + billing address + pincode at purchase; pass tied to email, browser token + magic link for other devices (max 3). Paid models (one-time, monthly, yearly…) and prices decided later. Supersedes the 2026-11-30 "one free fix + login" assumption.
 - 2026-11-30: Tool catalogue revised — see design §2a (4 new fix tools, Clean file = old 12+13, brand compliance kept, bulk slide manager dropped, redesign/summarise/editable OCR later).
 - 2026-11-30: Translate — all 10 languages at launch: English, Hindi, Arabic, Chinese (Simplified), Japanese, French, Spanish, German, Portuguese, Italian.
 - 2026-11-30: Step 1 execution — subagent-driven (builder + reviewer per task).
