@@ -1,16 +1,22 @@
 import {
   assertEditOk,
   beginEdit,
+  ErrorCode,
   fontView,
   loadDeck,
   openPackage,
+  PptxError,
   verifyEdit,
 } from '@slidecraft/pptx-core';
 import type { ChangeRecord, Deck, EditReport, EditSession, FontSlot } from '@slidecraft/pptx-core';
 import type { AiProvider, Usage } from '../ai/provider.js';
+import { classifyUnsure } from '../ai/classify.js';
+import type { ClassifiedRole } from '../ai/classify.js';
+import { buildFixBrief, reviewFix } from '../ai/review.js';
 import type { ReviewFinding } from '../ai/review.js';
 import { ToolError, ToolErrorCode } from '../errors.js';
 import { analyseFonts } from './analyse.js';
+import type { FontAnalysis } from './analyse.js';
 import { planWith } from './plan.js';
 import type { FontFixPlan, UnsureItem } from './plan.js';
 import { suggestFonts } from './suggest.js';
@@ -32,7 +38,7 @@ export interface FontFixResult {
 
 export interface FixFontsOptions {
   choice?: Partial<FontChoice>;
-  /** AI provider for the unsure items and the final review (step 3 task 8); rules-only without. */
+  /** AI provider for the unsure items and the final review (spec §5.5); rules-only without. */
   ai?: AiProvider;
 }
 
@@ -61,17 +67,99 @@ function allowedPartsOf(deck: Deck, mainPart: string): (part: string) => boolean
   return (part) => allowed.has(part.toLowerCase());
 }
 
-const atTarget = (deck: Deck, id: string, want: Partial<Record<FontSlot, string>>): boolean => {
-  const now = fontView(deck.resolveRun(id));
-  return (Object.keys(want) as FontSlot[]).every((s) => now[s] === want[s]);
-};
+type FontView = Record<FontSlot, string | undefined>;
+const SLOTS: FontSlot[] = ['latin', 'eastAsian', 'complexScript'];
+
+const matches = (now: FontView, want: Partial<Record<FontSlot, string>>): boolean =>
+  (Object.keys(want) as FontSlot[]).every((s) => now[s] === want[s]);
+const atTarget = (deck: Deck, id: string, want: Partial<Record<FontSlot, string>>): boolean =>
+  matches(fontView(deck.resolveRun(id)), want);
+
+/** Running totals of the AI steps for the report. */
+class AiTally {
+  readonly usage = { inputTokens: 0, outputTokens: 0, calls: 0 };
+  readonly notes: string[] = [];
+  add(step: { usage: Usage; calls: number; notes: string[] }): void {
+    this.usage.inputTokens += step.usage.inputTokens;
+    this.usage.outputTokens += step.usage.outputTokens;
+    this.usage.calls += step.calls;
+    this.notes.push(...step.notes);
+  }
+}
+
+/** Review brief input: every analysed run, changed runs first. */
+function briefRuns(
+  deck: Deck,
+  analysis: FontAnalysis,
+  overrides: ReadonlyMap<string, ClassifiedRole> | undefined,
+  plan: FontFixPlan,
+) {
+  const kept = new Set(plan.kept.map((k) => k.runId));
+  const runs = analysis.runs.map((r) => ({
+    runId: r.runId,
+    slide: r.slide,
+    text: r.text,
+    role: kept.has(r.runId) ? 'keep' : (overrides?.get(r.runId) ?? r.role),
+    before: r.font,
+    after: deck.resolveRun(r.runId).effectiveFont.value,
+  }));
+  return [...runs.filter((r) => r.before !== r.after), ...runs.filter((r) => r.before === r.after)];
+}
 
 /**
- * Fixes the fonts of a deck (rules only until the AI steps land): open → analyse → suggest
- * (merged with `options.choice`) → plan → apply → re-check every planned run (any not at its
- * target is left unchanged and reported as unsure, then the plan is recomputed) → write →
- * verify against the original bytes. Never mutates `input`; a failed verification throws
- * `PptxError(EDIT_VERIFY_FAILED)`.
+ * Undoes the changes the review asked to revert (and the later changes that depend on them).
+ * Every run must then be either at its planned fonts or back at its original fonts; runs back
+ * at their original fonts lose their expectation (the verifier then checks they equal the
+ * original). Otherwise the reverts are dropped (the plan is re-applied) with a note.
+ */
+function applyReverts(
+  deck: Deck,
+  edit: EditSession,
+  plan: FontFixPlan,
+  original: ReadonlyMap<string, FontView>,
+  findings: readonly ReviewFinding[],
+  notes: string[],
+): { expected: Map<string, Partial<Record<FontSlot, string>>>; reverted: string[] } {
+  const expected = new Map(plan.expectedFonts);
+  const asked = findings.filter((f) => f.action === 'revert').map((f) => f.changeId!);
+  if (!asked.length) return { expected, reverted: [] };
+  for (const id of asked) {
+    try {
+      edit.undo(id);
+    } catch (e) {
+      if (!(e instanceof PptxError) || e.code !== ErrorCode.OP_TARGET_NOT_FOUND) throw e;
+      notes.push(`review: change ${id} was already undone`);
+    }
+  }
+  const reverted: string[] = [];
+  for (const [id, old] of original) {
+    const now = fontView(deck.resolveRun(id));
+    const want = plan.expectedFonts.get(id);
+    if (want && matches(now, want)) continue;
+    if (SLOTS.every((s) => now[s] === old[s])) {
+      if (want) {
+        expected.delete(id);
+        reverted.push(id);
+      }
+      continue;
+    }
+    edit.undoAll();
+    if (plan.ops.length) edit.apply(plan.ops);
+    notes.push(
+      `review: changes ${asked.join(', ')} not reverted: undoing them would leave fonts in a mixed state`,
+    );
+    return { expected: new Map(plan.expectedFonts), reverted: [] };
+  }
+  return { expected, reverted };
+}
+
+/**
+ * Fixes the fonts of a deck: open → analyse → suggest (merged with `options.choice`) →
+ * [AI: classify the unsure runs] → plan → apply → re-check every planned run (any not at its
+ * target is left unchanged and reported as unsure, then the plan is recomputed) → [AI: review,
+ * reverting changes it rejects] → write → verify against the original bytes. Without
+ * `options.ai`, or when an AI step fails, the result is rules-only (with notes). Never mutates
+ * `input`; a failed verification throws `PptxError(EDIT_VERIFY_FAILED)`.
  */
 export async function fixFonts(
   input: Uint8Array,
@@ -87,12 +175,25 @@ export async function fixFonts(
     body: options.choice?.body ?? suggested.body,
     scripts: { ...suggested.scripts, ...options.choice?.scripts },
   };
+  const ai = options.ai;
+  const tally = new AiTally();
+  const original = new Map(analysis.runs.map((r) => [r.runId, fontView(deck.resolveRun(r.runId))]));
+
+  let overrides: Map<string, ClassifiedRole> | undefined;
+  if (ai) {
+    const unsure = planWith(deck, analysis, choice, undefined, new Set()).unsure;
+    if (unsure.length) {
+      const classified = await classifyUnsure(ai, unsure);
+      tally.add(classified);
+      if (classified.roles.size) overrides = classified.roles;
+    }
+  }
 
   const demoted = new Set<string>();
   let plan: FontFixPlan;
   let edit: EditSession;
   for (let attempt = 1; ; attempt++) {
-    plan = planWith(deck, analysis, choice, undefined, demoted);
+    plan = planWith(deck, analysis, choice, overrides, demoted);
     edit = beginEdit(deck);
     if (plan.ops.length) edit.apply(plan.ops);
     const missed = [...plan.expectedFonts]
@@ -103,22 +204,46 @@ export async function fixFonts(
     for (const id of missed) demoted.add(id);
   }
 
+  let findings: ReviewFinding[] = [];
+  let expectedFonts = plan.expectedFonts;
+  let reverted: string[] = [];
+  if (ai) {
+    const brief = buildFixBrief({
+      runs: briefRuns(deck, analysis, overrides, plan),
+      kept: plan.kept.map((k) => k.runId),
+      unsure: plan.unsure.map((u) => u.id),
+      changes: edit.changes(),
+    });
+    const review = await reviewFix(ai, brief);
+    tally.add(review);
+    findings = review.findings;
+    ({ expected: expectedFonts, reverted } = applyReverts(
+      deck,
+      edit,
+      plan,
+      original,
+      findings,
+      tally.notes,
+    ));
+  }
+
   const bytes = edit.write();
   const verify = verifyEdit(input, bytes, {
     allowedParts: allowedPartsOf(deck, pkg.mainPart),
-    expectedFonts: plan.expectedFonts,
+    expectedFonts,
   });
   assertEditOk(verify);
+  const revertedSet = new Set(reverted);
   return {
     bytes,
     changes: [...edit.changes()],
     report: {
-      fixed: plan.fixedRuns.length,
-      kept: plan.kept,
+      fixed: plan.fixedRuns.filter((id) => !revertedSet.has(id)).length,
+      kept: [...plan.kept, ...reverted.map((runId) => ({ runId, reason: 'reviewReverted' }))],
       unsure: plan.unsure,
-      aiNotes: [],
-      findings: [],
-      usage: { inputTokens: 0, outputTokens: 0, calls: 0 },
+      aiNotes: tally.notes,
+      findings,
+      usage: tally.usage,
     },
     verify,
   };

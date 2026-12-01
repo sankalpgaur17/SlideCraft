@@ -15,3 +15,4 @@ export { fixFonts } from './font-fixer/fix.js';
 export type { FixFontsOptions, FontFixResult } from './font-fixer/fix.js';
 export type { AiProvider, AiRequest, AiResponse, JsonSchema, Usage } from './ai/provider.js';
 export type { ReviewFinding } from './ai/review.js';
+export { FakeProvider } from './ai/fake-provider.js';
