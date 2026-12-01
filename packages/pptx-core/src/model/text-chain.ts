@@ -4,6 +4,7 @@ import { parseId } from './ids.js';
 import { NS, nsView } from './ns.js';
 import type { NsView } from './ns.js';
 import { masterStyleFor } from './placeholders.js';
+import { resolveAutofit } from './shape-resolve.js';
 import { elementOf } from './shapes.js';
 import { listStyleLevels } from './text.js';
 import type { RunInput, TextEnv, TextLevel } from './text.js';
@@ -104,7 +105,7 @@ export function paragraphContext(deck: Deck, para: Paragraph): ParagraphContext 
     const scale = norm ? Number(ns.attr(norm, 'fontScale')) : NaN;
     if (Number.isFinite(scale)) fontScale = scale / 100000;
   } else {
-    const fit = deck.resolveShape(shape.id).autofit.value;
+    const fit = resolveAutofit(deck, shape).value;
     if (fit?.type === 'normal') fontScale = fit.fontScale;
   }
 

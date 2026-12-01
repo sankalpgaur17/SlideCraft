@@ -73,15 +73,20 @@ describe('resolveShape geometry', () => {
   });
 
   it('composes nested groups, innermost first', () => {
-    const inner = grp(12, chXfrm(0, 0, 1000, 1000), rect(13, 'C', xfrm(100, 100, 500, 500)));
+    const innerX = xfrm(
+      100,
+      0,
+      500,
+      500,
+      '',
+      '<a:chOff x="0" y="0"/><a:chExt cx="1000" cy="1000"/>',
+    );
+    const inner = grp(12, innerX, rect(13, 'C', xfrm(100, 100, 500, 500)));
     const deck = deckOf(grp(10, chXfrm(1000, 1000, 2000, 2000), inner));
-    // inner maps (100,500) to (100,500); outer scales 2 and offsets 1000
-    expect(deck.resolveShape('s1-13').bounds.value).toEqual({
-      x: 1200,
-      y: 1200,
-      cx: 1000,
-      cy: 1000,
-    });
+    // inner (scale 0.5, offset 100,0): x=100+100*0.5=150, y=0+100*0.5=50, size 250
+    // outer (scale 2, offset 1000):    x=1000+150*2=1300, y=1000+50*2=1100, size 500
+    // (reverse order would give x=700, y=600, size 500)
+    expect(deck.resolveShape('s1-13').bounds.value).toEqual({ x: 1300, y: 1100, cx: 500, cy: 500 });
   });
 
   it('uses scale 1 when chExt is zero', () => {

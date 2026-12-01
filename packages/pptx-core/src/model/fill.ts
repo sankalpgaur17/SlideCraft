@@ -109,9 +109,9 @@ function themeStyle(
   list: 'fill' | 'ln',
   idx: number,
 ): XmlElement | undefined | 'none' {
+  if (idx === 0) return 'none';
   const theme = env.theme;
   if (!theme) return undefined;
-  if (idx === 0) return 'none';
   const src =
     list === 'ln' ? theme.lineStyles : idx >= 1001 ? theme.bgFillStyles : theme.fillStyles;
   return src[list === 'fill' && idx >= 1001 ? idx - 1001 : idx - 1];

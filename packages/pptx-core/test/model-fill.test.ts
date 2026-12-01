@@ -112,6 +112,22 @@ describe('fill', () => {
   });
 });
 
+describe('style references and warnings', () => {
+  it('fillRef idx 0 is none even without a theme', () => {
+    const deck = deckOf(shape('', style('0', '0')), { omitTheme: true });
+    const s = deck.resolveShape('s1-5');
+    expect(s.fill).toMatchObject({ value: { type: 'none' }, source: 'shapeStyle' });
+    expect(s.outline.value).toMatchObject({ fill: { type: 'none' } });
+  });
+
+  it('resolving runs does not resolve fills or add unrelated warnings', () => {
+    const box = `<p:sp><p:nvSpPr><p:cNvPr id="5" name="S"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr/>${style('9', '9')}<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>x</a:t></a:r></a:p></p:txBody></p:sp>`;
+    const deck = deckOf(box);
+    deck.resolveRun('s1-5/p0/r0');
+    expect(deck.warnings).toEqual([]);
+  });
+});
+
 describe('outline', () => {
   it('uses lnRef from the shape style', () => {
     const s = deckOf(shape('', style('1', '2'))).resolveShape('s1-5');
