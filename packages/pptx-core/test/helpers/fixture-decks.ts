@@ -166,6 +166,7 @@ export function buildFixtureDecks(): FixtureDeck[] {
         titleBody(2, 'bad'),
         '<p:bg><p:bgRef idx="9999"><a:schemeClr val="nope"/></p:bgRef></p:bg>',
       ),
+      slide(titleBody(2, 'inherits')),
     ],
   });
   add('empty-and-odd', {
