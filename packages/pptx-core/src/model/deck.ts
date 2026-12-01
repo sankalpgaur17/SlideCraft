@@ -1,14 +1,7 @@
 import type { PptxPackage } from '../package.js';
 import { notesBodyText, buildSections, readPresentation, REL_TYPE } from './presentation.js';
 import { nsView } from './ns.js';
-import type {
-  DeckWarning,
-  Section,
-  Shape,
-  SkippedItem,
-  Slide,
-  SlideSize,
-} from './types.js';
+import type { DeckWarning, Section, Shape, SkippedItem, Slide, SlideSize } from './types.js';
 
 export class Deck {
   readonly slideSize: SlideSize;
@@ -194,7 +187,8 @@ class SlideImpl implements Slide {
 
   get hidden(): boolean {
     const doc = this.deck.pkg.getXml(this.partName);
-    return nsView(doc).attr(doc.root, 'show') === '0';
+    const show = nsView(doc).attr(doc.root, 'show');
+    return show === '0' || show === 'false';
   }
 
   get shapes(): readonly Shape[] {

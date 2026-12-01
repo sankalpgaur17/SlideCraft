@@ -122,7 +122,9 @@ describe('loadDeck', () => {
   });
 
   it('warns BAD_REFERENCE and omits a slide whose part is missing', () => {
-    const files: Record<string, Uint8Array> = unzipSync(buildDeck({ slides: [{ xml: slideXml() }, { xml: slideXml() }] }));
+    const files: Record<string, Uint8Array> = unzipSync(
+      buildDeck({ slides: [{ xml: slideXml() }, { xml: slideXml() }] }),
+    );
     delete files['ppt/slides/slide1.xml'];
     const ct = new TextDecoder().decode(files['[Content_Types].xml']!);
     files['[Content_Types].xml'] = new TextEncoder().encode(
@@ -169,7 +171,9 @@ describe('loadDeck', () => {
   });
 
   it('loads a template with zero slides', () => {
-    const files: Record<string, Uint8Array> = unzipSync(buildDeck({ slides: [], layouts: [DEFAULT_LAYOUT] }));
+    const files: Record<string, Uint8Array> = unzipSync(
+      buildDeck({ slides: [], layouts: [DEFAULT_LAYOUT] }),
+    );
     const ct = new TextDecoder().decode(files['[Content_Types].xml']!);
     files['[Content_Types].xml'] = new TextEncoder().encode(
       ct.replace('presentation.main+xml', 'template.main+xml'),
@@ -180,6 +184,33 @@ describe('loadDeck', () => {
     expect(deck.slides).toHaveLength(0);
     expect(deck.sections).toEqual([]);
     expect(deck.masterParts).toHaveLength(1);
+  });
+
+  it('treats show="false" as hidden', () => {
+    const deck = loadDeck(
+      openPackage(buildDeck({ slides: [{ xml: slideXml('', ' show="false"') }] })),
+    );
+    expect(deck.slides[0]!.hidden).toBe(true);
+  });
+
+  it('warns BAD_REFERENCE when the notes slide part is missing', () => {
+    const notes = `<?xml version="1.0"?><p:notes ${NSDECL}><p:cSld><p:spTree/></p:cSld></p:notes>`;
+    const pkg = openPackage(buildDeck({ slides: [{ xml: slideXml(), notes }] }));
+    removeRelationship(pkg, '/ppt/slides/slide1.xml', 'rId2');
+    addRelationship(pkg, '/ppt/slides/slide1.xml', `${REL}/notesSlide`, '../notesSlides/gone.xml');
+    const deck = loadDeck(pkg);
+    expect(deck.slides[0]!.notesText).toBeNull();
+    expect(deck.warnings.map((w) => w.code)).toContain('BAD_REFERENCE');
+  });
+
+  it('warns MISSING_MASTER when the layout master part is missing', () => {
+    const pkg = openPackage(buildDeck({ slides: [{ xml: slideXml() }] }));
+    const layout = '/ppt/slideLayouts/slideLayout1.xml';
+    removeRelationship(pkg, layout, 'rId1');
+    addRelationship(pkg, layout, `${REL}/slideMaster`, '../slideMasters/gone.xml');
+    const deck = loadDeck(pkg);
+    expect(deck.slides[0]!.masterPart).toBeNull();
+    expect(deck.warnings.map((w) => w.code)).toContain('MISSING_MASTER');
   });
 
   it('exports MODEL_ID_NOT_FOUND', () => {
