@@ -49,3 +49,5 @@ export { validateOperation } from './ops/validate.js';
 export type { OpError, ValidationResult } from './ops/validate.js';
 export { beginEdit } from './ops/session.js';
 export type { EditSession } from './ops/session.js';
+export { assertEditOk, fontView, verifyEdit } from './ops/verify-edit.js';
+export type { EditDifference, EditExpectations, EditReport } from './ops/verify-edit.js';
