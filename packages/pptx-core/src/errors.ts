@@ -27,6 +27,7 @@ export const ErrorCode = {
   OP_INVALID: 'OP_INVALID',
   OP_TARGET_NOT_FOUND: 'OP_TARGET_NOT_FOUND',
   EDIT_VERIFY_FAILED: 'EDIT_VERIFY_FAILED',
+  EDIT_UNDO_FAILED: 'EDIT_UNDO_FAILED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

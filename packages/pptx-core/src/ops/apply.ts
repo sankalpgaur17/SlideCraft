@@ -9,14 +9,35 @@ import { elementOf } from '../model/shapes.js';
 import type { XmlDocument, XmlElement, XmlNode } from '../xml/tree.js';
 import type { FontCollection, FontSlot, FontTarget, Operation } from './types.js';
 
-/** What an applier changed: the edited element, a structural copy of it from before, and a summary. */
+/**
+ * How to undo one applied change, by element identity and touching nothing else: restore the
+ * attributes of an edited element in place, or remove an inserted child from its parent.
+ */
+export type UndoStep =
+  | { kind: 'attrs'; el: XmlElement; attrs: Array<[string, string]> }
+  | { kind: 'insert'; parent: XmlElement; child: XmlElement; selfClosing: boolean };
+
+/**
+ * What an applier changed: the edited element (for the change record), a structural copy of it
+ * from before, a summary, and the precise undo step.
+ */
 export interface Applied {
   part: string;
   doc: XmlDocument;
   el: XmlElement;
   before: XmlElement;
   summary: string;
+  undo: UndoStep;
 }
+
+/** The element an undo step is about: the edited element or the inserted child. */
+export const anchorOf = (u: UndoStep): XmlElement => (u.kind === 'attrs' ? u.el : u.child);
+
+const attrsStep = (el: XmlElement): UndoStep => ({
+  kind: 'attrs',
+  el,
+  attrs: el.attrs.map(([k, v]) => [k, v] as [string, string]),
+});
 
 const SLOT_LOCAL: Record<FontSlot, string> = {
   latin: 'latin',
@@ -69,12 +90,32 @@ export function cloneElement(el: XmlElement): XmlElement {
   };
 }
 
-/** Restores `el` in place (same object) from a structural copy. */
-export function restoreElement(el: XmlElement, from: XmlElement): void {
-  const fresh = cloneElement(from);
-  el.attrs = fresh.attrs;
-  el.children = fresh.children;
-  el.selfClosing = fresh.selfClosing;
+function contains(outer: XmlElement, inner: XmlElement): boolean {
+  for (const c of outer.children)
+    if (c.type === 'element' && (c === inner || contains(c, inner))) return true;
+  return false;
+}
+
+/**
+ * Undoes one step in place. The element (or the parent and inserted child) must still be in
+ * `doc`; otherwise the deck was changed outside the session and `EDIT_UNDO_FAILED` is thrown.
+ */
+export function undoStep(doc: XmlDocument, u: UndoStep, detail: Record<string, unknown>): void {
+  const holder = u.kind === 'attrs' ? u.el : u.parent;
+  const inTree = holder === doc.root || contains(doc.root, holder);
+  const at = u.kind === 'insert' ? u.parent.children.indexOf(u.child) : 0;
+  if (!inTree || at < 0)
+    fail(
+      ErrorCode.EDIT_UNDO_FAILED,
+      'Cannot undo: the changed element is no longer in its part',
+      detail,
+    );
+  if (u.kind === 'attrs') {
+    u.el.attrs = u.attrs.map(([k, v]) => [k, v] as [string, string]);
+    return;
+  }
+  u.parent.children.splice(at, 1);
+  if (u.parent.children.length === 0) u.parent.selfClosing = u.selfClosing;
 }
 
 /** A new empty element in the namespace of `parent`, using the prefix `parent` itself uses. */
@@ -90,7 +131,8 @@ function insertOrdered(
   parent: XmlElement,
   child: XmlElement,
   order: Map<string, number>,
-) {
+): UndoStep {
+  const step: UndoStep = { kind: 'insert', parent, child, selfClosing: parent.selfClosing };
   const rank = order.get(child.name.slice(child.name.indexOf(':') + 1))!;
   const at = parent.children.findIndex((c) => {
     if (c.type !== 'element') return false;
@@ -100,6 +142,7 @@ function insertOrdered(
   if (at < 0) parent.children.push(child);
   else parent.children.splice(at, 0, child);
   parent.selfClosing = false;
+  return step;
 }
 
 function setAttr(el: XmlElement, name: string, value: string): void {
@@ -115,17 +158,18 @@ function setSlot(
   local: string,
   face: string,
   order: Map<string, number>,
-): string | undefined {
+): { from: string | undefined; undo: UndoStep } {
   const existing = holder.children.find(
     (c): c is XmlElement => c.type === 'element' && ns.uri(c) === NS.A && ns.local(c) === local,
   );
   if (existing) {
-    const old = ns.attr(existing, 'typeface');
+    const undo = attrsStep(existing);
+    const from = ns.attr(existing, 'typeface');
     setAttr(existing, 'typeface', face);
-    return old;
+    return { from, undo };
   }
-  insertOrdered(ns, holder, newChild(holder, local, [['typeface', face]]), order);
-  return undefined;
+  const undo = insertOrdered(ns, holder, newChild(holder, local, [['typeface', face]]), order);
+  return { from: undefined, undo };
 }
 
 const describeFace = (face: string): string => {
@@ -183,16 +227,18 @@ function applyRunFont(
   const el = rPr ?? r;
   const before = cloneElement(el);
   let from: string | undefined;
-  if (rPr) from = setSlot(ns, rPr, SLOT_LOCAL[op.slot], op.typeface, RPR_ORDER);
+  let undo: UndoStep;
+  if (rPr) ({ from, undo } = setSlot(ns, rPr, SLOT_LOCAL[op.slot], op.typeface, RPR_ORDER));
   else {
     const created = newChild(r, 'rPr', []);
     created.children.push(newChild(r, SLOT_LOCAL[op.slot], [['typeface', op.typeface]]));
     created.selfClosing = false;
+    undo = { kind: 'insert', parent: r, child: created, selfClosing: r.selfClosing };
     r.children.unshift(created);
     r.selfClosing = false;
   }
   const summary = `Slide ${parsed!.slideIndex} run ${id}: ${SLOT_LABEL[op.slot]} font ${change(from, op.typeface)}`;
-  return { part, doc, el, before, summary };
+  return { part, doc, el, before, summary, undo };
 }
 
 const HOLDERS = new Set(['rPr', 'defRPr', 'font', 'fontRef']);
@@ -219,15 +265,16 @@ function applyLevelFont(deck: Deck, op: Extract<Operation, { op: 'setFontRef' }>
         { typeface: op.typeface },
       );
     const idx = m![1] === 'mj' ? 'major' : 'minor';
+    const undo = attrsStep(holder);
     const from = ns.attr(holder, 'idx');
     setAttr(holder, 'idx', idx);
     const summary = `${where}: font ${from ?? 'none'} → ${idx} (${idx === 'major' ? 'heading' : 'body'} theme font)`;
-    return { part: t.part, doc, el: holder, before, summary };
+    return { part: t.part, doc, el: holder, before, summary, undo };
   }
   const order = ns.local(holder) === 'font' ? COLLECTION_ORDER : RPR_ORDER;
-  const from = setSlot(ns, holder, SLOT_LOCAL[op.slot], op.typeface, order);
+  const { from, undo } = setSlot(ns, holder, SLOT_LOCAL[op.slot], op.typeface, order);
   const summary = `${where}: ${SLOT_LABEL[op.slot]} font ${change(from, op.typeface)}`;
-  return { part: t.part, doc, el: holder, before, summary };
+  return { part: t.part, doc, el: holder, before, summary, undo };
 }
 
 function themeCollection(deck: Deck, part: string, collection: FontCollection) {
@@ -251,9 +298,9 @@ function applyThemeFont(deck: Deck, op: Extract<Operation, { op: 'setThemeFont' 
   const slotEl = ns.child(coll, NS.A, local);
   const el = slotEl ?? coll;
   const before = cloneElement(el);
-  const from = setSlot(ns, coll, local, op.typeface, COLLECTION_ORDER);
+  const { from, undo } = setSlot(ns, coll, local, op.typeface, COLLECTION_ORDER);
   const summary = `Theme ${COLL_LABEL[op.collection]} ${SLOT_LABEL[op.slot]} font ${change(from || '(empty)', op.typeface)}`;
-  return { part: op.theme, doc, el, before, summary };
+  return { part: op.theme, doc, el, before, summary, undo };
 }
 
 function applyThemeScriptFont(
@@ -265,7 +312,9 @@ function applyThemeScriptFont(
   const el = entry ?? coll;
   const before = cloneElement(el);
   let from: string | undefined;
+  let undo: UndoStep;
   if (entry) {
+    undo = attrsStep(entry);
     from = ns.attr(entry, 'typeface');
     setAttr(entry, 'typeface', op.typeface);
   } else {
@@ -273,10 +322,10 @@ function applyThemeScriptFont(
       ['script', op.script],
       ['typeface', op.typeface],
     ]);
-    insertOrdered(ns, coll, font, COLLECTION_ORDER);
+    undo = insertOrdered(ns, coll, font, COLLECTION_ORDER);
   }
   const summary = `Theme ${COLL_LABEL[op.collection]} font for ${op.script} script ${change(from, op.typeface)}`;
-  return { part: op.theme, doc, el, before, summary };
+  return { part: op.theme, doc, el, before, summary, undo };
 }
 
 /**

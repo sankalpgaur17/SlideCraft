@@ -5,7 +5,8 @@ import type { ResolvedRun } from '../model/types.js';
 import { serializeElement } from '../xml/serialize.js';
 import type { XmlDocument, XmlElement } from '../xml/tree.js';
 import { writePackage } from '../write.js';
-import { applyOperation, commit, restoreElement } from './apply.js';
+import { anchorOf, applyOperation, commit, undoStep } from './apply.js';
+import type { UndoStep } from './apply.js';
 import type { ChangeRecord, Operation } from './types.js';
 import { validateOperation } from './validate.js';
 
@@ -24,10 +25,14 @@ export interface EditSession {
 }
 
 interface Entry {
-  record: ChangeRecord;
+  /** Set once built; an entry without a record is rolled back but never stored. */
+  record?: ChangeRecord;
+  id: string;
+  part: string;
   doc: XmlDocument;
+  /** The edited element, or the inserted child for an insertion (for dependency checks). */
   el: XmlElement;
-  before: XmlElement;
+  undo: UndoStep;
 }
 
 function deepFreeze<T>(v: T): T {
@@ -108,8 +113,16 @@ class Session implements EditSession {
     try {
       valid.forEach((op, opIndex) => {
         const a = applyOperation(this.deck, op);
-        const record: ChangeRecord = {
+        const entry: Entry = {
           id: `c${++this.seq}`,
+          part: a.part,
+          doc: a.doc,
+          el: anchorOf(a.undo),
+          undo: a.undo,
+        };
+        done.push(entry);
+        const record: ChangeRecord = {
+          id: entry.id,
           opIndex,
           op,
           part: a.part,
@@ -119,18 +132,18 @@ class Session implements EditSession {
           summary: a.summary,
           targets: targets[opIndex]!,
         };
-        done.push({ record: freezeRecord(record), doc: a.doc, el: a.el, before: a.before });
+        entry.record = freezeRecord(record);
       });
     } catch (e) {
       for (const entry of done.reverse()) this.restore(entry);
       throw e;
     }
     this.entries.push(...done);
-    return done.map((d) => d.record);
+    return done.map((d) => d.record!);
   }
 
   undo(changeId: string): string[] {
-    const start = this.entries.findIndex((e) => e.record.id === changeId);
+    const start = this.entries.findIndex((e) => e.id === changeId);
     if (start < 0)
       throw new PptxError(ErrorCode.OP_TARGET_NOT_FOUND, `No change with id "${changeId}"`, {
         id: changeId,
@@ -140,7 +153,7 @@ class Session implements EditSession {
       if (group.some((g) => related(g.el, later.el))) group.push(later);
     group.reverse().forEach((e) => this.restore(e));
     this.entries = this.entries.filter((e) => !group.includes(e));
-    return group.map((e) => e.record.id);
+    return group.map((e) => e.id);
   }
 
   undoAll(): void {
@@ -149,7 +162,7 @@ class Session implements EditSession {
   }
 
   changes(): readonly ChangeRecord[] {
-    return this.entries.map((e) => e.record);
+    return this.entries.map((e) => e.record!);
   }
 
   write(): Uint8Array {
@@ -157,8 +170,8 @@ class Session implements EditSession {
   }
 
   private restore(e: Entry): void {
-    restoreElement(e.el, e.before);
-    commit(this.deck, e.record.part, e.doc);
+    undoStep(e.doc, e.undo, { id: e.id, part: e.part });
+    commit(this.deck, e.part, e.doc);
   }
 }
 
