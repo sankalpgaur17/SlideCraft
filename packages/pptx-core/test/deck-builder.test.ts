@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { openPackage, verifyPackage } from '../src/index.js';
+import { serializeXml } from '../src/xml/serialize.js';
 import { buildDeck, sp, txBody } from './helpers/deck-builder.js';
 
 const title = sp({
@@ -32,12 +33,22 @@ describe('buildDeck', () => {
         '<p:sldLayout xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>',
       ],
       slides: [
-        { xml: slide(title), notes: '<p:notes xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>' },
+        {
+          xml: slide(title),
+          notes: '<p:notes xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>',
+        },
         { xml: slide(title), layout: 0 },
       ],
-      tableStyles: '<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{X}"/>',
+      tableStyles:
+        '<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{X}"/>',
       extraParts: [
-        { name: '/ppt/custom/x.xml', contentType: 'application/xml', xml: '<x/>', relFrom: '/ppt/slides/slide1.xml', relType: 'urn:t' },
+        {
+          name: '/ppt/custom/x.xml',
+          contentType: 'application/xml',
+          xml: '<x/>',
+          relFrom: '/ppt/slides/slide1.xml',
+          relType: 'urn:t',
+        },
         { name: '/ppt/custom/y.xml', contentType: 'application/xml', xml: '<y/>' },
       ],
     });
@@ -45,8 +56,19 @@ describe('buildDeck', () => {
     expect(pkg.hasPart('/ppt/notesSlides/notesSlide1.xml')).toBe(true);
     expect(pkg.hasPart('/ppt/notesMasters/notesMaster1.xml')).toBe(true);
     expect(pkg.hasPart('/ppt/tableStyles.xml')).toBe(true);
+    const pres = serializeXml(pkg.getXml('/ppt/presentation.xml'));
+    expect(pres).toMatch(
+      /<\/p:sldMasterIdLst><p:notesMasterIdLst><p:notesMasterId r:id="rIdNotesMaster"\/><\/p:notesMasterIdLst><p:sldIdLst>/,
+    );
     expect(pkg.hasPart('/ppt/custom/x.xml')).toBe(true);
     expect(verifyPackage(bytes).ok).toBe(true);
+  });
+
+  it('uses Times New Roman for the minor Arab script font', () => {
+    const pkg = openPackage(buildDeck({ slides: [{ xml: slide(title) }] }));
+    const theme = serializeXml(pkg.getXml('/ppt/theme/theme1.xml'));
+    const minor = /<a:minorFont>[\s\S]*?<\/a:minorFont>/.exec(theme)![0];
+    expect(minor).toContain('<a:font script="Arab" typeface="Times New Roman"/>');
   });
 
   it('opens with omitTheme', () => {
@@ -63,9 +85,16 @@ describe('buildDeck', () => {
 
   it('sp and txBody helpers cover options', () => {
     expect(sp({ id: 3, name: 'X' })).toContain('<p:sp>');
-    const s = sp({ id: 4, name: 'Y', ph: { type: 'body', idx: 1 }, xfrm: { x: 1, y: 2, cx: 3, cy: 4 } });
+    const s = sp({
+      id: 4,
+      name: 'Y',
+      ph: { type: 'body', idx: 1 },
+      xfrm: { x: 1, y: 2, cx: 3, cy: 4 },
+    });
     expect(s).toContain('idx="1"');
     expect(s).toContain('<a:off x="1" y="2"/>');
-    expect(txBody('<a:p/>', { bodyPr: 'wrap="none"', lstStyle: '<a:lvl1pPr/>' })).toContain('wrap="none"');
+    expect(txBody('<a:p/>', { bodyPr: 'wrap="none"', lstStyle: '<a:lvl1pPr/>' })).toContain(
+      'wrap="none"',
+    );
   });
 });

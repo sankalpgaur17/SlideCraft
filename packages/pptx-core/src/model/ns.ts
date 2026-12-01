@@ -31,7 +31,9 @@ function lookup(scope: Scope | null, prefix: string): string | null {
 
 function splitName(name: string): { prefix: string; local: string } {
   const i = name.indexOf(':');
-  return i < 0 ? { prefix: '', local: name } : { prefix: name.slice(0, i), local: name.slice(i + 1) };
+  return i < 0
+    ? { prefix: '', local: name }
+    : { prefix: name.slice(0, i), local: name.slice(i + 1) };
 }
 
 /** Namespace-aware, read-only view over one parsed XML document. */
@@ -52,7 +54,9 @@ export class NsView {
           bindings.set(k === 'xmlns' ? '' : k.slice(6), v);
         }
       }
-      const scope: Scope = bindings ? { parent: parentScope, bindings } : (parentScope ?? { parent: null, bindings: null });
+      const scope: Scope = bindings
+        ? { parent: parentScope, bindings }
+        : (parentScope ?? { parent: null, bindings: null });
       this.scopes.set(el, scope);
       for (const c of el.children) {
         if (c.type === 'element') {
@@ -122,7 +126,8 @@ export class NsView {
     while (stack.length > 0) {
       const n = stack.pop()!;
       if (n.type === 'text' || n.type === 'cdata') out += n.value;
-      else if (n.type === 'element') for (let i = n.children.length - 1; i >= 0; i--) stack.push(n.children[i]!);
+      else if (n.type === 'element')
+        for (let i = n.children.length - 1; i >= 0; i--) stack.push(n.children[i]!);
     }
     return out;
   }

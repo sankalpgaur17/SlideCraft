@@ -68,7 +68,7 @@ export const DEFAULT_THEME =
   '<a:font script="Deva" typeface="Mangal"/><a:font script="Arab" typeface="Times New Roman"/>' +
   '<a:font script="Jpan" typeface="Yu Gothic"/><a:font script="Hans" typeface="DengXian"/></a:majorFont>' +
   '<a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/>' +
-  '<a:font script="Deva" typeface="Mangal"/><a:font script="Arab" typeface="Arial"/>' +
+  '<a:font script="Deva" typeface="Mangal"/><a:font script="Arab" typeface="Times New Roman"/>' +
   '<a:font script="Jpan" typeface="Yu Gothic"/><a:font script="Hans" typeface="DengXian"/></a:minorFont>' +
   '</a:fontScheme>' +
   '<a:fmtScheme name="Office"><a:fillStyleLst>' +
@@ -115,8 +115,28 @@ function masterPh(
 export const DEFAULT_MASTER =
   `${XML_DECL}<p:sldMaster ${NSDECL}><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree>` +
   GROUP_PROPS +
-  masterPh(2, 'Title Placeholder 1', 'title', null, 838200, 365125, 10515600, 1325563, 'Click to edit Master title style') +
-  masterPh(3, 'Text Placeholder 2', 'body', 1, 838200, 1825625, 10515600, 4351338, 'Click to edit Master text styles') +
+  masterPh(
+    2,
+    'Title Placeholder 1',
+    'title',
+    null,
+    838200,
+    365125,
+    10515600,
+    1325563,
+    'Click to edit Master title style',
+  ) +
+  masterPh(
+    3,
+    'Text Placeholder 2',
+    'body',
+    1,
+    838200,
+    1825625,
+    10515600,
+    4351338,
+    'Click to edit Master text styles',
+  ) +
   masterPh(4, 'Date Placeholder 3', 'dt', 10, 838200, 6356350, 2743200, 365125, '') +
   masterPh(5, 'Footer Placeholder 4', 'ftr', 11, 4038600, 6356350, 4114800, 365125, '') +
   masterPh(6, 'Slide Number Placeholder 5', 'sldNum', 12, 8610600, 6356350, 2743200, 365125, '') +
@@ -127,9 +147,18 @@ export const DEFAULT_MASTER =
   '<a:lvl1pPr algn="l" defTabSz="914400" rtl="0" eaLnBrk="1" latinLnBrk="0" hangingPunct="1"><a:lnSpc><a:spcPct val="90000"/></a:lnSpc><a:spcBef><a:spcPct val="0"/></a:spcBef><a:buNone/>' +
   `<a:defRPr sz="4400" kern="1200">${tx1}<a:latin typeface="+mj-lt"/><a:ea typeface="+mj-ea"/><a:cs typeface="+mj-cs"/></a:defRPr></a:lvl1pPr>` +
   '</p:titleStyle><p:bodyStyle>' +
-  lvl(1, 2800, '+mn-lt', BULLET, 228600).replace('marL="228600"', 'marL="228600" indent="-228600"') +
-  lvl(2, 2400, '+mn-lt', BULLET, 685800).replace('marL="685800"', 'marL="685800" indent="-228600"') +
-  lvl(3, 2000, '+mn-lt', BULLET, 1143000).replace('marL="1143000"', 'marL="1143000" indent="-228600"') +
+  lvl(1, 2800, '+mn-lt', BULLET, 228600).replace(
+    'marL="228600"',
+    'marL="228600" indent="-228600"',
+  ) +
+  lvl(2, 2400, '+mn-lt', BULLET, 685800).replace(
+    'marL="685800"',
+    'marL="685800" indent="-228600"',
+  ) +
+  lvl(3, 2000, '+mn-lt', BULLET, 1143000).replace(
+    'marL="1143000"',
+    'marL="1143000" indent="-228600"',
+  ) +
   '</p:bodyStyle><p:otherStyle><a:defPPr><a:defRPr lang="en-US"/></a:defPPr>' +
   lvl(1, 1800, '+mn-lt', '', 0) +
   '</p:otherStyle></p:txStyles></p:sldMaster>';
@@ -208,15 +237,32 @@ export function buildDeck(spec: DeckSpec): Uint8Array {
   const slideIds = spec.slides
     .map((_, i) => `<p:sldId id="${256 + i}" r:id="rIdSlide${i + 1}"/>`)
     .join('');
-  const sldIdLst = `<p:sldIdLst>${slideIds}</p:sldIdLst>`;
-  put('ppt/presentation.xml', (spec.presentation ?? defaultPresentation)(sldIdLst), `${CT}.presentationml.presentation.main+xml`);
-  addRel('ppt/presentation.xml', rel('rIdMaster', `${REL}/slideMaster`, 'slideMasters/slideMaster1.xml'));
+  const notesIdLst = hasNotes
+    ? '<p:notesMasterIdLst><p:notesMasterId r:id="rIdNotesMaster"/></p:notesMasterIdLst>'
+    : '';
+  // notesMasterIdLst precedes sldIdLst in presentation.xml, so it travels with it.
+  const sldIdLst = `${notesIdLst}<p:sldIdLst>${slideIds}</p:sldIdLst>`;
+  put(
+    'ppt/presentation.xml',
+    (spec.presentation ?? defaultPresentation)(sldIdLst),
+    `${CT}.presentationml.presentation.main+xml`,
+  );
+  addRel(
+    'ppt/presentation.xml',
+    rel('rIdMaster', `${REL}/slideMaster`, 'slideMasters/slideMaster1.xml'),
+  );
   addRel('ppt/presentation.xml', rel('rIdTheme', `${REL}/theme`, 'theme/theme1.xml'));
   spec.slides.forEach((_, i) =>
-    addRel('ppt/presentation.xml', rel(`rIdSlide${i + 1}`, `${REL}/slide`, `slides/slide${i + 1}.xml`)),
+    addRel(
+      'ppt/presentation.xml',
+      rel(`rIdSlide${i + 1}`, `${REL}/slide`, `slides/slide${i + 1}.xml`),
+    ),
   );
   if (hasNotes) {
-    addRel('ppt/presentation.xml', rel('rIdNotesMaster', `${REL}/notesMaster`, 'notesMasters/notesMaster1.xml'));
+    addRel(
+      'ppt/presentation.xml',
+      rel('rIdNotesMaster', `${REL}/notesMaster`, 'notesMasters/notesMaster1.xml'),
+    );
   }
   if (spec.tableStyles !== undefined) {
     addRel('ppt/presentation.xml', rel('rIdTableStyles', `${REL}/tableStyles`, 'tableStyles.xml'));
@@ -230,9 +276,15 @@ export function buildDeck(spec: DeckSpec): Uint8Array {
   );
   put('ppt/slideMasters/slideMaster1.xml', master, `${CT}.presentationml.slideMaster+xml`);
   layouts.forEach((_, i) =>
-    addRel('ppt/slideMasters/slideMaster1.xml', rel(`rId${i + 1}`, `${REL}/slideLayout`, `../slideLayouts/slideLayout${i + 1}.xml`)),
+    addRel(
+      'ppt/slideMasters/slideMaster1.xml',
+      rel(`rId${i + 1}`, `${REL}/slideLayout`, `../slideLayouts/slideLayout${i + 1}.xml`),
+    ),
   );
-  addRel('ppt/slideMasters/slideMaster1.xml', rel(`rId${layouts.length + 1}`, `${REL}/theme`, '../theme/theme1.xml'));
+  addRel(
+    'ppt/slideMasters/slideMaster1.xml',
+    rel(`rId${layouts.length + 1}`, `${REL}/theme`, '../theme/theme1.xml'),
+  );
   if (!spec.omitTheme) put('ppt/theme/theme1.xml', spec.theme ?? DEFAULT_THEME, `${CT}.theme+xml`);
 
   // layouts
@@ -255,7 +307,10 @@ export function buildDeck(spec: DeckSpec): Uint8Array {
     const n = i + 1;
     const name = `ppt/slides/slide${n}.xml`;
     put(name, s.xml, `${CT}.presentationml.slide+xml`);
-    addRel(name, rel('rId1', `${REL}/slideLayout`, `../slideLayouts/slideLayout${(s.layout ?? 0) + 1}.xml`));
+    addRel(
+      name,
+      rel('rId1', `${REL}/slideLayout`, `../slideLayouts/slideLayout${(s.layout ?? 0) + 1}.xml`),
+    );
     if (s.notes !== undefined) {
       const nn = `ppt/notesSlides/notesSlide${n}.xml`;
       put(nn, s.notes, `${CT}.presentationml.notesSlide+xml`);
@@ -272,7 +327,10 @@ export function buildDeck(spec: DeckSpec): Uint8Array {
     put(name, p.xml, p.contentType);
     if (p.relFrom !== undefined) {
       extra++;
-      addRel(p.relFrom.replace(/^\//, ''), rel(`rIdExtra${extra}`, p.relType ?? `${REL}/custom`, `/${name}`));
+      addRel(
+        p.relFrom.replace(/^\//, ''),
+        rel(`rIdExtra${extra}`, p.relType ?? `${REL}/custom`, `/${name}`),
+      );
     }
   }
 
@@ -293,8 +351,9 @@ export function buildDeck(spec: DeckSpec): Uint8Array {
   );
 
   const order = ['[Content_Types].xml', '_rels/.rels'];
-  const entries: WriteEntry[] = [...order, ...[...files.keys()].filter((k) => !order.includes(k))].map(
-    (k) => deflateEntry(k, enc.encode(files.get(k)!)),
-  );
+  const entries: WriteEntry[] = [
+    ...order,
+    ...[...files.keys()].filter((k) => !order.includes(k)),
+  ].map((k) => deflateEntry(k, enc.encode(files.get(k)!)));
   return writeZip(entries);
 }
