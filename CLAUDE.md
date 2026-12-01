@@ -33,6 +33,7 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 - Nothing on the user's machine: all code lives in this GitHub repo; work happens in Claude Code cloud sessions.
 - Process (Superpowers skills): brainstorm → design doc approved → writing-plans → test-driven implementation → verification → code review.
 - One build step at a time; plan first and wait for user approval; tests first, shown passing before "done".
+- **Speed (user, 2026-12-02):** many tools to build this week. Group several tools per step; one short combined design+plan doc; few large build chunks; tests + CI on every push; one final whole-branch review instead of per-task reviews. Ask the user only when the answer changes what gets built.
 - Branches: push work-in-progress to the session's `claude/*` branch (containers are ephemeral). `main` only via PR after the user tests and agrees.
 - Conventional commits; CI (lint, typecheck, test, build) must be green.
 - Keep answers short.
