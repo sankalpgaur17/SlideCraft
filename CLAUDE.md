@@ -40,9 +40,10 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 ## Status
 
 - Step 1 (`pptx-core` reader/writer) complete on branch `claude/laughing-gauss-lr6lbc`: per-task reviews + final whole-branch review done, all findings fixed. 136 tests passing, ~99% line coverage, CI green. Merged to `main` via PR #1 on 2026-11-30.
-- Step 2 (document model + inheritance resolver) complete on branch `claude/laughing-gauss-lr6lbc`: 303 tests passing, 99.52% line coverage; awaiting final review + user approval for PR to main. Known gaps: non-placeholder text chain unverified against PowerPoint until step 7; text measurement/overflow later; table cell borders later.
+- Step 2 (document model + inheritance resolver) complete on branch `claude/laughing-gauss-lr6lbc`: 310 tests passing, 99.48% line coverage; per-task reviews + final whole-branch review done, all blocking findings fixed; awaiting user approval of PR to `main`. Known gaps: non-placeholder text chain unverified against PowerPoint until step 7; text measurement/overflow later; table cell borders later.
 - Known gaps (step 1): LibreOffice open-check deferred to step 7; Strict OOXML refused (`STRICT_OOXML`).
 - Follow-ups and build rulings: `docs/superpowers/plans/2026-11-30-pptx-core-step1-followups.md` (one item must be fixed before step 3).
+- Step 2 follow-ups and rulings: `docs/superpowers/plans/2026-12-01-document-model-resolver-followups.md` (three items to handle in step 3).
 
 ## Next step
 
