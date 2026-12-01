@@ -96,9 +96,17 @@ export function paragraphContext(deck: Deck, para: Paragraph): ParagraphContext 
   const def = pres.ns.child(pres.root, NS.P, 'defaultTextStyle');
   levels.push(...listStyleLevels(pres.ns, def, level, 'presentationDefault', main));
 
-  const bodyPr = txBody && ns.child(txBody, NS.A, 'bodyPr');
-  const norm = bodyPr && ns.child(bodyPr, NS.A, 'normAutofit');
-  const scale = norm ? Number(ns.attr(norm, 'fontScale')) : NaN;
+  // effective autofit: the shape's own bodyPr, else the placeholder chain's (table cells: their own)
+  let fontScale = 1;
+  if (parsed.cell) {
+    const bodyPr = txBody && ns.child(txBody, NS.A, 'bodyPr');
+    const norm = bodyPr && ns.child(bodyPr, NS.A, 'normAutofit');
+    const scale = norm ? Number(ns.attr(norm, 'fontScale')) : NaN;
+    if (Number.isFinite(scale)) fontScale = scale / 100000;
+  } else {
+    const fit = deck.resolveShape(shape.id).autofit.value;
+    if (fit?.type === 'normal') fontScale = fit.fontScale;
+  }
 
   return {
     slide,
@@ -109,7 +117,7 @@ export function paragraphContext(deck: Deck, para: Paragraph): ParagraphContext 
       map: deck.colourMapFor({ slide: slide.index }),
       warn: (w) => deck.warn(w),
     },
-    fontScale: Number.isFinite(scale) ? scale / 100000 : 1,
+    fontScale,
   };
 }
 

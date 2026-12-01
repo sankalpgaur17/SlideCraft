@@ -266,3 +266,60 @@ export interface ResolvedParagraph {
   readonly bullet: Resolved<Bullet>;
   readonly rtl: Resolved<boolean>;
 }
+
+// Geometry, fill, outline, autofit and background (step 2, task 6)
+
+export interface Bounds {
+  x: number;
+  y: number;
+  cx: number;
+  cy: number;
+}
+
+export interface LocalXfrm {
+  off: [number, number];
+  ext: [number, number];
+  chOff: [number, number] | null;
+  chExt: [number, number] | null;
+}
+
+export type Fill =
+  | { type: 'none' }
+  | { type: 'solid'; colour: ResolvedColour }
+  | {
+      type: 'gradient';
+      stops: readonly { pos: number; colour: ResolvedColour }[];
+      angle: number | null;
+    }
+  | { type: 'picture'; relId: string | null }
+  | { type: 'pattern'; preset: string; fg: ResolvedColour | null; bg: ResolvedColour | null }
+  | { type: 'group' };
+
+export interface Outline {
+  fill: Fill;
+  /** EMU. */
+  width: number | null;
+  dash: string | null;
+}
+
+export type Autofit =
+  | { type: 'none' }
+  | { type: 'normal'; fontScale: number; lineSpacingReduction: number }
+  | { type: 'shape' };
+
+export interface ResolvedShape {
+  readonly id: string;
+  /** Slide coordinates in EMU, group mapping applied (rotation of ancestors not applied). */
+  readonly bounds: Resolved<Bounds>;
+  /** The xfrm the bounds came from, before group mapping. */
+  readonly localXfrm: LocalXfrm | null;
+  /** Degrees, 0 to 360, own plus ancestors. */
+  readonly rotation: Resolved<number>;
+  readonly flipH: boolean;
+  readonly flipV: boolean;
+  /** An ancestor group is rotated or flipped, so the bounds exclude that transform. */
+  readonly groupTransformed: boolean;
+  readonly fill: Resolved<Fill>;
+  readonly outline: Resolved<Outline>;
+  readonly autofit: Resolved<Autofit>;
+}

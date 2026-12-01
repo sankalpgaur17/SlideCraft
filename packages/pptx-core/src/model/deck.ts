@@ -10,13 +10,17 @@ import { findPlaceholderChain } from './placeholders.js';
 import type { PlaceholderChain } from './placeholders.js';
 import { paragraphContext, runInput } from './text-chain.js';
 import type { ParagraphContext } from './text-chain.js';
+import { resolveShapeModel, resolveSlideBackground } from './shape-resolve.js';
 import { resolveParagraphProps, resolveRunProps } from './text.js';
 import type {
   ColourMap,
   DeckWarning,
   Paragraph,
   ResolvedParagraph,
+  Fill,
+  Resolved,
   ResolvedRun,
+  ResolvedShape,
   Run,
   Section,
   Shape,
@@ -59,6 +63,8 @@ export class Deck {
   private readonly paraContexts = new Map<string, ParagraphContext>();
   private readonly runCache = new Map<string, ResolvedRun>();
   private readonly paraCache = new Map<string, ResolvedParagraph>();
+  private readonly shapeCache = new Map<string, ResolvedShape>();
+  private readonly bgCache = new Map<number, Resolved<Fill>>();
 
   /** @internal use loadDeck */
   constructor(pkg: PptxPackage) {
@@ -249,6 +255,31 @@ export class Deck {
     const resolved = resolveParagraphProps(id, para.level, ctx.levels, ctx.env);
     this.paraCache.set(id, resolved);
     return resolved;
+  }
+
+  /** Resolved geometry, fill, outline and autofit of a shape (cached, frozen). */
+  resolveShape(id: string): ResolvedShape {
+    let hit = this.shapeCache.get(id);
+    if (!hit) {
+      hit = resolveShapeModel(this, this.getShape(id));
+      this.shapeCache.set(id, hit);
+    }
+    return hit;
+  }
+
+  /** Resolved background of a slide (1-based index; cached, frozen). */
+  resolveBackground(slideIndex: number): Resolved<Fill> {
+    let hit = this.bgCache.get(slideIndex);
+    if (!hit) {
+      const slide = this.slides[slideIndex - 1];
+      if (!slide)
+        throw new PptxError(ErrorCode.MODEL_ID_NOT_FOUND, `No slide with index ${slideIndex}`, {
+          id: String(slideIndex),
+        });
+      hit = resolveSlideBackground(this, slide);
+      this.bgCache.set(slideIndex, hit);
+    }
+    return hit;
   }
 
   private paragraphCtx(para: Paragraph): ParagraphContext {

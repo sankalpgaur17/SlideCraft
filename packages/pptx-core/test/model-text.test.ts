@@ -464,8 +464,8 @@ describe('resolveParagraph', () => {
     expect(para.spaceBefore).toEqual({ value: { unit: 'pt', value: 0 }, source: 'builtInDefault' });
     expect(para.rtl).toEqual({ value: false, source: 'builtInDefault' });
     expect(para.bullet).toEqual({ value: { type: 'none' }, source: 'builtInDefault' });
-    expect(para.indent.source).toBe('unknown');
-    expect(para.marginLeft.reason).toBeTruthy();
+    expect(para.indent).toEqual({ value: 0, source: 'builtInDefault' });
+    expect(para.marginLeft).toEqual({ value: 0, source: 'builtInDefault' });
   });
 
   it('resolves auto-numbered, picture and customised bullets', () => {

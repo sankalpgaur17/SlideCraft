@@ -57,9 +57,9 @@ export function listStyleLevels(
   return out;
 }
 
-const ok = <T>(value: T, source: Source, part?: string): Resolved<T> =>
+export const ok = <T>(value: T, source: Source, part?: string): Resolved<T> =>
   part === undefined ? { value, source } : { value, source, part };
-const unknown = <T>(reason: string, part?: string): Resolved<T> =>
+export const unknown = <T>(reason: string, part?: string): Resolved<T> =>
   part === undefined
     ? { value: undefined, source: 'unknown', reason }
     : { value: undefined, source: 'unknown', part, reason };
@@ -353,8 +353,9 @@ export function resolveParagraphProps(
     id,
     level,
     alignment: first(levels, pPrOf, str('algn'), ok('l', 'builtInDefault')),
-    indent: first(levels, pPrOf, emu('indent'), unknown<number>('no indent defined')),
-    marginLeft: first(levels, pPrOf, emu('marL'), unknown<number>('no left margin defined')),
+    // OOXML defines indent and marL as 0 when no level sets them
+    indent: first(levels, pPrOf, emu('indent'), ok(0, 'builtInDefault')),
+    marginLeft: first(levels, pPrOf, emu('marL'), ok(0, 'builtInDefault')),
     lineSpacing: first(
       levels,
       pPrOf,
