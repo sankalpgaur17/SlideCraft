@@ -115,8 +115,20 @@ export function undoStep(doc: XmlDocument, u: UndoStep, detail: Record<string, u
     return;
   }
   u.parent.children.splice(at, 1);
-  if (u.parent.children.length === 0) u.parent.selfClosing = u.selfClosing;
+  if (u.parent.children.length === 0)
+    u.parent.selfClosing = firstSelfClosing.get(u.parent) ?? u.selfClosing;
 }
+
+/**
+ * `selfClosing` of a parent before its first recorded insertion, so that undoing insertions in
+ * any order restores `<a:rPr/>` rather than the state at a later insertion.
+ */
+const firstSelfClosing = new WeakMap<XmlElement, boolean>();
+
+const recordInsert = (parent: XmlElement, child: XmlElement): UndoStep => {
+  if (!firstSelfClosing.has(parent)) firstSelfClosing.set(parent, parent.selfClosing);
+  return { kind: 'insert', parent, child, selfClosing: parent.selfClosing };
+};
 
 /** A new empty element in the namespace of `parent`, using the prefix `parent` itself uses. */
 function newChild(parent: XmlElement, local: string, attrs: Array<[string, string]>): XmlElement {
@@ -132,7 +144,7 @@ function insertOrdered(
   child: XmlElement,
   order: Map<string, number>,
 ): UndoStep {
-  const step: UndoStep = { kind: 'insert', parent, child, selfClosing: parent.selfClosing };
+  const step = recordInsert(parent, child);
   const rank = order.get(child.name.slice(child.name.indexOf(':') + 1))!;
   const at = parent.children.findIndex((c) => {
     if (c.type !== 'element') return false;
@@ -233,7 +245,7 @@ function applyRunFont(
     const created = newChild(r, 'rPr', []);
     created.children.push(newChild(r, SLOT_LOCAL[op.slot], [['typeface', op.typeface]]));
     created.selfClosing = false;
-    undo = { kind: 'insert', parent: r, child: created, selfClosing: r.selfClosing };
+    undo = recordInsert(r, created);
     r.children.unshift(created);
     r.selfClosing = false;
   }

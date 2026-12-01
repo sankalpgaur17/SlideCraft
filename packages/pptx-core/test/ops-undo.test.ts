@@ -162,3 +162,16 @@ describe('undo when a later change is an ancestor of an earlier one', () => {
     }
   });
 });
+
+describe('self-closing parents after out-of-order undo', () => {
+  it('two inserts into a self-closing rPr, undone earliest first, restore the original bytes', () => {
+    const deck = deckOf(box(2, txBody(`<a:p>${run('x', '<a:rPr lang="en-US"/>')}</a:p>`)));
+    const original = snapshot(deck);
+    const edit = beginEdit(deck);
+    edit.apply([ref('s1-2/p0/r0', 'Arial')]);
+    edit.apply([ref('s1-2/p0/r0', 'MS Gothic', 'eastAsian')]);
+    expect(edit.undo('c1')).toEqual(['c1']);
+    expect(edit.undo('c2')).toEqual(['c2']);
+    expect(snapshot(deck)).toEqual(original);
+  });
+});

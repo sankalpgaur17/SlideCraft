@@ -63,9 +63,9 @@ function withTimeout(provider: AiProvider, ms: number): AiProvider {
       const timeout = new Promise<never>((_, reject) => {
         timer = timers.setTimeout(() => reject(new Error(`AI call timed out after ${ms} ms`)), ms);
       });
-      return Promise.race([provider.complete(req), timeout]).finally(() =>
-        timers.clearTimeout(timer),
-      );
+      // start the call inside the chain so a synchronous throw still clears the timer
+      const call = Promise.resolve().then(() => provider.complete(req));
+      return Promise.race([call, timeout]).finally(() => timers.clearTimeout(timer));
     },
   };
 }

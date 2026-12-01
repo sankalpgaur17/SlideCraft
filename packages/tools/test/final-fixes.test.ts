@@ -230,3 +230,25 @@ describe('AI timeout (final review item 4)', () => {
     });
   });
 });
+
+describe('AI provider throwing synchronously', () => {
+  it('gives the rules-only result with a note and no unhandled rejection', async () => {
+    const ai = {
+      complete: (): Promise<AiResponse> => {
+        throw new Error('sync boom');
+      },
+    };
+    const input = bytesOf([
+      titlePh(para(run('Hello title'))) +
+        bodyPh(para(run(ENGLISH, SZ18))) +
+        box(para(run(LABEL, ' sz="2200" b="1"')), 5000000),
+    ]);
+    const choice = { heading: 'Georgia', body: 'Verdana' };
+    const result = await fixFonts(input, { choice, ai, aiTimeoutMs: 30 });
+    const rulesOnly = await fixFonts(input, { choice });
+    expect(result.bytes).toEqual(rulesOnly.bytes);
+    expect(result.report.aiNotes.join(' ')).toContain('sync boom');
+    // let any leaked timer fire before the test ends
+    await new Promise((r) => setTimeout(r, 60));
+  });
+});
