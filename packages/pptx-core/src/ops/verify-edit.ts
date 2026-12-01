@@ -271,8 +271,11 @@ export function verifyEdit(
   let pb: PptxPackage;
   try {
     pb = openPackage(output);
-    const integrity = verifyPackage(output, verifyPackage(original));
-    for (const p of integrity.problems)
+    const baseline = verifyPackage(original);
+    const known = new Set(baseline.problems.map((p) => `${p.code}|${p.part}|${p.detail}`));
+    const integrity = verifyPackage(output, baseline);
+    // problems the original already had are not caused by the edit
+    for (const p of integrity.problems.filter((x) => !known.has(`${x.code}|${x.part}|${x.detail}`)))
       diffs.push({ kind: 'integrity', where: p.part ?? '', detail: `${p.code}: ${p.detail}` });
   } catch (e) {
     if (!(e instanceof PptxError)) throw e;

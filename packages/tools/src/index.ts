@@ -9,3 +9,9 @@ export {
   SELECTABLE_FONTS,
   SYMBOL_FONTS,
 } from './font-fixer/fonts.js';
+export { planFontFix } from './font-fixer/plan.js';
+export type { FontFixPlan, UnsureItem } from './font-fixer/plan.js';
+export { fixFonts } from './font-fixer/fix.js';
+export type { FixFontsOptions, FontFixResult } from './font-fixer/fix.js';
+export type { AiProvider, AiRequest, AiResponse, JsonSchema, Usage } from './ai/provider.js';
+export type { ReviewFinding } from './ai/review.js';

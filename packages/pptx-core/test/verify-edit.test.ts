@@ -160,6 +160,12 @@ describe('verifyEdit', () => {
     expect(report.differences[0]!.kind).toBe('integrity');
   });
 
+  it('ignores integrity problems the original already had', () => {
+    const original = buildDeck({ slides: [{ xml: slideXml(BASE) }], omitLayoutPart: [0] });
+    const report = verifyEdit(original, writePackage(openPackage(original)), ALL);
+    expect(report.differences).toEqual([]);
+  });
+
   it('reports parts added or removed', () => {
     const original = deckBytes(BASE);
     const out = buildDeck({
