@@ -58,6 +58,8 @@ describe('parseTheme', () => {
     const deck = deckWith(undefined, true);
     expect(deck.themeFor(deck.masterParts[0]!)).toBeNull();
     expect(deck.warnings.filter((w) => w.code === 'MISSING_THEME')).toHaveLength(1);
+    expect(deck.warnings.filter((w) => w.code === 'BAD_REFERENCE')).toEqual([]);
+    expect(deck.warnings.filter((w) => w.part === deck.masterParts[0])).toHaveLength(1);
   });
 
   it('parses the theme of every corpus deck', async () => {

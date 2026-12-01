@@ -340,7 +340,7 @@ export class Deck {
 
   /**
    * @internal Theme of a slide master (cached), or null when the master has no usable theme.
-   * The MISSING_THEME warning is raised at load time, so none is added here.
+   * A missing theme part yields only the load-time MISSING_THEME warning, never a second one here.
    */
   themeFor(masterPart: string): Theme | null {
     const hit = this.themes.get(masterPart);
@@ -348,7 +348,7 @@ export class Deck {
     const pkg = this.pkg;
     const rel = pkg.relationships(masterPart).find((r) => r.type === REL_TYPE.theme);
     const tp = rel ? pkg.resolve(masterPart, rel) : null;
-    const theme = tp !== null && this.softXml(tp) ? parseTheme(pkg, tp) : null;
+    const theme = tp !== null && pkg.hasPart(tp) && this.softXml(tp) ? parseTheme(pkg, tp) : null;
     this.themes.set(masterPart, theme);
     return theme;
   }
