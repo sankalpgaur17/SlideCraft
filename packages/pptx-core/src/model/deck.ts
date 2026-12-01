@@ -6,10 +6,17 @@ import type { SlideModel } from './shapes.js';
 import { notesBodyText, buildSections, readPresentation, REL_TYPE } from './presentation.js';
 import { NS, nsView } from './ns.js';
 import { parseTheme } from './theme.js';
+import { findPlaceholderChain } from './placeholders.js';
+import type { PlaceholderChain } from './placeholders.js';
+import { paragraphContext, runInput } from './text-chain.js';
+import type { ParagraphContext } from './text-chain.js';
+import { resolveParagraphProps, resolveRunProps } from './text.js';
 import type {
   ColourMap,
   DeckWarning,
   Paragraph,
+  ResolvedParagraph,
+  ResolvedRun,
   Run,
   Section,
   Shape,
@@ -47,6 +54,11 @@ export class Deck {
   private readonly _warnings: DeckWarning[] = [];
   private readonly warnKeys = new Set<string>();
   private readonly themes = new Map<string, Theme | null>();
+  private readonly partModels = new Map<string, SlideModel>();
+  private readonly phChains = new WeakMap<Shape, PlaceholderChain>();
+  private readonly paraContexts = new Map<string, ParagraphContext>();
+  private readonly runCache = new Map<string, ResolvedRun>();
+  private readonly paraCache = new Map<string, ResolvedParagraph>();
 
   /** @internal use loadDeck */
   constructor(pkg: PptxPackage) {
@@ -215,6 +227,62 @@ export class Deck {
       throw new PptxError(ErrorCode.MODEL_ID_NOT_FOUND, `No model object with id "${id}"`, { id });
     }
     return found;
+  }
+
+  /** Resolved text properties of a run (cached, frozen). */
+  resolveRun(id: string): ResolvedRun {
+    const hit = this.runCache.get(id);
+    if (hit) return hit;
+    const run = this.getRun(id);
+    const ctx = this.paragraphCtx(this.getParagraph(id.slice(0, id.lastIndexOf('/'))));
+    const resolved = resolveRunProps(runInput(this, ctx, run), ctx.env);
+    this.runCache.set(id, resolved);
+    return resolved;
+  }
+
+  /** Resolved paragraph properties (cached, frozen). */
+  resolveParagraph(id: string): ResolvedParagraph {
+    const hit = this.paraCache.get(id);
+    if (hit) return hit;
+    const para = this.getParagraph(id);
+    const ctx = this.paragraphCtx(para);
+    const resolved = resolveParagraphProps(id, para.level, ctx.levels, ctx.env);
+    this.paraCache.set(id, resolved);
+    return resolved;
+  }
+
+  private paragraphCtx(para: Paragraph): ParagraphContext {
+    let ctx = this.paraContexts.get(para.id);
+    if (!ctx) {
+      ctx = paragraphContext(this, para);
+      this.paraContexts.set(para.id, ctx);
+    }
+    return ctx;
+  }
+
+  /** @internal Shape tree of a layout or master part (parsed once, cached). */
+  partShapes(part: string): readonly Shape[] {
+    let m = this.partModels.get(part);
+    if (!m) {
+      m = parseSlideModel(this.pkg, 0, part, (w) => this.warn(w));
+      this.partModels.set(part, m);
+    }
+    return m.shapes;
+  }
+
+  /** @internal Layout and master placeholders a slide placeholder inherits from (cached). */
+  placeholderChain(shape: Shape): PlaceholderChain {
+    let chain = this.phChains.get(shape);
+    if (!chain) {
+      chain = findPlaceholderChain(
+        shape,
+        this.slides[shape.slideIndex - 1]!,
+        (p) => this.partShapes(p),
+        (w) => this.warn(w),
+      );
+      this.phChains.set(shape, chain);
+    }
+    return chain;
   }
 
   /**

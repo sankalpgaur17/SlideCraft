@@ -200,3 +200,69 @@ export interface Theme {
 
 /** Colour-map slot to scheme colour, e.g. 'tx1' to 'dk1'. */
 export type ColourMap = ReadonlyMap<string, string>;
+
+// Text resolution (step 2, task 5)
+
+export type Script =
+  'Latn' | 'Deva' | 'Arab' | 'Hebr' | 'Hans' | 'Hant' | 'Jpan' | 'Hang' | 'Thai' | 'other';
+
+export interface ResolvedRun {
+  readonly id: string;
+  readonly text: string;
+  /** Dominant script of the run's text (neutral-only text reports 'Latn'). */
+  readonly script: Script;
+  readonly mixedScript: boolean;
+  readonly fonts: {
+    readonly latin: Resolved<string>;
+    readonly eastAsian: Resolved<string>;
+    readonly complexScript: Resolved<string>;
+    readonly symbol: Resolved<string>;
+  };
+  /** The typeface PowerPoint uses for this run's script. */
+  readonly effectiveFont: Resolved<string>;
+  /** Points. */
+  readonly size: Resolved<number>;
+  /** Points after `normAutofit@fontScale`; undefined when the size is unknown. */
+  readonly renderedSize: number | undefined;
+  readonly bold: Resolved<boolean>;
+  readonly italic: Resolved<boolean>;
+  readonly underline: Resolved<string>;
+  readonly strike: Resolved<string>;
+  readonly caps: Resolved<'none' | 'small' | 'all'>;
+  /** Fraction (0.3 = 30% superscript). */
+  readonly baseline: Resolved<number>;
+  readonly colour: Resolved<ResolvedColour>;
+  readonly highlight: Resolved<ResolvedColour | null>;
+  readonly lang: Resolved<string>;
+  /** Hyperlink target (External targets verbatim, internal ones as part names). */
+  readonly hyperlink: string | null;
+}
+
+export type Spacing = { unit: 'pct' | 'pt'; value: number };
+
+export type Bullet =
+  | { type: 'none' }
+  | {
+      type: 'char';
+      char: string;
+      font: string | null;
+      colour: ResolvedColour | null;
+      sizePct: number | null;
+    }
+  | { type: 'autoNumber'; scheme: string; startAt: number }
+  | { type: 'picture' };
+
+export interface ResolvedParagraph {
+  readonly id: string;
+  readonly level: number;
+  readonly alignment: Resolved<string>;
+  /** EMU. */
+  readonly indent: Resolved<number>;
+  /** EMU. */
+  readonly marginLeft: Resolved<number>;
+  readonly lineSpacing: Resolved<Spacing>;
+  readonly spaceBefore: Resolved<Spacing>;
+  readonly spaceAfter: Resolved<Spacing>;
+  readonly bullet: Resolved<Bullet>;
+  readonly rtl: Resolved<boolean>;
+}

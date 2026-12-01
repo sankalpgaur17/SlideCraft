@@ -116,6 +116,9 @@ const KNOWN_TRANSFORMS = new Set([
   'invGamma',
 ]);
 
+/** Transforms that take no `val` attribute. */
+const VALUELESS = new Set(['comp', 'inv', 'gray', 'gamma', 'invGamma']);
+
 function applyTransform(rgb: Rgb, alpha: number, t: ColourTransform): [Rgb, number] {
   const v = t.val ?? 0;
   const f = v / 100000;
@@ -217,6 +220,7 @@ export function resolveColour(
     warn({ code: 'BAD_REFERENCE', ...(part ? { part } : {}), detail });
     return undefined;
   };
+  if (ns.uri(el) !== NS.A) return bad(`Not a DrawingML colour element: ${el.name}`);
   const num = (name: string): number => {
     const n = Number(ns.attr(el, name));
     return Number.isFinite(n) ? n : 0;
@@ -294,6 +298,14 @@ export function resolveColour(
         detail: `Unknown colour transform "${name}"`,
       });
       return undefined;
+    }
+    if (t.val === null && !VALUELESS.has(name)) {
+      warn({
+        code: 'UNKNOWN_COLOUR_TRANSFORM',
+        ...(part ? { part } : {}),
+        detail: `Colour transform "${name}" has no usable val; ignored`,
+      });
+      continue;
     }
     transforms.push(t);
     [rgb, alpha] = applyTransform(rgb, alpha, t);

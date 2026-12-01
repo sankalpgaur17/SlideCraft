@@ -173,7 +173,27 @@ describe('resolveColour', () => {
       'FFFFFF',
     );
     expect(t('<a:gamma/><a:invGamma/>', '808080')).toBe('808080');
-    expect(t('<a:lumMod/>', 'FF0000')).toBe('000000');
+  });
+
+  it('warns and ignores transforms missing a required val', () => {
+    for (const name of ['lumMod', 'lumOff', 'tint', 'shade', 'alpha', 'satMod', 'hueOff', 'red']) {
+      const res = run(`<a:srgbClr val="FF0000"><a:${name}/></a:srgbClr>`);
+      expect(res.c?.rgb).toBe('FF0000');
+      expect(res.c?.alpha).toBe(1);
+      expect(res.c?.transforms).toEqual([]);
+      expect(res.warnings.map((w) => w.code)).toEqual(['UNKNOWN_COLOUR_TRANSFORM']);
+    }
+    const bad = run('<a:srgbClr val="FF0000"><a:lumMod val="abc"/></a:srgbClr>');
+    expect(bad.c?.rgb).toBe('FF0000');
+    expect(bad.warnings[0]?.code).toBe('UNKNOWN_COLOUR_TRANSFORM');
+    // valueless transforms still apply
+    expect(run('<a:srgbClr val="FF0000"><a:inv/></a:srgbClr>').warnings).toEqual([]);
+  });
+
+  it('rejects colour elements outside the DrawingML namespace', () => {
+    const res = run('<x:srgbClr xmlns:x="urn:example" val="FF0000"/>');
+    expect(res.c).toBeUndefined();
+    expect(res.warnings[0]?.code).toBe('BAD_REFERENCE');
   });
 
   it('exposes the preset table lookup', () => {
