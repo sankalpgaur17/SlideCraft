@@ -114,16 +114,86 @@ describe('table style resolution', () => {
 
   it('warns for an unknown table style and yields no fill', () => {
     const deck = deckFor(styled('firstRow="1"', '{00000000-0000-0000-0000-000000000000}'));
-    expect(deck.resolveCellFill('s1-2/c0,0').value).toEqual({ type: 'none' });
-    expect(deck.resolveRun('s1-2/c0,0/p0/r0').bold.source).toBe('builtInDefault');
+    const reason =
+      'table style {00000000-0000-0000-0000-000000000000} not defined in deck (possibly built-in)';
+    expect(deck.resolveCellFill('s1-2/c0,0')).toEqual({
+      value: undefined,
+      source: 'unknown',
+      reason,
+    });
+    const run = deck.resolveRun('s1-2/c0,0/p0/r0');
+    for (const leaf of [run.bold, run.italic, run.colour, run.fonts.latin])
+      expect(leaf).toMatchObject({ value: undefined, source: 'unknown', reason });
     expect(deck.warnings.some((w) => w.code === 'TABLE_STYLE_MISSING')).toBe(true);
+  });
+
+  it('lets explicit cell and run properties win over a missing table style', () => {
+    const deck = deckFor(styled('firstRow="1"', '{00000000-0000-0000-0000-000000000000}'), {
+      '0,0': '<a:tcPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:tcPr>',
+    });
+    expect(deck.resolveCellFill('s1-2/c0,0')).toMatchObject({ source: 'shape' });
+    const loaded = loadDeck(
+      openPackage(
+        buildDeck({
+          slides: [
+            {
+              xml: tableSlide(rows4, styled('firstRow="1"', '{AB}')).replace(
+                '<a:rPr lang="en-US"/>',
+                '<a:rPr lang="en-US" b="1"><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill><a:latin typeface="Arial"/></a:rPr>',
+              ),
+            },
+          ],
+          tableStyles: TABLE_STYLES,
+        }),
+      ),
+    );
+    const run = loaded.resolveRun('s1-2/c0,0/p0/r0');
+    expect(run.bold).toMatchObject({ value: true, source: 'run' });
+    expect(run.colour.value?.rgb).toBe('00FF00');
+    expect(run.fonts.latin).toMatchObject({ value: 'Arial', source: 'run' });
+    expect(run.italic.source).toBe('unknown');
+  });
+
+  it('reads explicit typefaces from tcTxStyle/a:font', () => {
+    const styles = TABLE_STYLES.replace(
+      '<a:firstRow><a:tcTxStyle b="on"><a:fontRef idx="minor"><a:prstClr val="black"/></a:fontRef>',
+      '<a:firstRow><a:tcTxStyle b="on"><a:font><a:latin typeface="Verdana"/><a:ea typeface="MS Gothic"/></a:font>',
+    );
+    expect(styles).not.toBe(TABLE_STYLES);
+    const deck = loadDeck(
+      openPackage(
+        buildDeck({
+          slides: [{ xml: tableSlide(rows4, styled('firstRow="1"')) }],
+          tableStyles: styles,
+        }),
+      ),
+    );
+    const run = deck.resolveRun('s1-2/c0,0/p0/r0');
+    expect(run.fonts.latin).toMatchObject({ value: 'Verdana', source: 'tableStyle' });
+    expect(run.fonts.eastAsian).toMatchObject({ value: 'MS Gothic', source: 'tableStyle' });
+  });
+
+  it('survives a corrupt tableStyles part with a warning', () => {
+    const deck = loadDeck(
+      openPackage(
+        buildDeck({
+          slides: [{ xml: tableSlide(rows4, styled('firstRow="1"')) }],
+          tableStyles: '<a:tblStyleLst><unclosed>',
+        }),
+      ),
+    );
+    expect(() => deck.resolveCellFill('s1-2/c0,0')).not.toThrow();
+    expect(() => deck.resolveRun('s1-2/c0,0/p0/r0')).not.toThrow();
+    expect(
+      deck.warnings.some((w) => w.code === 'BAD_REFERENCE' && /XML_MALFORMED/.test(w.detail)),
+    ).toBe(true);
   });
 
   it('warns when the deck has no tableStyles part', () => {
     const deck = loadDeck(
       openPackage(buildDeck({ slides: [{ xml: tableSlide(rows4, styled('firstRow="1"')) }] })),
     );
-    expect(deck.resolveCellFill('s1-2/c0,0').value).toEqual({ type: 'none' });
+    expect(deck.resolveCellFill('s1-2/c0,0').source).toBe('unknown');
     expect(deck.warnings.map((w) => w.code)).toContain('TABLE_STYLE_MISSING');
   });
 

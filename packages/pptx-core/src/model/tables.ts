@@ -26,6 +26,8 @@ interface TableInfo {
   bandRow: boolean;
   bandCol: boolean;
   style: StyleDef | null;
+  /** Set when the cell's table names a style id that tableStyles.xml does not define. */
+  missingStyle: string | null;
 }
 
 const on = (v: string | undefined): boolean => v === '1' || v === 'true' || v === 'on';
@@ -40,7 +42,8 @@ function styleList(deck: Deck): { ns: NsView; part: string; byId: Map<string, Xm
     const rel = deck.pkg.relationships(main).find((r) => r.type === REL_TYPE.tableStyles);
     const part = rel ? deck.pkg.resolve(main, rel) : null;
     if (part === null || !deck.pkg.hasPart(part)) return null;
-    const doc = deck.pkg.getXml(part);
+    const doc = deck.softXml(part);
+    if (!doc) return null;
     const ns = nsView(doc);
     const byId = new Map<string, XmlElement>();
     for (const st of ns.children(doc.root, NS.A, 'tblStyle')) {
@@ -73,6 +76,7 @@ function tableOf(deck: Deck, shape: Shape): TableInfo | null {
     const idEl = pr && ns.child(pr, NS.A, 'tableStyleId');
     const id = idEl ? ns.text(idEl).trim() : '';
     let style: StyleDef | null = null;
+    let missingStyle: string | null = null;
     if (id !== '') {
       const list = styleList(deck);
       const st = list?.byId.get(id.toLowerCase());
@@ -80,12 +84,14 @@ function tableOf(deck: Deck, shape: Shape): TableInfo | null {
         const parts = new Map<string, XmlElement>();
         for (const c of list.ns.children(st, NS.A)) parts.set(list.ns.local(c), c);
         style = { ns: list.ns, part: list.part, parts };
-      } else
+      } else {
+        missingStyle = `table style ${id} not defined in deck (possibly built-in)`;
         deck.warn({
           code: 'TABLE_STYLE_MISSING',
           part: slide.partName,
           detail: `Table style ${id} is not defined in the deck's tableStyles part`,
         });
+      }
     }
     info = {
       rows: model.rows,
@@ -99,6 +105,7 @@ function tableOf(deck: Deck, shape: Shape): TableInfo | null {
       bandRow: flag('bandRow'),
       bandCol: flag('bandCol'),
       style,
+      missingStyle,
     };
   }
   tables.set(shape, info);
@@ -112,6 +119,7 @@ function appliedParts(t: TableInfo, row: number, col: number): string[] {
   const isLastRow = lastRow && row === t.rows - 1;
   const isFirstCol = firstCol && col === 0;
   const isLastCol = lastCol && col === t.cols - 1;
+  // precedence unverified against PowerPoint (pairs: bandV/bandH, firstCol/lastCol, firstRow/lastRow)
   const out = ['wholeTbl'];
   // banding counts data rows/columns only (not header or total)
   if (t.bandCol && !isFirstCol && !isLastCol)
@@ -150,6 +158,19 @@ function stylePartsFor(
  * style part, highest precedence first (`b`/`i` attributes, theme font, colour).
  */
 export function cellTextLevels(deck: Deck, shape: Shape, row: number, col: number): TextLevel[] {
+  const t = tableOf(deck, shape);
+  if (t?.missingStyle) {
+    // the style is unavailable: hide the lower layers for the properties it would set
+    const ns = nsView(deck.pkg.getXml(deck.slides[shape.slideIndex - 1]!.partName));
+    return [
+      {
+        source: 'tableStyle',
+        part: deck.slides[shape.slideIndex - 1]!.partName,
+        ns,
+        unknownReason: t.missingStyle,
+      },
+    ];
+  }
   const sp = stylePartsFor(deck, shape, row, col);
   if (!sp) return [];
   const { style } = sp;
@@ -159,7 +180,8 @@ export function cellTextLevels(deck: Deck, shape: Shape, row: number, col: numbe
     const tx = ns.child(part, NS.A, 'tcTxStyle');
     if (!tx) continue;
     const base = { source: 'tableStyle', part: style.part, ns } as const;
-    out.push({ ...base, rPr: tx });
+    const fontEl = ns.child(tx, NS.A, 'font');
+    out.push({ ...base, rPr: tx, ...(fontEl ? { fontHolder: fontEl } : {}) });
     const fontRef = ns.child(tx, NS.A, 'fontRef');
     const idx = fontRef && ns.attr(fontRef, 'idx');
     const direct = ns.children(tx, NS.A).some((c) => ns.local(c).endsWith('Clr'));
@@ -223,5 +245,7 @@ export function resolveCellFillOf(deck: Deck, cellId: string): Resolved<Fill> {
       return deepFreeze(r.value === undefined ? r : ok(r.value, 'tableStyle', partName));
     }
   }
+  const missing = tableOf(deck, shape)?.missingStyle;
+  if (missing) return deepFreeze(unknown<Fill>(missing));
   return deepFreeze(ok<Fill>({ type: 'none' }, 'builtInDefault'));
 }

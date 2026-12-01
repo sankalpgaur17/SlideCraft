@@ -24,9 +24,10 @@ export interface ParagraphContext {
 const lstStyleOf = (ns: NsView, txBody: XmlElement | undefined): XmlElement | undefined =>
   txBody && ns.child(txBody, NS.A, 'lstStyle');
 
-function partView(deck: Deck, part: string): { ns: NsView; root: XmlElement } {
-  const doc = deck.pkg.getXml(part);
-  return { ns: nsView(doc), root: doc.root };
+/** View of a non-slide part; null (with a warning) when it cannot be read. */
+function partView(deck: Deck, part: string): { ns: NsView; root: XmlElement } | null {
+  const doc = deck.softXml(part);
+  return doc ? { ns: nsView(doc), root: doc.root } : null;
 }
 
 /** `p:txBody` of a shape from any part (slide, layout, master). */
@@ -40,7 +41,7 @@ export function paragraphContext(deck: Deck, para: Paragraph): ParagraphContext 
   const parsed = parseId(para.id)!; // the paragraph was found by id, so the id parses
   const slide = deck.slides[parsed.slideIndex - 1]!;
   const shape = deck.getShape(`s${parsed.slideIndex}-${parsed.shapeKey}`);
-  const { ns } = partView(deck, slide.partName);
+  const ns = nsView(deck.pkg.getXml(slide.partName));
   const slidePart = slide.partName;
   const shapeEl = elementOf.get(shape)!;
 
@@ -63,20 +64,21 @@ export function paragraphContext(deck: Deck, para: Paragraph): ParagraphContext 
   if (ph) {
     const { layout, master } = deck.placeholderChain(shape);
     if (layout && slide.layoutPart) {
-      const v = partView(deck, slide.layoutPart).ns;
-      const lst = lstStyleOf(v, shapeTxBody(v, layout));
-      levels.push(...listStyleLevels(v, lst, level, 'layout', slide.layoutPart));
+      const v = partView(deck, slide.layoutPart)?.ns;
+      const lst = v && lstStyleOf(v, shapeTxBody(v, layout));
+      if (v) levels.push(...listStyleLevels(v, lst, level, 'layout', slide.layoutPart));
     }
     if (master && slide.masterPart) {
-      const v = partView(deck, slide.masterPart).ns;
-      const lst = lstStyleOf(v, shapeTxBody(v, master));
-      levels.push(...listStyleLevels(v, lst, level, 'master', slide.masterPart));
+      const v = partView(deck, slide.masterPart)?.ns;
+      const lst = v && lstStyleOf(v, shapeTxBody(v, master));
+      if (v) levels.push(...listStyleLevels(v, lst, level, 'master', slide.masterPart));
     }
     if (slide.masterPart) {
       const m = partView(deck, slide.masterPart);
-      const tx = m.ns.child(m.root, NS.P, 'txStyles');
-      const list = tx && m.ns.child(tx, NS.P, masterStyleFor(ph.type));
-      levels.push(...listStyleLevels(m.ns, list, level, 'masterTextStyle', slide.masterPart));
+      const tx = m && m.ns.child(m.root, NS.P, 'txStyles');
+      const list = (m && tx && m.ns.child(tx, NS.P, masterStyleFor(ph.type))) || undefined;
+      if (m)
+        levels.push(...listStyleLevels(m.ns, list, level, 'masterTextStyle', slide.masterPart));
     }
   } else if (!parsed.cell) {
     // chain unverified against PowerPoint (spec §4.9-3)
@@ -100,8 +102,8 @@ export function paragraphContext(deck: Deck, para: Paragraph): ParagraphContext 
 
   const main = deck.pkg.mainPart;
   const pres = partView(deck, main);
-  const def = pres.ns.child(pres.root, NS.P, 'defaultTextStyle');
-  levels.push(...listStyleLevels(pres.ns, def, level, 'presentationDefault', main));
+  const def = (pres && pres.ns.child(pres.root, NS.P, 'defaultTextStyle')) || undefined;
+  if (pres) levels.push(...listStyleLevels(pres.ns, def, level, 'presentationDefault', main));
 
   // effective autofit: the shape's own bodyPr, else the placeholder chain's (table cells: their own)
   let fontScale = 1;

@@ -197,7 +197,11 @@ describe('resolveRun', () => {
     expect(run.script).toBe('Deva');
     expect(run.mixedScript).toBe(true);
     expect(run.effectiveFont).toMatchObject({ value: 'Mangal', source: 'theme' });
-    expect(run.fonts.complexScript).toMatchObject({ value: '', source: 'theme' });
+    expect(run.fonts.complexScript).toMatchObject({
+      value: undefined,
+      source: 'unknown',
+      reason: 'theme minor cs typeface is empty',
+    });
   });
 
   it('resolves Arabic runs in rtl paragraphs', () => {

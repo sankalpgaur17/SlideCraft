@@ -27,6 +27,13 @@ export interface TextLevel {
   pPr?: XmlElement | undefined;
   /** Run-properties element: `a:rPr` or a list level's `a:defRPr`. */
   rPr?: XmlElement | undefined;
+  /** Element holding `a:latin`/`a:ea`/`a:cs` when it is not `rPr` itself (`a:tcTxStyle/a:font`). */
+  fontHolder?: XmlElement;
+  /**
+   * Barrier: the style layer that should sit here is unavailable (e.g. an undefined table
+   * style). Colour, bold, italic and fonts resolve to `unknown` with this reason.
+   */
+  unknownReason?: string;
   /** `p:style/a:fontRef`: theme font collection (null for `idx="none"`); the element holds its colour. */
   fontRef?: { collection: 'major' | 'minor' | null; el: XmlElement };
 }
@@ -70,8 +77,10 @@ function first<T>(
   el: (lv: TextLevel) => XmlElement | undefined,
   pick: (ns: NsView, e: XmlElement) => T | undefined,
   fallback: Resolved<T>,
+  blockable = false,
 ): Resolved<T> {
   for (const lv of levels) {
+    if (blockable && lv.unknownReason) return unknown(lv.unknownReason);
     const e = el(lv);
     if (!e) continue;
     const v = pick(lv.ns, e);
@@ -121,10 +130,13 @@ function themeFont(
   part?: string,
 ): FontResult {
   if (!theme) return { res: unknown('theme not available for font reference'), collection: null };
-  return {
-    res: ok(theme[collection][SLOT_KEY[slot]], source, part ?? theme.part),
-    collection,
-  };
+  const face = theme[collection][SLOT_KEY[slot]];
+  if (face === '')
+    return {
+      res: unknown(`theme ${collection} ${slot} typeface is empty`, part ?? theme.part),
+      collection,
+    };
+  return { res: ok(face, source, part ?? theme.part), collection };
 }
 
 /** Resolves a typeface, mapping `+mj-lt`-style references to the theme (source `theme`). */
@@ -136,11 +148,13 @@ function typeface(raw: string, lv: TextLevel, theme: Theme | null): FontResult {
 
 function resolveFont(levels: readonly TextLevel[], slot: Slot, theme: Theme | null): FontResult {
   for (const lv of levels) {
+    if (lv.unknownReason) return { res: unknown(lv.unknownReason), collection: null };
     if (lv.fontRef) {
       if (slot === 'sym' || lv.fontRef.collection === null) continue;
       return themeFont(theme, lv.fontRef.collection, slot, lv.source, lv.part);
     }
-    const c = lv.rPr && lv.ns.child(lv.rPr, NS.A, slot);
+    const holder = lv.fontHolder ?? lv.rPr;
+    const c = holder && lv.ns.child(holder, NS.A, slot);
     const raw = c && lv.ns.attr(c, 'typeface');
     if (raw) return typeface(raw, lv, theme);
   }
@@ -162,7 +176,8 @@ const SCRIPT_SLOT: Record<Script, Exclude<Slot, 'sym'>> = {
 };
 
 function effectiveFont(f: FontResult, script: Script, theme: Theme | null): Resolved<string> {
-  if (f.res.value === undefined || f.res.value !== '') return f.res;
+  // only an empty theme slot (collection kept, no value) falls back to the script font
+  if (f.res.value !== undefined || !f.collection || !theme) return f.res;
   const scriptFont =
     theme && f.collection && script !== 'Latn' && script !== 'other'
       ? theme[f.collection].scripts.get(script)
@@ -187,6 +202,7 @@ function colourIn(
 
 function resolveTextColour(levels: readonly TextLevel[], env: TextEnv): Resolved<ResolvedColour> {
   for (const lv of levels) {
+    if (lv.unknownReason) return unknown(lv.unknownReason);
     if (lv.fontRef) {
       const { el } = lv.fontRef;
       if (lv.ns.children(el).some((c) => isColourElement(lv.ns, c))) return colourIn(el, lv, env);
@@ -258,8 +274,8 @@ export function resolveRunProps(input: RunInput, env: TextEnv): ResolvedRun {
     effectiveFont: effectiveFont(chosen, script, theme),
     size,
     renderedSize: size.value === undefined ? undefined : size.value * input.fontScale,
-    bold: first(levels, rPrOf, (ns, e) => bool(ns, e, 'b'), ok(false, 'builtInDefault')),
-    italic: first(levels, rPrOf, (ns, e) => bool(ns, e, 'i'), ok(false, 'builtInDefault')),
+    bold: first(levels, rPrOf, (ns, e) => bool(ns, e, 'b'), ok(false, 'builtInDefault'), true),
+    italic: first(levels, rPrOf, (ns, e) => bool(ns, e, 'i'), ok(false, 'builtInDefault'), true),
     underline: first(levels, rPrOf, str('u'), ok('none', 'builtInDefault')),
     strike: first(levels, rPrOf, str('strike'), ok('noStrike', 'builtInDefault')),
     caps: first(

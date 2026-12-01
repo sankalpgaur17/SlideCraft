@@ -137,9 +137,11 @@ export function resolveSlideBackground(deck: Deck, slide: Slide): Resolved<Fill>
   const roots: ShapeLevel[] = [
     levelOf(deck, 'shape', slide.partName, deck.pkg.getXml(slide.partName).root),
   ];
-  if (slide.layoutPart)
-    roots.push(levelOf(deck, 'layout', slide.layoutPart, deck.pkg.getXml(slide.layoutPart).root));
-  if (slide.masterPart)
-    roots.push(levelOf(deck, 'master', slide.masterPart, deck.pkg.getXml(slide.masterPart).root));
+  const layoutDoc = slide.layoutPart ? deck.softXml(slide.layoutPart) : null;
+  if (slide.layoutPart && layoutDoc)
+    roots.push(levelOf(deck, 'layout', slide.layoutPart, layoutDoc.root));
+  const masterDoc = slide.masterPart ? deck.softXml(slide.masterPart) : null;
+  if (slide.masterPart && masterDoc)
+    roots.push(levelOf(deck, 'master', slide.masterPart, masterDoc.root));
   return deepFreeze(resolveBackgroundFill(roots, fillEnv(deck, slide)));
 }

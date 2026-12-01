@@ -1,4 +1,5 @@
 import { ErrorCode, PptxError } from '../errors.js';
+import type { XmlDocument } from '../xml/tree.js';
 import type { PptxPackage } from '../package.js';
 import { parseId } from './ids.js';
 import { parseSlideModel } from './shapes.js';
@@ -59,6 +60,7 @@ export class Deck {
   private readonly _warnings: DeckWarning[] = [];
   private readonly warnKeys = new Set<string>();
   private readonly themes = new Map<string, Theme | null>();
+  private readonly colourMaps = new Map<string, ColourMap>();
   private readonly partModels = new Map<string, SlideModel>();
   private readonly phChains = new WeakMap<Shape, PlaceholderChain>();
   private readonly paraContexts = new Map<string, ParagraphContext>();
@@ -307,7 +309,15 @@ export class Deck {
   partShapes(part: string): readonly Shape[] {
     let m = this.partModels.get(part);
     if (!m) {
-      m = parseSlideModel(this.pkg, 0, part, (w) => this.warn(w));
+      m = this.softXml(part)
+        ? parseSlideModel(this.pkg, 0, part, (w) => this.warn(w))
+        : {
+            shapes: [],
+            skipped: [],
+            shapeById: new Map(),
+            paragraphById: new Map(),
+            runById: new Map(),
+          };
       this.partModels.set(part, m);
     }
     return m.shapes;
@@ -338,7 +348,7 @@ export class Deck {
     const pkg = this.pkg;
     const rel = pkg.relationships(masterPart).find((r) => r.type === REL_TYPE.theme);
     const tp = rel ? pkg.resolve(masterPart, rel) : null;
-    const theme = tp !== null && pkg.hasPart(tp) ? parseTheme(pkg, tp) : null;
+    const theme = tp !== null && this.softXml(tp) ? parseTheme(pkg, tp) : null;
     this.themes.set(masterPart, theme);
     return theme;
   }
@@ -348,6 +358,23 @@ export class Deck {
    * the master's p:clrMap, replaced by the layout's, then the slide's overrideClrMapping when present.
    */
   colourMapFor(target: { slide: number } | { layout: string } | { master: string }): ColourMap {
+    const key =
+      'slide' in target
+        ? `s${target.slide}`
+        : 'layout' in target
+          ? `l${target.layout}`
+          : `m${target.master}`;
+    let cached = this.colourMaps.get(key);
+    if (!cached) {
+      cached = this.buildColourMap(target);
+      this.colourMaps.set(key, cached);
+    }
+    return cached;
+  }
+
+  private buildColourMap(
+    target: { slide: number } | { layout: string } | { master: string },
+  ): ColourMap {
     let master: string | null = null;
     let layout: string | null = null;
     let slidePart: string | null = null;
@@ -364,17 +391,18 @@ export class Deck {
     } else master = target.master;
 
     const map = new Map<string, string>(DEFAULT_COLOUR_MAP);
-    if (master !== null && this.pkg.hasPart(master)) {
-      const doc = this.pkg.getXml(master);
-      const ns = nsView(doc);
-      const el = ns.child(doc.root, NS.P, 'clrMap');
+    const masterDoc = master === null ? null : this.softXml(master);
+    if (masterDoc) {
+      const ns = nsView(masterDoc);
+      const el = ns.child(masterDoc.root, NS.P, 'clrMap');
       if (el)
         for (const [k, v] of el.attrs)
           if (k !== 'xmlns' && !k.startsWith('xmlns:') && !k.includes(':')) map.set(k, v);
     }
     for (const part of [layout, slidePart]) {
       if (part === null || !this.pkg.hasPart(part)) continue;
-      const doc = this.pkg.getXml(part);
+      const doc = part === slidePart ? this.pkg.getXml(part) : this.softXml(part);
+      if (!doc) continue;
       const ns = nsView(doc);
       const ovr = ns.child(doc.root, NS.P, 'clrMapOvr');
       const over = ovr ? ns.child(ovr, NS.A, 'overrideClrMapping') : undefined;
@@ -389,6 +417,24 @@ export class Deck {
     const rel = this.pkg.relationships(layout).find((r) => r.type === REL_TYPE.slideMaster);
     const mp = rel ? this.pkg.resolve(layout, rel) : null;
     return mp !== null && this.pkg.hasPart(mp) ? mp : null;
+  }
+
+  /**
+   * @internal XML of a non-slide part (theme, layout, master, tableStyles): null, with one
+   * BAD_REFERENCE warning, when the part is missing or cannot be parsed.
+   */
+  softXml(part: string): XmlDocument | null {
+    try {
+      return this.pkg.getXml(part);
+    } catch (e) {
+      if (!(e instanceof PptxError)) throw e;
+      this.warn({
+        code: 'BAD_REFERENCE',
+        part,
+        detail: `Part cannot be read (${e.code}); treated as missing`,
+      });
+      return null;
+    }
   }
 
   /** @internal Adds a warning unless an identical one exists. */
