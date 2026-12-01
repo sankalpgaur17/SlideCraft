@@ -1,7 +1,20 @@
+import { ErrorCode, PptxError } from '../errors.js';
 import type { PptxPackage } from '../package.js';
+import { parseId } from './ids.js';
+import { parseSlideModel } from './shapes.js';
+import type { SlideModel } from './shapes.js';
 import { notesBodyText, buildSections, readPresentation, REL_TYPE } from './presentation.js';
 import { nsView } from './ns.js';
-import type { DeckWarning, Section, Shape, SkippedItem, Slide, SlideSize } from './types.js';
+import type {
+  DeckWarning,
+  Paragraph,
+  Run,
+  Section,
+  Shape,
+  SkippedItem,
+  Slide,
+  SlideSize,
+} from './types.js';
 
 export class Deck {
   readonly slideSize: SlideSize;
@@ -159,8 +172,30 @@ export class Deck {
   /** Parses every slide, so every skipped item is known. */
   get skipped(): readonly SkippedItem[] {
     const out: SkippedItem[] = [];
-    for (const s of this.slides) void s.shapes;
+    for (const s of this.slides) out.push(...(s as SlideImpl).model().skipped);
     return out;
+  }
+
+  getShape(id: string): Shape {
+    return this.lookup(id, (m) => m.shapeById.get(id));
+  }
+
+  getParagraph(id: string): Paragraph {
+    return this.lookup(id, (m) => m.paragraphById.get(id));
+  }
+
+  getRun(id: string): Run {
+    return this.lookup(id, (m) => m.runById.get(id));
+  }
+
+  private lookup<T>(id: string, get: (m: SlideModel) => T | undefined): T {
+    const parsed = parseId(id);
+    const slide = parsed ? this.slides[parsed.slideIndex - 1] : undefined;
+    const found = slide ? get((slide as SlideImpl).model()) : undefined;
+    if (found === undefined) {
+      throw new PptxError(ErrorCode.MODEL_ID_NOT_FOUND, `No model object with id "${id}"`, { id });
+    }
+    return found;
   }
 
   /** @internal Adds a warning unless an identical one exists. */
@@ -173,7 +208,7 @@ export class Deck {
 }
 
 class SlideImpl implements Slide {
-  private _shapes: readonly Shape[] | undefined;
+  private _model: SlideModel | undefined;
   private _notes: string | null | undefined;
 
   constructor(
@@ -192,9 +227,13 @@ class SlideImpl implements Slide {
   }
 
   get shapes(): readonly Shape[] {
-    // Task 3 parses the shape tree here.
-    this._shapes ??= [];
-    return this._shapes;
+    return this.model().shapes;
+  }
+
+  /** @internal Parses the shape tree on first access. */
+  model(): SlideModel {
+    this._model ??= parseSlideModel(this.deck.pkg, this.index, this.partName);
+    return this._model;
   }
 
   get notesText(): string | null {

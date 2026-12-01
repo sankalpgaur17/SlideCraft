@@ -38,20 +38,89 @@ export interface DeckWarning {
   detail: string;
 }
 
-/** Filled in by Task 3. */
-export type ShapeKind = string;
-/** Filled in by Task 3. */
+export type ShapeKind =
+  | 'shape'
+  | 'picture'
+  | 'group'
+  | 'connector'
+  | 'table'
+  | 'chart'
+  | 'smartart'
+  | 'ole'
+  | 'media'
+  | 'unknown';
+
+export type PlaceholderType =
+  | 'title'
+  | 'ctrTitle'
+  | 'subTitle'
+  | 'body'
+  | 'obj'
+  | 'dt'
+  | 'ftr'
+  | 'sldNum'
+  | 'hdr'
+  | 'pic'
+  | 'chart'
+  | 'tbl'
+  | 'clipArt'
+  | 'dgm'
+  | 'media'
+  | 'sldImg';
+
+export interface Placeholder {
+  type: PlaceholderType;
+  idx: number | null;
+  sz: string | null;
+  orient: string | null;
+}
+
 export interface Run {
   readonly id: string;
+  readonly kind: 'text' | 'field' | 'break';
+  readonly text: string;
+  readonly fieldType: string | null;
 }
-/** Filled in by Task 3. */
+
 export interface Paragraph {
   readonly id: string;
+  readonly level: number;
+  readonly runs: readonly Run[];
 }
-/** Filled in by Task 3. */
+
+export interface TableCell {
+  readonly id: string;
+  readonly row: number;
+  readonly col: number;
+  readonly gridSpan: number;
+  readonly rowSpan: number;
+  readonly hMerge: boolean;
+  readonly vMerge: boolean;
+  readonly paragraphs: readonly Paragraph[];
+}
+
+export interface TableModel {
+  readonly rows: number;
+  readonly cols: number;
+  readonly cells: readonly TableCell[];
+}
+
 export interface Shape {
   readonly id: string;
+  readonly nvId: number;
+  readonly slideIndex: number;
   readonly kind: ShapeKind;
+  readonly name: string;
+  readonly altText: string | null;
+  readonly altTitle: string | null;
+  readonly hidden: boolean;
+  readonly placeholder: Placeholder | null;
+  readonly parentId: string | null;
+  readonly children: readonly Shape[];
+  readonly paragraphs: readonly Paragraph[];
+  readonly table: TableModel | null;
+  readonly chartPart: string | null;
+  readonly alternateContent: boolean;
 }
 
 export interface SkippedItem {

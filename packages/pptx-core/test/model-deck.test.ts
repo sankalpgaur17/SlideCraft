@@ -24,7 +24,7 @@ describe('loadDeck', () => {
       expect(s.notesText).not.toBeNull();
       expect(s.layoutPart).not.toBeNull();
       expect(s.masterPart).not.toBeNull();
-      expect(s.shapes).toEqual([]);
+      expect(s.shapes.length).toBeGreaterThan(0);
     }
     expect(deck.slides[2]!.notesText).toContain('Speaker notes for slide');
     expect(deck.masterParts.length).toBeGreaterThan(0);
