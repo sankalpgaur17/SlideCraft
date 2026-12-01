@@ -47,7 +47,7 @@ function colourIn(
   );
 }
 
-const fillChild = (ns: NsView, parent: XmlElement | undefined): XmlElement | undefined =>
+export const fillChild = (ns: NsView, parent: XmlElement | undefined): XmlElement | undefined =>
   parent && ns.children(parent).find((c) => FILLS.has(ns.local(c)));
 
 /** Reads one fill element; undefined when its colour cannot be resolved. */
@@ -134,6 +134,16 @@ function styleFill(env: FillEnv, ref: StyleRef, part: string, what: string): Res
   }
   const f = readFill(env.themeNs, el, env, ref.phClr);
   return f ? ok(f, 'shapeStyle', part) : unknown(`${what} colour could not be resolved`, part);
+}
+
+/** Resolves an `a:fillRef` (theme fill style plus phClr colour) for a non-shape owner. */
+export function resolveFillRef(
+  ns: NsView,
+  ref: XmlElement,
+  env: FillEnv,
+  part: string,
+): Resolved<Fill> {
+  return styleFill(env, readRef(ns, ref, env), part, 'fillRef');
 }
 
 /** Fill element of a shape element (`p:pic` keeps its fill in `p:blipFill`). */

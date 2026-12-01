@@ -27,15 +27,16 @@ function charScript(cp: number, cjk: Script): Script | null {
 /**
  * Spec §4.5: per-character Unicode-block rules; the dominant script is the one with the most
  * characters (ties go to the first seen). Han characters follow the run language
- * (zh-TW/zh-HK → Hant, ja → Jpan, otherwise Hans). Text without letters reports 'Latn'.
+ * (ja or any kana in the run → Jpan, zh-TW/HK/MO/Hant → Hant, otherwise Hans). Text without letters reports 'Latn'.
  */
 export function detectScript(
   text: string,
   lang: string | undefined,
 ): { script: Script; mixed: boolean } {
   const l = (lang ?? '').toLowerCase();
-  const cjk: Script =
-    l.startsWith('zh-tw') || l.startsWith('zh-hk') ? 'Hant' : l.startsWith('ja') ? 'Jpan' : 'Hans';
+  const hant = ['zh-tw', 'zh-hk', 'zh-hant', 'zh-mo'].some((p) => l.startsWith(p));
+  const kana = /[\u3040-\u30ff]/.test(text);
+  const cjk: Script = l.startsWith('ja') || kana ? 'Jpan' : hant ? 'Hant' : 'Hans';
   const counts = new Map<Script, number>();
   for (const ch of text) {
     const s = charScript(ch.codePointAt(0)!, cjk);

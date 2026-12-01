@@ -11,6 +11,7 @@ import type { PlaceholderChain } from './placeholders.js';
 import { paragraphContext, runInput } from './text-chain.js';
 import type { ParagraphContext } from './text-chain.js';
 import { resolveShapeModel, resolveSlideBackground } from './shape-resolve.js';
+import { resolveCellFillOf } from './tables.js';
 import { resolveParagraphProps, resolveRunProps } from './text.js';
 import type {
   ColourMap,
@@ -64,6 +65,7 @@ export class Deck {
   private readonly runCache = new Map<string, ResolvedRun>();
   private readonly paraCache = new Map<string, ResolvedParagraph>();
   private readonly shapeCache = new Map<string, ResolvedShape>();
+  private readonly cellFillCache = new Map<string, Resolved<Fill>>();
   private readonly bgCache = new Map<number, Resolved<Fill>>();
 
   /** @internal use loadDeck */
@@ -278,6 +280,16 @@ export class Deck {
         });
       hit = resolveSlideBackground(this, slide);
       this.bgCache.set(slideIndex, hit);
+    }
+    return hit;
+  }
+
+  /** Resolved fill of a table cell (`s1-4/c0,1`; cached, frozen). */
+  resolveCellFill(cellId: string): Resolved<Fill> {
+    let hit = this.cellFillCache.get(cellId);
+    if (!hit) {
+      hit = resolveCellFillOf(this, cellId);
+      this.cellFillCache.set(cellId, hit);
     }
     return hit;
   }

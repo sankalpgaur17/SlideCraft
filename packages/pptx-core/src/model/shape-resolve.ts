@@ -9,7 +9,7 @@ import { elementOf } from './shapes.js';
 import { deepFreeze, ok, unknown } from './text.js';
 import type { Autofit, Bounds, Fill, Resolved, ResolvedShape, Shape, Slide } from './types.js';
 
-function fillEnv(deck: Deck, slide: Slide): FillEnv {
+export function fillEnv(deck: Deck, slide: Slide): FillEnv {
   const theme = slide.masterPart ? deck.themeFor(slide.masterPart) : null;
   return {
     theme,

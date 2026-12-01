@@ -6,6 +6,7 @@ import type { NsView } from './ns.js';
 import { masterStyleFor } from './placeholders.js';
 import { resolveAutofit } from './shape-resolve.js';
 import { elementOf } from './shapes.js';
+import { cellTextLevels } from './tables.js';
 import { listStyleLevels } from './text.js';
 import type { RunInput, TextEnv, TextLevel } from './text.js';
 import type { Paragraph, Run, Shape, Slide } from './types.js';
@@ -92,6 +93,11 @@ export function paragraphContext(deck: Deck, para: Paragraph): ParagraphContext 
     }
   }
 
+  if (parsed.cell) {
+    const [row, col] = parsed.cell;
+    levels.push(...cellTextLevels(deck, shape, row, col));
+  }
+
   const main = deck.pkg.mainPart;
   const pres = partView(deck, main);
   const def = pres.ns.child(pres.root, NS.P, 'defaultTextStyle');
@@ -134,6 +140,7 @@ export function runInput(deck: Deck, ctx: ParagraphContext, run: Run): RunInput 
     ],
     fontScale: ctx.fontScale,
     hyperlink: hyperlinkOf(deck, ctx, rPr),
+    hasHlinkClick: !!(rPr && ctx.ns.child(rPr, NS.A, 'hlinkClick')),
   };
 }
 

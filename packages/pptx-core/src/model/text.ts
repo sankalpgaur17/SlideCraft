@@ -1,6 +1,6 @@
-import type { XmlElement } from '../xml/tree.js';
+import type { XmlDocument, XmlElement } from '../xml/tree.js';
 import { isColourElement, resolveColour } from './colour.js';
-import { NS } from './ns.js';
+import { NS, nsView } from './ns.js';
 import type { NsView } from './ns.js';
 import { detectScript } from './script.js';
 import type {
@@ -138,7 +138,7 @@ function resolveFont(levels: readonly TextLevel[], slot: Slot, theme: Theme | nu
   for (const lv of levels) {
     if (lv.fontRef) {
       if (slot === 'sym' || lv.fontRef.collection === null) continue;
-      return themeFont(theme, lv.fontRef.collection, slot, 'shapeStyle', lv.part);
+      return themeFont(theme, lv.fontRef.collection, slot, lv.source, lv.part);
     }
     const c = lv.rPr && lv.ns.child(lv.rPr, NS.A, slot);
     const raw = c && lv.ns.attr(c, 'typeface');
@@ -210,7 +210,26 @@ export interface RunInput {
   levels: readonly TextLevel[];
   fontScale: number;
   hyperlink: string | null;
+  /** The run carries `a:hlinkClick` (even when its target does not resolve). */
+  hasHlinkClick?: boolean;
 }
+
+const HLINK_DOC: XmlDocument = {
+  prolog: '',
+  bom: false,
+  epilog: '',
+  root: {
+    type: 'element',
+    name: 'a:schemeClr',
+    attrs: [
+      ['xmlns:a', NS.A],
+      ['val', 'hlink'],
+    ],
+    children: [],
+    selfClosing: true,
+  },
+};
+const HLINK_VIEW = nsView(HLINK_DOC);
 
 const CAPS = new Set(['none', 'small', 'all']);
 
@@ -258,11 +277,27 @@ export function resolveRunProps(input: RunInput, env: TextEnv): ResolvedRun {
       (ns, e) => num(ns, e, 'baseline', 100000),
       ok(0, 'builtInDefault'),
     ),
-    colour: resolveTextColour(levels, env),
+    colour: runColour(input, env),
     highlight: highlightOf(levels, env),
     lang,
     hyperlink: input.hyperlink,
   });
+}
+
+/** Hyperlinked runs without an explicit run colour take the theme hyperlink colour. */
+function runColour(input: RunInput, env: TextEnv): Resolved<ResolvedColour> {
+  const run = input.levels[0];
+  const explicit =
+    run?.rPr && run.ns.children(run.rPr, NS.A).some((c) => FILLS.has(run.ns.local(c)));
+  if (input.hasHlinkClick && !explicit && env.theme) {
+    const c = resolveColour(
+      HLINK_DOC.root,
+      { ns: HLINK_VIEW, theme: env.theme, map: env.map },
+      env.warn,
+    );
+    if (c) return ok(c, 'theme', env.theme.part);
+  }
+  return resolveTextColour(input.levels, env);
 }
 
 function highlightOf(levels: readonly TextLevel[], env: TextEnv): Resolved<ResolvedColour | null> {
