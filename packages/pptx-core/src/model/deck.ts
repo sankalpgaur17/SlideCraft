@@ -17,6 +17,8 @@ import { paragraphContext, runInput } from './text-chain.js';
 import type { ParagraphContext } from './text-chain.js';
 import { resolveShapeModel, resolveSlideBackground } from './shape-resolve.js';
 import { resolveCellFillOf } from './tables.js';
+import { fontInheritorsOf, fontOriginOf } from './font-origin.js';
+import type { FontSlot, FontTarget } from '../ops/types.js';
 import { resolveParagraphProps, resolveRunProps } from './text.js';
 import type {
   ColourMap,
@@ -231,6 +233,25 @@ export class Deck {
     return resolved;
   }
 
+  /**
+   * The style level (or run) that defines the typeface of a run slot, or null when the font
+   * comes only from the theme (or is unknown behind a missing table style).
+   */
+  fontOrigin(runId: string, slot: FontSlot): FontTarget | null {
+    return fontOriginOf(this, runId, slot);
+  }
+
+  /** Run ids (all slides, document order) whose font origin for `slot` is `target` (cached). */
+  fontInheritors(target: FontTarget, slot: FontSlot): string[] {
+    const key = `${slot}|${JSON.stringify(target)}`;
+    let hit = this.cache.fontInheritors.get(key);
+    if (!hit) {
+      hit = fontInheritorsOf(this, target, slot);
+      this.cache.fontInheritors.set(key, hit);
+    }
+    return [...hit];
+  }
+
   /** Resolved paragraph properties (cached, frozen). */
   resolveParagraph(id: string): ResolvedParagraph {
     const hit = this.cache.paragraphs.get(id);
@@ -277,7 +298,8 @@ export class Deck {
     return hit;
   }
 
-  private paragraphCtx(para: Paragraph): ParagraphContext {
+  /** @internal */
+  paragraphCtx(para: Paragraph): ParagraphContext {
     let ctx = this.cache.paraContexts.get(para.id);
     if (!ctx) {
       ctx = paragraphContext(this, para);

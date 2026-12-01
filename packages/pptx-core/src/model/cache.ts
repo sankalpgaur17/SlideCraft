@@ -59,6 +59,7 @@ export class DeckCache {
   paragraphs = new Map<string, ResolvedParagraph>();
   shapes = new Map<string, ResolvedShape>();
   cellFills = new Map<string, Resolved<Fill>>();
+  fontInheritors = new Map<string, string[]>();
   backgrounds = new Map<number, Resolved<Fill>>();
   tables = new WeakMap<Shape, TableInfo | null>();
   /** `undefined`: not loaded yet; `null`: the deck has no usable table styles part. */
@@ -76,6 +77,7 @@ export class DeckCache {
     this.paragraphs = new Map();
     this.shapes = new Map();
     this.cellFills = new Map();
+    this.fontInheritors = new Map();
     this.backgrounds = new Map();
     this.tables = new WeakMap();
     this.styleList = undefined;

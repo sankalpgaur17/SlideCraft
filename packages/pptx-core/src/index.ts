@@ -43,3 +43,4 @@ export type {
   TableModel,
   WarningCode,
 } from './model/types.js';
+export type { FontSlot, FontTarget } from './ops/types.js';
