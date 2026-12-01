@@ -232,7 +232,9 @@ class SlideImpl implements Slide {
 
   /** @internal Parses the shape tree on first access. */
   model(): SlideModel {
-    this._model ??= parseSlideModel(this.deck.pkg, this.index, this.partName);
+    this._model ??= parseSlideModel(this.deck.pkg, this.index, this.partName, (w) =>
+      this.deck.warn(w),
+    );
     return this._model;
   }
 

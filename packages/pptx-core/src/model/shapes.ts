@@ -4,6 +4,7 @@ import { cellOwnerId, paragraphId, runId, shapeId } from './ids.js';
 import { NS, nsView } from './ns.js';
 import type { NsView } from './ns.js';
 import type {
+  DeckWarning,
   Paragraph,
   Placeholder,
   PlaceholderType,
@@ -53,6 +54,7 @@ export function parseSlideModel(
   pkg: PptxPackage,
   slideIndex: number,
   partName: string,
+  warn: (w: DeckWarning) => void = () => {},
 ): SlideModel {
   const doc = pkg.getXml(partName);
   const v = nsView(doc);
@@ -200,14 +202,23 @@ export function parseSlideModel(
   const chartPartOf = (gd: XmlElement | undefined): string | null => {
     const chart = gd && v.child(gd, NS.CHART, 'chart');
     const rId = chart && v.attr(chart, 'id', NS.R);
-    if (!rId) return null;
-    const rel = pkg.relationships(partName).find((r) => r.id === rId);
-    return rel ? pkg.resolve(partName, rel) : null;
+    const rel = rId ? pkg.relationships(partName).find((r) => r.id === rId) : undefined;
+    const target = rel ? pkg.resolve(partName, rel) : null;
+    if (target !== null && pkg.hasPart(target)) return target;
+    warn({
+      code: 'BAD_REFERENCE',
+      part: partName,
+      detail: rId
+        ? `Chart reference ${rId} does not point to an existing part`
+        : 'Chart frame has no relationship id',
+    });
+    return null;
   };
 
   const parseShape = (el: XmlElement, parentId: string | null, alt: boolean): Shape => {
     const nv = el.children.find(
-      (c): c is XmlElement => c.type === 'element' && v.local(c).startsWith('nv'),
+      (c): c is XmlElement =>
+        c.type === 'element' && v.uri(c) === NS.P && v.local(c).startsWith('nv'),
     );
     const cNvPr = nv && v.child(nv, NS.P, 'cNvPr');
     const nvPr = nv && v.child(nv, NS.P, 'nvPr');

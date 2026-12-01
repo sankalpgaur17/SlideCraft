@@ -204,6 +204,33 @@ describe('shape tree', () => {
     expect(deck.getParagraph('s1-2/c1,1/p0').runs[0]!.text).toBe('d');
   });
 
+  it('warns on dangling chart references', () => {
+    const chartFrame = (id: number, attrs: string) =>
+      `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="c"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"${attrs}/></a:graphicData></a:graphic></p:graphicFrame>`;
+    const deck = deckOf(chartFrame(2, ' r:id="rId99"') + chartFrame(3, ''));
+    expect(deck.warnings).toEqual([]);
+    const shapes = deck.slides[0]!.shapes;
+    expect(shapes.map((x) => x.chartPart)).toEqual([null, null]);
+    const w = deck.warnings.filter((x) => x.code === 'BAD_REFERENCE');
+    expect(w).toHaveLength(2);
+    expect(w[0]!.part).toBe(deck.slides[0]!.partName);
+    expect(w[0]!.detail).toContain('rId99');
+    deck.slides[0]!.shapes;
+    expect(deck.warnings).toHaveLength(2);
+  });
+
+  it('counts duplicate ids across nesting levels', () => {
+    const deck = deckOf(sp({ id: 5, name: 'a' }) + grp(9, sp({ id: 5, name: 'b' })));
+    const g = deck.slides[0]!.shapes[1]!;
+    expect(deck.slides[0]!.shapes[0]!.id).toBe('s1-5');
+    expect(g.children[0]!.id).toBe('s1-5~2');
+  });
+
+  it('uses the fallback when Requires mixes known and unknown prefixes', () => {
+    const shapes = deckOf(ac('p14 xyz')).slides[0]!.shapes;
+    expect(shapes[0]).toMatchObject({ kind: 'picture', name: 'fb' });
+  });
+
   it('is lazy and cached', () => {
     const deck = deckOf(sp({ id: 2, name: 'a' }));
     const s: readonly Shape[] = deck.slides[0]!.shapes;
