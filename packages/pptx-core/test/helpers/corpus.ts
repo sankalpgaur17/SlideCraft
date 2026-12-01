@@ -102,3 +102,22 @@ export function generateCorpus(): Promise<CorpusDeck[]> {
   memo ??= build();
   return memo;
 }
+
+/** A deck of `slides` slides, each with a title, six bullets and one text box (performance fixture). */
+export async function generateLargeDeck(slides: number): Promise<Uint8Array> {
+  const pres = new NewPres();
+  pres.layout = 'LAYOUT_16x9';
+  for (let i = 1; i <= slides; i++) {
+    const s = pres.addSlide();
+    s.addText(`Slide ${i} title`, { x: 0.5, y: 0.3, w: 9, h: 0.8, fontSize: 28, bold: true });
+    s.addText(
+      Array.from({ length: 6 }, (_, b) => ({
+        text: `Bullet ${b + 1} of slide ${i}`,
+        options: { bullet: true, breakLine: true },
+      })),
+      { x: 0.5, y: 1.2, w: 9, h: 3 },
+    );
+    s.addText(`Footer note ${i}`, { x: 0.5, y: 4.8, w: 5, h: 0.5, fontSize: 12 });
+  }
+  return write(pres);
+}
