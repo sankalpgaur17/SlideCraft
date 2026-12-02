@@ -90,6 +90,16 @@ export function removeOverride(ct: ContentTypes, partName: string): void {
   ct.overrides.delete(k);
 }
 
+/** Remove the Default for `ext` (case-insensitive). */
+export function removeDefault(ct: ContentTypes, ext: string): void {
+  const k = ext.toLowerCase();
+  ct.doc.root.children = ct.doc.root.children.filter(
+    (c) =>
+      !(c.type === 'element' && c.name === 'Default' && attr(c, 'Extension')?.toLowerCase() === k),
+  );
+  ct.defaults.delete(k);
+}
+
 /** Add a Default for `ext` unless one already exists. */
 export function ensureDefault(ct: ContentTypes, ext: string, type: string): void {
   const k = ext.toLowerCase();

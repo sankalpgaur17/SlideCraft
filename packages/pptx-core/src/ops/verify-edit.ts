@@ -25,7 +25,10 @@ export interface EditDifference {
     | 'text'
     | 'part'
     | 'font'
-    | 'property';
+    | 'property'
+    | 'notes'
+    | 'hidden'
+    | 'kind';
   /** Part name or model id. */
   where: string;
   detail: string;
@@ -121,7 +124,7 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-function compareParts(a: PptxPackage, b: PptxPackage): string[] {
+export function compareParts(a: PptxPackage, b: PptxPackage): string[] {
   const names = new Map<string, string>();
   for (const p of [...a.listParts(), ...b.listParts()]) names.set(p.toLowerCase(), p);
   const changed: string[] = [];
@@ -132,15 +135,24 @@ function compareParts(a: PptxPackage, b: PptxPackage): string[] {
   return changed;
 }
 
+/** How one slide of the original is compared with its counterpart in the output. */
+export interface SlideCompareOptions {
+  expectedFonts?: ReadonlyMap<string, Partial<Record<FontSlot, string>>>;
+  /** Original run ids whose `hyperlink` and `colour` may differ (their link was removed). */
+  linkMayChange?: (runId: string) => boolean;
+}
+
 function compareRun(
   diffs: EditDifference[],
   r0: Run,
+  idB: string,
   a: Deck,
   b: Deck,
   expected: Partial<Record<FontSlot, string>> | undefined,
+  linkMayChange: boolean,
 ): void {
   const x = a.resolveRun(r0.id);
-  const y = b.resolveRun(r0.id);
+  const y = b.resolveRun(idB);
   if (r0.kind !== 'break') {
     const before = fontView(x);
     const after = fontView(y);
@@ -160,20 +172,22 @@ function compareRun(
         detail: `symbol font ${show(x.fonts.symbol.value)} → ${show(y.fonts.symbol.value)}`,
       });
   }
-  for (const k of RUN_PROPS)
+  for (const k of RUN_PROPS) {
+    if (k === 'colour' && linkMayChange) continue;
     if (!same(x[k].value, y[k].value))
       diffs.push({
         kind: 'property',
         where: r0.id,
         detail: `${k} ${show(x[k].value)} → ${show(y[k].value)}`,
       });
+  }
   if (x.renderedSize !== y.renderedSize)
     diffs.push({
       kind: 'property',
       where: r0.id,
       detail: `renderedSize ${show(x.renderedSize)} → ${show(y.renderedSize)}`,
     });
-  if (x.hyperlink !== y.hyperlink)
+  if (x.hyperlink !== y.hyperlink && !linkMayChange)
     diffs.push({
       kind: 'property',
       where: r0.id,
@@ -181,19 +195,28 @@ function compareRun(
     });
 }
 
-function compareSlide(
+/** Model id `s{ia}-…` of the original as it reads on output slide `ib`. */
+const moveId = (id: string, ib: number): string => id.replace(/^s\d+-/, `s${ib}-`);
+const localId = (id: string): string => id.replace(/^s\d+-/, '');
+
+/**
+ * Compares original slide `ia` with output slide `ib`: shapes, paragraphs, runs, text and every
+ * resolved paragraph and run property. Counts shapes and runs of the original into `counts`.
+ */
+export function compareSlidePair(
   diffs: EditDifference[],
   a: Deck,
   b: Deck,
-  index: number,
-  exp: EditExpectations,
+  ia: number,
+  ib: number,
+  opts: SlideCompareOptions,
   counts: EditReport['counts'],
 ): void {
-  const fa = flatten(a, index);
-  const fb = flatten(b, index);
-  const where = `slide ${index}`;
+  const fa = flatten(a, ia);
+  const fb = flatten(b, ib);
+  const where = `slide ${ia}`;
   counts.shapes += fa.shapes.length;
-  const shapeSig = (f: Flat) => f.shapes.map((s) => `${s.id}:${s.kind}`).join(',');
+  const shapeSig = (f: Flat) => f.shapes.map((s) => `${localId(s.id)}:${s.kind}`).join(',');
   if (shapeSig(fa) !== shapeSig(fb)) {
     diffs.push({
       kind: 'shapes',
@@ -204,12 +227,12 @@ function compareSlide(
   }
   for (const s of fa.shapes) {
     const pa = fa.paragraphs.get(s.id)!;
-    const pb = fb.paragraphs.get(s.id)!;
+    const pb = fb.paragraphs.get(moveId(s.id, ib))!;
     counts.runs += pa.reduce((n, p) => n + p.runs.length, 0);
     if (
       !same(
-        pa.map((p) => p.id),
-        pb.map((p) => p.id),
+        pa.map((p) => localId(p.id)),
+        pb.map((p) => localId(p.id)),
       )
     ) {
       diffs.push({
@@ -221,13 +244,13 @@ function compareSlide(
     }
     pa.forEach((p, i) => {
       const q = pb[i]!;
-      const sig = (x: Paragraph) => x.runs.map((r) => `${r.id}:${r.kind}`).join(',');
+      const sig = (x: Paragraph) => x.runs.map((r) => `${localId(r.id)}:${r.kind}`).join(',');
       if (sig(p) !== sig(q)) {
         diffs.push({ kind: 'runs', where: p.id, detail: `runs [${sig(p)}] → [${sig(q)}]` });
         return;
       }
       const xa = a.resolveParagraph(p.id);
-      const xb = b.resolveParagraph(p.id);
+      const xb = b.resolveParagraph(q.id);
       for (const k of PARA_PROPS)
         if (!same(xa[k].value, xb[k].value))
           diffs.push({
@@ -241,7 +264,15 @@ function compareSlide(
           diffs.push({ kind: 'text', where: r.id, detail: `text changed` });
           return;
         }
-        compareRun(diffs, r, a, b, exp.expectedFonts.get(r.id));
+        compareRun(
+          diffs,
+          r,
+          t.id,
+          a,
+          b,
+          opts.expectedFonts?.get(r.id),
+          opts.linkMayChange?.(r.id) ?? false,
+        );
       });
     });
   }
@@ -302,7 +333,16 @@ export function verifyEdit(
     });
     return done(changedParts);
   }
-  for (const slide of a.slides) compareSlide(diffs, a, b, slide.index, expectations, counts);
+  for (const slide of a.slides)
+    compareSlidePair(
+      diffs,
+      a,
+      b,
+      slide.index,
+      slide.index,
+      { expectedFonts: expectations.expectedFonts },
+      counts,
+    );
   return done(changedParts);
 }
 

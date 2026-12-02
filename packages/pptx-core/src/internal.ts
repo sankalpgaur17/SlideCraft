@@ -1,5 +1,10 @@
 import { ErrorCode, PptxError } from './errors.js';
-import { contentTypeOf, removeOverride, setOverride } from './opc/content-types.js';
+import {
+  contentTypeOf,
+  removeDefault,
+  removeOverride,
+  setOverride,
+} from './opc/content-types.js';
 import { canonPart, partKey, relsPartFor, zipNameFor } from './opc/names.js';
 import { addRel, parseRels, removeRel, type RelsPart } from './opc/rels.js';
 import type { PptxPackage } from './package.js';
@@ -92,6 +97,16 @@ export function removePart(pkg: PptxPackage, partName: string): void {
       part: item.partName,
     });
   }
+  dropPart(pkg, item.partName);
+}
+
+/**
+ * Remove a part, its Override and its own rels part without the reachability check (callers
+ * prove the part is unreachable, e.g. from one reachability pass over many parts).
+ */
+export function dropPart(pkg: PptxPackage, partName: string): void {
+  const key = existing(pkg, partName);
+  const item = pkg.index.get(key)!;
   const drop = (k: string): void => {
     pkg.index.delete(k);
     pkg.dirty.delete(k);
@@ -107,6 +122,34 @@ export function removePart(pkg: PptxPackage, partName: string): void {
   drop(key);
   const relsKey = partKey(relsPartFor(item.partName));
   if (pkg.index.has(relsKey)) drop(relsKey);
+}
+
+/** Set (or replace) the Override content type of an existing part. */
+export function setContentType(pkg: PptxPackage, partName: string, contentType: string): void {
+  existing(pkg, partName);
+  if (contentTypeOf(pkg.contentTypes, partName) === contentType) return;
+  setOverride(pkg.contentTypes, partName, contentType);
+  pkg.contentTypesDirty = true;
+}
+
+/** Remove Default entries of `contentType` that no remaining part relies on. */
+export function removeUnusedDefaults(pkg: PptxPackage, contentType: string): number {
+  const inUse = new Set<string>();
+  for (const p of pkg.listParts()) {
+    const k = partKey(p);
+    if (pkg.contentTypes.overrides.has(k)) continue;
+    const slash = k.lastIndexOf('/');
+    const dot = k.lastIndexOf('.');
+    if (dot > slash) inUse.add(k.slice(dot + 1));
+  }
+  let n = 0;
+  for (const [ext, type] of [...pkg.contentTypes.defaults]) {
+    if (type !== contentType || inUse.has(ext)) continue;
+    removeDefault(pkg.contentTypes, ext);
+    pkg.contentTypesDirty = true;
+    n++;
+  }
+  return n;
 }
 
 /** Rels of `sourcePart` marked dirty; `validate` runs first so a failure leaves the part clean. */
