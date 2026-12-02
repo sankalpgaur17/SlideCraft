@@ -67,4 +67,39 @@ test.describe('universal theme', () => {
       ).toBe('dark');
     }
   });
+
+  test('the browser theme colour follows the toggle', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/');
+    const colours = () =>
+      page
+        .locator('meta[name="theme-color"]')
+        .evaluateAll((ms) => ms.map((m) => m.getAttribute('content')));
+    expect(new Set(await colours())).toEqual(new Set(['#F6F7FB']));
+    await setTheme(page, 'dark');
+    expect(new Set(await colours())).toEqual(new Set(['#0F1117']));
+    await page.reload();
+    expect(new Set(await colours())).toEqual(new Set(['#0F1117']));
+  });
+
+  test('the toggle is one tab stop and works with arrow keys', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/');
+    const radios = page.getByRole('radio');
+    await expect(radios.and(page.locator('[tabindex="0"]'))).toHaveCount(1);
+    await page.getByRole('radio', { name: 'System' }).focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByRole('radio', { name: 'Dark' })).toBeFocused();
+    await expect(page.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
+    expect(await theme(page)).toBe('dark');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('radio', { name: 'Light' })).toBeFocused();
+    expect(await theme(page)).toBe('light');
+    await page.keyboard.press('End');
+    await expect(page.getByRole('radio', { name: 'System' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+  });
 });

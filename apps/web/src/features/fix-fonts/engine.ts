@@ -85,7 +85,8 @@ export async function runFix(
   return {
     bytes: result.bytes,
     summary: {
-      fixed: result.report.fixed,
+      // one source for the headline and the list: the per-run before/after comparison
+      fixed: [...groups.values()].reduce((n, g) => n + g.runs, 0),
       changes: [...groups.values()].sort((a, b) => b.runs - a.runs),
       kept: result.report.kept.slice(0, MAX_ITEMS).map((k) => item(k.runId, k.reason)),
       unsure: result.report.unsure

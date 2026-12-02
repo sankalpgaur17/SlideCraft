@@ -16,6 +16,7 @@ for (const scheme of ['light', 'dark'] as const)
         viewport,
         deviceScaleFactor: 2,
         colorScheme: scheme,
+        reducedMotion: 'reduce',
       });
       const page = await context.newPage();
       await page.goto('/');
@@ -31,6 +32,9 @@ for (const scheme of ['light', 'dark'] as const)
       await page.getByRole('button', { name: 'Fix fonts' }).click();
       await expect(page.getByTestId('download')).toBeVisible();
       await page.getByTestId('group-kept').locator('summary').click();
+      await expect(page.getByTestId('group-kept')).toHaveAttribute('open', '');
+      // let the chevron transition settle before capturing
+      await page.waitForFunction(() => document.getAnimations().length === 0);
       await page.screenshot({
         path: `${DIR}/fix-fonts-result-${scheme}-${device}.png`,
         fullPage: true,

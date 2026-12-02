@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { loadDeck, openPackage, verifyPackage } from '@slidecraft/pptx-core';
 import { analyseFonts } from '@slidecraft/tools';
 import { BODY_A, CODE } from '../unit/decks';
-import { deckFile, upload } from './helpers';
+import { deckFile, dropFile, upload, watchRequests } from './helpers';
 
 test.describe('Fix fonts', () => {
   test('upload → report → fix → download a valid, fixed .pptx', async ({ page }) => {
@@ -12,9 +12,12 @@ test.describe('Fix fonts', () => {
       page.getByRole('heading', { level: 1, name: 'Fix fonts in PowerPoint' }),
     ).toBeVisible();
     const file = await deckFile();
+    // privacy: from here on, while deck data exists in the page, nothing may leave the origin
+    const offending = watchRequests(page);
     await upload(page, file);
 
     await expect(page.getByRole('heading', { name: 'Fonts in this deck' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Fonts in this deck' })).toBeFocused();
     const usage = page.getByTestId('font-usage');
     await expect(usage).toContainText('Arial');
     await expect(usage).toContainText('Times New Roman');
@@ -24,7 +27,8 @@ test.describe('Fix fonts', () => {
     await page.getByLabel('Body font').selectOption('Verdana');
     await page.getByRole('button', { name: 'Fix fonts' }).click();
 
-    await expect(page.getByTestId('result-title')).toContainText('Fixed fonts in');
+    await expect(page.getByTestId('result-title')).toContainText('Fixed fonts in 5 text runs');
+    await expect(page.getByTestId('result-title')).toBeFocused();
     await expect(page.getByRole('status')).toHaveText(
       'Fonts fixed. Your file is ready to download.',
     );
@@ -48,6 +52,7 @@ test.describe('Fix fonts', () => {
     expect(font('Annual review')).toBe('Georgia');
     expect(font(BODY_A)).toBe('Verdana');
     expect(font(CODE)).toBe('Consolas');
+    expect(offending()).toEqual([]);
 
     await page.getByRole('button', { name: 'Fix another file' }).click();
     await expect(page.getByTestId('dropzone')).toBeVisible();
@@ -92,5 +97,29 @@ test.describe('Fix fonts', () => {
       buffer: Buffer.from('x'),
     });
     await expect(page.getByTestId('error')).toContainText('Old .ppt files');
+  });
+
+  test('a file dropped anywhere on the page is accepted, without leaving the page', async ({
+    page,
+  }) => {
+    await page.goto('/tools/fix-fonts');
+    await dropFile(page, 'header', await deckFile());
+    await expect(page.getByRole('heading', { name: 'Fonts in this deck' })).toBeVisible();
+    await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
+    // dropping on the report starts over with the new file
+    await dropFile(page, 'footer', {
+      name: 'notes.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('x'),
+    });
+    await expect(page.getByTestId('error')).toContainText('This isn’t a PowerPoint file');
+    await expect(page.getByRole('heading', { name: 'This isn’t a PowerPoint file' })).toBeFocused();
+  });
+
+  test('a file dropped anywhere on the home page opens Fix fonts', async ({ page }) => {
+    await page.goto('/');
+    await dropFile(page, 'h1', await deckFile());
+    await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
+    await expect(page.getByRole('heading', { name: 'Fonts in this deck' })).toBeVisible();
   });
 });

@@ -86,6 +86,19 @@ export function messageFor(code: string | null): Problem {
         detail:
           'The fix didn’t pass our safety check, so nothing was changed. Your original file is untouched.',
       };
+    case 'TIMEOUT':
+      return {
+        title: 'This file took too long',
+        detail:
+          'Try a smaller deck — for example, compress images in PowerPoint or split the deck.',
+      };
+    case 'WORKER_CRASHED':
+    case 'WORKER_MESSAGE_ERROR':
+      return {
+        title: 'Your browser couldn’t finish this file',
+        detail:
+          'Close other tabs and try again, or try a smaller deck. Your original file is untouched.',
+      };
     case 'INVALID_CHOICE':
       return {
         title: 'That font can’t be used',
@@ -98,6 +111,17 @@ export function messageFor(code: string | null): Problem {
       };
   }
 }
+
+const MIME: Record<string, string> = {
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  pptm: 'application/vnd.ms-powerpoint.presentation.macroEnabled.12',
+  potx: 'application/vnd.openxmlformats-officedocument.presentationml.template',
+  ppsx: 'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
+};
+
+/** Official MIME type for a PowerPoint file name (by extension; `.pptx` when unknown). */
+export const mimeFor = (name: string): string =>
+  MIME[/\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''] ?? MIME.pptx!;
 
 /** `deck.pptx` → `deck-fixed.pptx` (keeps the original extension). */
 export function fixedName(name: string): string {

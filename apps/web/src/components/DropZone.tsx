@@ -26,6 +26,8 @@ export function DropZone({
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
+    // handled here; keeps a page-level drop handler from receiving the same file again
+    e.stopPropagation();
     setOver(false);
     const file = e.dataTransfer.files[0];
     if (file && !disabled) onFile(file);

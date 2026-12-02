@@ -41,6 +41,14 @@ test.describe('site', () => {
       /never leaves your device/,
     );
     expect(await types()).toEqual(expect.arrayContaining(['SoftwareApplication', 'FAQPage']));
+    const meta = (sel: string) => page.locator(sel).getAttribute('content');
+    expect(await meta('meta[name="twitter:title"]')).toBe('Fix fonts in PowerPoint — SlideDeck');
+    expect(await meta('meta[name="twitter:description"]')).toMatch(/one heading font/);
+    expect(await meta('meta[property="og:site_name"]')).toBe(
+      'SlideDeck — the all-in-one PowerPoint toolkit',
+    );
+    expect(await meta('meta[property="og:type"]')).toBe('website');
+    expect(await meta('meta[property="og:url"]')).toBe('https://slidedeck.in/tools/fix-fonts');
   });
 
   test('sitemap and robots', async ({ request }) => {

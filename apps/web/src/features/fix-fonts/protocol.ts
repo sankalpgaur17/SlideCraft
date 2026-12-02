@@ -31,7 +31,7 @@ export interface ReportItem {
 }
 
 export interface FixSummary {
-  /** Text runs whose font visibly changed. */
+  /** Text runs whose font changed (the sum of `changes[].runs`). */
   fixed: number;
   /** Font changes, grouped: `from` → `to` with run counts. */
   changes: { from: string; to: string; runs: number }[];

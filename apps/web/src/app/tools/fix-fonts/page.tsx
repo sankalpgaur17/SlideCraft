@@ -1,24 +1,18 @@
 import type { Metadata } from 'next';
 import { JsonLd } from '@/components/JsonLd';
 import { FixFontsTool } from '@/features/fix-fonts/FixFontsTool';
-import { faqJsonLd, OG_IMAGE, softwareAppJsonLd } from '@/lib/seo';
+import { faqJsonLd, pageMetadata, pageTitle, softwareAppJsonLd } from '@/lib/seo';
 
 const TITLE = 'Fix fonts in PowerPoint';
 const DESCRIPTION =
   'Make every slide use one heading font and one body font in seconds. Free, no sign-up, and your PowerPoint file never leaves your device.';
 const PATH = '/tools/fix-fonts';
 
-export const metadata: Metadata = {
-  title: TITLE,
+export const metadata: Metadata = pageMetadata({
+  title: pageTitle(TITLE),
   description: DESCRIPTION,
-  alternates: { canonical: PATH },
-  openGraph: {
-    title: `${TITLE} — SlideDeck`,
-    description: DESCRIPTION,
-    url: PATH,
-    images: [{ url: OG_IMAGE, width: 1200, height: 630 }],
-  },
-};
+  path: PATH,
+});
 
 const STEPS = [
   'Drop your .pptx file above, or choose it with the button.',

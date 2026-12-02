@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useRef, useSyncExternalStore } from 'react';
+import type { KeyboardEvent } from 'react';
 import { readThemePref, THEME_PREFS, writeThemePref } from '@/lib/theme';
 import type { ThemePref } from '@/lib/theme';
 
@@ -50,29 +51,55 @@ function Icon({ pref }: { pref: ThemePref }) {
   );
 }
 
-/** Light / Dark / System switch, stored in localStorage and applied site-wide. */
+/**
+ * Light / Dark / System switch, stored in localStorage and applied site-wide. A radio group:
+ * one tab stop (the checked option); arrow keys move and choose.
+ */
 export function ThemeToggle() {
   const pref = useSyncExternalStore(subscribe, readThemePref, () => 'system' as ThemePref);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const choose = useCallback((p: ThemePref) => {
     writeThemePref(p);
     for (const fn of listeners) fn();
   }, []);
+  const onKeyDown = (e: KeyboardEvent, i: number) => {
+    const n = THEME_PREFS.length;
+    const next =
+      e.key === 'ArrowRight' || e.key === 'ArrowDown'
+        ? (i + 1) % n
+        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+          ? (i - 1 + n) % n
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? n - 1
+              : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    choose(THEME_PREFS[next]!);
+    buttons.current[next]?.focus();
+  };
   return (
     <div
       role="radiogroup"
       aria-label="Colour theme"
       className="inline-flex items-center gap-0.5 rounded-full border border-line bg-surface p-0.5"
     >
-      {THEME_PREFS.map((p) => (
+      {THEME_PREFS.map((p, i) => (
         <button
           key={p}
+          ref={(el) => {
+            buttons.current[i] = el;
+          }}
           type="button"
           role="radio"
           aria-checked={pref === p}
           aria-label={LABELS[p]}
           title={LABELS[p]}
+          tabIndex={pref === p ? 0 : -1}
           data-theme-option={p}
           onClick={() => choose(p)}
+          onKeyDown={(e) => onKeyDown(e, i)}
           className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
             pref === p ? 'bg-brand-soft text-brand-text' : 'text-muted hover:text-ink'
           }`}

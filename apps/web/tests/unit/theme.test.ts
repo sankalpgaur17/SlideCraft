@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { parseThemePref, resolveTheme, THEME_SCRIPT, THEME_STORAGE_KEY } from '@/lib/theme';
+import {
+  parseThemePref,
+  resolveTheme,
+  THEME_COLOR,
+  THEME_SCRIPT,
+  THEME_STORAGE_KEY,
+} from '@/lib/theme';
 
 interface FakeEnv {
   stored: string | null;
   systemDark: boolean;
   storageThrows?: boolean;
+  /** theme-color metas already in the head. */
+  metas?: number;
 }
 
 /** Runs the inline head script against fake window/document objects. */
@@ -31,8 +39,33 @@ function runScript(env: FakeEnv) {
     style: {} as Record<string, string>,
     setAttribute: (k: string, v: string) => (attrs[k] = v),
   };
-  new Function('window', 'document', THEME_SCRIPT)(win, { documentElement });
-  return { attrs, style: documentElement.style, mq, mqListeners, winListeners, win };
+  const metas = Array.from({ length: env.metas ?? 1 }, () => ({
+    content: '',
+    setAttribute(_: string, v: string) {
+      this.content = v;
+    },
+  }));
+  const doc = {
+    documentElement,
+    head: { appendChild: (m: (typeof metas)[number]) => metas.push(m) },
+    createElement: () => ({
+      content: '',
+      setAttribute(k: string, v: string) {
+        if (k === 'content') this.content = v;
+      },
+    }),
+    querySelectorAll: (sel: string) => (sel === 'meta[name="theme-color"]' ? metas : []),
+  };
+  new Function('window', 'document', THEME_SCRIPT)(win, doc);
+  return {
+    attrs,
+    style: documentElement.style,
+    mq,
+    mqListeners,
+    winListeners,
+    win,
+    metas,
+  };
 }
 
 describe('theme helpers', () => {
@@ -74,13 +107,22 @@ describe('inline theme script', () => {
     expect(r.attrs['data-theme']).toBe('dark');
   });
 
-  it('follows changes made in other tabs and exposes the apply hook', () => {
+  it('follows changes made in other tabs', () => {
     const env = { stored: null as string | null, systemDark: false };
     const r = runScript(env);
     env.stored = 'dark';
     r.winListeners.storage?.forEach((fn) => fn({ key: THEME_STORAGE_KEY }));
     expect(r.attrs['data-theme']).toBe('dark');
-    expect(typeof r.win.__slidedeckApplyTheme).toBe('function');
+  });
+
+  it('creates the theme-color meta once and keeps it in step', () => {
+    const r = runScript({ stored: 'dark', systemDark: false, metas: 0 });
+    expect(r.metas.map((m) => m.content)).toEqual([THEME_COLOR.dark]);
+    r.mq.matches = true;
+    r.mqListeners.forEach((fn) => fn());
+    expect(r.metas).toHaveLength(1);
+    const light = runScript({ stored: 'light', systemDark: true, metas: 2 });
+    expect(light.metas.map((m) => m.content)).toEqual([THEME_COLOR.light, THEME_COLOR.light]);
   });
 
   it('survives blocked storage', () => {

@@ -1,8 +1,10 @@
+import type { Metadata } from 'next';
+
 export const SITE_URL = 'https://slidedeck.in';
 export const SITE_NAME = 'SlideDeck';
 export const SITE_TITLE = 'SlideDeck — the all-in-one PowerPoint toolkit';
 export const SITE_DESCRIPTION =
-  'Fix fonts, sizes, colours and layout in any PowerPoint deck. Free to start, no sign-up, and your file stays on your device.';
+  'Fix fonts in any PowerPoint in seconds — free, no sign-up. More tools coming soon.';
 export const OG_IMAGE = '/social-1200x630.png';
 
 /** Canonical absolute URL for a site path (`/` → the bare domain). */
@@ -50,3 +52,33 @@ export const faqJsonLd = (items: readonly { q: string; a: string }[]) => ({
 
 /** JSON for a `<script type="application/ld+json">`, safe to inline in HTML. */
 export const jsonLdHtml = (data: unknown): string => JSON.stringify(data).replace(/</g, '\\u003c');
+
+/**
+ * Full metadata for one page: title (absolute, already including the brand), description,
+ * canonical URL, Open Graph and Twitter card, so no page inherits another page's values.
+ */
+export function pageMetadata(o: { title: string; description: string; path: string }): Metadata {
+  const image = { url: OG_IMAGE, width: 1200, height: 630, alt: SITE_TITLE };
+  return {
+    title: { absolute: o.title },
+    description: o.description,
+    alternates: { canonical: o.path },
+    openGraph: {
+      type: 'website',
+      siteName: SITE_TITLE,
+      title: o.title,
+      description: o.description,
+      url: o.path,
+      images: [image],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: o.title,
+      description: o.description,
+      images: [OG_IMAGE],
+    },
+  };
+}
+
+/** Page title with the brand: `Fix fonts in PowerPoint — SlideDeck`. */
+export const pageTitle = (t: string): string => `${t} — ${SITE_NAME}`;

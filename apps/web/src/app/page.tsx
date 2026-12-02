@@ -2,12 +2,19 @@ import type { Metadata } from 'next';
 import { HomeDropZone } from '@/components/HomeDropZone';
 import { JsonLd } from '@/components/JsonLd';
 import { ToolGrid } from '@/components/ToolGrid';
-import { organizationJsonLd, SITE_TITLE, websiteJsonLd } from '@/lib/seo';
+import {
+  organizationJsonLd,
+  pageMetadata,
+  SITE_DESCRIPTION,
+  SITE_TITLE,
+  websiteJsonLd,
+} from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: { absolute: SITE_TITLE },
-  alternates: { canonical: '/' },
-};
+export const metadata: Metadata = pageMetadata({
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  path: '/',
+});
 
 export default function HomePage() {
   return (

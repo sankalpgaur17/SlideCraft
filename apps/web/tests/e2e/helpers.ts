@@ -22,3 +22,41 @@ export async function setTheme(page: Page, pref: 'light' | 'dark' | 'system') {
 
 export const theme = (page: Page) =>
   page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+
+/** Drops a file on the element matching `selector` (dispatches dragenter/dragover/drop). */
+export async function dropFile(
+  page: Page,
+  selector: string,
+  file: { name: string; mimeType: string; buffer: Buffer },
+) {
+  const dt = await page.evaluateHandle(
+    ({ name, type, data }) => {
+      const t = new DataTransfer();
+      t.items.add(new File([new Uint8Array(data)], name, { type }));
+      return t;
+    },
+    { name: file.name, type: file.mimeType, data: [...file.buffer] },
+  );
+  for (const type of ['dragenter', 'dragover', 'drop'])
+    await page.dispatchEvent(selector, type, { dataTransfer: dt });
+}
+
+/**
+ * Records every request after this call. Returns the requests that are not same-origin GETs of
+ * static assets (pages, scripts, styles, fonts, images, the worker) — i.e. anything that could
+ * carry deck data off the device.
+ */
+export function watchRequests(page: Page) {
+  const seen: { method: string; url: string }[] = [];
+  page.on('request', (r) => seen.push({ method: r.method(), url: r.url() }));
+  return () =>
+    seen.filter(({ method, url }) => {
+      const u = new URL(url);
+      if (u.protocol === 'blob:' || u.protocol === 'data:') return false;
+      const sameOrigin = u.origin === 'http://localhost:3100';
+      const asset = /^\/(_next\/static\/|tools\/fix-fonts$|$|[\w.-]+\.(svg|png|ico|txt|xml)$)/.test(
+        u.pathname,
+      );
+      return !(sameOrigin && method === 'GET' && asset);
+    });
+}

@@ -32,12 +32,7 @@ export function ToolGrid() {
                 {body}
               </Link>
             ) : (
-              <div
-                className="h-full rounded-2xl border border-line bg-surface p-5"
-                aria-disabled="true"
-              >
-                {body}
-              </div>
+              <div className="h-full rounded-2xl border border-line bg-surface p-5">{body}</div>
             )}
           </li>
         );

@@ -1,8 +1,8 @@
 import { loadDeck, openPackage, verifyPackage } from '@slidecraft/pptx-core';
 import { analyseFonts, SELECTABLE_FONTS } from '@slidecraft/tools';
 import { describe, expect, it } from 'vitest';
-import { FixFontsClient } from '@/features/fix-fonts/client';
-import { EngineError } from '@/features/fix-fonts/client';
+import { EngineError, FixFontsClient } from '@/features/fix-fonts/client';
+import { fixFonts } from '@slidecraft/tools';
 import { handleRequest } from '@/features/fix-fonts/engine';
 import type { WorkerRequest, WorkerResponse } from '@/features/fix-fonts/protocol';
 import { BODY_A, CODE, legacyPpt, mixedDeck, pptxgenDeck } from './decks';
@@ -15,8 +15,11 @@ function fakeWorker() {
   const w = {
     onmessage: null as ((e: MessageEvent<WorkerResponse>) => void) | null,
     onerror: null as ((e: ErrorEvent) => void) | null,
+    onmessageerror: null as ((e: MessageEvent) => void) | null,
     terminated: false,
+    silent: false,
     postMessage(req: WorkerRequest) {
+      if (w.silent) return;
       const copy = structuredClone(req);
       void handleRequest(copy).then(({ response }) =>
         w.onmessage?.({ data: response } as MessageEvent<WorkerResponse>),
@@ -104,8 +107,13 @@ describe('worker engine', () => {
         choice: a.response.summary.suggested,
       });
       expect(f.response.type, deck.name).toBe('fixed');
-      if (f.response.type === 'fixed')
-        expect(verifyPackage(f.response.bytes).ok, deck.name).toBe(true);
+      if (f.response.type !== 'fixed') continue;
+      expect(verifyPackage(f.response.bytes).ok, deck.name).toBe(true);
+      // headline = the listed changes; cross-checked against the engine's own count
+      const s = f.response.summary;
+      expect(s.fixed, deck.name).toBe(s.changes.reduce((n, c) => n + c.runs, 0));
+      const engine = await fixFonts(deck.bytes, { choice: a.response.summary.suggested });
+      expect(s.fixed, deck.name).toBe(engine.report.fixed);
     }
   });
 
@@ -124,7 +132,7 @@ describe('worker engine', () => {
 describe('worker client protocol', () => {
   it('round-trips analyse and fix through the message protocol, leaving the input intact', async () => {
     const w = fakeWorker();
-    const client = new FixFontsClient(w);
+    const client = new FixFontsClient(() => w);
     const input = mixedDeck();
     const copy = input.slice();
     const analysis = await client.analyse(input);
@@ -138,18 +146,59 @@ describe('worker client protocol', () => {
   });
 
   it('rejects with the engine error code', async () => {
-    const client = new FixFontsClient(fakeWorker());
+    const client = new FixFontsClient(fakeWorker);
     const err = await client.analyse(legacyPpt()).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(EngineError);
     expect((err as EngineError).code).toBe('LEGACY_PPT');
   });
 
-  it('rejects pending requests when the worker crashes', async () => {
-    const w = fakeWorker();
-    w.postMessage = () => undefined;
-    const client = new FixFontsClient(w);
+  /** A client whose workers are recorded, so a test can see replacements. */
+  const recorded = (options: { timeoutMs?: number } = {}) => {
+    const workers: ReturnType<typeof fakeWorker>[] = [];
+    const client = new FixFontsClient(() => {
+      const w = fakeWorker();
+      workers.push(w);
+      return w;
+    }, options);
+    return { client, workers };
+  };
+
+  it('rejects pending requests when the worker crashes, then starts a fresh worker', async () => {
+    const { client, workers } = recorded();
+    workers[0]!.silent = true;
     const p = client.analyse(mixedDeck());
-    w.onerror?.({ message: 'boom' } as ErrorEvent);
-    await expect(p).rejects.toThrow('boom');
+    workers[0]!.onerror?.({ message: 'boom' } as ErrorEvent);
+    await expect(p).rejects.toMatchObject({ code: 'WORKER_CRASHED', message: 'boom' });
+    expect(workers[0]!.terminated).toBe(true);
+    expect((await client.analyse(mixedDeck())).slides).toBe(2);
+    expect(workers).toHaveLength(2);
+  });
+
+  it('rejects with a typed error when a reply cannot be read', async () => {
+    const { client, workers } = recorded();
+    workers[0]!.silent = true;
+    const p = client.analyse(mixedDeck());
+    workers[0]!.onmessageerror?.({} as MessageEvent);
+    await expect(p).rejects.toMatchObject({ code: 'WORKER_MESSAGE_ERROR' });
+    expect(workers).toHaveLength(2);
+  });
+
+  it('times out a request that gets no reply', async () => {
+    const { client, workers } = recorded({ timeoutMs: 20 });
+    workers[0]!.silent = true;
+    const err = await client.analyse(mixedDeck()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(EngineError);
+    expect((err as EngineError).code).toBe('TIMEOUT');
+    expect(workers[0]!.terminated).toBe(true);
+    expect((await client.analyse(mixedDeck())).slides).toBe(2);
+  });
+
+  it('cancels pending requests on terminate without a new worker', async () => {
+    const { client, workers } = recorded();
+    workers[0]!.silent = true;
+    const p = client.analyse(mixedDeck());
+    client.terminate();
+    await expect(p).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(workers).toHaveLength(1);
   });
 });

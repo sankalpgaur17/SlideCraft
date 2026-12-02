@@ -5,6 +5,7 @@ import {
   keptReason,
   MAX_FILE_BYTES,
   messageFor,
+  mimeFor,
   unsureReason,
 } from '@/features/fix-fonts/messages';
 
@@ -31,12 +32,22 @@ describe('error messages', () => {
     expect(messageFor('ZIP_CORRUPT').title).toMatch(/damaged/);
     expect(messageFor('ZIP_TOO_LARGE').title).toMatch(/too big/);
     expect(messageFor('EDIT_VERIFY_FAILED').detail).toMatch(/untouched/);
+    expect(messageFor('TIMEOUT').title).toBe('This file took too long');
+    expect(messageFor('TIMEOUT').detail).toMatch(/smaller deck/);
+    expect(messageFor('WORKER_MESSAGE_ERROR').detail).toMatch(/untouched/);
     expect(messageFor(null).title).toBe('Something went wrong');
     expect(messageFor('SOMETHING_NEW').title).toBe('Something went wrong');
   });
 
   it('never shows raw codes', () => {
-    for (const code of ['ENCRYPTED', 'NOT_ZIP', 'STRICT_OOXML', 'UNSUPPORTED_FORMAT', null]) {
+    for (const code of [
+      'ENCRYPTED',
+      'NOT_ZIP',
+      'STRICT_OOXML',
+      'UNSUPPORTED_FORMAT',
+      'TIMEOUT',
+      null,
+    ]) {
       const m = messageFor(code);
       expect(`${m.title} ${m.detail}`).not.toMatch(/[A-Z]{3,}_[A-Z]/);
     }
@@ -48,6 +59,20 @@ describe('labels', () => {
     expect(fixedName('Q3 review.pptx')).toBe('Q3 review-fixed.pptx');
     expect(fixedName('a.b.potx')).toBe('a.b-fixed.potx');
     expect(fixedName('noext')).toBe('noext-fixed.pptx');
+  });
+
+  it('gives each PowerPoint type its official MIME type', () => {
+    expect(mimeFor('a.pptx')).toBe(
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    );
+    expect(mimeFor('a.PPTM')).toBe('application/vnd.ms-powerpoint.presentation.macroEnabled.12');
+    expect(mimeFor('a.potx')).toBe(
+      'application/vnd.openxmlformats-officedocument.presentationml.template',
+    );
+    expect(mimeFor('a.ppsx')).toBe(
+      'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
+    );
+    expect(mimeFor('noext')).toBe(mimeFor('a.pptx'));
   });
 
   it('describes kept and unsure reasons', () => {

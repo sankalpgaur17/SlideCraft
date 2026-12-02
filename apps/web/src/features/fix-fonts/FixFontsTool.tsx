@@ -5,9 +5,18 @@ import type { ReactNode } from 'react';
 import type { FontChoice } from '@slidecraft/tools';
 import { DropZone } from '@/components/DropZone';
 import { takePendingFile } from '@/lib/pending-file';
+import { useWindowFileDrop } from '@/lib/use-window-file-drop';
 import { createFixFontsClient, EngineError } from './client';
 import type { FixFontsClient } from './client';
-import { checkFile, fixedName, keptReason, messageFor, scriptName, unsureReason } from './messages';
+import {
+  checkFile,
+  fixedName,
+  mimeFor,
+  keptReason,
+  messageFor,
+  scriptName,
+  unsureReason,
+} from './messages';
 import type { Problem } from './messages';
 import type { AnalysisSummary, FixSummary, ReportItem } from './protocol';
 
@@ -25,8 +34,6 @@ type State =
   | { step: 'result'; name: string; summary: FixSummary; url: string; size: number }
   | { step: 'error'; problem: Problem };
 
-const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-
 const formatSize = (n: number): string =>
   n < 1024 * 1024
     ? `${Math.max(1, Math.round(n / 1024))} KB`
@@ -38,6 +45,8 @@ export function FixFontsTool() {
   const [state, setState] = useState<State>({ step: 'idle' });
   const client = useRef<FixFontsClient | null>(null);
   const url = useRef<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const first = useRef(true);
 
   const getClient = () => (client.current ??= createFixFontsClient());
   const dropUrl = () => {
@@ -63,7 +72,7 @@ export function FixFontsTool() {
     setState({ step: 'fixing', name: s.name });
     try {
       const { summary, bytes } = await getClient().fix(s.bytes, s.choice);
-      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: PPTX_MIME });
+      const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mimeFor(s.name) });
       dropUrl();
       url.current = URL.createObjectURL(blob);
       setState({ step: 'result', name: s.name, summary, url: url.current, size: blob.size });
@@ -76,6 +85,18 @@ export function FixFontsTool() {
     dropUrl();
     setState({ step: 'idle' });
   };
+
+  // Move focus to the new step's heading, so keyboard and screen-reader users follow along.
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    root.current?.querySelector<HTMLElement>('[data-focus-heading]')?.focus();
+  }, [state.step]);
+
+  const busy = state.step === 'analysing' || state.step === 'fixing';
+  useWindowFileDrop(busy ? null : (file) => void start(file));
 
   useEffect(() => {
     const pending = takePendingFile();
@@ -101,7 +122,7 @@ export function FixFontsTool() {
               : '';
 
   return (
-    <div data-testid="fix-fonts-tool" data-step={state.step}>
+    <div ref={root} data-testid="fix-fonts-tool" data-step={state.step}>
       <p className="sr-only" role="status" aria-live="polite">
         {status}
       </p>
@@ -153,7 +174,13 @@ function Busy({ label, name }: { label: string; name: string }) {
         aria-hidden="true"
       />
       <div>
-        <p className="text-lg font-semibold text-ink">{label}</p>
+        <p
+          tabIndex={-1}
+          data-focus-heading
+          className="text-lg font-semibold text-ink focus:outline-none"
+        >
+          {label}
+        </p>
         <p className="mt-1 text-sm break-all text-muted">{name}</p>
       </div>
     </Card>
@@ -221,7 +248,13 @@ function Report({
           <span className="font-medium break-all text-ink">{state.name}</span> · {analysis.slides}{' '}
           {analysis.slides === 1 ? 'slide' : 'slides'}
         </p>
-        <h2 className="mt-3 text-xl font-bold text-ink">Fonts in this deck</h2>
+        <h2
+          tabIndex={-1}
+          data-focus-heading
+          className="mt-3 text-xl font-bold text-ink focus:outline-none"
+        >
+          Fonts in this deck
+        </h2>
         {analysis.fonts.length === 0 ? (
           <p className="mt-2 text-muted">No text found.</p>
         ) : (
@@ -377,7 +410,12 @@ function Result({
     <div className="flex flex-col gap-4">
       <Card>
         <p className="text-sm font-semibold text-fixed">Done</p>
-        <h2 className="mt-1 text-2xl font-bold text-ink" data-testid="result-title">
+        <h2
+          tabIndex={-1}
+          data-focus-heading
+          className="mt-1 text-2xl font-bold text-ink focus:outline-none"
+          data-testid="result-title"
+        >
           {summary.fixed > 0
             ? `Fixed fonts in ${runs(summary.fixed)}`
             : 'Your fonts were already consistent'}
@@ -443,12 +481,14 @@ function Result({
 
 function ErrorView({ problem, onReset }: { problem: Problem; onReset: () => void }) {
   return (
-    <div
-      className="rounded-2xl border border-danger bg-danger-soft p-6"
-      role="alert"
-      data-testid="error"
-    >
-      <h2 className="text-lg font-bold text-ink">{problem.title}</h2>
+    <div className="rounded-2xl border border-danger bg-danger-soft p-6" data-testid="error">
+      <h2
+        tabIndex={-1}
+        data-focus-heading
+        className="text-lg font-bold text-ink focus:outline-none"
+      >
+        {problem.title}
+      </h2>
       <p className="mt-1 text-ink">{problem.detail}</p>
       <button type="button" onClick={onReset} className={`${btnPrimary} mt-4`}>
         Try again
