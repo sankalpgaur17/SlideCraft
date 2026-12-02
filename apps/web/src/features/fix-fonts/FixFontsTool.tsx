@@ -151,7 +151,7 @@ function Idle({ onFile }: { onFile: (f: File) => void }) {
   return (
     <>
       <DropZone onFile={onFile} />
-      <p className="mt-3 text-center text-sm text-muted">
+      <p className="mt-2 text-sm text-muted">
         Your file never leaves your device — fonts are fixed right here in your browser.
       </p>
     </>
@@ -160,25 +160,19 @@ function Idle({ onFile }: { onFile: (f: File) => void }) {
 
 function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`rounded-2xl border border-line bg-surface p-5 sm:p-6 ${className}`}>
-      {children}
-    </div>
+    <div className={`rounded-lg border border-line bg-surface p-5 ${className}`}>{children}</div>
   );
 }
 
 function Busy({ label, name }: { label: string; name: string }) {
   return (
-    <Card className="flex flex-col items-center gap-4 py-12 text-center">
+    <Card className="flex items-center gap-4 py-8">
       <div
-        className="h-10 w-10 animate-spin rounded-full border-4 border-brand-soft border-t-brand"
+        className="h-6 w-6 shrink-0 animate-spin rounded-full border-2 border-line border-t-brand"
         aria-hidden="true"
       />
       <div>
-        <p
-          tabIndex={-1}
-          data-focus-heading
-          className="text-lg font-semibold text-ink focus:outline-none"
-        >
+        <p tabIndex={-1} data-focus-heading className="font-medium text-ink focus:outline-none">
           {label}
         </p>
         <p className="mt-1 text-sm break-all text-muted">{name}</p>
@@ -188,9 +182,9 @@ function Busy({ label, name }: { label: string; name: string }) {
 }
 
 const btnPrimary =
-  'inline-flex items-center justify-center rounded-xl bg-brand px-5 py-3 text-base font-semibold text-on-brand hover:bg-brand-hover';
+  'inline-flex items-center justify-center rounded-md bg-brand px-4 py-2 font-medium text-on-brand hover:bg-brand-hover';
 const btnSecondary =
-  'inline-flex items-center justify-center rounded-xl border border-line bg-surface px-5 py-3 text-base font-semibold text-ink hover:bg-surface-2';
+  'inline-flex items-center justify-center rounded-md border border-line bg-surface px-4 py-2 font-medium text-ink hover:bg-surface-2';
 
 function FontSelect({
   id,
@@ -215,7 +209,7 @@ function FontSelect({
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="mt-1 block w-full rounded-xl border border-line bg-bg px-3 py-2.5 text-base text-ink"
+        className="mt-1 block w-full rounded-md border border-line bg-surface px-3 py-2 text-ink"
       >
         {all.map((f) => (
           <option key={f} value={f}>
@@ -251,7 +245,7 @@ function Report({
         <h2
           tabIndex={-1}
           data-focus-heading
-          className="mt-3 text-xl font-bold text-ink focus:outline-none"
+          className="mt-3 text-lg font-semibold text-ink focus:outline-none"
         >
           Fonts in this deck
         </h2>
@@ -277,7 +271,7 @@ function Report({
         )}
       </Card>
       <Card>
-        <h2 className="text-xl font-bold text-ink">Suggested fonts</h2>
+        <h2 className="text-lg font-semibold text-ink">Suggested fonts</h2>
         <p className="mt-1 text-sm text-muted">
           We picked these from your deck. Change them if you like — code and symbol fonts are kept.
         </p>
@@ -307,7 +301,7 @@ function Report({
             />
           ))}
         </div>
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+        <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           <button type="button" onClick={onFix} className={btnPrimary}>
             Fix fonts
           </button>
@@ -335,24 +329,21 @@ function Group({
   testId: string;
   children: ReactNode;
 }) {
-  const badge =
-    tone === 'fixed'
-      ? 'bg-fixed-soft text-fixed'
-      : tone === 'review'
-        ? 'bg-warn-soft text-warn'
-        : 'bg-surface-2 text-muted';
   return (
     <details
       open={open}
-      className="group rounded-2xl border border-line bg-surface"
+      className="group rounded-lg border border-line bg-surface"
       data-testid={testId}
     >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl p-5 [&::-webkit-details-marker]:hidden">
-        <span className="font-semibold text-ink">{title}</span>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-5 py-3.5 [&::-webkit-details-marker]:hidden">
+        <span className="inline-flex items-center gap-2 font-medium text-ink">
+          {tone === 'fixed' && (
+            <span className="h-1.5 w-1.5 rounded-full bg-fixed" aria-hidden="true" />
+          )}
+          {title}
+        </span>
         <span className="flex items-center gap-3">
-          <span className={`rounded-full px-2.5 py-0.5 text-sm font-semibold ${badge}`}>
-            {count}
-          </span>
+          <span className="text-sm text-muted tabular-nums">{count}</span>
           <svg
             width="16"
             height="16"
@@ -409,11 +400,14 @@ function Result({
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <p className="text-sm font-semibold text-fixed">Done</p>
+        <p className="inline-flex items-center gap-1.5 text-sm text-fixed">
+          <span className="h-1.5 w-1.5 rounded-full bg-fixed" aria-hidden="true" />
+          Done
+        </p>
         <h2
           tabIndex={-1}
           data-focus-heading
-          className="mt-1 text-2xl font-bold text-ink focus:outline-none"
+          className="mt-1 text-xl font-semibold text-ink focus:outline-none"
           data-testid="result-title"
         >
           {summary.fixed > 0
@@ -421,11 +415,11 @@ function Result({
             : 'Your fonts were already consistent'}
         </h2>
         <p className="mt-2 text-muted">
-          Headings in <strong className="font-semibold text-ink">{summary.choice.heading}</strong>,
-          body text in <strong className="font-semibold text-ink">{summary.choice.body}</strong>.
-          Your original file is unchanged.
+          Headings in <strong className="font-medium text-ink">{summary.choice.heading}</strong>,
+          body text in <strong className="font-medium text-ink">{summary.choice.body}</strong>. Your
+          original file is unchanged.
         </p>
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+        <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           <a
             href={state.url}
             download={fixedName(state.name)}
@@ -457,7 +451,7 @@ function Result({
                 <span aria-label="to" className="text-muted">
                   →
                 </span>
-                <span className="font-semibold">{c.to}</span>
+                <span className="font-medium">{c.to}</span>
                 <span className="text-muted">({runs(c.runs)})</span>
               </li>
             ))}
@@ -481,12 +475,8 @@ function Result({
 
 function ErrorView({ problem, onReset }: { problem: Problem; onReset: () => void }) {
   return (
-    <div className="rounded-2xl border border-danger bg-danger-soft p-6" data-testid="error">
-      <h2
-        tabIndex={-1}
-        data-focus-heading
-        className="text-lg font-bold text-ink focus:outline-none"
-      >
+    <div className="rounded-lg border border-danger bg-danger-soft p-5" data-testid="error">
+      <h2 tabIndex={-1} data-focus-heading className="font-semibold text-ink focus:outline-none">
         {problem.title}
       </h2>
       <p className="mt-1 text-ink">{problem.detail}</p>

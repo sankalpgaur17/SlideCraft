@@ -7,33 +7,55 @@ import {
   SITE_TITLE,
   softwareAppJsonLd,
 } from '@/lib/seo';
-import { LIVE_TOOLS, TOOLS } from '@/lib/tools';
+import { CATEGORIES, LIVE_TOOLS, TOOLS, TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
 
 describe('tool catalogue', () => {
-  it('lists the planned tools with unique slugs', () => {
-    expect(TOOLS.map((t) => t.name)).toEqual([
-      'Fix fonts',
-      'Quality scan',
-      'Compress',
-      'Merge',
-      'Split',
-      'Clean file',
-      'Extract',
-      'PDF → PPT',
-      'Translate',
-      'Tighten text',
-      'Speaker notes',
-      'Alt text',
-      'Data to chart',
-      'Make it professional',
+  it('has the five categories in order, with their tools in order', () => {
+    expect(TOOLS_BY_CATEGORY.map((c) => [c.label, c.tools.map((t) => t.name)])).toEqual([
+      [
+        'Fix & polish',
+        [
+          'Make it professional',
+          'Fix fonts',
+          'Font sizes',
+          'Colours & theme',
+          'Alignment & spacing',
+          'Stretched images',
+          '4:3 → 16:9',
+          'Apply company template',
+          'Fix Canva/Google exports',
+        ],
+      ],
+      ['Check', ['Quality scan', 'Accessibility', 'Spelling & consistency', 'Brand compliance']],
+      ['File tools', ['Compress', 'Merge', 'Split', 'Clean file']],
+      ['Convert & extract', ['PDF → PPT', 'PPT → PDF/images', 'Extract text, images & notes']],
+      [
+        'AI writing',
+        [
+          'Translate',
+          'Tighten text',
+          'Tone',
+          'Better titles',
+          'Speaker notes',
+          'Alt text',
+          'Data to chart',
+        ],
+      ],
     ]);
+    expect(CATEGORIES.map((c) => c.label)).toEqual(TOOLS_BY_CATEGORY.map((c) => c.label));
+  });
+
+  it('has unique, URL-safe slugs and a blurb for every tool', () => {
     expect(new Set(TOOLS.map((t) => t.slug)).size).toBe(TOOLS.length);
+    for (const t of TOOLS) {
+      expect(t.slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+      expect(t.blurb.length).toBeGreaterThan(0);
+    }
   });
 
   it('has only Fix fonts live, at its own page', () => {
-    expect(LIVE_TOOLS).toEqual([
-      expect.objectContaining({ slug: 'fix-fonts', href: '/tools/fix-fonts' }),
-    ]);
+    expect(LIVE_TOOLS.map((t) => t.slug)).toEqual(['fix-fonts']);
+    expect(toolHref(LIVE_TOOLS[0]!)).toBe('/tools/fix-fonts');
   });
 });
 

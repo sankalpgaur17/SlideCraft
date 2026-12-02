@@ -3,7 +3,8 @@ import { Inter } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { DropGuard } from '@/components/DropGuard';
 import { Footer } from '@/components/Footer';
-import { Header } from '@/components/Header';
+import { MobileBar } from '@/components/MobileBar';
+import { Sidebar } from '@/components/Sidebar';
 import { pageMetadata, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/seo';
 import { THEME_SCRIPT } from '@/lib/theme';
 import './globals.css';
@@ -32,16 +33,23 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {/* Sets the theme (and the theme-color meta it owns) before first paint: no flash. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body className="min-h-dvh font-sans antialiased">
+      <body className="min-h-dvh font-sans text-[15px] leading-relaxed antialiased">
         <a
           href="#main"
           className="sr-only rounded-md bg-surface px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
         >
           Skip to content
         </a>
-        <Header />
-        <main id="main">{children}</main>
-        <Footer />
+        <div className="flex min-h-dvh">
+          <Sidebar />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <MobileBar />
+            <main id="main" className="flex-1 px-4 pt-8 pb-12 sm:px-8 lg:px-12 lg:pt-12">
+              <div className="max-w-[820px]">{children}</div>
+            </main>
+            <Footer />
+          </div>
+        </div>
         <DropGuard />
       </body>
     </html>

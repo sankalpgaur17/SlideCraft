@@ -107,7 +107,7 @@ test.describe('Fix fonts', () => {
     page,
   }) => {
     await page.goto('/tools/fix-fonts');
-    await dropFile(page, 'header', await deckFile());
+    await dropFile(page, '[data-testid="sidebar"]', await deckFile());
     await expect(page.getByRole('heading', { name: 'Fonts in this deck' })).toBeVisible();
     await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
     // dropping on the report starts over with the new file

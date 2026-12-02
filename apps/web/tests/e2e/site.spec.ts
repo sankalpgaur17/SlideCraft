@@ -1,17 +1,18 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('site', () => {
-  test('home: hero, drop zone, tool grid and SEO', async ({ page }) => {
+  test('home: heading, drop zone, tool list and SEO', async ({ page }) => {
     await page.goto('/');
     await expect(page).toHaveTitle('SlideDeck — the all-in-one PowerPoint toolkit');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       'Fix any PowerPoint in seconds',
     );
     await expect(page.getByRole('button', { name: 'Choose PowerPoint file' })).toBeVisible();
-    const grid = page.getByTestId('tool-grid');
-    await expect(grid.getByRole('listitem')).toHaveCount(14);
-    await expect(grid.getByText('Coming soon')).toHaveCount(13);
-    await grid.getByRole('link', { name: /Fix fonts/ }).click();
+    const list = page.getByTestId('tool-list');
+    await expect(list.getByRole('listitem')).toHaveCount(27);
+    await expect(list.getByText('Soon', { exact: true })).toHaveCount(26);
+    await expect(list.getByRole('link')).toHaveCount(1);
+    await list.getByRole('link', { name: 'Fix fonts' }).click();
     await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
     await expect(page).toHaveTitle('Fix fonts in PowerPoint — SlideDeck');
   });

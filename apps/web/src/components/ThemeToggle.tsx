@@ -83,7 +83,7 @@ export function ThemeToggle() {
     <div
       role="radiogroup"
       aria-label="Colour theme"
-      className="inline-flex items-center gap-0.5 rounded-full border border-line bg-surface p-0.5"
+      className="inline-flex items-center gap-0.5 rounded-md border border-line bg-surface p-0.5"
     >
       {THEME_PREFS.map((p, i) => (
         <button
@@ -100,8 +100,8 @@ export function ThemeToggle() {
           data-theme-option={p}
           onClick={() => choose(p)}
           onKeyDown={(e) => onKeyDown(e, i)}
-          className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-            pref === p ? 'bg-brand-soft text-brand-text' : 'text-muted hover:text-ink'
+          className={`inline-flex h-7 w-8 items-center justify-center rounded-[5px] ${
+            pref === p ? 'bg-surface-2 text-ink' : 'text-muted hover:text-ink'
           }`}
         >
           <Icon pref={p} />

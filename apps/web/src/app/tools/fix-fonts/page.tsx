@@ -48,40 +48,37 @@ export default function FixFontsPage() {
     <>
       <JsonLd data={softwareAppJsonLd({ name: TITLE, description: DESCRIPTION, path: PATH })} />
       <JsonLd data={faqJsonLd(FAQ)} />
-      <section className="mx-auto max-w-3xl px-4 pt-10 sm:px-6 sm:pt-16">
-        <h1 className="text-center text-3xl font-extrabold tracking-tight text-balance text-ink sm:text-4xl">
+      <section>
+        <h1 className="text-[28px] leading-tight font-bold tracking-tight text-ink sm:text-[32px]">
           {TITLE}
         </h1>
-        <p className="mx-auto mt-3 max-w-xl text-center text-lg text-pretty text-muted">
+        <p className="mt-2 text-muted">
           One heading font, one body font, every slide — code and symbols kept.
         </p>
-        <div className="mt-8">
+        <div className="mt-6">
           <FixFontsTool />
         </div>
       </section>
-      <section aria-labelledby="how-title" className="mx-auto mt-16 max-w-3xl px-4 sm:px-6">
-        <h2 id="how-title" className="text-2xl font-bold tracking-tight text-ink">
+      <section aria-labelledby="how-title" className="mt-14">
+        <h2 id="how-title" className="text-xl font-semibold tracking-tight text-ink">
           How to fix fonts in PowerPoint
         </h2>
-        <ol className="mt-4 flex flex-col gap-3">
-          {STEPS.map((s, i) => (
-            <li key={s} className="flex gap-3">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-bold text-brand-text">
-                {i + 1}
-              </span>
-              <span className="pt-0.5 text-ink">{s}</span>
+        <ol className="mt-3 flex list-decimal flex-col gap-2 pl-5 text-ink marker:text-muted">
+          {STEPS.map((s) => (
+            <li key={s} className="pl-1">
+              {s}
             </li>
           ))}
         </ol>
       </section>
-      <section aria-labelledby="faq-title" className="mx-auto mt-16 max-w-3xl px-4 sm:px-6">
-        <h2 id="faq-title" className="text-2xl font-bold tracking-tight text-ink">
+      <section aria-labelledby="faq-title" className="mt-14">
+        <h2 id="faq-title" className="text-xl font-semibold tracking-tight text-ink">
           Questions
         </h2>
-        <dl className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface">
+        <dl className="mt-3 divide-y divide-line border-y border-line">
           {FAQ.map((f) => (
-            <div key={f.q} className="p-5">
-              <dt className="font-semibold text-ink">{f.q}</dt>
+            <div key={f.q} className="py-4">
+              <dt className="font-medium text-ink">{f.q}</dt>
               <dd className="mt-1 text-muted">{f.a}</dd>
             </div>
           ))}

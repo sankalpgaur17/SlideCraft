@@ -27,6 +27,16 @@ for (const scheme of ['light', 'dark'] as const)
         animations: 'disabled',
       });
 
+      if (device === 'mobile') {
+        await page.getByRole('button', { name: 'Open menu' }).click();
+        await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+        await page.screenshot({
+          path: `${DIR}/home-drawer-${scheme}-${device}.png`,
+          animations: 'disabled',
+        });
+        await page.keyboard.press('Escape');
+      }
+
       await page.goto('/tools/fix-fonts');
       await upload(page, await deckFile());
       await page.getByRole('button', { name: 'Fix fonts' }).click();
