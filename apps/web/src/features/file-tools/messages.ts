@@ -44,6 +44,12 @@ export function problemFor(code: string | null, message = ''): Problem {
         title: 'This PDF has more than 300 pages',
         detail: 'Split it into parts of up to 300 pages and convert each part.',
       };
+    case 'PDF_TOO_MANY_PAGES_LOW_MEMORY':
+      return {
+        title: 'This PDF has more than 100 pages',
+        detail:
+          'On this device we convert up to 100 pages at a time so it doesn’t run out of memory. Split the PDF into parts, or use a computer (up to 300 pages).',
+      };
     case 'PDF_EMPTY':
       return { title: 'This PDF has no pages', detail: 'Choose a PDF with at least one page.' };
     case 'PDF_RENDER_FAILED':

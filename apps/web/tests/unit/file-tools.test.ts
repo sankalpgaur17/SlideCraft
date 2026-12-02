@@ -3,7 +3,15 @@ import { unzipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import { EngineError, ToolClient } from '@/features/file-tools/client';
 import type { ToolWorkerLike } from '@/features/file-tools/client';
-import { handleRequest, pdfSlideSize, runJob, WebToolError } from '@/features/file-tools/engine';
+import { isLowMemoryDevice } from '@/features/file-tools/device';
+import {
+  handleRequest,
+  PDF_MAX_PAGES,
+  PDF_MAX_PAGES_LOW_MEMORY,
+  pdfSlideSize,
+  runJob,
+  WebToolError,
+} from '@/features/file-tools/engine';
 import type { EngineDeps, RenderedPage } from '@/features/file-tools/engine';
 import { checkPdf, plural, problemFor } from '@/features/file-tools/messages';
 import type {
@@ -313,6 +321,34 @@ describe('file-tools messages', () => {
     );
   });
 
+  it('caps PDF pages at 100 on small-memory devices', async () => {
+    expect(isLowMemoryDevice({ deviceMemory: 4 }, false)).toBe(true);
+    expect(isLowMemoryDevice({ deviceMemory: 8 }, false)).toBe(false);
+    expect(isLowMemoryDevice({}, true)).toBe(true);
+    expect(isLowMemoryDevice({}, false)).toBe(false);
+    const seen: number[] = [];
+    const tooMany: EngineDeps = {
+      ...deps(),
+      renderPdf: async (_b, o) => {
+        seen.push(o.maxPages);
+        throw new WebToolError('PDF_TOO_MANY_PAGES', 'The PDF has 150 pages');
+      },
+    };
+    const job = (lowMemory: boolean): ToolJob => ({
+      tool: 'pdf',
+      file: file('Big.pdf', new Uint8Array([1])),
+      options: { slideSize: 'match', quality: 'balanced', notes: false, lowMemory },
+    });
+    await expect(runJob(job(true), tooMany, () => {})).rejects.toMatchObject({
+      code: 'PDF_TOO_MANY_PAGES_LOW_MEMORY',
+    });
+    await expect(runJob(job(false), tooMany, () => {})).rejects.toMatchObject({
+      code: 'PDF_TOO_MANY_PAGES',
+    });
+    expect(seen).toEqual([PDF_MAX_PAGES_LOW_MEMORY, PDF_MAX_PAGES]);
+    expect(problemFor('PDF_TOO_MANY_PAGES_LOW_MEMORY').title).toMatch(/100 pages/);
+  });
+
   it('explains every failure in plain words', () => {
     expect(problemFor('INVALID_OPTION', 'Range 5-40 is outside slides 1–12')).toEqual({
       title: 'Check the options',
@@ -323,6 +359,7 @@ describe('file-tools messages', () => {
       'PDF_PASSWORD',
       'PDF_DAMAGED',
       'PDF_TOO_MANY_PAGES',
+      'PDF_TOO_MANY_PAGES_LOW_MEMORY',
       'PDF_EMPTY',
       'PDF_RENDER_FAILED',
     ])

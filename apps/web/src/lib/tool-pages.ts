@@ -203,7 +203,7 @@ export const TOOL_PAGES = {
       },
       {
         q: 'How many pages can I convert?',
-        a: 'Up to 300 pages per PDF. Split longer PDFs first.',
+        a: 'Up to 300 pages per PDF (100 on phones and other devices with little memory). Split longer PDFs first.',
       },
       {
         q: 'Does it work with password-protected PDFs?',

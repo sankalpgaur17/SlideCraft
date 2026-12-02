@@ -54,6 +54,8 @@ export interface PdfChoices {
   slideSize: PdfSlideSize;
   quality: PdfQuality;
   notes: boolean;
+  /** Small-memory device (phone): fewer pages are converted at once. */
+  lowMemory?: boolean;
 }
 
 export type ToolJob =

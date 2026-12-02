@@ -10,6 +10,7 @@ import {
 } from '@slidecraft/tools';
 import type { ImageCodec } from '@slidecraft/tools';
 import { mimeFor } from '../fix-fonts/messages';
+import { PDF_MAX_PAGES_LOW_MEMORY } from './device';
 import type {
   InFile,
   OutFile,
@@ -35,6 +36,7 @@ export class WebToolError extends Error {
 }
 
 export const PDF_MAX_PAGES = 300;
+export { PDF_MAX_PAGES_LOW_MEMORY };
 
 export const PDF_QUALITY = {
   balanced: { ppi: 150, quality: 0.85 },
@@ -107,11 +109,19 @@ async function pdfToDeck(
   progress: Progress,
 ): Promise<{ out: OutFile; summary: PdfSummary }> {
   const q = PDF_QUALITY[choices.quality];
-  const pages = await deps.renderPdf(
-    file.bytes,
-    { ppi: q.ppi, quality: q.quality, text: choices.notes, maxPages: PDF_MAX_PAGES },
-    (done, total) => progress(done, total, processing(done, total, 'page')),
-  );
+  const maxPages = choices.lowMemory ? PDF_MAX_PAGES_LOW_MEMORY : PDF_MAX_PAGES;
+  let pages: RenderedPage[];
+  try {
+    pages = await deps.renderPdf(
+      file.bytes,
+      { ppi: q.ppi, quality: q.quality, text: choices.notes, maxPages },
+      (done, total) => progress(done, total, processing(done, total, 'page')),
+    );
+  } catch (e) {
+    if (choices.lowMemory && e instanceof WebToolError && e.code === 'PDF_TOO_MANY_PAGES')
+      throw new WebToolError('PDF_TOO_MANY_PAGES_LOW_MEMORY', e.message);
+    throw e;
+  }
   if (pages.length === 0) throw new WebToolError('PDF_EMPTY', 'The PDF has no pages');
   const slideSize = pdfSlideSize(choices.slideSize, pages[0]);
   progress(pages.length, pages.length, 'Building the deck');

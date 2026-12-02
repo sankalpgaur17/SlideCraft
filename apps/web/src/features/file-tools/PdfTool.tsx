@@ -1,5 +1,6 @@
 'use client';
 
+import { isLowMemoryDevice } from './device';
 import { formatSize, plural } from './messages';
 import type { PdfChoices } from './protocol';
 import { SingleFileTool } from './SingleFileTool';
@@ -25,7 +26,11 @@ export function PdfTool() {
       testId="pdf-to-ppt-tool"
       input="pdf"
       initialOptions={DEFAULTS}
-      toJob={(file, options) => ({ tool: 'pdf', file, options })}
+      toJob={(file, options) => ({
+        tool: 'pdf',
+        file,
+        options: { ...options, lowMemory: isLowMemoryDevice() },
+      })}
       busyLabel="Converting pages…"
       doneStatus="PDF converted. Your deck is ready to download."
       privacy="Your file never leaves your device — pages are converted right here in your browser."
