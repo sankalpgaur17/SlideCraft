@@ -2,6 +2,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import {
   ErrorCode,
+  imageRefs,
   keepSlides,
   loadDeck,
   openPackage,
@@ -36,7 +37,9 @@ const transform = (bytes: Uint8Array, fn: (pkg: PptxPackage) => void): Uint8Arra
   fn(pkg);
   return writePackage(pkg);
 };
-const all = (exp: Partial<StructureExpectations> & { keptSlides: number[] }): StructureExpectations => ({
+const all = (
+  exp: Partial<StructureExpectations> & { keptSlides: number[] },
+): StructureExpectations => ({
   mayChange: () => true,
   ...exp,
 });
@@ -107,7 +110,9 @@ describe('removeSlides / keepSlides', () => {
     const strict = verifyStructure(input, out, all({ keptSlides: [1, 2] }));
     expect(strict.ok).toBe(false);
     expect(strict.differences.some((d) => d.detail.includes('hyperlink'))).toBe(true);
-    expect(verifyStructure(input, out, all({ keptSlides: [1, 2], hyperlinksRemoved: true })).ok).toBe(true);
+    expect(
+      verifyStructure(input, out, all({ keptSlides: [1, 2], hyperlinksRemoved: true })).ok,
+    ).toBe(true);
   });
 
   it('keeps only the given slides and prunes unused layouts', () => {
@@ -134,6 +139,16 @@ describe('removeSlides / keepSlides', () => {
     });
     expect(verifyPackage(out).ok).toBe(true);
     expect(loadDeck(openPackage(out)).layoutParts.length).toBe(1);
+  });
+
+  it('removes the section list when no section has slides left', () => {
+    const input = buildNumberedDeck(3, [['Only', [256]]]);
+    const out = transform(input, (pkg) => {
+      expect(removeSlides(pkg, [1]).sectionsRemoved).toEqual(['Only']);
+    });
+    expect(xmlOf(out, 'ppt/presentation.xml')).not.toContain('sectionLst');
+    expect(xmlOf(out, 'ppt/presentation.xml')).not.toContain('extLst');
+    expect(loadDeck(openPackage(out)).sections).toEqual([]);
   });
 
   it('rejects bad slide indexes', () => {
@@ -171,7 +186,12 @@ describe('cleaning operations', () => {
     expect(n).toBe(3);
     expect(parts(out).filter((p) => p.includes('notesSlide'))).toEqual([]);
     expect(parts(out)).toContain('/ppt/notesMasters/notesMaster1.xml');
-    expect(loadDeck(openPackage(out)).slides.map((s) => s.notesText)).toEqual([null, null, null, null]);
+    expect(loadDeck(openPackage(out)).slides.map((s) => s.notesText)).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
     expect(verifyStructure(input, out, all({ keptSlides: [1, 2, 3, 4] })).ok).toBe(false);
     expect(
       verifyStructure(
@@ -203,7 +223,8 @@ describe('cleaning operations', () => {
     const types = [REL.comments, REL.modernComments, REL.commentAuthors, REL.authors];
     expect(verifyStructure(input, out, all({ keptSlides: [1, 2, 3, 4] })).ok).toBe(false);
     expect(
-      verifyStructure(input, out, all({ keptSlides: [1, 2, 3, 4], ignoreRelTypes: types })).differences,
+      verifyStructure(input, out, all({ keptSlides: [1, 2, 3, 4], ignoreRelTypes: types }))
+        .differences,
     ).toEqual([]);
   });
 
@@ -214,7 +235,16 @@ describe('cleaning operations', () => {
       fields = removeMetadata(pkg).fields;
     });
     expect(fields.sort()).toEqual(
-      ['Company', 'Manager', 'Template', 'creator', 'description', 'keywords', 'lastModifiedBy', 'revision'].sort(),
+      [
+        'Company',
+        'Manager',
+        'Template',
+        'creator',
+        'description',
+        'keywords',
+        'lastModifiedBy',
+        'revision',
+      ].sort(),
     );
     const core = xmlOf(out, 'docProps/core.xml');
     expect(core).toContain('Quarterly plan');
@@ -259,7 +289,12 @@ describe('cleaning operations', () => {
     const out = transform(input, (pkg) => {
       r = removeMacros(pkg);
     });
-    expect(r).toMatchObject({ vbaProject: true, activeX: 1, convertedToPptx: true, timingRemoved: [4] });
+    expect(r).toMatchObject({
+      vbaProject: true,
+      activeX: 1,
+      convertedToPptx: true,
+      timingRemoved: [4],
+    });
     const pkg = openPackage(out);
     expect(pkg.kind).toBe('pptx');
     const names = pkg.listParts();
@@ -314,7 +349,8 @@ describe('cleaning operations', () => {
     expect(xmlOf(keep, 'ppt/slides/_rels/slide1.xml.rels')).not.toContain('example.com');
     expect(xmlOf(keep, 'ppt/slides/_rels/slide3.xml.rels')).toContain('book.xlsx'); // OLE link kept
     expect(
-      verifyStructure(input, keep, all({ keptSlides: [1, 2, 3, 4], hyperlinksRemoved: true })).differences,
+      verifyStructure(input, keep, all({ keptSlides: [1, 2, 3, 4], hyperlinksRemoved: true }))
+        .differences,
     ).toEqual([]);
     const none = transform(input, (pkg) => {
       r = removeHyperlinks(pkg, { keepSlideJumps: false });
@@ -325,7 +361,9 @@ describe('cleaning operations', () => {
   });
 
   it('prunes parts that nothing references', () => {
-    const input = patch(buildNumberedDeck(1)).add('ppt/junk/orphan.xml', '<x/>', 'application/xml').bytes();
+    const input = patch(buildNumberedDeck(1))
+      .add('ppt/junk/orphan.xml', '<x/>', 'application/xml')
+      .bytes();
     let removed: string[] = [];
     const out = transform(input, (pkg) => {
       removed = pruneUnreachable(pkg);
@@ -344,7 +382,11 @@ describe('cleaning operations', () => {
     expect(repairTiming(pkg, '/ppt/slides/slide1.xml')).toBe(true);
     expect(repairTiming(pkg, '/ppt/slides/slide1.xml')).toBe(false);
     expect(strFromU8(pkg.getBytes('/ppt/slides/slide1.xml'))).not.toContain('p:timing');
-    const ok = openPackage(patch(base).replace('ppt/slides/slide1.xml', '</p:sld>', `${timing([3])}</p:sld>`).bytes());
+    const ok = openPackage(
+      patch(base)
+        .replace('ppt/slides/slide1.xml', '</p:sld>', `${timing([3])}</p:sld>`)
+        .bytes(),
+    );
     expect(repairTiming(ok, '/ppt/slides/slide1.xml')).toBe(false);
   });
 });
@@ -356,7 +398,9 @@ describe('verifyStructure', () => {
 
   it('flags text changes, wrong slide counts and unexpected part changes', () => {
     const edited = patch(input).replace('ppt/slides/slide2.xml', 'Point 2', 'Point X').bytes();
-    expect(kinds(edited, all({ keptSlides: [1, 2, 3] }))).toEqual([expect.stringMatching(/^text:/)]);
+    expect(kinds(edited, all({ keptSlides: [1, 2, 3] }))).toEqual([
+      expect.stringMatching(/^text:/),
+    ]);
     expect(kinds(edited, all({ keptSlides: [1, 2] }))[0]).toMatch(/^slideCount:/);
     expect(
       kinds(edited, { keptSlides: [1, 2, 3], mayChange: (p) => p !== '/ppt/slides/slide2.xml' }),
@@ -372,16 +416,27 @@ describe('verifyStructure', () => {
       verifyStructure(
         input,
         out,
-        all({ keptSlides: [1, 2, 3], notesRemoved: true, mayRemove: (_p, ct) => !!ct?.includes('notesSlide') }),
+        all({
+          keptSlides: [1, 2, 3],
+          notesRemoved: true,
+          mayRemove: (_p, ct) => !!ct?.includes('notesSlide'),
+        }),
       ).ok,
     ).toBe(true);
-    const added = patch(input).add('ppt/extra.xml', '<x/>', 'application/xml').rel('ppt/presentation.xml', 'rIdX', REL.custom, 'extra.xml').bytes();
+    const added = patch(input)
+      .add('ppt/extra.xml', '<x/>', 'application/xml')
+      .rel('ppt/presentation.xml', 'rIdX', REL.custom, 'extra.xml')
+      .bytes();
     expect(kinds(added, all({ keptSlides: [1, 2, 3] }))).toContain('part:part added');
   });
 
   it('flags broken references, bad slide ids and dangling timing', () => {
     const broken = patch(input)
-      .replace('ppt/slides/slide1.xml', '</p:spTree>', '<p:pic><p:nvPicPr><p:cNvPr id="9" name="P"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdNope"/></p:blipFill><p:spPr/></p:pic></p:spTree>')
+      .replace(
+        'ppt/slides/slide1.xml',
+        '</p:spTree>',
+        '<p:pic><p:nvPicPr><p:cNvPr id="9" name="P"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdNope"/></p:blipFill><p:spPr/></p:pic></p:spTree>',
+      )
       .bytes();
     expect(kinds(broken, all({ keptSlides: [1, 2, 3] })).join()).toContain('BROKEN_REFERENCE');
     const ids = patch(input).replace('ppt/presentation.xml', 'id="257"', 'id="256"').bytes();
@@ -389,10 +444,16 @@ describe('verifyStructure', () => {
     const low = patch(input).replace('ppt/presentation.xml', 'id="257"', 'id="12"').bytes();
     expect(kinds(low, all({ keptSlides: [1, 2, 3] })).join()).toContain('SLIDE_ID');
     const dupRel = patch(input)
-      .replace('ppt/slides/_rels/slide1.xml.rels', '</Relationships>', `<Relationship Id="rId1" Type="${REL.custom}" Target="../x.xml" TargetMode="External"/></Relationships>`)
+      .replace(
+        'ppt/slides/_rels/slide1.xml.rels',
+        '</Relationships>',
+        `<Relationship Id="rId1" Type="${REL.custom}" Target="../x.xml" TargetMode="External"/></Relationships>`,
+      )
       .bytes();
     expect(kinds(dupRel, all({ keptSlides: [1, 2, 3] })).join()).toContain('DUPLICATE_REL_ID');
-    const anim = patch(input).replace('ppt/slides/slide1.xml', '</p:sld>', `${timing([42])}</p:sld>`).bytes();
+    const anim = patch(input)
+      .replace('ppt/slides/slide1.xml', '</p:sld>', `${timing([42])}</p:sld>`)
+      .bytes();
     expect(kinds(anim, all({ keptSlides: [1, 2, 3] })).join()).toContain('TIMING_TARGET_MISSING');
     const stale = patch(input).override('ppt/ghost.xml', 'application/xml').bytes();
     expect(kinds(stale, all({ keptSlides: [1, 2, 3] })).join()).toContain('STALE_OVERRIDE');
@@ -435,5 +496,16 @@ describe('zipFiles', () => {
         { name: 'a.txt', bytes: new Uint8Array() },
       ]),
     ).toThrow(PptxError);
+  });
+});
+
+describe('imageRefs', () => {
+  it('lists image parts referenced by a slide in document order', () => {
+    const pkg = openPackage(buildRichDeck());
+    expect(imageRefs(pkg, '/ppt/slides/slide4.xml')).toEqual([
+      '/ppt/media/image2.png',
+      '/ppt/media/ctl.jpeg',
+    ]);
+    expect(imageRefs(pkg, '/ppt/slides/slide1.xml')).toEqual([]);
   });
 });

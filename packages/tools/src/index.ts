@@ -16,3 +16,16 @@ export type { FixFontsOptions, FontFixResult } from './font-fixer/fix.js';
 export type { AiProvider, AiRequest, AiResponse, JsonSchema, Usage } from './ai/provider.js';
 export type { ReviewFinding } from './ai/review.js';
 export { FakeProvider } from './ai/fake-provider.js';
+export { cleanFile } from './file-tools/clean.js';
+export type { CleanOptions, CleanReport, CleanResult } from './file-tools/clean.js';
+export { parseRanges, splitDeck } from './file-tools/split.js';
+export type { SplitMode, SplitOptions, SplitPart, SplitResult } from './file-tools/split.js';
+export { extractContent } from './file-tools/extract.js';
+export type {
+  ExtractedFile,
+  ExtractedImage,
+  ExtractOptions,
+  ExtractReport,
+  ExtractResult,
+  TextFormat,
+} from './file-tools/extract.js';

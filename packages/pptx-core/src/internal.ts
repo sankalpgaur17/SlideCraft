@@ -1,10 +1,5 @@
 import { ErrorCode, PptxError } from './errors.js';
-import {
-  contentTypeOf,
-  removeDefault,
-  removeOverride,
-  setOverride,
-} from './opc/content-types.js';
+import { contentTypeOf, removeDefault, removeOverride, setOverride } from './opc/content-types.js';
 import { canonPart, partKey, relsPartFor, zipNameFor } from './opc/names.js';
 import { addRel, parseRels, removeRel, type RelsPart } from './opc/rels.js';
 import type { PptxPackage } from './package.js';

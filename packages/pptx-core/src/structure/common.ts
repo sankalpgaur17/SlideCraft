@@ -49,7 +49,12 @@ export function slideRefs(pkg: PptxPackage): SlideRef[] {
     const rel = rels.find((r) => r.id === e.rId && r.type === REL_TYPE.slide);
     const part = rel ? pkg.resolve(pkg.mainPart, rel) : null;
     if (part === null || !pkg.hasPart(part)) continue;
-    out.push({ index: out.length + 1, sldId: e.sldId, rId: e.rId, part: pkg.index.get(part.toLowerCase())!.partName });
+    out.push({
+      index: out.length + 1,
+      sldId: e.sldId,
+      rId: e.rId,
+      part: pkg.index.get(part.toLowerCase())!.partName,
+    });
   }
   return out;
 }
@@ -58,14 +63,22 @@ export function slideRefs(pkg: PptxPackage): SlideRef[] {
 export function checkIndexes(indexes: readonly number[], count: number): Set<number> {
   for (const i of indexes)
     if (!Number.isInteger(i) || i < 1 || i > count)
-      throw new PptxError(ErrorCode.OP_INVALID, `Slide ${String(i)} does not exist (the deck has ${count} slides)`, {
-        index: i,
-      });
+      throw new PptxError(
+        ErrorCode.OP_INVALID,
+        `Slide ${String(i)} does not exist (the deck has ${count} slides)`,
+        {
+          index: i,
+        },
+      );
   return new Set(indexes);
 }
 
 /** Internal target of a relationship as the package's own part name, or null. */
-export function targetPart(pkg: PptxPackage, source: string, rel: { targetMode: string; target: string; id: string; type: string }): string | null {
+export function targetPart(
+  pkg: PptxPackage,
+  source: string,
+  rel: { targetMode: string; target: string; id: string; type: string },
+): string | null {
   if (rel.targetMode === 'External') return null;
   const t = pkg.resolve(source, rel as Parameters<PptxPackage['resolve']>[1]);
   return t === null ? null : (pkg.index.get(t.toLowerCase())?.partName ?? null);
@@ -102,7 +115,8 @@ const CONTAINERS: Array<[string, string]> = [
   [NS.MC, 'Choice'],
   [NS.MC, 'Fallback'],
 ];
-const isContainer = (v: NsView, el: XmlElement): boolean => CONTAINERS.some(([ns, l]) => v.is(el, ns, l));
+const isContainer = (v: NsView, el: XmlElement): boolean =>
+  CONTAINERS.some(([ns, l]) => v.is(el, ns, l));
 const hasElements = (el: XmlElement): boolean => el.children.some((c) => c.type === 'element');
 
 export interface ElementRemoval {
@@ -142,7 +156,11 @@ export function removeElements(
     collect(hit);
     let target = hit;
     const parent = v.parent(hit);
-    if (parent && v.local(parent) === 'ext' && parent.children.filter((c) => c.type === 'element').length === 1) {
+    if (
+      parent &&
+      v.local(parent) === 'ext' &&
+      parent.children.filter((c) => c.type === 'element').length === 1
+    ) {
       const lst = v.parent(parent);
       if (lst && v.local(lst) === 'extLst') target = parent;
     }
@@ -162,7 +180,11 @@ export function removeElements(
 }
 
 /** Removes elements referencing any of `ids` (e.g. `p:sldId`, `a:hlinkClick`, `p188:commentRel`). */
-export function dropRelRefs(pkg: PptxPackage, part: string, ids: ReadonlySet<string>): ElementRemoval {
+export function dropRelRefs(
+  pkg: PptxPackage,
+  part: string,
+  ids: ReadonlySet<string>,
+): ElementRemoval {
   if (ids.size === 0) return { removed: 0, orphanIds: [] };
   return removeElements(pkg, part, (v, el) => relAttrs(v, el).some((id) => ids.has(id)));
 }
@@ -174,7 +196,11 @@ export function removeRels(pkg: PptxPackage, source: string, ids: Iterable<strin
 }
 
 /** Removes relationships and every XML reference to them, then any rels left orphaned. */
-export function detachRels(pkg: PptxPackage, source: string, ids: ReadonlySet<string>): ElementRemoval {
+export function detachRels(
+  pkg: PptxPackage,
+  source: string,
+  ids: ReadonlySet<string>,
+): ElementRemoval {
   removeRels(pkg, source, ids);
   const r = source === '/' ? { removed: 0, orphanIds: [] } : dropRelRefs(pkg, source, ids);
   removeRels(pkg, source, r.orphanIds);
@@ -209,6 +235,11 @@ export function partsOfType(pkg: PptxPackage, test: (contentType: string) => boo
 const PML = 'application/vnd.openxmlformats-officedocument.presentationml.';
 /** Slides, layouts, masters and notes: the parts whose XML can carry links and controls. */
 export const isSlideLike = (ct: string): boolean =>
-  ['slide+xml', 'slideLayout+xml', 'slideMaster+xml', 'notesSlide+xml', 'notesMaster+xml', 'handoutMaster+xml'].some(
-    (s) => ct === PML + s,
-  );
+  [
+    'slide+xml',
+    'slideLayout+xml',
+    'slideMaster+xml',
+    'notesSlide+xml',
+    'notesMaster+xml',
+    'handoutMaster+xml',
+  ].some((s) => ct === PML + s);

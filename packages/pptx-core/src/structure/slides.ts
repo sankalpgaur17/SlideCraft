@@ -43,7 +43,12 @@ function updateSections(pkg: PptxPackage, sldIds: ReadonlySet<number>): string[]
       if (il) {
         const before = il.children.length;
         il.children = il.children.filter(
-          (c) => !(c.type === 'element' && v.is(c, NS.P14, 'sldId') && sldIds.has(Number(v.attr(c, 'id')))),
+          (c) =>
+            !(
+              c.type === 'element' &&
+              v.is(c, NS.P14, 'sldId') &&
+              sldIds.has(Number(v.attr(c, 'id')))
+            ),
         );
         changed ||= il.children.length !== before;
       }
@@ -82,7 +87,8 @@ export function removeSlides(pkg: PptxPackage, indexes: readonly number[]): Remo
   const refs = slideRefs(pkg);
   const set = checkIndexes(indexes, refs.length);
   const gone = refs.filter((s) => set.has(s.index));
-  if (gone.length === 0) return { removed: [], linksRemoved: 0, sectionsRemoved: [], prunedParts: [] };
+  if (gone.length === 0)
+    return { removed: [], linksRemoved: 0, sectionsRemoved: [], prunedParts: [] };
   const goneParts = new Set(gone.map((s) => s.part));
   // notes of removed slides link back to them; they are removed with the slide
   const goneNotes = new Set<string>();
@@ -160,7 +166,8 @@ export function pruneUnusedLayouts(pkg: PptxPackage): PruneLayoutsResult {
       .relationships(master)
       .filter((r) => r.type === STRUCT_REL.slideLayout)
       .map((r) => ({ id: r.id, part: targetPart(pkg, master, r) }));
-  const isUsed = (m: { part: string }): boolean => layoutsOf(m.part).some((l) => l.part !== null && used.has(l.part));
+  const isUsed = (m: { part: string }): boolean =>
+    layoutsOf(m.part).some((l) => l.part !== null && used.has(l.part));
   const keepMasters = masters.filter(isUsed);
   if (keepMasters.length === 0 && masters.length > 0) keepMasters.push(masters[0]!);
 

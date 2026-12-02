@@ -40,7 +40,9 @@ export class OpcPatch {
   override(name: string, contentType: string): this {
     const ct = this.text('[Content_Types].xml');
     const tag = `<Override PartName="/${name}" ContentType="${contentType}"/>`;
-    const re = new RegExp(`<Override PartName="/${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*/>`);
+    const re = new RegExp(
+      `<Override PartName="/${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*/>`,
+    );
     return this.setText(
       '[Content_Types].xml',
       re.test(ct) ? ct.replace(re, tag) : ct.replace('</Types>', `${tag}</Types>`),
@@ -61,7 +63,10 @@ export class OpcPatch {
     const relsName = `${source.slice(0, slash + 1)}_rels/${source.slice(slash + 1)}.rels`;
     const item = `<Relationship Id="${id}" Type="${type}" Target="${target}"${external ? ' TargetMode="External"' : ''}/>`;
     if (!this.files.has(relsName))
-      return this.setText(relsName, `${XML_DECL}<Relationships xmlns="${RELS_NS}">${item}</Relationships>`);
+      return this.setText(
+        relsName,
+        `${XML_DECL}<Relationships xmlns="${RELS_NS}">${item}</Relationships>`,
+      );
     return this.replace(relsName, '</Relationships>', `${item}</Relationships>`);
   }
 

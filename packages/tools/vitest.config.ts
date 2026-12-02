@@ -13,7 +13,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**'],
-      exclude: ['src/index.ts', 'src/ai/provider.ts'],
+      exclude: ['src/index.ts', 'src/ai/provider.ts', 'src/env.d.ts'],
       reporter: ['text', 'lcov'],
       thresholds: { lines: 90 },
     },

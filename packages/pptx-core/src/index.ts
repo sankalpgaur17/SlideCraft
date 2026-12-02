@@ -71,3 +71,4 @@ export { slideDependencies, verifyStructure } from './structure/verify.js';
 export type { StructureExpectations, StructureReport } from './structure/verify.js';
 export { zipFiles } from './structure/zip.js';
 export type { ZipInput } from './structure/zip.js';
+export { imageRefs } from './structure/media.js';

@@ -25,8 +25,9 @@ describe('cleanFile', () => {
       hiddenSlides: [],
       hyperlinks: 0,
       macros: false,
-      activeX: 0,
+      activeX: 1, // ActiveX controls go with macros, also in a .pptx
       convertedToPptx: false,
+      animationsRemoved: [4],
       externalLinks: [{ slide: 3, target: 'file:///C:/data/book.xlsx' }],
     });
     expect(r.report.metadataFields).toContain('creator');
@@ -37,7 +38,7 @@ describe('cleanFile', () => {
     expect(deck.slides.length).toBe(4);
     expect(deck.slides[0]!.notesText).toContain('Intro notes');
     expect(names(r.bytes)).not.toContain('/ppt/comments/comment1.xml');
-    expect(names(r.bytes)).toContain('/ppt/activeX/activeX1.xml'); // ActiveX in a .pptx is not a macro
+    expect(names(r.bytes)).not.toContain('/ppt/activeX/activeX1.xml');
     expect(xml(r.bytes, 'docProps/core.xml')).toContain('Quarterly plan');
     expect(r.verify.ok).toBe(true);
   });
@@ -45,7 +46,12 @@ describe('cleanFile', () => {
   it('turns a macro deck into a .pptx without macros or ActiveX', () => {
     const r = cleanFile(buildRichDeck({ macros: true }), { fileName: 'tool.pptm' });
     expect(r.fileName).toBe('tool-clean.pptx');
-    expect(r.report).toMatchObject({ macros: true, activeX: 1, convertedToPptx: true, animationsRemoved: [4] });
+    expect(r.report).toMatchObject({
+      macros: true,
+      activeX: 1,
+      convertedToPptx: true,
+      animationsRemoved: [4],
+    });
     expect(openPackage(r.bytes).kind).toBe('pptx');
     expect(names(r.bytes)).not.toContain('/ppt/vbaProject.bin');
   });
@@ -93,7 +99,9 @@ describe('cleanFile', () => {
   });
 
   it('rejects options of the wrong type', () => {
-    expect(() => cleanFile(buildNumberedDeck(1), { notes: 'yes' as unknown as boolean })).toThrow(ToolError);
+    expect(() => cleanFile(buildNumberedDeck(1), { notes: 'yes' as unknown as boolean })).toThrow(
+      ToolError,
+    );
   });
 
   it('cleans every corpus and fixture deck with a verified result', async () => {
@@ -103,4 +111,3 @@ describe('cleanFile', () => {
     }
   });
 });
-

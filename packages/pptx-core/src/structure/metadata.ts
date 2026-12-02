@@ -53,17 +53,35 @@ function stripChildren(pkg: PptxPackage, part: string, fields: Array<[string, st
  * Removes author, last-modified-by, revision, keywords and comments from the core properties and
  * company, manager and template from the extended properties.
  */
-export function removeMetadata(pkg: PptxPackage, options: RemoveMetadataOptions = {}): RemoveMetadataResult {
+export function removeMetadata(
+  pkg: PptxPackage,
+  options: RemoveMetadataOptions = {},
+): RemoveMetadataResult {
   const fields: string[] = [];
   const core = packagePart(pkg, STRUCT_REL.coreProps);
-  if (core) fields.push(...stripChildren(pkg, core, options.title ? [...CORE_FIELDS, [DC, 'title']] : CORE_FIELDS));
+  if (core)
+    fields.push(
+      ...stripChildren(pkg, core, options.title ? [...CORE_FIELDS, [DC, 'title']] : CORE_FIELDS),
+    );
   const app = packagePart(pkg, STRUCT_REL.appProps);
-  if (app) fields.push(...stripChildren(pkg, app, APP_FIELDS.map((l) => [EP, l] as [string, string])));
+  if (app)
+    fields.push(
+      ...stripChildren(
+        pkg,
+        app,
+        APP_FIELDS.map((l) => [EP, l] as [string, string]),
+      ),
+    );
   return { fields };
 }
 
 function dropPackageRel(pkg: PptxPackage, type: string): boolean {
-  const ids = new Set(pkg.relationships('/').filter((r) => r.type === type).map((r) => r.id));
+  const ids = new Set(
+    pkg
+      .relationships('/')
+      .filter((r) => r.type === type)
+      .map((r) => r.id),
+  );
   if (ids.size === 0) return false;
   detachRels(pkg, '/', ids);
   pruneUnreachable(pkg);

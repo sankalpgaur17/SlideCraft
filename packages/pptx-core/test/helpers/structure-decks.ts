@@ -99,7 +99,12 @@ export const notesXml = (text: string): string =>
     id: 3,
     name: 'Notes',
     ph: { type: 'body', idx: 1 },
-    inner: txBody(text.split('\n').map((t) => para(t)).join('')),
+    inner: txBody(
+      text
+        .split('\n')
+        .map((t) => para(t))
+        .join(''),
+    ),
   }) +
   '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>';
 
@@ -245,15 +250,28 @@ export function buildRichDeck(opts: RichOptions = {}): Uint8Array {
     .add('ppt/media/image2.png', PNG)
     .rel('ppt/slides/slide4.xml', 'rIdImg2', REL.image, '../media/image2.png')
     .add('ppt/activeX/activeX1.xml', ACTIVEX, 'application/vnd.ms-office.activeX+xml')
-    .add('ppt/activeX/activeX1.bin', new Uint8Array([1, 2, 3, 4]), 'application/vnd.ms-office.activeX')
+    .add(
+      'ppt/activeX/activeX1.bin',
+      new Uint8Array([1, 2, 3, 4]),
+      'application/vnd.ms-office.activeX',
+    )
     .rel('ppt/activeX/activeX1.xml', 'rId1', REL.activeXBinary, 'activeX1.bin')
     .rel('ppt/slides/slide4.xml', 'rIdCtl', REL.control, '../activeX/activeX1.xml')
     .add('ppt/media/ctl.jpeg', JPEG)
     .rel('ppt/slides/slide4.xml', 'rIdCtlImg', REL.image, '../media/ctl.jpeg')
     .add('ppt/drawings/vmlDrawing1.vml', VML)
     .rel('ppt/slides/slide4.xml', 'rIdVml', REL.vmlDrawing, '../drawings/vmlDrawing1.vml')
-    .add('ppt/comments/modernComment_103_ABC.xml', MODERN_COMMENTS, 'application/vnd.ms-powerpoint.comments+xml')
-    .rel('ppt/slides/slide4.xml', 'rIdMc', REL.modernComments, '../comments/modernComment_103_ABC.xml')
+    .add(
+      'ppt/comments/modernComment_103_ABC.xml',
+      MODERN_COMMENTS,
+      'application/vnd.ms-powerpoint.comments+xml',
+    )
+    .rel(
+      'ppt/slides/slide4.xml',
+      'rIdMc',
+      REL.modernComments,
+      '../comments/modernComment_103_ABC.xml',
+    )
     .add('ppt/authors.xml', AUTHORS, 'application/vnd.ms-powerpoint.authors+xml')
     .rel('ppt/presentation.xml', 'rIdAuthors', REL.authors, 'authors.xml')
     // docProps
@@ -271,13 +289,19 @@ export function buildRichDeck(opts: RichOptions = {}): Uint8Array {
       .defaultType('bin', 'application/vnd.ms-office.vbaProject')
       .override('ppt/activeX/activeX1.bin', 'application/vnd.ms-office.activeX')
       .rel('ppt/presentation.xml', 'rIdVba', REL.vbaProject, 'vbaProject.bin')
-      .override('ppt/presentation.xml', 'application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml');
+      .override(
+        'ppt/presentation.xml',
+        'application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml',
+      );
   }
   return p.bytes();
 }
 
 /** A deck of `n` simple slides titled "Slide i", each with notes; optional sections. */
-export function buildNumberedDeck(n: number, sectionDefs: Array<[string, number[]]> = []): Uint8Array {
+export function buildNumberedDeck(
+  n: number,
+  sectionDefs: Array<[string, number[]]> = [],
+): Uint8Array {
   return buildDeck({
     presentation: presentationWith(sectionDefs),
     slides: Array.from({ length: n }, (_, i) => ({

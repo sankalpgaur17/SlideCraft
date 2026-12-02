@@ -13,7 +13,8 @@ import {
 } from './common.js';
 import { repairTiming } from './timing.js';
 
-const PPTX_MAIN = 'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml';
+const PPTX_MAIN =
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml';
 const PPTM_MAIN = 'application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml';
 const VBA_TYPE = 'application/vnd.ms-office.vbaProject';
 
@@ -47,7 +48,12 @@ export function removeMacros(pkg: PptxPackage): RemoveMacrosResult {
   let activeX = 0;
   const changedSlides = new Set<string>();
   for (const part of partsOfType(pkg, isSlideLike)) {
-    const ids = new Set(pkg.relationships(part).filter((r) => r.type === STRUCT_REL.control).map((r) => r.id));
+    const ids = new Set(
+      pkg
+        .relationships(part)
+        .filter((r) => r.type === STRUCT_REL.control)
+        .map((r) => r.id),
+    );
     if (ids.size === 0) continue;
     activeX += ids.size;
     detachRels(pkg, part, ids);
@@ -77,7 +83,8 @@ export function removeMacros(pkg: PptxPackage): RemoveMacrosResult {
   }
 
   const timingRemoved: number[] = [];
-  for (const s of slideRefs(pkg)) if (changedSlides.has(s.part) && repairTiming(pkg, s.part)) timingRemoved.push(s.index);
+  for (const s of slideRefs(pkg))
+    if (changedSlides.has(s.part) && repairTiming(pkg, s.part)) timingRemoved.push(s.index);
 
   let convertedToPptx = false;
   if (pkg.contentType(main) === PPTM_MAIN) {
@@ -89,4 +96,3 @@ export function removeMacros(pkg: PptxPackage): RemoveMacrosResult {
   if (changed) removeUnusedDefaults(pkg, VBA_TYPE);
   return { vbaProject, activeX, convertedToPptx, timingRemoved, prunedParts };
 }
-

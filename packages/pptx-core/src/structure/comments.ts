@@ -37,7 +37,9 @@ export function removeComments(pkg: PptxPackage): RemoveCommentsResult {
   let changed = false;
   for (const source of pkg.listParts()) {
     if (source.toLowerCase().endsWith('.rels')) continue;
-    const rels = pkg.relationships(source).filter((r) => COMMENT_RELS.has(r.type) || AUTHOR_RELS.has(r.type));
+    const rels = pkg
+      .relationships(source)
+      .filter((r) => COMMENT_RELS.has(r.type) || AUTHOR_RELS.has(r.type));
     if (rels.length === 0) continue;
     for (const r of rels)
       if (COMMENT_RELS.has(r.type)) {

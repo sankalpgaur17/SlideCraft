@@ -3,7 +3,12 @@ import { extractContent, ToolError } from '../src/index.js';
 import type { ExtractOptions } from '../src/index.js';
 import { generateCorpus } from '../../pptx-core/test/helpers/corpus.js';
 import { OpcPatch } from '../../pptx-core/test/helpers/opc-patch.js';
-import { buildNumberedDeck, buildRichDeck, JPEG, PNG } from '../../pptx-core/test/helpers/structure-decks.js';
+import {
+  buildNumberedDeck,
+  buildRichDeck,
+  JPEG,
+  PNG,
+} from '../../pptx-core/test/helpers/structure-decks.js';
 
 const text = (b: Uint8Array): string => new TextDecoder().decode(b);
 const fileText = (r: ReturnType<typeof extractContent>, name: string): string =>
@@ -29,7 +34,9 @@ describe('extractContent', () => {
     const md = fileText(r, 'rich-text.md');
     expect(md).toContain('# rich\n');
     expect(md).toContain('## Slide 1 — Welcome\n');
-    expect(md).toContain('\n- First point\n- Visit example.com\n  - Sub point\n- See numbers\n- Next\n');
+    expect(md).toContain(
+      '\n- First point\n- Visit example.com\n  - Sub point\n- See numbers\n- Next\n',
+    );
     expect(md).toContain('## Slide 2 — Hidden slide (hidden)');
     expect(md).toContain('| Region | Sales |\n| --- | --- |\n| North | ₹1,200 |');
     expect(md).toContain('- Revenue 12.5% in 2026');
@@ -44,7 +51,7 @@ describe('extractContent', () => {
     expect(r.files.map((f) => f.name)).toEqual(['presentation-text.csv']);
     expect(r.zip).toBeUndefined();
     const csv = fileText(r, 'presentation-text.csv');
-    const lines = csv.replace(/^﻿/, '').split('\r\n');
+    const lines = csv.replace(/^\uFEFF/, '').split('\r\n');
     expect(lines[0]).toBe('slide,shape,kind,level,text');
     expect(lines).toContain('1,s1-2,title,0,Welcome');
     expect(lines).toContain('1,s1-3,text,1,Sub point');
@@ -57,12 +64,25 @@ describe('extractContent', () => {
     expect(r.files[0]!.contentType).toBe('application/json');
     const slides = JSON.parse(text(r.files[0]!.bytes)) as Array<Record<string, unknown>>;
     expect(slides.length).toBe(4);
-    expect(slides[0]).toMatchObject({ index: 1, title: 'Welcome', hidden: false, notes: 'Intro notes TODO\nSecond line' });
+    expect(slides[0]).toMatchObject({
+      index: 1,
+      title: 'Welcome',
+      hidden: false,
+      notes: 'Intro notes TODO\nSecond line',
+    });
     expect(slides[2]).toMatchObject({
       title: 'Numbers',
       notes: null,
       shapes: expect.arrayContaining([
-        { id: 's3-5', kind: 'table', paragraphs: [], rows: [['Region', 'Sales'], ['North', '₹1,200']] },
+        {
+          id: 's3-5',
+          kind: 'table',
+          paragraphs: [],
+          rows: [
+            ['Region', 'Sales'],
+            ['North', '₹1,200'],
+          ],
+        },
       ]),
     });
     expect((slides[0]!.shapes as unknown[])[1]).toMatchObject({

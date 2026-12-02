@@ -46,7 +46,10 @@ describe('splitDeck', () => {
 
   it('uses 10 slides per part by default and returns a single file without a ZIP', () => {
     const r = splitDeck(buildNumberedDeck(12));
-    expect(r.files.map((f) => f.name)).toEqual(['presentation-part-01.pptx', 'presentation-part-02.pptx']);
+    expect(r.files.map((f) => f.name)).toEqual([
+      'presentation-part-01.pptx',
+      'presentation-part-02.pptx',
+    ]);
     expect(r.report.parts[1]!.slides).toEqual([11, 12]);
     const one = splitDeck(buildNumberedDeck(3), { fileName: 'small.pptx' });
     expect(one.files.map((f) => f.name)).toEqual(['small-part-01.pptx']);
@@ -58,14 +61,19 @@ describe('splitDeck', () => {
     expect(r.report.parts.map((p) => p.slides)).toEqual([[1, 2], [3], [4, 5, 6]]);
     expect(titles(r.files[2]!.bytes)).toEqual(['Slide 4', 'Slide 5', 'Slide 6']);
     for (const bad of ['', '0-2', '3-2', '1-7', 'a-b', '1-2-3', '1,,2'])
-      expectError(() => splitDeck(buildNumberedDeck(6), { mode: { by: 'ranges', ranges: bad } }), ToolErrorCode.INVALID_OPTION);
+      expectError(
+        () => splitDeck(buildNumberedDeck(6), { mode: { by: 'ranges', ranges: bad } }),
+        ToolErrorCode.INVALID_OPTION,
+      );
   });
 
   it('splits by sections, naming files after them', () => {
     const r = splitDeck(buildRichDeck(), { fileName: 'deck.pptx', mode: { by: 'sections' } });
     expect(r.files.map((f) => f.name)).toEqual(['deck-part-one.pptx', 'deck-part-two.pptx']);
     expect(r.report.parts.map((p) => p.section)).toEqual(['Part One', 'Part Two']);
-    expect(loadDeck(openPackage(r.files[1]!.bytes)).sections).toEqual([{ name: 'Part Two', slideIndexes: [1, 2] }]);
+    expect(loadDeck(openPackage(r.files[1]!.bytes)).sections).toEqual([
+      { name: 'Part Two', slideIndexes: [1, 2] },
+    ]);
     const odd = buildNumberedDeck(4, [
       ['नमस्ते Intro', [256]],
       ['', [257]],
@@ -79,16 +87,28 @@ describe('splitDeck', () => {
       'presentation-नमस्ते-intro-2.pptx',
     ]);
     const partial = buildNumberedDeck(3, [['First', [256]]]);
-    expect(splitDeck(partial, { mode: { by: 'sections' } }).report.parts.map((p) => [p.section, p.slides])).toEqual([
+    expect(
+      splitDeck(partial, { mode: { by: 'sections' } }).report.parts.map((p) => [
+        p.section,
+        p.slides,
+      ]),
+    ).toEqual([
       ['First', [1]],
       ['Other slides', [2, 3]],
     ]);
-    expectError(() => splitDeck(buildNumberedDeck(2), { mode: { by: 'sections' } }), ToolErrorCode.INVALID_OPTION);
+    expectError(
+      () => splitDeck(buildNumberedDeck(2), { mode: { by: 'sections' } }),
+      ToolErrorCode.INVALID_OPTION,
+    );
   });
 
   it('makes one file per slide', () => {
     const r = splitDeck(buildNumberedDeck(3), { fileName: 'x.pptx', mode: { by: 'each' } });
-    expect(r.files.map((f) => f.name)).toEqual(['x-part-01.pptx', 'x-part-02.pptx', 'x-part-03.pptx']);
+    expect(r.files.map((f) => f.name)).toEqual([
+      'x-part-01.pptx',
+      'x-part-02.pptx',
+      'x-part-03.pptx',
+    ]);
     expect(r.files.map((f) => titles(f.bytes))).toEqual([['Slide 1'], ['Slide 2'], ['Slide 3']]);
   });
 
@@ -96,7 +116,7 @@ describe('splitDeck', () => {
     const deck = buildNumberedDeck(2);
     for (const mode of [{ by: 'every', size: 0 }, { by: 'every', size: 1.5 }, { by: 'nope' }])
       expectError(() => splitDeck(deck, { mode } as SplitOptions), ToolErrorCode.INVALID_OPTION);
-    expectError(() => splitDeck(splitDeck(deck, { mode: { by: 'each' } }) && emptyDeck()), ToolErrorCode.INVALID_OPTION);
+    expectError(() => splitDeck(emptyDeck()), ToolErrorCode.INVALID_OPTION);
   });
 
   it('splits every corpus deck one slide per file with verified results', async () => {

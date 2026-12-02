@@ -93,7 +93,8 @@ function structuralProblems(pkg: PptxPackage): string[] {
     })();
     const seen = new Set<string>();
     for (const r of rels?.rels ?? []) {
-      if (seen.has(r.id)) out.push(PROBLEM('DUPLICATE_REL_ID', p, `Relationship id ${r.id} is used twice`));
+      if (seen.has(r.id))
+        out.push(PROBLEM('DUPLICATE_REL_ID', p, `Relationship id ${r.id} is used twice`));
       seen.add(r.id);
     }
   }
@@ -102,10 +103,14 @@ function structuralProblems(pkg: PptxPackage): string[] {
   for (const e of info.sldIds) {
     if (!Number.isInteger(e.sldId) || e.sldId < 256 || e.sldId > 2147483647)
       out.push(PROBLEM('SLIDE_ID', pkg.mainPart, `Slide id ${e.sldId} is outside 256…2147483647`));
-    else if (ids.has(e.sldId)) out.push(PROBLEM('SLIDE_ID', pkg.mainPart, `Slide id ${e.sldId} is used twice`));
+    else if (ids.has(e.sldId))
+      out.push(PROBLEM('SLIDE_ID', pkg.mainPart, `Slide id ${e.sldId} is used twice`));
     ids.add(e.sldId);
   }
-  const xmlParts = partsOfType(pkg, (ct) => ct.endsWith('+xml') && (ct.includes('presentationml') || ct.includes('drawingml')));
+  const xmlParts = partsOfType(
+    pkg,
+    (ct) => ct.endsWith('+xml') && (ct.includes('presentationml') || ct.includes('drawingml')),
+  );
   for (const part of xmlParts) {
     let doc;
     try {
@@ -115,12 +120,16 @@ function structuralProblems(pkg: PptxPackage): string[] {
     }
     const relIds = new Set(pkg.relationships(part).map((r) => r.id));
     for (const id of referencedIds(doc))
-      if (!relIds.has(id)) out.push(PROBLEM('BROKEN_REFERENCE', part, `References missing relationship ${id}`));
+      if (!relIds.has(id))
+        out.push(PROBLEM('BROKEN_REFERENCE', part, `References missing relationship ${id}`));
     if (danglingTiming(doc).length > 0)
-      out.push(PROBLEM('TIMING_TARGET_MISSING', part, 'Animation targets a shape that does not exist'));
+      out.push(
+        PROBLEM('TIMING_TARGET_MISSING', part, 'Animation targets a shape that does not exist'),
+      );
   }
   for (const key of pkg.contentTypes.overrides.keys())
-    if (!pkg.index.has(key)) out.push(PROBLEM('STALE_OVERRIDE', key, `Content type override for missing part ${key}`));
+    if (!pkg.index.has(key))
+      out.push(PROBLEM('STALE_OVERRIDE', key, `Content type override for missing part ${key}`));
   return out;
 }
 
@@ -136,7 +145,8 @@ function linkedRuns(deck: Deck, slideIndex: number): Set<string> {
         for (const r of p.runs) {
           const el = elementOf.get(r);
           const rPr = el && v.child(el, NS.A, 'rPr');
-          if (rPr && (v.child(rPr, NS.A, 'hlinkClick') || v.child(rPr, NS.A, 'hlinkHover'))) out.add(r.id);
+          if (rPr && (v.child(rPr, NS.A, 'hlinkClick') || v.child(rPr, NS.A, 'hlinkHover')))
+            out.add(r.id);
         }
       walk(s.children);
     }
@@ -171,7 +181,9 @@ export function verifyStructure(
   let pb: PptxPackage;
   try {
     pb = openPackage(output);
-    const known = new Set(verifyPackage(original).problems.map((p) => PROBLEM(p.code, p.part ?? '', p.detail)));
+    const known = new Set(
+      verifyPackage(original).problems.map((p) => PROBLEM(p.code, p.part ?? '', p.detail)),
+    );
     for (const p of verifyPackage(output).problems)
       if (!known.has(PROBLEM(p.code, p.part ?? '', p.detail)))
         diffs.push({ kind: 'integrity', where: p.part ?? '', detail: `${p.code}: ${p.detail}` });
@@ -188,7 +200,11 @@ export function verifyStructure(
   }
   const wantKind = expectations.kind ?? pa.kind;
   if (pb.kind !== wantKind)
-    diffs.push({ kind: 'kind', where: pb.mainPart, detail: `package kind ${pa.kind} → ${pb.kind} (expected ${wantKind})` });
+    diffs.push({
+      kind: 'kind',
+      where: pb.mainPart,
+      detail: `package kind ${pa.kind} → ${pb.kind} (expected ${wantKind})`,
+    });
 
   const needed = slideDependencies(pa, expectations.keptSlides, expectations.ignoreRelTypes);
   const changedParts = compareParts(pa, pb);
@@ -220,14 +236,30 @@ export function verifyStructure(
     const ib = i + 1;
     const sa = a.slides[ia - 1];
     if (!sa) {
-      diffs.push({ kind: 'slideCount', where: `slide ${ia}`, detail: 'kept slide is not in the original' });
+      diffs.push({
+        kind: 'slideCount',
+        where: `slide ${ia}`,
+        detail: 'kept slide is not in the original',
+      });
       return;
     }
     const sb = b.slides[i]!;
     const links = expectations.hyperlinksRemoved ? linkedRuns(a, ia) : null;
-    compareSlidePair(diffs, a, b, ia, ib, links ? { linkMayChange: (id) => links.has(id) } : {}, counts);
+    compareSlidePair(
+      diffs,
+      a,
+      b,
+      ia,
+      ib,
+      links ? { linkMayChange: (id) => links.has(id) } : {},
+      counts,
+    );
     if (sa.hidden !== sb.hidden)
-      diffs.push({ kind: 'hidden', where: `slide ${ia}`, detail: `hidden ${sa.hidden} → ${sb.hidden}` });
+      diffs.push({
+        kind: 'hidden',
+        where: `slide ${ia}`,
+        detail: `hidden ${sa.hidden} → ${sb.hidden}`,
+      });
     const wantNotes = expectations.notesRemoved ? null : sa.notesText;
     if (sb.notesText !== wantNotes)
       diffs.push({

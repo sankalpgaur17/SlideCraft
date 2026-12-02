@@ -36,7 +36,9 @@ export function danglingTiming(doc: XmlDocument): XmlElement[] {
   return timings.filter((t) => {
     let bad = false;
     each(t, (e) => {
-      const spid = (v.is(e, NS.P, 'spTgt') || v.is(e, NS.P, 'bldP') || v.local(e) === 'bldGraphic') && v.attr(e, 'spid');
+      const spid =
+        (v.is(e, NS.P, 'spTgt') || v.is(e, NS.P, 'bldP') || v.local(e) === 'bldGraphic') &&
+        v.attr(e, 'spid');
       if (spid && !ids.has(spid)) bad = true;
     });
     return bad;

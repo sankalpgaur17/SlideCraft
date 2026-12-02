@@ -17,9 +17,13 @@ export function zipFiles(files: readonly ZipInput[]): Uint8Array {
       f.name.includes('\\') ||
       segs.some((s) => s === '' || s === '.' || s === '..')
     )
-      throw new PptxError(ErrorCode.ZIP_UNSAFE_PATH, `Unsafe file name for a ZIP entry: ${f.name}`, {
-        name: f.name,
-      });
+      throw new PptxError(
+        ErrorCode.ZIP_UNSAFE_PATH,
+        `Unsafe file name for a ZIP entry: ${f.name}`,
+        {
+          name: f.name,
+        },
+      );
     const key = f.name.toLowerCase();
     if (seen.has(key))
       throw new PptxError(ErrorCode.ZIP_DUPLICATE_ENTRY, `Duplicate file name: ${f.name}`, {

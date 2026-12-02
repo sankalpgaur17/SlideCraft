@@ -1,5 +1,13 @@
 import type { PptxPackage } from '../package.js';
-import { isSlideLike, partsOfType, pruneUnreachable, relAttrs, removeElements, removeRels, STRUCT_REL } from './common.js';
+import {
+  isSlideLike,
+  partsOfType,
+  pruneUnreachable,
+  relAttrs,
+  removeElements,
+  removeRels,
+  STRUCT_REL,
+} from './common.js';
 import { NS } from '../model/ns.js';
 
 export interface RemoveHyperlinksOptions {
@@ -21,7 +29,10 @@ const NOT_A_LINK = /^ppaction:\/\/(media|noaction)/i;
  * Removes hyperlinks (text and shape links) from slides, layouts, masters and notes. Links to
  * web pages, files and e-mail always go; slide jumps and show actions stay unless asked.
  */
-export function removeHyperlinks(pkg: PptxPackage, options: RemoveHyperlinksOptions = {}): RemoveHyperlinksResult {
+export function removeHyperlinks(
+  pkg: PptxPackage,
+  options: RemoveHyperlinksOptions = {},
+): RemoveHyperlinksResult {
   const keepJumps = options.keepSlideJumps ?? true;
   let removed = 0;
   let kept = 0;
