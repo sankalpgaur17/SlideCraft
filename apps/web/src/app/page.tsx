@@ -26,8 +26,7 @@ export default function HomePage() {
           Fix any PowerPoint in seconds
         </h1>
         <p className="mt-2 text-muted">
-          Fonts, sizes, colours, layout and more — free to start, no sign-up, your file stays on
-          your device.
+          Fix fonts in any PowerPoint in seconds. Free, no sign-up. More tools coming soon.
         </p>
         <div className="mt-6">
           <HomeDropZone />

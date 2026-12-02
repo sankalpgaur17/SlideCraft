@@ -7,6 +7,12 @@ test.describe('site', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       'Fix any PowerPoint in seconds',
     );
+    await expect(
+      page.getByText(
+        'Fix fonts in any PowerPoint in seconds. Free, no sign-up. More tools coming soon.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByText(/never uploaded/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Choose PowerPoint file' })).toBeVisible();
     const list = page.getByTestId('tool-list');
     await expect(list.getByRole('listitem')).toHaveCount(27);
