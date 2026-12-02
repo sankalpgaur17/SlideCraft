@@ -1,7 +1,11 @@
 import { ErrorCode, PptxError } from '../errors.js';
 import { loadDeck } from '../model/deck.js';
 import type { Deck } from '../model/deck.js';
-import type { Paragraph, ResolvedRun, Run, Script, Shape } from '../model/types.js';
+import { NS, nsView } from '../model/ns.js';
+import { elementOf } from '../model/shapes.js';
+import type { Fill, Paragraph, Resolved, ResolvedRun, Run, Script, Shape } from '../model/types.js';
+import type { XmlElement } from '../xml/tree.js';
+import { crc32 } from '../zip/crc32.js';
 import { openPackage } from '../open.js';
 import type { PptxPackage } from '../package.js';
 import { verifyPackage } from '../verify.js';
@@ -28,7 +32,9 @@ export interface EditDifference {
     | 'property'
     | 'notes'
     | 'hidden'
-    | 'kind';
+    | 'kind'
+    | 'geometry'
+    | 'background';
   /** Part name or model id. */
   where: string;
   detail: string;
@@ -140,6 +146,128 @@ export interface SlideCompareOptions {
   expectedFonts?: ReadonlyMap<string, Partial<Record<FontSlot, string>>>;
   /** Original run ids whose `hyperlink` and `colour` may differ (their link was removed). */
   linkMayChange?: (runId: string) => boolean;
+  /**
+   * Original image parts whose bytes may differ in the output (re-encoded by Compress); a
+   * picture showing one only has to still show an image.
+   */
+  imageMayChange?: (partName: string) => boolean;
+  /**
+   * The deck's presentation-wide default text style changed (Merge): a paragraph or run property
+   * whose original value came from those defaults (`presentationDefault`) may differ; each such
+   * difference is counted here instead of reported.
+   */
+  defaultsMayChange?: { count: number };
+}
+
+/** Pushes `d` unless the original value came from presentation defaults that may change. */
+function report(
+  diffs: EditDifference[],
+  d: EditDifference,
+  from: Resolved<unknown> | undefined,
+  drift: { count: number } | undefined,
+): void {
+  if (drift && from?.source === 'presentationDefault') drift.count++;
+  else diffs.push(d);
+}
+
+const MAY_CHANGE = 'image (may change)';
+
+/** Deep equality where `MAY_CHANGE` on the original's side matches any image on the output's. */
+function matches(x: unknown, y: unknown): boolean {
+  if (x === MAY_CHANGE) return typeof y === 'string' && y.startsWith('image ');
+  if (Array.isArray(x))
+    return Array.isArray(y) && x.length === y.length && x.every((v, i) => matches(v, y[i]));
+  if (x !== null && typeof x === 'object') {
+    if (y === null || typeof y !== 'object' || Array.isArray(y)) return false;
+    const kx = Object.keys(x);
+    const xo = x as Record<string, unknown>;
+    const yo = y as Record<string, unknown>;
+    return (
+      kx.length === Object.keys(yo).length &&
+      kx.every((k) => Object.hasOwn(yo, k) && matches(xo[k], yo[k]))
+    );
+  }
+  return x === y;
+}
+
+const imageHashes = new WeakMap<PptxPackage, Map<string, string>>();
+
+/** Content identity of the image a relationship of `part` points at. */
+function imageKey(
+  pkg: PptxPackage,
+  part: string | undefined,
+  relId: string | null,
+  mayChange: ((partName: string) => boolean) | undefined,
+): string {
+  if (relId === null || part === undefined) return 'none';
+  const rel = pkg.relationships(part).find((r) => r.id === relId);
+  if (!rel) return `missing ${relId}`;
+  if (rel.targetMode === 'External') return `external ${rel.target}`;
+  const target = pkg.resolve(part, rel);
+  if (target === null || !pkg.hasPart(target)) return 'missing';
+  if (mayChange?.(target)) return MAY_CHANGE;
+  let cache = imageHashes.get(pkg);
+  if (!cache) imageHashes.set(pkg, (cache = new Map()));
+  const k = target.toLowerCase();
+  let hash = cache.get(k);
+  if (hash === undefined) {
+    const bytes = pkg.getBytes(target);
+    hash = `image ${bytes.length}:${crc32(bytes).toString(16)}`;
+    cache.set(k, hash);
+  }
+  return hash;
+}
+
+/** A fill as comparable data: a picture fill's relationship id becomes its image's identity. */
+function fillKey(
+  pkg: PptxPackage,
+  r: Resolved<Fill>,
+  mayChange: ((partName: string) => boolean) | undefined,
+): unknown {
+  const f = r.value;
+  if (f?.type !== 'picture') return f;
+  return { type: 'picture', image: imageKey(pkg, r.part, f.relId, mayChange) };
+}
+
+/** Images of every `r:embed` / `r:link` inside a picture's `p:blipFill` (e.g. SVG blips). */
+function blipKeys(
+  deck: Deck,
+  s: Shape,
+  part: string,
+  mayChange: ((partName: string) => boolean) | undefined,
+): Array<[string, string]> {
+  const el = elementOf.get(s);
+  if (!el || s.kind !== 'picture') return [];
+  const v = nsView(deck.pkg.getXml(part));
+  const bf = v.child(el, NS.P, 'blipFill');
+  const out: Array<[string, string]> = [];
+  const walk = (e: XmlElement): void => {
+    for (const name of ['embed', 'link']) {
+      const id = v.attr(e, name, NS.R);
+      if (id) out.push([name, imageKey(deck.pkg, part, id, mayChange)]);
+    }
+    for (const c of v.children(e)) walk(c);
+  };
+  if (bf) walk(bf);
+  return out;
+}
+
+/** What a shape looks like apart from its text: geometry, fill, outline and picture images. */
+function visualKey(
+  deck: Deck,
+  s: Shape,
+  mayChange: ((partName: string) => boolean) | undefined,
+): Record<string, unknown> {
+  const r = deck.resolveShape(s.id);
+  const part = deck.slides[s.slideIndex - 1]!.partName;
+  return {
+    bounds: r.bounds.value,
+    rotation: r.rotation.value,
+    flip: [r.flipH, r.flipV],
+    fill: fillKey(deck.pkg, r.fill, mayChange),
+    outline: r.outline.value,
+    images: blipKeys(deck, s, part, mayChange),
+  };
 }
 
 function compareRun(
@@ -150,6 +278,7 @@ function compareRun(
   b: Deck,
   expected: Partial<Record<FontSlot, string>> | undefined,
   linkMayChange: boolean,
+  drift: { count: number } | undefined,
 ): void {
   const x = a.resolveRun(r0.id);
   const y = b.resolveRun(idB);
@@ -159,34 +288,54 @@ function compareRun(
     for (const slot of SLOTS) {
       const want = expected && slot in expected ? expected[slot] : before[slot];
       if (after[slot] !== want)
-        diffs.push({
-          kind: 'font',
-          where: r0.id,
-          detail: `${slot} font ${show(before[slot])} → ${show(after[slot])}${expected && slot in expected ? ` (expected ${show(want)})` : ''}`,
-        });
+        report(
+          diffs,
+          {
+            kind: 'font',
+            where: r0.id,
+            detail: `${slot} font ${show(before[slot])} → ${show(after[slot])}${expected && slot in expected ? ` (expected ${show(want)})` : ''}`,
+          },
+          SCRIPT_SLOT[x.script] === slot ? x.effectiveFont : x.fonts[slot],
+          drift,
+        );
     }
     if (x.fonts.symbol.value !== y.fonts.symbol.value)
-      diffs.push({
-        kind: 'font',
-        where: r0.id,
-        detail: `symbol font ${show(x.fonts.symbol.value)} → ${show(y.fonts.symbol.value)}`,
-      });
+      report(
+        diffs,
+        {
+          kind: 'font',
+          where: r0.id,
+          detail: `symbol font ${show(x.fonts.symbol.value)} → ${show(y.fonts.symbol.value)}`,
+        },
+        x.fonts.symbol,
+        drift,
+      );
   }
   for (const k of RUN_PROPS) {
     if (k === 'colour' && linkMayChange) continue;
     if (!same(x[k].value, y[k].value))
-      diffs.push({
-        kind: 'property',
-        where: r0.id,
-        detail: `${k} ${show(x[k].value)} → ${show(y[k].value)}`,
-      });
+      report(
+        diffs,
+        {
+          kind: 'property',
+          where: r0.id,
+          detail: `${k} ${show(x[k].value)} → ${show(y[k].value)}`,
+        },
+        x[k],
+        drift,
+      );
   }
   if (x.renderedSize !== y.renderedSize)
-    diffs.push({
-      kind: 'property',
-      where: r0.id,
-      detail: `renderedSize ${show(x.renderedSize)} → ${show(y.renderedSize)}`,
-    });
+    report(
+      diffs,
+      {
+        kind: 'property',
+        where: r0.id,
+        detail: `renderedSize ${show(x.renderedSize)} → ${show(y.renderedSize)}`,
+      },
+      x.size,
+      drift,
+    );
   if (x.hyperlink !== y.hyperlink && !linkMayChange)
     diffs.push({
       kind: 'property',
@@ -225,7 +374,20 @@ export function compareSlidePair(
     });
     return;
   }
+  const bgA = fillKey(a.pkg, a.resolveBackground(ia), opts.imageMayChange);
+  const bgB = fillKey(b.pkg, b.resolveBackground(ib), undefined);
+  if (!matches(bgA, bgB))
+    diffs.push({ kind: 'background', where, detail: `background ${show(bgA)} → ${show(bgB)}` });
   for (const s of fa.shapes) {
+    const va = visualKey(a, s, opts.imageMayChange);
+    const vb = visualKey(b, b.getShape(moveId(s.id, ib)), undefined);
+    for (const k of Object.keys(va))
+      if (!matches(va[k], vb[k]))
+        diffs.push({
+          kind: 'geometry',
+          where: s.id,
+          detail: `${k} ${show(va[k])} → ${show(vb[k])}`,
+        });
     const pa = fa.paragraphs.get(s.id)!;
     const pb = fb.paragraphs.get(moveId(s.id, ib))!;
     counts.runs += pa.reduce((n, p) => n + p.runs.length, 0);
@@ -253,11 +415,16 @@ export function compareSlidePair(
       const xb = b.resolveParagraph(q.id);
       for (const k of PARA_PROPS)
         if (!same(xa[k].value, xb[k].value))
-          diffs.push({
-            kind: 'property',
-            where: p.id,
-            detail: `${k} ${show(xa[k].value)} → ${show(xb[k].value)}`,
-          });
+          report(
+            diffs,
+            {
+              kind: 'property',
+              where: p.id,
+              detail: `${k} ${show(xa[k].value)} → ${show(xb[k].value)}`,
+            },
+            xa[k],
+            opts.defaultsMayChange,
+          );
       p.runs.forEach((r, j) => {
         const t = q.runs[j]!;
         if (r.text !== t.text) {
@@ -272,6 +439,7 @@ export function compareSlidePair(
           b,
           opts.expectedFonts?.get(r.id),
           opts.linkMayChange?.(r.id) ?? false,
+          opts.defaultsMayChange,
         );
       });
     });

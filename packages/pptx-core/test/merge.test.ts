@@ -226,6 +226,42 @@ describe('appendDeck', () => {
     expect(report.styleDrift[1]).toBeGreaterThan(0);
   });
 
+  it('still catches explicit run properties that change when the defaults differ', () => {
+    const slide = buildDeckSlide('B', true).replace(
+      '<a:rPr lang="en-US"/>',
+      '<a:rPr lang="en-US" sz="1400"/>',
+    );
+    const a = buildDeck({ slides: [{ xml: buildDeckSlide('A', true) }] });
+    const b = patch(buildDeck({ slides: [{ xml: slide }] }))
+      .replace('ppt/presentation.xml', 'sz="1800"', 'sz="2400"')
+      .bytes();
+    const out = merge(a, b);
+    expect(verifyMerge([a, b], out).ok).toBe(true);
+    const bad = patch(out).replace('ppt/slides/slide2.xml', 'sz="1400"', 'sz="1600"').bytes();
+    const report = verifyMerge([a, b], bad);
+    expect(report.differences.map((d) => d.detail)).toContain('size 14 → 16');
+  });
+
+  it('compares integrity problems by identity, not by count', () => {
+    const a = buildNumberedDeck(1);
+    const broken = patch(buildNumberedDeck(1))
+      .rel('ppt/slides/slide1.xml', 'rIdGone', 'http://example.com/custom', '../media/missing.png')
+      .bytes();
+    const target = openPackage(a);
+    const res = appendDeck(target, openPackage(broken));
+    const out = writePackage(target);
+    const maps = [undefined, res.partMap];
+    expect(verifyMerge([a, broken], out, maps).ok).toBe(true);
+    // without the part map the source's problem is not recognised under its new part name
+    expect(verifyMerge([a, broken], out).ok).toBe(false);
+    const other = patch(out)
+      .replace('ppt/slides/_rels/slide2.xml.rels', '../media/missing.png', '../media/other.png')
+      .bytes();
+    const r = verifyMerge([a, broken], other, maps);
+    expect(r.differences.map((d) => d.kind)).toEqual(['integrity']);
+    expect(r.differences[0]!.detail).toMatch(/other\.png/);
+  });
+
   it('notes dangling relationships in the source and keeps them as they were', () => {
     const broken = patch(buildNumberedDeck(1))
       .rel('ppt/slides/slide1.xml', 'rIdGone', 'http://example.com/custom', '../media/missing.png')
@@ -325,6 +361,28 @@ describe('verifyMerge', () => {
       .rel('ppt/slides/slide3.xml', 'rIdX', 'http://example.com/custom', '../media/none.png')
       .bytes();
     expect(verifyMerge([a, b], dangling).differences.map((d) => d.kind)).toContain('integrity');
+  });
+
+  it('catches a moved shape and a swapped picture image', () => {
+    const rich = buildRichDeck();
+    const out = merge(rich, rich);
+    expect(verifyMerge([rich, rich], out).differences).toEqual([]);
+    const moved = patch(out)
+      .replace(
+        'ppt/slides/slide6.xml',
+        '<a:off x="600000" y="2000000"/>',
+        '<a:off x="0" y="2000000"/>',
+      )
+      .bytes();
+    expect(verifyMerge([rich, rich], moved).differences.map((d) => d.kind)).toContain('geometry');
+    const swapped = patch(out)
+      .replace('ppt/slides/_rels/slide6.xml.rels', '../media/image3.png', '../media/ctl.jpeg')
+      .bytes();
+    expect(
+      verifyMerge([rich, rich], swapped)
+        .differences.map((d) => d.detail)
+        .join(),
+    ).toMatch(/^fill .*picture/);
   });
 
   it('catches a slide jump pointing at the wrong copy', () => {

@@ -9,7 +9,7 @@ import {
   verifyMerge,
   writePackage,
 } from '@slidecraft/pptx-core';
-import type { AppendNoteCode, MergeReport, PackageKind } from '@slidecraft/pptx-core';
+import type { AppendNoteCode, MergeReport, PackageKind, PptxPackage } from '@slidecraft/pptx-core';
 import { cleanFile } from './clean.js';
 import { baseName, invalid } from './common.js';
 import { REL } from './rels.js';
@@ -23,7 +23,7 @@ export interface MergeInput {
   bytes: Uint8Array;
 }
 
-export type MergeNoteCode = AppendNoteCode | 'MACROS_REMOVED' | 'NO_SLIDES';
+export type MergeNoteCode = AppendNoteCode | 'MACROS_REMOVED' | 'ACTIVEX_REMOVED' | 'NO_SLIDES';
 
 export interface MergeNote {
   /** 0-based position of the file in the input list. */
@@ -59,12 +59,12 @@ export interface MergeResult {
   verify: MergeReport;
 }
 
-const hasMacros = (bytes: Uint8Array): boolean => {
-  const pkg = openPackage(bytes);
-  return (
-    pkg.kind === 'pptm' || pkg.relationships(pkg.mainPart).some((r) => r.type === REL.macros[0])
-  );
-};
+const hasMacros = (pkg: PptxPackage): boolean =>
+  pkg.kind === 'pptm' || pkg.relationships(pkg.mainPart).some((r) => r.type === REL.macros[0]);
+
+const CONTROL_REL = REL.macros[2];
+const hasActiveX = (pkg: PptxPackage): boolean =>
+  pkg.listParts().some((p) => pkg.relationships(p).some((r) => r.type === CONTROL_REL));
 
 /**
  * Merges 2–20 decks in the given order into one `.pptx` (Merge tool). Each deck keeps its own
@@ -81,8 +81,11 @@ export function mergeDecks(files: readonly MergeInput[]): MergeResult {
   const kinds: PackageKind[] = [];
   // macro-free copies of the inputs: the merge (and its verification) start from these
   const sources = files.map((f, i) => {
-    kinds.push(openPackage(f.bytes).kind);
-    if (!hasMacros(f.bytes)) return f.bytes;
+    const pkg = openPackage(f.bytes);
+    kinds.push(pkg.kind);
+    const macros = hasMacros(pkg);
+    // ActiveX controls are dropped from every deck (as Clean file does), macros or not
+    if (!macros && !hasActiveX(pkg)) return f.bytes;
     const clean = cleanFile(f.bytes, {
       fileName: f.name,
       notes: false,
@@ -94,7 +97,15 @@ export function mergeDecks(files: readonly MergeInput[]): MergeResult {
       hyperlinks: false,
       macros: true,
     });
-    notes.push({ file: i, code: 'MACROS_REMOVED', detail: 'macros and ActiveX controls removed' });
+    notes.push(
+      macros
+        ? { file: i, code: 'MACROS_REMOVED', detail: 'macros and ActiveX controls removed' }
+        : {
+            file: i,
+            code: 'ACTIVEX_REMOVED',
+            detail: `${clean.report.activeX} ActiveX control(s) removed`,
+          },
+    );
     return clean.bytes;
   });
 
@@ -121,8 +132,10 @@ export function mergeDecks(files: readonly MergeInput[]): MergeResult {
     0,
     loadDeck(target).slides.map((s) => s.sldId),
   );
+  const partMaps: (Map<string, string> | undefined)[] = [undefined];
   for (let i = 1; i < sources.length; i++) {
     const res = appendDeck(target, openPackage(sources[i]!));
+    partMaps.push(res.partMap);
     for (const n of res.notes) notes.push({ file: i, code: n.code, detail: n.detail });
     record(i, res.slideIds);
   }
@@ -130,7 +143,12 @@ export function mergeDecks(files: readonly MergeInput[]): MergeResult {
   setSections(target, sections);
   const dedupe = deduplicateMedia(target);
   const bytes = writePackage(target);
-  const verify = verifyMerge(sources, bytes);
+  for (const map of partMaps)
+    for (const [from, to] of map ?? []) {
+      const kept = dedupe.replaced.get(to);
+      if (kept) map!.set(from, kept);
+    }
+  const verify = verifyMerge(sources, bytes, partMaps);
   assertEditOk(verify);
   return {
     bytes,

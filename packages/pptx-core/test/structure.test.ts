@@ -428,6 +428,10 @@ describe('cleaning operations', () => {
   });
 });
 
+/** `kind:first word of detail` of every difference. */
+const kinds2 = (a: Uint8Array, b: Uint8Array, exp: StructureExpectations): string[] =>
+  verifyStructure(a, b, exp).differences.map((d) => `${d.kind}:${d.detail.split(' ')[0]}`);
+
 describe('verifyStructure', () => {
   const input = buildNumberedDeck(3);
   const kinds = (out: Uint8Array, exp: StructureExpectations): string[] =>
@@ -494,6 +498,56 @@ describe('verifyStructure', () => {
     expect(kinds(anim, all({ keptSlides: [1, 2, 3] })).join()).toContain('TIMING_TARGET_MISSING');
     const stale = patch(input).override('ppt/ghost.xml', 'application/xml').bytes();
     expect(kinds(stale, all({ keptSlides: [1, 2, 3] })).join()).toContain('STALE_OVERRIDE');
+  });
+
+  it('catches a moved shape, a swapped picture image and a changed background after a split', () => {
+    const rich = buildRichDeck();
+    const out = transform(rich, (pkg) => keepSlides(pkg, [2, 4]));
+    const exp = all({ keptSlides: [2, 4] });
+    expect(verifyStructure(rich, out, exp).differences).toEqual([]);
+    const moved = patch(out)
+      .replace(
+        'ppt/slides/slide2.xml',
+        '<a:off x="600000" y="2000000"/>',
+        '<a:off x="600000" y="2100000"/>',
+      )
+      .bytes();
+    expect(kinds2(rich, moved, exp)).toContain('geometry:bounds');
+    const swapped = patch(out)
+      .replace('ppt/slides/_rels/slide2.xml.rels', '../media/image1.png', '../media/ctl.jpeg')
+      .bytes();
+    expect(kinds2(rich, swapped, exp)).toContain('geometry:fill');
+    const bg = patch(out)
+      .replace(
+        'ppt/slides/slide2.xml',
+        '<p:cSld>',
+        '<p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>',
+      )
+      .bytes();
+    expect(kinds2(rich, bg, exp)).toContain('background:background');
+  });
+
+  it('flags clashing or out-of-range master/layout ids and sections listing missing slides', () => {
+    const dup = patch(input)
+      .replace('ppt/slideMasters/slideMaster1.xml', 'id="2147483649"', 'id="2147483648"')
+      .bytes();
+    expect(kinds(dup, all({ keptSlides: [1, 2, 3] })).join()).toMatch(
+      /MASTER_ID: Layout id 2147483648 is used twice/,
+    );
+    const low = patch(input).replace('ppt/presentation.xml', 'id="2147483648"', 'id="300"').bytes();
+    expect(kinds(low, all({ keptSlides: [1, 2, 3] })).join()).toMatch(/MASTER_ID: Master id 300/);
+    const rich = buildRichDeck();
+    const out = transform(rich, (pkg) => keepSlides(pkg, [1, 2, 3, 4]));
+    const ghost = patch(out)
+      .replace(
+        'ppt/presentation.xml',
+        '<p14:sldId id="259"/>',
+        '<p14:sldId id="259"/><p14:sldId id="999"/>',
+      )
+      .bytes();
+    expect(kinds2(rich, ghost, all({ keptSlides: [1, 2, 3, 4] }))).toContain(
+      'integrity:SECTION_SLIDE:',
+    );
   });
 
   it('reports output that cannot be opened', () => {

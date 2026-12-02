@@ -171,8 +171,17 @@ describe('replaceMedia', () => {
       mayChange: (p) => p.endsWith('.rels'),
       mayAdd: (p) => p === '/ppt/media/image1.jpeg',
       mayRemove: (p) => p === '/ppt/media/image1.png',
+      imageMayChange: (p) => p === '/ppt/media/image1.png',
     });
     expect(report.differences).toEqual([]);
+    // without the allowance the new image bytes are caught
+    const strict = verifyStructure(src, out, {
+      keptSlides: [1, 2],
+      mayChange: (p) => p.endsWith('.rels'),
+      mayAdd: (p) => p === '/ppt/media/image1.jpeg',
+      mayRemove: (p) => p === '/ppt/media/image1.png',
+    });
+    expect(strict.differences.map((d) => d.kind)).toContain('geometry');
   });
 
   it('adds a Default when the extension has none and avoids name clashes', () => {

@@ -39,6 +39,7 @@ type State =
 
 const NOTES: Record<MergeNoteCode, string> = {
   MACROS_REMOVED: 'macros and ActiveX controls removed (the merged deck is a .pptx)',
+  ACTIVEX_REMOVED: 'ActiveX controls removed (they can run code)',
   SLIDE_SIZE_DIFFERS:
     'different slide size — its slides keep their layout on the first deck’s size',
   CUSTOM_SHOWS_DROPPED: 'custom shows not copied',

@@ -285,6 +285,10 @@ export async function compressDeck(
     report.images.length > 0 || report.duplicatesRemoved > 0 || report.prunedParts.length > 0;
 
   const removable = new Set([...moved.keys(), ...unused]);
+  // originals whose bytes were re-encoded (directly or as a duplicate of one that was)
+  const reencoded = new Set(report.images.map((i) => i.part.toLowerCase()));
+  for (const [dup, kept] of dedupe)
+    if (reencoded.has(kept.toLowerCase())) reencoded.add(dup.toLowerCase());
   const verify = verifyStructure(bytes, out, {
     keptSlides: original.slides.map((s) => s.index),
     mayChange: (p) =>
@@ -293,6 +297,7 @@ export async function compressDeck(
       (removeUnused && (p === opkg.mainPart || isSlideLike(opkg.contentType(p)))),
     mayAdd: (p) => added.has(p.toLowerCase()),
     mayRemove: (p) => removable.has(p.toLowerCase()),
+    imageMayChange: (p) => reencoded.has(p.toLowerCase()),
   });
   checkImageRels(opkg, openPackage(out), moved, removeUnused, verify);
   assertEditOk(verify);

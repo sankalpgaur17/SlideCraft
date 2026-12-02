@@ -63,6 +63,21 @@ describe('mergeDecks', () => {
     expect(res.report.duplicatesRemoved).toBeGreaterThan(0); // image1/image2 share bytes
   });
 
+  it('drops ActiveX controls from a deck without macros and reports it', () => {
+    const res = mergeDecks([
+      { name: 'a.pptx', bytes: buildNumberedDeck(1) },
+      { name: 'b.pptx', bytes: buildRichDeck() },
+    ]);
+    const pkg = openPackage(res.bytes);
+    expect(pkg.listParts().some((p) => /activeX/i.test(p))).toBe(false);
+    expect(res.report.notes).toContainEqual({
+      file: 1,
+      code: 'ACTIVEX_REMOVED',
+      detail: '1 ActiveX control(s) removed',
+    });
+    expect(res.verify.ok).toBe(true);
+  });
+
   it('removes macros from a macro-enabled first deck too', () => {
     const res = mergeDecks([
       { name: 'a.pptm', bytes: buildRichDeck({ macros: true }) },

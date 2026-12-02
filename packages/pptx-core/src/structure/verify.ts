@@ -33,6 +33,8 @@ export interface StructureExpectations {
   notesRemoved?: boolean;
   /** Links were removed: a run that had a link may lose it (and its link colour). */
   hyperlinksRemoved?: boolean;
+  /** Original image parts whose bytes may differ (re-encoded); pictures must still show an image. */
+  imageMayChange?: (partName: string) => boolean;
   /** Expected kind of the output (default: the original's). */
   kind?: PackageKind;
 }
@@ -82,6 +84,37 @@ export function slideDependencies(
 
 const PROBLEM = (code: string, part: string, detail: string): string => `${code}|${part}|${detail}`;
 
+/** Master and layout ids: each ≥ 2147483648 and unique across masters and layouts together. */
+function masterLayoutIdProblems(pkg: PptxPackage): string[] {
+  const out: string[] = [];
+  const seen = new Set<number>();
+  const check = (part: string, raw: string | undefined, what: string): void => {
+    const id = Number(raw);
+    if (!Number.isInteger(id) || id < 2147483648 || id > 4294967295)
+      out.push(PROBLEM('MASTER_ID', part, `${what} id ${raw} is outside 2147483648…4294967295`));
+    else if (seen.has(id)) out.push(PROBLEM('MASTER_ID', part, `${what} id ${id} is used twice`));
+    seen.add(id);
+  };
+  const lists = (part: string, list: string, item: string, what: string): void => {
+    let doc;
+    try {
+      doc = pkg.getXml(part);
+    } catch {
+      return;
+    }
+    const v = nsView(doc);
+    const lst = v.child(doc.root, NS.P, list);
+    for (const e of lst ? v.children(lst, NS.P, item) : []) check(part, v.attr(e, 'id'), what);
+  };
+  lists(pkg.mainPart, 'sldMasterIdLst', 'sldMasterId', 'Master');
+  for (const r of pkg.relationships(pkg.mainPart)) {
+    if (r.type !== STRUCT_REL.slideMaster) continue;
+    const m = targetPart(pkg, pkg.mainPart, r);
+    if (m && pkg.hasPart(m)) lists(m, 'sldLayoutIdLst', 'sldLayoutId', 'Layout');
+  }
+  return out;
+}
+
 /** @internal Integrity problems beyond `verifyPackage`: ids, references, animation targets, overrides. */
 export function structuralProblems(pkg: PptxPackage): string[] {
   const out: string[] = [];
@@ -109,6 +142,13 @@ export function structuralProblems(pkg: PptxPackage): string[] {
       out.push(PROBLEM('SLIDE_ID', pkg.mainPart, `Slide id ${e.sldId} is used twice`));
     ids.add(e.sldId);
   }
+  for (const sec of info.sectionDefs)
+    for (const id of sec.sldIds)
+      if (!ids.has(id))
+        out.push(
+          PROBLEM('SECTION_SLIDE', pkg.mainPart, `Section "${sec.name}" lists missing slide ${id}`),
+        );
+  out.push(...masterLayoutIdProblems(pkg));
   const xmlParts = partsOfType(
     pkg,
     (ct) => ct.endsWith('+xml') && (ct.includes('presentationml') || ct.includes('drawingml')),
@@ -256,7 +296,10 @@ export function verifyStructure(
       b,
       ia,
       ib,
-      links ? { linkMayChange: (id) => links.has(id) } : {},
+      {
+        ...(links ? { linkMayChange: (id: string) => links.has(id) } : {}),
+        ...(expectations.imageMayChange ? { imageMayChange: expectations.imageMayChange } : {}),
+      },
       counts,
     );
     if (sa.hidden !== sb.hidden)

@@ -1,4 +1,6 @@
 import { ErrorCode, PptxError } from '../errors.js';
+import { openPackage } from '../open.js';
+import { structuralProblems } from '../structure/verify.js';
 import { verifyPackage } from '../verify.js';
 import { crc32 } from '../zip/crc32.js';
 import { deflateEntry, writeZip, type WriteEntry } from '../zip/write.js';
@@ -373,9 +375,11 @@ export function createPictureDeck(options: PictureDeckOptions): Uint8Array {
   ];
   const out = writeZip(entries);
   const report = verifyPackage(out);
-  if (!report.ok || report.slideCount !== pages.length)
+  const structural = structuralProblems(openPackage(out));
+  if (!report.ok || report.slideCount !== pages.length || structural.length > 0)
     throw new PptxError(ErrorCode.EDIT_VERIFY_FAILED, 'The new deck failed its integrity check', {
       problems: report.problems,
+      structural,
     });
   return out;
 }

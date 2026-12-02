@@ -32,15 +32,26 @@ function runLinks(deck: Deck, slideIndex: number): Map<string, string | null> {
   return out;
 }
 
+const problemKey = (code: string, part: string, detail: string): string =>
+  `${code}|${part.toLowerCase()}|${detail}`;
+
 const moveId = (id: string, ib: number): string => id.replace(/^s\d+-/, `s${ib}-`);
 
 /**
  * Checks a merged deck against the decks it was made from (all from bytes): integrity (no new
  * `verifyPackage` or structural problems), a plain `.pptx`, slide count = the sum, and every
- * slide's shapes, paragraphs, runs, text, resolved properties, hidden flag and notes identical to
- * its source slide; links that jump to another slide must jump to the same slide's copy.
+ * slide's shapes, paragraphs, runs, text, resolved properties, geometry, fills, pictures, hidden
+ * flag and notes identical to its source slide; links that jump to another slide must jump to the
+ * same slide's copy. `partMaps[k]` (source part → merged part, from `appendDeck`) lets problems a
+ * source already had be recognised under their new part names. When a source's default text
+ * style differs from the merged deck's, only differences in properties the source took from its
+ * presentation defaults are accepted (counted in `styleDrift`).
  */
-export function verifyMerge(sources: readonly Uint8Array[], output: Uint8Array): MergeReport {
+export function verifyMerge(
+  sources: readonly Uint8Array[],
+  output: Uint8Array,
+  partMaps?: readonly (ReadonlyMap<string, string> | undefined)[],
+): MergeReport {
   const diffs: EditDifference[] = [];
   const counts = { slides: 0, shapes: 0, runs: 0 };
   const styleDrift = sources.map(() => 0);
@@ -62,18 +73,25 @@ export function verifyMerge(sources: readonly Uint8Array[], output: Uint8Array):
     diffs.push({ kind: 'integrity', where: '', detail: `output cannot be opened: ${e.code}` });
     return done();
   }
-  const before = sources.reduce((n, b) => n + verifyPackage(b).problems.length, 0);
-  const problems = verifyPackage(output).problems;
-  if (problems.length > before)
-    for (const p of problems)
-      diffs.push({ kind: 'integrity', where: p.part ?? '', detail: `${p.code}: ${p.detail}` });
-  const structBefore = pkgs.reduce((n, p) => n + structuralProblems(p).length, 0);
-  const struct = structuralProblems(out);
-  if (struct.length > structBefore)
-    for (const p of struct) {
-      const [code, part, detail] = p.split('|') as [string, string, string];
-      diffs.push({ kind: 'integrity', where: part, detail: `${code}: ${detail}` });
+  // problems the sources already had (with their parts renamed as merged) are not the merge's
+  const known = new Set<string>();
+  pkgs.forEach((p, k) => {
+    const map = (part: string): string => partMaps?.[k]?.get(part) ?? part;
+    for (const x of verifyPackage(sources[k]!).problems)
+      known.add(problemKey(x.code, map(x.part ?? ''), x.detail));
+    for (const x of structuralProblems(p)) {
+      const [code, part, detail] = x.split('|') as [string, string, string];
+      known.add(problemKey(code, map(part), detail));
     }
+  });
+  for (const p of verifyPackage(output).problems)
+    if (!known.has(problemKey(p.code, p.part ?? '', p.detail)))
+      diffs.push({ kind: 'integrity', where: p.part ?? '', detail: `${p.code}: ${p.detail}` });
+  for (const p of structuralProblems(out)) {
+    const [code, part, detail] = p.split('|') as [string, string, string];
+    if (!known.has(problemKey(code, part, detail)))
+      diffs.push({ kind: 'integrity', where: part, detail: `${code}: ${detail}` });
+  }
   if (out.kind !== 'pptx')
     diffs.push({ kind: 'kind', where: out.mainPart, detail: `package kind ${out.kind}` });
 
@@ -97,11 +115,21 @@ export function verifyMerge(sources: readonly Uint8Array[], output: Uint8Array):
       const links = runLinks(a, ia);
       const internal = new Set([...links].filter(([, l]) => l?.startsWith('/')).map(([id]) => id));
       const mine: EditDifference[] = [];
-      compareSlidePair(mine, a, b, ia, ib, { linkMayChange: (id) => internal.has(id) }, counts);
-      for (const d of mine) {
-        if (drift && (d.kind === 'property' || d.kind === 'font')) styleDrift[k]!++;
-        else diffs.push({ ...d, where: `deck ${k + 1} ${d.where}` });
-      }
+      const accepted = { count: 0 };
+      compareSlidePair(
+        mine,
+        a,
+        b,
+        ia,
+        ib,
+        {
+          linkMayChange: (id) => internal.has(id),
+          ...(drift ? { defaultsMayChange: accepted } : {}),
+        },
+        counts,
+      );
+      styleDrift[k]! += accepted.count;
+      for (const d of mine) diffs.push({ ...d, where: `deck ${k + 1} ${d.where}` });
       if (mine.some((d) => d.kind === 'shapes' || d.kind === 'paragraphs' || d.kind === 'runs'))
         continue;
       for (const id of internal) {
