@@ -143,3 +143,8 @@ export function nsView(doc: XmlDocument): NsView {
   }
   return v;
 }
+
+/** Drops the namespace view of a document; call after its tree was edited in place. */
+export function forgetNsView(doc: XmlDocument): void {
+  cache.delete(doc);
+}

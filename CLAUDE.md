@@ -21,6 +21,7 @@ SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint d
 - 2026-11-30: UX — one click "Make it professional"; review groups: Fixed / Kept on purpose / Need your call.
 - 2026-11-30: Test corpus — generated decks only for now (pptxgenjs + hostile fixtures in code). Never commit `corpus/`.
 - 2026-11-30: Stack for step 1 — TypeScript, pnpm monorepo, Vitest, fflate, saxes-based order-preserving XML tree.
+- 2026-12-02: Principle — rules first, AI only for judgment calls rules can't make (save tokens); minimal user interaction, best output. One AI review call at the end of a fix (built in step 3). AI vendor/models not chosen yet: provider-neutral `AiProvider` interface; decide later.
 - 2026-12-01: Step 2 document model — lazy cached model; provenance (`source`) on every resolved value; namespace-aware element/attribute matching (never compare `p:sp`-style qualified names).
 
 ## Non-negotiables
@@ -32,6 +33,7 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 - Nothing on the user's machine: all code lives in this GitHub repo; work happens in Claude Code cloud sessions.
 - Process (Superpowers skills): brainstorm → design doc approved → writing-plans → test-driven implementation → verification → code review.
 - One build step at a time; plan first and wait for user approval; tests first, shown passing before "done".
+- **Speed (user, 2026-12-02):** many tools to build this week. Group several tools per step; one short combined design+plan doc; few large build chunks; tests + CI on every push; one final whole-branch review instead of per-task reviews. Ask the user only when the answer changes what gets built.
 - Branches: push work-in-progress to the session's `claude/*` branch (containers are ephemeral). `main` only via PR after the user tests and agrees.
 - Conventional commits; CI (lint, typecheck, test, build) must be green.
 - Keep answers short.
@@ -40,11 +42,13 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 ## Status
 
 - Step 1 (`pptx-core` reader/writer) complete on branch `claude/laughing-gauss-lr6lbc`: per-task reviews + final whole-branch review done, all findings fixed. 136 tests passing, ~99% line coverage, CI green. Merged to `main` via PR #1 on 2026-11-30.
-- Step 2 (document model + inheritance resolver) complete on branch `claude/laughing-gauss-lr6lbc`: 310 tests passing, 99.48% line coverage; per-task reviews + final whole-branch review done, all blocking findings fixed; awaiting user approval of PR to `main`. Known gaps: non-placeholder text chain unverified against PowerPoint until step 7; text measurement/overflow later; table cell borders later.
+- Step 2 (document model + inheritance resolver) complete on branch `claude/laughing-gauss-lr6lbc`: 310 tests passing, 99.48% line coverage; per-task reviews + final whole-branch review done, all blocking findings fixed; merged to `main` via PR #2 on 2026-12-01. Known gaps: non-placeholder text chain unverified against PowerPoint until step 7; text measurement/overflow later; table cell borders later.
 - Known gaps (step 1): LibreOffice open-check deferred to step 7; Strict OOXML refused (`STRICT_OOXML`).
 - Follow-ups and build rulings: `docs/superpowers/plans/2026-11-30-pptx-core-step1-followups.md` (one item must be fixed before step 3).
-- Step 2 follow-ups and rulings: `docs/superpowers/plans/2026-12-01-document-model-resolver-followups.md` (three items to handle in step 3).
+- Step 3 (edit engine in `pptx-core/src/ops` + font fixer and provider-neutral AI steps in `packages/tools`) complete on branch `claude/laughing-gauss-lr6lbc`; final whole-branch review done and all blocking findings fixed; awaiting user approval of PR to `main`: pptx-core 396 tests, 99.48% line coverage; tools 66 tests, 98.96% line coverage. Gaps: no AI vendor adapter yet (only `AiProvider` + `FakeProvider`); slide images for the AI need the render step; selectable-font list to verify; planner retry path (`fixFonts` re-plan after a missed target) untested.
+- Step 2 follow-ups and rulings: `docs/superpowers/plans/2026-12-01-document-model-resolver-followups.md` (three items handled in step 3).
+- Step 3 follow-ups and rulings: `docs/superpowers/plans/2026-12-02-operations-and-font-fixer-followups.md`.
 
 ## Next step
 
-Step 3 — operation layer, writer integration, verifier, font fixer (brainstorm first). First fix the step-1 follow-up: serializer must validate mutated text (docs/superpowers/plans/2026-11-30-pptx-core-step1-followups.md).
+Step 4 — first web page (upload → free scan → fix fonts → review → download), plus more fix tools grouped per step (see CLAUDE.md speed rule); brainstorm briefly first.

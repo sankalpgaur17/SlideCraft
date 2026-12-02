@@ -46,6 +46,22 @@ importers:
         specifier: ^5.0.0
         version: 5.1.2(@types/node@22.20.7)(@vitest/coverage-v8@5.1.2)(vite@8.4.0(@types/node@22.20.7))
 
+  packages/tools:
+    dependencies:
+      '@slidecraft/pptx-core':
+        specifier: workspace:*
+        version: link:../pptx-core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.7
+      '@vitest/coverage-v8':
+        specifier: ^5.0.0
+        version: 5.1.2(vitest@5.1.2)
+      vitest:
+        specifier: ^5.0.0
+        version: 5.1.2(@types/node@22.20.7)(@vitest/coverage-v8@5.1.2)(vite@8.4.0(@types/node@22.20.7))
+
 packages:
 
   '@babel/helper-string-parser@7.29.15':

@@ -19,7 +19,7 @@ interface StyleDef {
   parts: Map<string, XmlElement>;
 }
 
-interface TableInfo {
+export interface TableInfo {
   rows: number;
   cols: number;
   flags: { firstRow: boolean; firstCol: boolean; lastRow: boolean; lastCol: boolean };
@@ -33,10 +33,14 @@ interface TableInfo {
 const on = (v: string | undefined): boolean => v === '1' || v === 'true' || v === 'on';
 
 /** `tableStyles.xml` of the deck: style id to its `a:tblStyle`, parsed once per deck. */
-const styleLists = new WeakMap<Deck, { ns: NsView; part: string; byId: Map<string, XmlElement> }>();
+export interface StyleList {
+  ns: NsView;
+  part: string;
+  byId: Map<string, XmlElement>;
+}
 
-function styleList(deck: Deck): { ns: NsView; part: string; byId: Map<string, XmlElement> } | null {
-  let hit = styleLists.get(deck);
+function styleList(deck: Deck): StyleList | null {
+  let hit = deck.cache.styleList;
   if (!hit) {
     const main = deck.pkg.mainPart;
     const rel = deck.pkg.relationships(main).find((r) => r.type === REL_TYPE.tableStyles);
@@ -51,15 +55,13 @@ function styleList(deck: Deck): { ns: NsView; part: string; byId: Map<string, Xm
       if (id !== undefined) byId.set(id.toLowerCase(), st);
     }
     hit = { ns, part, byId };
-    styleLists.set(deck, hit);
+    deck.cache.styleList = hit;
   }
   return hit;
 }
 
-const tables = new WeakMap<Shape, TableInfo | null>();
-
 function tableOf(deck: Deck, shape: Shape): TableInfo | null {
-  const cached = tables.get(shape);
+  const cached = deck.cache.tables.get(shape);
   if (cached !== undefined) return cached;
   let info: TableInfo | null = null;
   const slide = deck.slides[shape.slideIndex - 1]!;
@@ -108,7 +110,7 @@ function tableOf(deck: Deck, shape: Shape): TableInfo | null {
       missingStyle,
     };
   }
-  tables.set(shape, info);
+  deck.cache.tables.set(shape, info);
   return info;
 }
 
