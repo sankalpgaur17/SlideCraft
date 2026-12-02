@@ -25,6 +25,7 @@ SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint d
 - 2026-12-01: Step 2 document model — lazy cached model; provenance (`source`) on every resolved value; namespace-aware element/attribute matching (never compare `p:sp`-style qualified names).
 
 - 2026-12-02: Product name **SlideDeck**, domain **slidedeck.in** (user decision; Claude flagged generic-name risks: weak trademark, blends into category in AI answers, existing 'SlideDeck' app). Mitigation: always pair the name with a descriptor ("SlideDeck — all-in-one PowerPoint toolkit"), distinctive logo, consistent entity (same name/handles/schema everywhere). Code package names (`@slidecraft/*`) unchanged for now.
+- 2026-12-02: slidedeck.in **purchased** on Hostinger (1 year; renews ~₹899/yr — keep domain auto-renew on). Also took Hostinger email-marketing Starter (free 12 months, then ₹129/mo — review before renewal). Hostinger hosting not used; site hosting to be chosen at launch.
 
 ## Non-negotiables
 
