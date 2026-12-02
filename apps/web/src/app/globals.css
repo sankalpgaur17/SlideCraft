@@ -1,0 +1,140 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* Brand tokens (brand/README.md). Light is the default; dark via data-theme set before paint. */
+:root {
+  --bg: #f6f7fb;
+  --surface: #ffffff;
+  --surface-2: #eef0f8;
+  --ink: #1f2433;
+  --muted: #5f6676;
+  --border: #e2e5ef;
+  --brand: #3b4bdb;
+  --brand-hover: #2f3dc0;
+  --on-brand: #ffffff;
+  --brand-soft: #e6e9fc;
+  --brand-text: #3b4bdb;
+  --fixed: #0f766e;
+  --fixed-soft: #d5f5f0;
+  --warn: #9a5b00;
+  --warn-soft: #fdf0d8;
+  --danger: #b42318;
+  --danger-soft: #fde8e6;
+  --focus: #3b4bdb;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #0f1117;
+  --surface: #171a23;
+  --surface-2: #1f2330;
+  --ink: #e8eaf2;
+  --muted: #a3a9b8;
+  --border: #2a2f3d;
+  --brand: #7c88f2;
+  --brand-hover: #96a0f5;
+  --on-brand: #0f1117;
+  --brand-soft: #23284a;
+  --brand-text: #9aa4f6;
+  --fixed: #2dd4bf;
+  --fixed-soft: #0f2e2b;
+  --warn: #f5b84d;
+  --warn-soft: #33270f;
+  --danger: #ff8a7a;
+  --danger-soft: #3a1714;
+  --focus: #9aa4f6;
+  color-scheme: dark;
+}
+
+/* Without JavaScript the inline script never runs: follow the system. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #0f1117;
+    --surface: #171a23;
+    --surface-2: #1f2330;
+    --ink: #e8eaf2;
+    --muted: #a3a9b8;
+    --border: #2a2f3d;
+    --brand: #7c88f2;
+    --brand-hover: #96a0f5;
+    --on-brand: #0f1117;
+    --brand-soft: #23284a;
+    --brand-text: #9aa4f6;
+    --fixed: #2dd4bf;
+    --fixed-soft: #0f2e2b;
+    --warn: #f5b84d;
+    --warn-soft: #33270f;
+    --danger: #ff8a7a;
+    --danger-soft: #3a1714;
+    --focus: #9aa4f6;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--border);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-on-brand: var(--on-brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-text: var(--brand-text);
+  --color-fixed: var(--fixed);
+  --color-fixed-soft: var(--fixed-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, 'Segoe UI', Arial, sans-serif;
+}
+
+html {
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Logo swap: both images are in the HTML, CSS shows the one for the theme (no flash). */
+.logo-dark {
+  display: none;
+}
+:root[data-theme='dark'] .logo-light {
+  display: none;
+}
+:root[data-theme='dark'] .logo-dark {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .logo-light {
+    display: none;
+  }
+  :root:not([data-theme]) .logo-dark {
+    display: block;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

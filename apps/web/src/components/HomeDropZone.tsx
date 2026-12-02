@@ -1,0 +1,18 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { setPendingFile } from '@/lib/pending-file';
+import { DropZone } from './DropZone';
+
+/** Home drop zone: hands the file to the Fix fonts tool and opens it. */
+export function HomeDropZone() {
+  const router = useRouter();
+  return (
+    <DropZone
+      onFile={(file) => {
+        setPendingFile(file);
+        router.push('/tools/fix-fonts');
+      }}
+    />
+  );
+}
