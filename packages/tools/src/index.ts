@@ -29,3 +29,26 @@ export type {
   ExtractResult,
   TextFormat,
 } from './file-tools/extract.js';
+export type { ImageCodec, MaybePromise, RgbaImage } from './file-tools/codec.js';
+export { compressDeck, COMPRESS_LEVELS } from './file-tools/compress.js';
+export type {
+  CompressedImage,
+  CompressLevel,
+  CompressOptions,
+  CompressReport,
+  CompressResult,
+  SkippedMedia,
+  SkipReason,
+} from './file-tools/compress.js';
+export { MAX_COUNTED, SCAN_RULES, scanDeck, scoreOf, SEVERITY_WEIGHT } from './scan/scan.js';
+export type {
+  ScanCategory,
+  ScanCounts,
+  ScanIssue,
+  ScanResult,
+  ScanRule,
+  ScanRuleInfo,
+  ScanSeverity,
+} from './scan/scan.js';
+export { scanReportMarkdown } from './scan/markdown.js';
+export { contrastRatio } from './scan/contrast.js';

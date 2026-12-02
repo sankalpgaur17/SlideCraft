@@ -61,6 +61,8 @@ export interface CleanReport {
   /** A VBA project was removed. */
   macros: boolean;
   activeX: number;
+  /** Links and actions that ran a macro (removed with the macros). */
+  macroLinks: number;
   convertedToPptx: boolean;
   /** Slides (output numbering) whose animations targeted a removed control (animations removed). */
   animationsRemoved: number[];
@@ -118,6 +120,7 @@ export function cleanFile(bytes: Uint8Array, options: CleanOptions = {}): CleanR
     keptSlideJumps: 0,
     macros: false,
     activeX: 0,
+    macroLinks: 0,
     convertedToPptx: false,
     animationsRemoved: [],
     externalLinks,
@@ -157,6 +160,7 @@ export function cleanFile(bytes: Uint8Array, options: CleanOptions = {}): CleanR
     const r = removeMacros(pkg);
     report.macros = r.vbaProject;
     report.activeX = r.activeX;
+    report.macroLinks = r.macroLinks;
     report.convertedToPptx = r.convertedToPptx;
     report.animationsRemoved = r.timingRemoved;
     pruned(r.prunedParts);
@@ -175,6 +179,7 @@ export function cleanFile(bytes: Uint8Array, options: CleanOptions = {}): CleanR
     report.hyperlinks > 0 ||
     report.macros ||
     report.activeX > 0 ||
+    report.macroLinks > 0 ||
     report.convertedToPptx ||
     report.metadataFields.length > 0 ||
     report.customProperties ||
@@ -200,7 +205,7 @@ export function cleanFile(bytes: Uint8Array, options: CleanOptions = {}): CleanR
     mayRemove: (_p, ct) => report.activeX > 0 && !!ct?.startsWith('image/'),
     ignoreRelTypes,
     notesRemoved: o.notes,
-    hyperlinksRemoved: o.hyperlinks || report.linksToRemovedSlides > 0,
+    hyperlinksRemoved: o.hyperlinks || report.linksToRemovedSlides > 0 || report.macroLinks > 0,
     kind: report.convertedToPptx ? 'pptx' : opkg.kind,
   });
   assertEditOk(verify);

@@ -1,0 +1,601 @@
+import { imageUsage, loadDeck, openPackage } from '@slidecraft/pptx-core';
+import type { Deck, Fill, Paragraph, PptxPackage, Shape, Slide } from '@slidecraft/pptx-core';
+import { imageSize } from '../file-tools/image-info.js';
+import { blend, contrastRatio } from './contrast.js';
+
+export type ScanCategory =
+  'typography' | 'layout' | 'density' | 'colour' | 'consistency' | 'accessibility' | 'hygiene';
+
+export type ScanSeverity = 'high' | 'medium' | 'low';
+
+export type ScanRule =
+  | 'too-many-fonts'
+  | 'inconsistent-body-sizes'
+  | 'small-text'
+  | 'non-theme-font'
+  | 'off-slide'
+  | 'overlapping-text'
+  | 'misaligned-edges'
+  | 'empty-placeholder'
+  | 'too-many-bullets'
+  | 'long-bullets'
+  | 'too-many-words'
+  | 'low-contrast'
+  | 'too-many-colours'
+  | 'missing-title'
+  | 'duplicate-title'
+  | 'missing-alt-text'
+  | 'missing-language'
+  | 'large-file'
+  | 'oversized-image'
+  | 'hidden-slide'
+  | 'notes-todo'
+  | 'macros';
+
+export interface ScanRuleInfo {
+  category: ScanCategory;
+  severity: ScanSeverity;
+  /** What the rule checks, in plain words. */
+  title: string;
+  /** Slug of the tool (apps/web tool catalogue) that fixes it. */
+  fixTool?: string;
+}
+
+/** Every rule with its category, severity and fixing tool. */
+export const SCAN_RULES: Readonly<Record<ScanRule, ScanRuleInfo>> = {
+  'too-many-fonts': {
+    category: 'typography',
+    severity: 'medium',
+    title: 'More than 3 font families',
+    fixTool: 'fix-fonts',
+  },
+  'inconsistent-body-sizes': {
+    category: 'typography',
+    severity: 'low',
+    title: 'Body text of the same level in different sizes',
+    fixTool: 'font-sizes',
+  },
+  'small-text': {
+    category: 'typography',
+    severity: 'medium',
+    title: 'Text under 12 pt',
+    fixTool: 'font-sizes',
+  },
+  'non-theme-font': {
+    category: 'typography',
+    severity: 'low',
+    title: 'Text in a font that is not in the theme',
+    fixTool: 'fix-fonts',
+  },
+  'off-slide': {
+    category: 'layout',
+    severity: 'medium',
+    title: 'Shapes off the slide',
+    fixTool: 'alignment-and-spacing',
+  },
+  'overlapping-text': {
+    category: 'layout',
+    severity: 'medium',
+    title: 'Overlapping text boxes',
+    fixTool: 'alignment-and-spacing',
+  },
+  'misaligned-edges': {
+    category: 'layout',
+    severity: 'low',
+    title: 'Left edges that almost line up',
+    fixTool: 'alignment-and-spacing',
+  },
+  'empty-placeholder': { category: 'layout', severity: 'low', title: 'Empty placeholders' },
+  'too-many-bullets': {
+    category: 'density',
+    severity: 'medium',
+    title: 'More than 6 bullets on a slide',
+    fixTool: 'tighten-text',
+  },
+  'long-bullets': {
+    category: 'density',
+    severity: 'low',
+    title: 'More than 12 words per bullet on average',
+    fixTool: 'tighten-text',
+  },
+  'too-many-words': {
+    category: 'density',
+    severity: 'medium',
+    title: 'More than 90 words on a slide',
+    fixTool: 'tighten-text',
+  },
+  'low-contrast': {
+    category: 'colour',
+    severity: 'high',
+    title: 'Text contrast too low',
+    fixTool: 'colours-and-theme',
+  },
+  'too-many-colours': {
+    category: 'colour',
+    severity: 'low',
+    title: 'More than 6 text colours outside the theme',
+    fixTool: 'colours-and-theme',
+  },
+  'missing-title': {
+    category: 'consistency',
+    severity: 'medium',
+    title: 'Slides without a title',
+    fixTool: 'better-titles',
+  },
+  'duplicate-title': {
+    category: 'consistency',
+    severity: 'low',
+    title: 'Slides with the same title',
+    fixTool: 'better-titles',
+  },
+  'missing-alt-text': {
+    category: 'accessibility',
+    severity: 'medium',
+    title: 'Pictures without alt text',
+    fixTool: 'alt-text',
+  },
+  'missing-language': {
+    category: 'accessibility',
+    severity: 'low',
+    title: 'Text without a language',
+    fixTool: 'accessibility',
+  },
+  'large-file': {
+    category: 'hygiene',
+    severity: 'medium',
+    title: 'File larger than 25 MB',
+    fixTool: 'compress',
+  },
+  'oversized-image': {
+    category: 'hygiene',
+    severity: 'low',
+    title: 'Images much larger than shown',
+    fixTool: 'compress',
+  },
+  'hidden-slide': {
+    category: 'hygiene',
+    severity: 'low',
+    title: 'Hidden slides',
+    fixTool: 'clean-file',
+  },
+  'notes-todo': {
+    category: 'hygiene',
+    severity: 'medium',
+    title: 'Speaker notes with TODO or FIXME',
+    fixTool: 'clean-file',
+  },
+  macros: {
+    category: 'hygiene',
+    severity: 'high',
+    title: 'Macros in the file',
+    fixTool: 'clean-file',
+  },
+};
+
+export const SEVERITY_WEIGHT: Readonly<Record<ScanSeverity, number>> = {
+  high: 6,
+  medium: 3,
+  low: 1,
+};
+/** Occurrences of one rule that count towards the score. */
+export const MAX_COUNTED = 3;
+
+export interface ScanIssue {
+  rule: ScanRule;
+  category: ScanCategory;
+  severity: ScanSeverity;
+  /** 1-based slide, or null for the whole deck. */
+  slide: number | null;
+  shapeId?: string;
+  message: string;
+  fixTool?: string;
+}
+
+export interface ScanCounts {
+  high: number;
+  medium: number;
+  low: number;
+  total: number;
+  byCategory: Record<ScanCategory, number>;
+}
+
+export interface ScanResult {
+  /** 0…100: 100 − weighted penalties (each rule counted at most 3 times). */
+  score: number;
+  issues: ScanIssue[];
+  counts: ScanCounts;
+  /** One plain sentence, e.g. "Score 82/100 — 5 issues (1 high, 2 medium, 2 low)." */
+  summary: string;
+  slides: number;
+  fileSize: number;
+}
+
+// thresholds (§3)
+const MAX_FONTS = 3;
+const MIN_PT = 12;
+const NEAR_MISS = 45720; // 0.05 in
+const OFF_TOLERANCE = 18288; // 0.02 in
+const OVERLAP_SHARE = 0.1;
+const MAX_BULLETS = 6;
+const MAX_BULLET_WORDS = 12;
+const MAX_WORDS = 90;
+const MAX_COLOURS = 6;
+const LARGE_FILE = 25 * 1024 * 1024;
+const IMAGE_PPI = 150;
+const OVERSIZE_FACTOR = 2;
+const OVERSIZE_MIN_BYTES = 50 * 1024;
+
+const FOOTERS = new Set(['dt', 'ftr', 'sldNum', 'sldImg', 'hdr']);
+const isFooter = (s: Shape): boolean => !!s.placeholder && FOOTERS.has(s.placeholder.type);
+const isTitle = (s: Shape): boolean =>
+  s.placeholder?.type === 'title' || s.placeholder?.type === 'ctrTitle';
+const isBodyPh = (s: Shape): boolean =>
+  s.placeholder?.type === 'body' || s.placeholder?.type === 'obj';
+
+function flatten(shapes: readonly Shape[]): Shape[] {
+  const out: Shape[] = [];
+  for (const s of shapes) out.push(s, ...flatten(s.children));
+  return out;
+}
+
+const paraText = (p: Paragraph): string => p.runs.map((r) => r.text).join('');
+const wordCount = (t: string): number => t.split(/\s+/).filter((w) => w !== '').length;
+const pt = (n: number): string => `${Math.round(n * 10) / 10} pt`;
+
+/** Paragraphs of a shape and of its table cells, each with the cell it sits in. */
+function paragraphsOf(s: Shape): Array<{ para: Paragraph; cellId: string | null }> {
+  return [
+    ...s.paragraphs.map((para) => ({ para, cellId: null })),
+    ...(s.table?.cells.flatMap((c) => c.paragraphs.map((para) => ({ para, cellId: c.id }))) ?? []),
+  ];
+}
+
+/** Colours behind a fill: [] when it is transparent, null when unknown (picture, pattern). */
+function fillColours(fill: Fill | undefined): string[] | null {
+  if (!fill || fill.type === 'none' || fill.type === 'group') return [];
+  if (fill.type === 'solid') return fill.colour.alpha > 0 ? [fill.colour.rgb] : [];
+  if (fill.type === 'gradient') return fill.stops.map((s) => s.colour.rgb);
+  return null;
+}
+
+class Scanner {
+  readonly issues: ScanIssue[] = [];
+  private readonly size: { cx: number; cy: number };
+
+  constructor(
+    private readonly pkg: PptxPackage,
+    private readonly deck: Deck,
+    private readonly bytes: Uint8Array,
+  ) {
+    this.size = deck.slideSize;
+  }
+
+  add(rule: ScanRule, slide: number | null, message: string, shapeId?: string): void {
+    const info = SCAN_RULES[rule];
+    const issue: ScanIssue = {
+      rule,
+      category: info.category,
+      severity: info.severity,
+      slide,
+      message,
+    };
+    if (shapeId !== undefined) issue.shapeId = shapeId;
+    if (info.fixTool !== undefined) issue.fixTool = info.fixTool;
+    this.issues.push(issue);
+  }
+
+  /** Colours a run's text is drawn on, or null when they cannot be told. */
+  private backdrop(slide: Slide, shape: Shape, cellId: string | null): string[] | null {
+    const deck = this.deck;
+    if (cellId !== null) {
+      const c = fillColours(deck.resolveCellFill(cellId).value);
+      if (c === null || c.length > 0) return c;
+    }
+    for (let s: Shape | null = shape; s; s = s.parentId ? deck.getShape(s.parentId) : null) {
+      const fill = deck.resolveShape(s.id).fill.value;
+      const c = fillColours(fill);
+      if (c === null || c.length > 0) return c;
+      if (fill?.type !== 'group') break;
+    }
+    const bg = fillColours(deck.resolveBackground(slide.index).value);
+    return bg === null || bg.length === 0 ? null : bg;
+  }
+
+  run(): void {
+    const deck = this.deck;
+    const fonts = new Set<string>();
+    const colours = new Set<string>();
+    /** level → size → slides */
+    const bodySizes = new Map<number, Map<number, Set<number>>>();
+    const titles = new Map<string, number>();
+
+    for (const slide of deck.slides) {
+      const all = flatten(slide.shapes);
+      const themeFonts = new Set<string>();
+      const scheme = slide.masterPart ? deck.themeFonts(slide.masterPart) : null;
+      for (const f of scheme ? [scheme.major, scheme.minor] : [])
+        for (const face of [f.latin, f.eastAsian, f.complexScript, ...f.scripts.values()])
+          if (face) themeFonts.add(face);
+
+      let words = 0;
+      let smallest = Infinity;
+      let smallShape: string | undefined;
+      const foreign = new Set<string>();
+      let noLang = 0;
+      const bullets: number[] = [];
+      let title = '';
+
+      for (const shape of all) {
+        const footer = isFooter(shape);
+        let lowest = Infinity;
+        for (const { para, cellId } of paragraphsOf(shape)) {
+          const text = paraText(para);
+          if (text.trim() === '') continue;
+          words += wordCount(text);
+          if (isTitle(shape)) title += (title ? ' ' : '') + text.trim();
+          else if (!footer) {
+            const bullet = deck.resolveParagraph(para.id).bullet.value;
+            if (bullet && bullet.type !== 'none') bullets.push(wordCount(text));
+          }
+          for (const r of para.runs) {
+            if (r.kind === 'break' || r.text.trim() === '') continue;
+            const rr = deck.resolveRun(r.id);
+            const font = rr.effectiveFont.value;
+            if (font) {
+              fonts.add(font);
+              if (scheme && !themeFonts.has(font)) foreign.add(font);
+            }
+            const c = rr.colour.value;
+            if (c && c.ref.kind !== 'scheme') colours.add(c.rgb);
+            if (!rr.lang.value) noLang++;
+            const size = rr.renderedSize ?? rr.size.value;
+            if (size !== undefined && !footer && size < MIN_PT && size < smallest) {
+              smallest = size;
+              smallShape = shape.id;
+            }
+            if (isBodyPh(shape) && rr.size.value !== undefined) {
+              const lv = bodySizes.get(para.level) ?? new Map<number, Set<number>>();
+              const set = lv.get(rr.size.value) ?? new Set<number>();
+              set.add(slide.index);
+              lv.set(rr.size.value, set);
+              bodySizes.set(para.level, lv);
+            }
+            if (c && size !== undefined) {
+              const behind = rr.highlight.value
+                ? [rr.highlight.value.rgb]
+                : this.backdrop(slide, shape, cellId);
+              if (behind) {
+                const ratio = Math.min(
+                  ...behind.map((bg) => contrastRatio(blend(c.rgb, c.alpha, bg), bg)),
+                );
+                const large = size >= 18 || (rr.bold.value === true && size >= 14);
+                if (ratio < (large ? 3 : 4.5)) lowest = Math.min(lowest, ratio);
+              }
+            }
+          }
+        }
+        if (lowest < Infinity)
+          this.add(
+            'low-contrast',
+            slide.index,
+            `Text contrast ${lowest.toFixed(1)}:1 is below the ${lowest < 3 ? '3:1' : '4.5:1'} minimum`,
+            shape.id,
+          );
+      }
+
+      if (smallest < Infinity)
+        this.add('small-text', slide.index, `Text as small as ${pt(smallest)}`, smallShape);
+      if (foreign.size > 0)
+        this.add(
+          'non-theme-font',
+          slide.index,
+          `Text in ${[...foreign].sort().join(', ')}, not in the theme`,
+        );
+      if (noLang > 0)
+        this.add(
+          'missing-language',
+          slide.index,
+          `${noLang} piece${noLang === 1 ? '' : 's'} of text without a language`,
+        );
+      if (bullets.length > MAX_BULLETS)
+        this.add('too-many-bullets', slide.index, `${bullets.length} bullets (keep it to 6)`);
+      if (bullets.length > 0) {
+        const avg = bullets.reduce((a, b) => a + b, 0) / bullets.length;
+        if (avg > MAX_BULLET_WORDS)
+          this.add('long-bullets', slide.index, `Bullets average ${Math.round(avg)} words`);
+      }
+      if (words > MAX_WORDS) this.add('too-many-words', slide.index, `${words} words on the slide`);
+
+      // consistency
+      if (title === '') this.add('missing-title', slide.index, 'The slide has no title');
+      else {
+        const key = title.toLowerCase().replace(/\s+/g, ' ');
+        const first = titles.get(key);
+        if (first !== undefined)
+          this.add('duplicate-title', slide.index, `Same title as slide ${first}: "${title}"`);
+        else titles.set(key, slide.index);
+      }
+
+      this.layout(slide, all);
+
+      for (const s of all) {
+        if (s.kind === 'picture' && (s.altText ?? '').trim() === '')
+          this.add('missing-alt-text', slide.index, `"${s.name}" has no alt text`, s.id);
+      }
+      if (slide.hidden) this.add('hidden-slide', slide.index, 'The slide is hidden');
+      if (slide.notesText && /\b(TODO|FIXME)\b/i.test(slide.notesText))
+        this.add('notes-todo', slide.index, 'Speaker notes contain TODO or FIXME');
+    }
+
+    if (fonts.size > MAX_FONTS)
+      this.add(
+        'too-many-fonts',
+        null,
+        `${fonts.size} font families: ${[...fonts].sort().join(', ')}`,
+      );
+    if (colours.size > MAX_COLOURS)
+      this.add('too-many-colours', null, `${colours.size} text colours outside the theme`);
+    this.bodySizes(bodySizes);
+    this.hygiene();
+  }
+
+  private layout(slide: Slide, all: Shape[]): void {
+    const deck = this.deck;
+    const { cx: W, cy: H } = this.size;
+    const bounds = (s: Shape) => deck.resolveShape(s.id).bounds.value;
+    for (const s of slide.shapes) {
+      const b = bounds(s);
+      if (s.hidden || !b) continue;
+      if (
+        b.x < -OFF_TOLERANCE ||
+        b.y < -OFF_TOLERANCE ||
+        b.x + b.cx > W + OFF_TOLERANCE ||
+        b.y + b.cy > H + OFF_TOLERANCE
+      )
+        this.add('off-slide', slide.index, `"${s.name}" goes past the edge of the slide`, s.id);
+    }
+    const texty = all.filter(
+      (s) =>
+        s.kind === 'shape' &&
+        !s.hidden &&
+        !isFooter(s) &&
+        s.paragraphs.some((p) => paraText(p).trim() !== ''),
+    );
+    for (let i = 0; i < texty.length; i++)
+      for (let j = i + 1; j < texty.length; j++) {
+        const a = bounds(texty[i]!);
+        const b = bounds(texty[j]!);
+        if (!a || !b) continue;
+        const ix = Math.min(a.x + a.cx, b.x + b.cx) - Math.max(a.x, b.x);
+        const iy = Math.min(a.y + a.cy, b.y + b.cy) - Math.max(a.y, b.y);
+        if (ix <= 0 || iy <= 0) continue;
+        if (ix * iy >= OVERLAP_SHARE * Math.min(a.cx * a.cy, b.cx * b.cy))
+          this.add(
+            'overlapping-text',
+            slide.index,
+            `"${texty[i]!.name}" and "${texty[j]!.name}" overlap`,
+            texty[i]!.id,
+          );
+      }
+    const lefts = slide.shapes
+      .filter((s) => !s.hidden && !isFooter(s))
+      .map((s) => ({ s, b: bounds(s) }))
+      .filter((x) => x.b !== undefined);
+    const near = new Set<string>();
+    for (let i = 0; i < lefts.length; i++)
+      for (let j = i + 1; j < lefts.length; j++) {
+        const d = Math.abs(lefts[i]!.b!.x - lefts[j]!.b!.x);
+        if (d > 0 && d <= NEAR_MISS) near.add(lefts[i]!.s.id).add(lefts[j]!.s.id);
+      }
+    if (near.size > 0)
+      this.add(
+        'misaligned-edges',
+        slide.index,
+        `${near.size} shapes almost line up on the left (off by less than 0.05 in)`,
+        [...near][0],
+      );
+    for (const s of all) {
+      if (!s.placeholder || isFooter(s) || s.kind !== 'shape') continue;
+      if (s.paragraphs.every((p) => paraText(p).trim() === ''))
+        this.add('empty-placeholder', slide.index, `Placeholder "${s.name}" is empty`, s.id);
+    }
+  }
+
+  private bodySizes(levels: Map<number, Map<number, Set<number>>>): void {
+    for (const [level, sizes] of [...levels].sort((a, b) => a[0] - b[0])) {
+      if (sizes.size < 2) continue;
+      const ranked = [...sizes].sort((a, b) => b[1].size - a[1].size || b[0] - a[0]);
+      const common = ranked[0]![0];
+      const flagged = new Map<number, number>();
+      for (const [size, slides] of ranked.slice(1))
+        for (const s of slides) if (!flagged.has(s)) flagged.set(s, size);
+      for (const [s, size] of [...flagged].sort((a, b) => a[0] - b[0]))
+        this.add(
+          'inconsistent-body-sizes',
+          s,
+          `Level ${level + 1} body text is ${pt(size)} here; most slides use ${pt(common)}`,
+        );
+    }
+  }
+
+  private hygiene(): void {
+    const pkg = this.pkg;
+    if (this.bytes.length > LARGE_FILE)
+      this.add(
+        'large-file',
+        null,
+        `The file is ${(this.bytes.length / 1024 / 1024).toFixed(1)} MB`,
+      );
+    const slideOf = new Map(this.deck.slides.map((s) => [s.partName, s.index]));
+    for (const [part, uses] of imageUsage(pkg)) {
+      const ct = pkg.contentType(part);
+      if (ct !== 'image/png' && ct !== 'image/jpeg') continue;
+      const bytes = pkg.getBytes(part);
+      const px = imageSize(bytes);
+      if (!px || bytes.length < OVERSIZE_MIN_BYTES || uses.some((u) => u.tiled)) continue;
+      const needW = (Math.max(...uses.map((u) => u.cx)) / 914400) * IMAGE_PPI;
+      const needH = (Math.max(...uses.map((u) => u.cy)) / 914400) * IMAGE_PPI;
+      if (px.width < OVERSIZE_FACTOR * needW || px.height < OVERSIZE_FACTOR * needH) continue;
+      const slides = uses
+        .map((u) => slideOf.get(u.part))
+        .filter((n): n is number => n !== undefined)
+        .sort((a, b) => a - b);
+      this.add(
+        'oversized-image',
+        slides[0] ?? null,
+        `${part.split('/').pop()} is ${px.width}×${px.height} px but shown at about ${Math.round(needW)}×${Math.round(needH)} px`,
+      );
+    }
+    const vba = pkg
+      .relationships(pkg.mainPart)
+      .some((r) => r.type === 'http://schemas.microsoft.com/office/2006/relationships/vbaProject');
+    if (pkg.kind === 'pptm' || vba) this.add('macros', null, 'The file contains macros');
+  }
+}
+
+const SEVERITY_ORDER: Record<ScanSeverity, number> = { high: 0, medium: 1, low: 2 };
+
+/** Score from issues: 100 − Σ weight × min(occurrences, 3) per rule, never below 0. */
+export function scoreOf(issues: readonly ScanIssue[]): number {
+  const perRule = new Map<ScanRule, number>();
+  for (const i of issues) perRule.set(i.rule, (perRule.get(i.rule) ?? 0) + 1);
+  let penalty = 0;
+  for (const [rule, n] of perRule)
+    penalty += SEVERITY_WEIGHT[SCAN_RULES[rule].severity] * Math.min(n, MAX_COUNTED);
+  return Math.max(0, 100 - penalty);
+}
+
+/**
+ * Checks a deck against the quality rules (Quality scan tool). Read-only: the file is opened,
+ * never changed.
+ */
+export function scanDeck(bytes: Uint8Array): ScanResult {
+  const pkg = openPackage(bytes);
+  const deck = loadDeck(pkg);
+  const scanner = new Scanner(pkg, deck, bytes);
+  scanner.run();
+  const issues = scanner.issues.sort(
+    (a, b) =>
+      (a.slide ?? 0) - (b.slide ?? 0) || SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity],
+  );
+  const byCategory: Record<ScanCategory, number> = {
+    typography: 0,
+    layout: 0,
+    density: 0,
+    colour: 0,
+    consistency: 0,
+    accessibility: 0,
+    hygiene: 0,
+  };
+  const counts: ScanCounts = { high: 0, medium: 0, low: 0, total: issues.length, byCategory };
+  for (const i of issues) {
+    counts[i.severity]++;
+    byCategory[i.category]++;
+  }
+  const score = scoreOf(issues);
+  const summary =
+    issues.length === 0
+      ? `Score ${score}/100 — no issues found.`
+      : `Score ${score}/100 — ${issues.length} issue${issues.length === 1 ? '' : 's'} (${counts.high} high, ${counts.medium} medium, ${counts.low} low).`;
+  return { score, issues, counts, summary, slides: deck.slides.length, fileSize: bytes.length };
+}

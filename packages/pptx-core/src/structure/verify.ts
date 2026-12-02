@@ -25,6 +25,8 @@ export interface StructureExpectations {
    * notes slides when cleaning notes. Parts nothing kept uses may always be removed.
    */
   mayRemove?: (partName: string, contentType: string | undefined) => boolean;
+  /** Parts the output may add (e.g. a re-encoded image saved under a new extension). */
+  mayAdd?: (partName: string, contentType: string | undefined) => boolean;
   /** Relationship types whose targets do not count as used (e.g. comments being removed). */
   ignoreRelTypes?: readonly string[];
   /** Notes were removed: kept slides must have no notes. */
@@ -218,8 +220,11 @@ export function verifyStructure(
       const name = pa.index.get(partKey(part))!.partName;
       if (needed.has(name) && !expectations.mayRemove?.(name, pa.contentType(name)))
         diffs.push({ kind: 'part', where: part, detail: 'part removed but a kept slide needs it' });
-    } else if (!inA) diffs.push({ kind: 'part', where: part, detail: 'part added' });
-    else if (!expectations.mayChange(part))
+    } else if (!inA) {
+      const name = pb.index.get(partKey(part))!.partName;
+      if (!expectations.mayAdd?.(name, pb.contentType(name)))
+        diffs.push({ kind: 'part', where: part, detail: 'part added' });
+    } else if (!expectations.mayChange(part))
       diffs.push({ kind: 'part', where: part, detail: 'part changed but is not allowed to' });
   }
 

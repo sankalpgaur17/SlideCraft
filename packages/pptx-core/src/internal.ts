@@ -1,7 +1,13 @@
 import { ErrorCode, PptxError } from './errors.js';
-import { contentTypeOf, removeDefault, removeOverride, setOverride } from './opc/content-types.js';
+import {
+  contentTypeOf,
+  ensureDefault,
+  removeDefault,
+  removeOverride,
+  setOverride,
+} from './opc/content-types.js';
 import { canonPart, partKey, relsPartFor, zipNameFor } from './opc/names.js';
-import { addRel, parseRels, removeRel, type RelsPart } from './opc/rels.js';
+import { addRel, parseRels, removeRel, setRelTarget, type RelsPart } from './opc/rels.js';
 import type { PptxPackage } from './package.js';
 import { reachableParts } from './reachability.js';
 import type { XmlDocument } from './xml/tree.js';
@@ -194,4 +200,29 @@ export function removeRelationship(pkg: PptxPackage, sourcePart: string, id: str
     }
   });
   removeRel(rels as RelsPart, id);
+}
+
+/** Point the relationship `id` of `sourcePart` at a new (relative or absolute) target. */
+export function retargetRelationship(
+  pkg: PptxPackage,
+  sourcePart: string,
+  id: string,
+  target: string,
+): void {
+  const rels = mutableRels(pkg, sourcePart, false, (r) => {
+    if (!r?.rels.some((x) => x.id === id)) {
+      throw new PptxError(ErrorCode.PART_NOT_FOUND, `Relationship not found: ${id}`, {
+        part: sourcePart,
+        id,
+      });
+    }
+  }) as RelsPart;
+  setRelTarget(rels, id, target);
+}
+
+/** Add a Default content type for an extension unless one exists. */
+export function ensureDefaultType(pkg: PptxPackage, ext: string, contentType: string): void {
+  if (pkg.contentTypes.defaults.has(ext.toLowerCase())) return;
+  ensureDefault(pkg.contentTypes, ext, contentType);
+  pkg.contentTypesDirty = true;
 }

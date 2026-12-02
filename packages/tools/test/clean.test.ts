@@ -56,6 +56,20 @@ describe('cleanFile', () => {
     expect(names(r.bytes)).not.toContain('/ppt/vbaProject.bin');
   });
 
+  it('removes macro links together with the macros', () => {
+    const input = patch(buildRichDeck({ macros: true }))
+      .replace(
+        'ppt/slides/slide1.xml',
+        '<a:t>First point </a:t>',
+        '<a:t>First point </a:t></a:r><a:r><a:rPr lang="en-US"><a:hlinkClick r:id="" action="ppaction://macro?name=Run1"/></a:rPr><a:t>Run it</a:t>',
+      )
+      .bytes();
+    const r = cleanFile(input);
+    expect(r.report.macroLinks).toBe(1);
+    expect(xml(r.bytes, 'ppt/slides/slide1.xml')).not.toContain('ppaction://macro');
+    expect(r.verify.ok).toBe(true);
+  });
+
   it('removes notes, hidden slides and every link when asked', () => {
     const r = cleanFile(buildRichDeck(), {
       notes: true,

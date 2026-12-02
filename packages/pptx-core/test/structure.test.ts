@@ -326,12 +326,49 @@ describe('cleaning operations', () => {
     ).toEqual([]);
   });
 
+  it('removes links and actions that run macros (they would point at nothing)', () => {
+    const input = patch(buildRichDeck({ macros: true }))
+      .replace(
+        'ppt/slides/slide1.xml',
+        '<a:t>First point </a:t>',
+        '<a:t>First point </a:t></a:r><a:r><a:rPr lang="en-US"><a:hlinkClick r:id="" action="ppaction://macro?name=Run1"/></a:rPr><a:t>Run it</a:t>',
+      )
+      .replace(
+        'ppt/slides/slide4.xml',
+        'name="Title 2"/>',
+        'name="Title 2"><a:hlinkClick r:id="" action="PPAction://Macro?name=Go"/><a:hlinkHover r:id="" action="ppaction://macro?name=Hov"/></p:cNvPr>',
+      )
+      .bytes();
+    let r!: ReturnType<typeof removeMacros>;
+    const out = transform(input, (pkg) => {
+      r = removeMacros(pkg);
+    });
+    expect(r.macroLinks).toBe(3);
+    expect(xmlOf(out, 'ppt/slides/slide1.xml')).not.toMatch(/ppaction:\/\/macro/i);
+    expect(xmlOf(out, 'ppt/slides/slide1.xml')).toContain('hlinksldjump');
+    expect(xmlOf(out, 'ppt/slides/slide4.xml')).not.toMatch(/ppaction:\/\/macro/i);
+    expect(
+      verifyStructure(
+        input,
+        out,
+        all({
+          keptSlides: [1, 2, 3, 4],
+          kind: 'pptx',
+          ignoreRelTypes: [REL.vbaProject, REL.control, REL.vmlDrawing],
+          mayRemove: (_p, ct) => !!ct?.startsWith('image/'),
+          hyperlinksRemoved: true,
+        }),
+      ).differences,
+    ).toEqual([]);
+  });
+
   it('reports nothing to do on a deck without macros', () => {
     const pkg = openPackage(buildNumberedDeck(1));
     expect(removeMacros(pkg)).toEqual({
       vbaProject: false,
       activeX: 0,
       convertedToPptx: false,
+      macroLinks: 0,
       timingRemoved: [],
       prunedParts: [],
     });

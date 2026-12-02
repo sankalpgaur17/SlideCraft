@@ -71,4 +71,18 @@ export { slideDependencies, verifyStructure } from './structure/verify.js';
 export type { StructureExpectations, StructureReport } from './structure/verify.js';
 export { zipFiles } from './structure/zip.js';
 export type { ZipInput } from './structure/zip.js';
-export { imageRefs } from './structure/media.js';
+
+export {
+  deduplicateMedia,
+  imageRefs,
+  imageUsage,
+  removeUnusedMedia,
+  replaceMedia,
+} from './structure/media.js';
+export type { DeduplicateResult, ImageUse } from './structure/media.js';
+export { createPictureDeck, fitPicture } from './create/picture-deck.js';
+export type {
+  PictureDeckImage,
+  PictureDeckOptions,
+  PictureDeckPage,
+} from './create/picture-deck.js';
