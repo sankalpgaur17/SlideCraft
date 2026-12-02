@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "next typegen && tsc -p tsconfig.json --noEmit",
+    "typecheck": "next typegen && tsc -p tsconfig.typecheck.json --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test --trace off"
   },
