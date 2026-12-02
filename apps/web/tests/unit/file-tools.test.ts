@@ -126,12 +126,37 @@ describe('file-tools engine', () => {
     expect(none.files).toEqual([]);
   });
 
+  it('reports split progress per file', async () => {
+    const progress = vi.fn();
+    await runJob(
+      { tool: 'split', file: file('N.pptx', buildNumberedDeck(3)), mode: { by: 'each' } },
+      deps(),
+      progress,
+    );
+    expect(progress.mock.calls.map((c) => c[2])).toEqual([
+      'Processing file 1 of 3…',
+      'Processing file 2 of 3…',
+      'Processing file 3 of 3…',
+      'Processing file 3 of 3…',
+    ]);
+  });
+
   it('compresses with the injected codec', async () => {
-    const r = await run({
-      tool: 'compress',
-      file: file('Photos.pptx', buildImageDeck()),
-      options: { level: 'smaller', removeUnused: true, pngToJpeg: true },
-    });
+    const progress = vi.fn();
+    const r = await runJob(
+      {
+        tool: 'compress',
+        file: file('Photos.pptx', buildImageDeck()),
+        options: { level: 'smaller', removeUnused: true, pngToJpeg: true },
+      },
+      deps(),
+      progress,
+    );
+    expect(progress).toHaveBeenCalledWith(
+      0,
+      expect.any(Number),
+      expect.stringMatching(/^Processing image 1 of \d+…$/),
+    );
     expect(r.download?.name).toBe('Photos-compressed.pptx');
     expect(r.summary.tool === 'compress' && r.summary.report.after).toBeLessThan(
       r.summary.tool === 'compress' ? r.summary.report.before : 0,
@@ -145,7 +170,8 @@ describe('file-tools engine', () => {
       deps(),
       progress,
     );
-    expect(progress).toHaveBeenCalledWith(0, 1, 'Merging 2 files');
+    expect(progress).toHaveBeenCalledWith(0, 2, 'Processing file 1 of 2…');
+    expect(progress).toHaveBeenLastCalledWith(2, 2, 'Processing file 2 of 2…');
     expect(r.download?.name).toBe('merged.pptx');
     expect(loadDeck(openPackage(r.download!.bytes)).slides).toHaveLength(4);
   });
@@ -167,7 +193,7 @@ describe('file-tools engine', () => {
       deps(),
       progress,
     );
-    expect(progress).toHaveBeenCalledWith(0, 2, 'Page 1 of 2');
+    expect(progress).toHaveBeenCalledWith(0, 2, 'Processing page 1 of 2…');
     expect(progress).toHaveBeenLastCalledWith(2, 2, 'Building the deck');
     expect(r.download?.name).toBe('Report.pptx');
     expect(r.summary).toEqual({
@@ -346,7 +372,7 @@ describe('tool client', () => {
       progress,
     );
     expect(pdf.download?.name).toBe('x.pptx');
-    expect(progress).toHaveBeenCalledWith({ done: 0, total: 2, label: 'Page 1 of 2' });
+    expect(progress).toHaveBeenCalledWith({ done: 0, total: 2, label: 'Processing page 1 of 2…' });
     const merged = await client.run({
       tool: 'merge',
       files: [file('a.pptx', input), file('b.pptx', input)],

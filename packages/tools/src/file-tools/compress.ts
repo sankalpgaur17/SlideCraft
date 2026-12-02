@@ -14,7 +14,7 @@ import {
 import type { PptxPackage, StructureReport } from '@slidecraft/pptx-core';
 import type { ImageCodec } from './codec.js';
 import { baseName, extOf, flag, invalid, isRels } from './common.js';
-import { hasTransparency, looksLikePhoto } from './image-info.js';
+import { hasTransparency, imageSize, jpegMetadata, looksLikePhoto } from './image-info.js';
 import { isSlideLike } from './rels.js';
 
 export type CompressLevel = 'balanced' | 'smaller' | 'best';
@@ -35,6 +35,8 @@ export interface CompressOptions {
   removeUnused?: boolean;
   /** Convert opaque, photo-like PNG images to JPEG (default true). */
   pngToJpeg?: boolean;
+  /** Called after each image is handled (re-encoded or skipped). */
+  onProgress?: (done: number, total: number) => void;
 }
 
 export interface CompressedImage {
@@ -61,7 +63,9 @@ export type SkipReason =
   | 'tiled'
   | 'too-large'
   | 'decode-failed'
-  | 'small-saving';
+  | 'small-saving'
+  | 'orientation'
+  | 'colour-profile';
 
 export interface SkippedMedia {
   part: string;
@@ -196,7 +200,9 @@ export async function compressDeck(
     return !isRels(p) && !!ct && (ct.startsWith('image/') || isAudioVideo(ct));
   });
 
+  let handled = 0;
   for (const part of media) {
+    options.onProgress?.(handled++, media.length);
     const ct = pkg.contentType(part)!;
     const size = pkg.getBytes(part).length;
     const uses = usage.get(part) ?? [];
@@ -222,9 +228,28 @@ export async function compressDeck(
       skip('tiled');
       continue;
     }
+    const data = pkg.getBytes(part);
+    // the header tells the pixel size: very large images are skipped without decoding them
+    const dims = imageSize(data);
+    if (dims && dims.width * dims.height > MAX_PIXELS) {
+      skip('too-large');
+      continue;
+    }
+    if (ct === 'image/jpeg') {
+      // a canvas re-encode drops the EXIF orientation and the colour profile: keep such images
+      const meta = jpegMetadata(data);
+      if (meta.orientation !== null && meta.orientation !== 1) {
+        skip('orientation');
+        continue;
+      }
+      if (meta.colourProfile === 'other') {
+        skip('colour-profile');
+        continue;
+      }
+    }
     let img;
     try {
-      img = await codec.decode(pkg.getBytes(part), ct);
+      img = await codec.decode(data, ct);
     } catch {
       skip('decode-failed');
       continue;
@@ -277,6 +302,7 @@ export async function compressDeck(
       slides,
     });
   }
+  options.onProgress?.(media.length, media.length);
   report.prunedParts.push(...pruneUnreachable(pkg));
 
   const out = writePackage(pkg);

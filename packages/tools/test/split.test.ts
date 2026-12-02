@@ -112,6 +112,31 @@ describe('splitDeck', () => {
     expect(r.files.map((f) => titles(f.bytes))).toEqual([['Slide 1'], ['Slide 2'], ['Slide 3']]);
   });
 
+  it('reports progress per file and stores the decks in the ZIP without recompressing', () => {
+    const calls: [number, number][] = [];
+    const r = splitDeck(buildNumberedDeck(3), {
+      mode: { by: 'each' },
+      onProgress: (d, t) => calls.push([d, t]),
+    });
+    expect(calls).toEqual([
+      [0, 3],
+      [1, 3],
+      [2, 3],
+      [3, 3],
+    ]);
+    // stored entries: method 0 in every local header, archive larger than its decks
+    const z = r.zip!;
+    const dv = new DataView(z.buffer, z.byteOffset, z.byteLength);
+    let methods = 0;
+    for (let i = 0; dv.getUint32(i, true) === 0x04034b50; methods++) {
+      expect(dv.getUint16(i + 8, true)).toBe(0);
+      i +=
+        30 + dv.getUint16(i + 26, true) + dv.getUint16(i + 28, true) + dv.getUint32(i + 18, true);
+    }
+    expect(methods).toBe(3);
+    expect(z.length).toBeGreaterThan(r.files.reduce((n, f) => n + f.bytes.length, 0));
+  });
+
   it('rejects bad options', () => {
     const deck = buildNumberedDeck(2);
     for (const mode of [{ by: 'every', size: 0 }, { by: 'every', size: 1.5 }, { by: 'nope' }])

@@ -34,6 +34,8 @@ const SKIP: Record<SkipReason, string> = {
   'too-large': 'Too large to process in the browser',
   'decode-failed': 'Couldn’t be read',
   'small-saving': 'Already small enough',
+  orientation: 'Kept to preserve its orientation',
+  'colour-profile': 'Kept to preserve its colours (colour profile)',
 };
 
 const leaf = (p: string) => p.split('/').pop() ?? p;

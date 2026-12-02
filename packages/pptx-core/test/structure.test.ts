@@ -6,6 +6,7 @@ import {
   keepSlides,
   loadDeck,
   openPackage,
+  prepareOriginal,
   PptxError,
   pruneUnreachable,
   pruneUnusedLayouts,
@@ -587,6 +588,30 @@ describe('zipFiles', () => {
         { name: 'a.txt', bytes: new Uint8Array() },
       ]),
     ).toThrow(PptxError);
+  });
+
+  it('stores entries uncompressed when asked', () => {
+    const text = new TextEncoder().encode('a'.repeat(1000));
+    const stored = zipFiles([{ name: 'a.txt', bytes: text }], { store: true });
+    const packed = zipFiles([{ name: 'a.txt', bytes: text }]);
+    expect(stored.length).toBeGreaterThan(1000);
+    expect(packed.length).toBeLessThan(200);
+    expect(strFromU8(unzipSync(stored)['a.txt']!)).toBe('a'.repeat(1000));
+  });
+});
+
+describe('prepareOriginal', () => {
+  it('checks the original once and compares it with several outputs', () => {
+    const input = buildRichDeck();
+    const prep = prepareOriginal(input);
+    for (const keep of [[1, 2], [3], [4]]) {
+      const out = transform(input, (pkg) => keepSlides(pkg, keep));
+      const exp = all({ keptSlides: keep });
+      expect(verifyStructure(prep, out, exp).differences).toEqual(
+        verifyStructure(input, out, exp).differences,
+      );
+    }
+    expect(prep.deck.slides).toHaveLength(4);
   });
 });
 

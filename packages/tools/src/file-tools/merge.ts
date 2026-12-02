@@ -16,6 +16,13 @@ import { REL } from './rels.js';
 
 export const MERGE_MIN_FILES = 2;
 export const MERGE_MAX_FILES = 20;
+/** Total size of the files merged at once (they are all held in memory). */
+export const MERGE_MAX_BYTES = 300 * 1024 * 1024;
+
+export interface MergeOptions {
+  /** Called after each deck is added (done decks, total decks). */
+  onProgress?: (done: number, total: number) => void;
+}
 
 export interface MergeInput {
   /** File name, used for the deck's section. */
@@ -72,11 +79,17 @@ const hasActiveX = (pkg: PptxPackage): boolean =>
  * section named after its file. Macros are removed (reported). The output is verified slide by
  * slide against the inputs before it is returned.
  */
-export function mergeDecks(files: readonly MergeInput[]): MergeResult {
+export function mergeDecks(files: readonly MergeInput[], options: MergeOptions = {}): MergeResult {
   if (!Array.isArray(files) || files.length < MERGE_MIN_FILES)
     throw invalid(`Choose at least ${MERGE_MIN_FILES} files to merge`, { files: files?.length });
   if (files.length > MERGE_MAX_FILES)
     throw invalid(`Merge up to ${MERGE_MAX_FILES} files at a time`, { files: files.length });
+  const total = files.reduce((n, f) => n + (f?.bytes?.length ?? 0), 0);
+  if (total > MERGE_MAX_BYTES)
+    throw invalid(
+      'These files add up to more than 300 MB, too much to merge in the browser at once. Merge fewer or smaller files (try Compress first).',
+      { bytes: total },
+    );
   const notes: MergeNote[] = [];
   const kinds: PackageKind[] = [];
   // macro-free copies of the inputs: the merge (and its verification) start from these
@@ -132,10 +145,12 @@ export function mergeDecks(files: readonly MergeInput[]): MergeResult {
     0,
     loadDeck(target).slides.map((s) => s.sldId),
   );
+  options.onProgress?.(1, sources.length);
   const partMaps: (Map<string, string> | undefined)[] = [undefined];
   for (let i = 1; i < sources.length; i++) {
     const res = appendDeck(target, openPackage(sources[i]!));
     partMaps.push(res.partMap);
+    options.onProgress?.(i + 1, sources.length);
     for (const n of res.notes) notes.push({ file: i, code: n.code, detail: n.detail });
     record(i, res.slideIds);
   }

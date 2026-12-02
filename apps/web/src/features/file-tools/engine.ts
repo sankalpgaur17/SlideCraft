@@ -66,6 +66,13 @@ export interface EngineDeps {
 
 type Progress = (done: number, total: number, label: string) => void;
 
+/** "Processing 3 of 12…": the item being worked on (the last one once all are done). */
+export function processing(done: number, total: number, what: 'file' | 'image' | 'page'): string {
+  if (total === 0) return 'Processing…';
+  const n = Math.min(done + 1, total);
+  return `Processing ${what} ${n} of ${total}…`;
+}
+
 const EMU_PER_PT = 12700;
 const MIN_EMU = 914400; // 1 in
 const MAX_EMU = 51206400; // 56 in
@@ -103,7 +110,7 @@ async function pdfToDeck(
   const pages = await deps.renderPdf(
     file.bytes,
     { ppi: q.ppi, quality: q.quality, text: choices.notes, maxPages: PDF_MAX_PAGES },
-    (done, total) => progress(done, total, `Page ${Math.min(done + 1, total)} of ${total}`),
+    (done, total) => progress(done, total, processing(done, total, 'page')),
   );
   if (pages.length === 0) throw new WebToolError('PDF_EMPTY', 'The PDF has no pages');
   const slideSize = pdfSlideSize(choices.slideSize, pages[0]);
@@ -187,7 +194,11 @@ export async function runJob(
       };
     }
     case 'split': {
-      const r = splitDeck(job.file.bytes, { fileName: job.file.name, mode: job.mode });
+      const r = splitDeck(job.file.bytes, {
+        fileName: job.file.name,
+        mode: job.mode,
+        onProgress: (done, total) => progress(done, total, processing(done, total, 'file')),
+      });
       return {
         summary: { tool: 'split', slideCount: r.report.slideCount, parts: r.report.parts },
         ...many(r.files, r.zip, r.zipName),
@@ -200,7 +211,11 @@ export async function runJob(
     case 'compress': {
       const r = await compressDeck(
         job.file.bytes,
-        { fileName: job.file.name, ...job.options },
+        {
+          fileName: job.file.name,
+          ...job.options,
+          onProgress: (done, total) => progress(done, total, processing(done, total, 'image')),
+        },
         deps.codec(),
       );
       return {
@@ -209,8 +224,11 @@ export async function runJob(
       };
     }
     case 'merge': {
-      progress(0, 1, `Merging ${job.files.length} files`);
-      const r = mergeDecks(job.files);
+      const n = job.files.length;
+      progress(0, n, processing(0, n, 'file'));
+      const r = mergeDecks(job.files, {
+        onProgress: (done, total) => progress(done, total, processing(done, total, 'file')),
+      });
       return {
         summary: { tool: 'merge', report: r.report },
         ...single({ name: r.fileName, mime: PPTX_MIME, bytes: r.bytes }),

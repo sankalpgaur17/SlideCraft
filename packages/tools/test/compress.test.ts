@@ -9,6 +9,9 @@ import { buildFixtureDecks } from '../../pptx-core/test/helpers/fixture-decks.js
 import { buildRichDeck } from '../../pptx-core/test/helpers/structure-decks.js';
 import { checkImageRels } from '../src/file-tools/compress.js';
 import { asyncCodec, nodeCodec, resizeBilinear } from './helpers/node-codec.js';
+import { exif, icc, withSegments } from './helpers/jpeg-segments.js';
+import { makePng } from '../../pptx-core/test/helpers/images.js';
+import { OpcPatch } from '../../pptx-core/test/helpers/opc-patch.js';
 import { buildImageDeck, IMAGES } from './helpers/image-deck.js';
 
 const deck = buildImageDeck();
@@ -137,6 +140,52 @@ describe('compressDeck options', () => {
       decode: () => ({ width: 20000, height: 20000, hasAlpha: false, pixels: new Uint8Array(4) }),
     };
     expect(skipped(await run({}, huge))['/ppt/media/image1.png']).toBe('too-large');
+  });
+
+  it('skips images whose header says they are too large, without decoding them', async () => {
+    let decoded = 0;
+    const counting: ImageCodec = {
+      ...nodeCodec,
+      decode: (b, ct) => {
+        decoded++;
+        return nodeCodec.decode(b, ct);
+      },
+    };
+    const huge = makePng(4, 4);
+    huge.set([0, 0, 0x4e, 0x20, 0, 0, 0x4e, 0x20], 16); // IHDR 20000×20000
+    const big = new OpcPatch(deck).add('ppt/media/image1.png', huge).bytes();
+    const r = await compressDeck(big, {}, counting);
+    expect(skipped(r)['/ppt/media/image1.png']).toBe('too-large');
+    const all = await compressDeck(deck, {}, counting);
+    expect(decoded).toBeGreaterThan(0);
+    expect(all.report.images.length).toBeGreaterThan(0);
+  });
+
+  it('keeps JPEGs with an EXIF rotation or a non-sRGB colour profile, and reports progress', async () => {
+    const rotated = withSegments(IMAGES.big, exif(6));
+    const p3 = withSegments(IMAGES.layout, icc('RGB ', 'Display P3'));
+    const srgb = withSegments(IMAGES.tile, icc('RGB ', 'sRGB IEC61966-2.1'));
+    const input = new OpcPatch(deck)
+      .add('ppt/media/image2.jpeg', rotated)
+      .add('ppt/media/image4.jpeg', rotated)
+      .add('ppt/media/image10.jpeg', p3)
+      .add('ppt/media/image7.jpeg', srgb)
+      .bytes();
+    const progress: [number, number][] = [];
+    const r = await compressDeck(
+      input,
+      { removeUnused: false, onProgress: (d, t) => progress.push([d, t]) },
+      nodeCodec,
+    );
+    const s = skipped(r);
+    expect(s['/ppt/media/image2.jpeg']).toBe('orientation');
+    expect(s['/ppt/media/image10.jpeg']).toBe('colour-profile');
+    expect(s['/ppt/media/image7.jpeg']).not.toBe('colour-profile');
+    expect(r.verify.ok).toBe(true);
+    const total = progress[0]![1];
+    expect(progress[0]).toEqual([0, total]);
+    expect(progress.at(-1)).toEqual([total, total]);
+    expect(progress).toHaveLength(total + 1);
   });
 
   it('rejects unknown options', async () => {

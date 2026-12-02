@@ -39,9 +39,11 @@ export function createBrowserCodec(): ImageCodec {
   return {
     async decode(bytes, contentType): Promise<RgbaImage> {
       const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: contentType });
+      // pixels as stored: no EXIF rotation (oriented JPEGs are kept by the engine anyway)
       const bmp = await createImageBitmap(blob, {
         premultiplyAlpha: 'none',
         colorSpaceConversion: 'none',
+        imageOrientation: 'none',
       });
       try {
         const { ctx } = canvas(bmp.width, bmp.height);

@@ -125,6 +125,7 @@ export function splitDeck(bytes: Uint8Array, options: SplitOptions = {}): SplitR
 
   const files: SplitResult['files'] = [];
   const parts: SplitPart[] = [];
+  options.onProgress?.(0, groups.length);
   groups.forEach((g, i) => {
     const pkg = openPackage(bytes);
     const kept = keepSlides(pkg, g.slides);

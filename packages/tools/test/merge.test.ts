@@ -4,7 +4,7 @@ import { generateCorpus } from '../../pptx-core/test/helpers/corpus.js';
 import { buildDeck } from '../../pptx-core/test/helpers/deck-builder.js';
 import { patch } from '../../pptx-core/test/helpers/opc-patch.js';
 import { buildNumberedDeck, buildRichDeck } from '../../pptx-core/test/helpers/structure-decks.js';
-import { mergeDecks, ToolError, ToolErrorCode } from '../src/index.js';
+import { MERGE_MAX_BYTES, mergeDecks, ToolError, ToolErrorCode } from '../src/index.js';
 
 const texts = (bytes: Uint8Array): string[] =>
   loadDeck(openPackage(bytes)).slides.map((s) =>
@@ -76,6 +76,27 @@ describe('mergeDecks', () => {
       detail: '1 ActiveX control(s) removed',
     });
     expect(res.verify.ok).toBe(true);
+  });
+
+  it('reports progress per deck and refuses more than 300 MB in total', () => {
+    const calls: [number, number][] = [];
+    mergeDecks(
+      [
+        { name: 'a.pptx', bytes: buildNumberedDeck(1) },
+        { name: 'b.pptx', bytes: buildNumberedDeck(1) },
+        { name: 'c.pptx', bytes: buildNumberedDeck(1) },
+      ],
+      { onProgress: (d, t) => calls.push([d, t]) },
+    );
+    expect(calls).toEqual([
+      [1, 3],
+      [2, 3],
+      [3, 3],
+    ]);
+    // only the sizes are read before refusing
+    const big = { name: 'big.pptx', bytes: { length: 160 * 1024 * 1024 } as Uint8Array };
+    expect(() => mergeDecks([big, big])).toThrow(/300 MB/);
+    expect(MERGE_MAX_BYTES).toBe(300 * 1024 * 1024);
   });
 
   it('removes macros from a macro-enabled first deck too', () => {
