@@ -41,6 +41,18 @@ export function deflateEntry(name: string, content: Uint8Array): WriteEntry {
   };
 }
 
+/** Stores content as is (method 0), e.g. data that is already compressed. */
+export function storeEntry(name: string, data: Uint8Array): WriteEntry {
+  return {
+    name,
+    method: 0,
+    crc32: crc32(data),
+    compressedSize: data.length,
+    uncompressedSize: data.length,
+    data,
+  };
+}
+
 /** Writes a deterministic, non-ZIP64 archive with entries in the given order. */
 export function writeZip(entries: WriteEntry[]): Uint8Array {
   if (entries.length > MAX_ENTRIES) throw tooLarge('Too many entries to write');

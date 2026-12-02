@@ -1,5 +1,5 @@
 import { ErrorCode, PptxError } from '../errors.js';
-import { deflateEntry, writeZip } from '../zip/write.js';
+import { deflateEntry, storeEntry, writeZip } from '../zip/write.js';
 
 export interface ZipInput {
   /** Path inside the archive: relative, `/`-separated, no `.` or `..` segments. */
@@ -7,8 +7,13 @@ export interface ZipInput {
   bytes: Uint8Array;
 }
 
+export interface ZipFilesOptions {
+  /** Store entries without compressing them (for content that is already compressed, e.g. decks). */
+  store?: boolean;
+}
+
 /** Packs several outputs (decks, images, text) into one ZIP archive, in the given order. */
-export function zipFiles(files: readonly ZipInput[]): Uint8Array {
+export function zipFiles(files: readonly ZipInput[], options: ZipFilesOptions = {}): Uint8Array {
   const seen = new Set<string>();
   for (const f of files) {
     const segs = f.name.split('/');
@@ -31,5 +36,6 @@ export function zipFiles(files: readonly ZipInput[]): Uint8Array {
       });
     seen.add(key);
   }
-  return writeZip(files.map((f) => deflateEntry(f.name, f.bytes)));
+  const entry = options.store ? storeEntry : deflateEntry;
+  return writeZip(files.map((f) => entry(f.name, f.bytes)));
 }

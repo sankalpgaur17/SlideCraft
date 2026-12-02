@@ -1,8 +1,8 @@
 import {
   assertEditOk,
   keepSlides,
-  loadDeck,
   openPackage,
+  prepareOriginal,
   pruneUnusedLayouts,
   verifyStructure,
   writePackage,
@@ -21,6 +21,8 @@ export interface SplitOptions {
   fileName?: string;
   /** Default: every 10 slides. */
   mode?: SplitMode;
+  /** Called after each output file is made and verified. */
+  onProgress?: (done: number, total: number) => void;
 }
 
 export interface SplitPart {
@@ -97,8 +99,10 @@ function groupsFor(
 
 /** Splits a deck into several decks (Split tool); every output is verified against the original. */
 export function splitDeck(bytes: Uint8Array, options: SplitOptions = {}): SplitResult {
-  const opkg = openPackage(bytes);
-  const deck = loadDeck(opkg);
+  // the original is opened and checked once and compared with every output
+  const original = prepareOriginal(bytes);
+  const opkg = original.pkg;
+  const deck = original.deck;
   const count = deck.slides.length;
   if (count === 0) throw invalid('This deck has no slides');
   const groups = groupsFor(options.mode ?? { by: 'every', size: 10 }, count, deck.sections);
@@ -127,7 +131,7 @@ export function splitDeck(bytes: Uint8Array, options: SplitOptions = {}): SplitR
     pruneUnusedLayouts(pkg);
     const out = writePackage(pkg);
     assertEditOk(
-      verifyStructure(bytes, out, {
+      verifyStructure(original, out, {
         keptSlides: g.slides,
         mayChange: (p) => isRels(p) || p === opkg.mainPart || isSlideLike(opkg.contentType(p)),
         hyperlinksRemoved: kept.linksRemoved > 0,
@@ -140,10 +144,11 @@ export function splitDeck(bytes: Uint8Array, options: SplitOptions = {}): SplitR
         ? { name, slides: g.slides, section: g.section }
         : { name, slides: g.slides },
     );
+    options.onProgress?.(i + 1, groups.length);
   });
   const result: SplitResult = { files, report: { slideCount: count, parts } };
   if (files.length > 1) {
-    result.zip = zipFiles(files);
+    result.zip = zipFiles(files, { store: true }); // decks are already compressed
     result.zipName = `${base}-split.zip`;
   }
   return result;

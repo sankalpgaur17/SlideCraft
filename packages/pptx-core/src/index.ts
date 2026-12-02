@@ -67,10 +67,14 @@ export type { RemoveMacrosResult } from './structure/macros.js';
 export { removeHyperlinks } from './structure/hyperlinks.js';
 export type { RemoveHyperlinksOptions, RemoveHyperlinksResult } from './structure/hyperlinks.js';
 export { repairTiming } from './structure/timing.js';
-export { slideDependencies, verifyStructure } from './structure/verify.js';
-export type { StructureExpectations, StructureReport } from './structure/verify.js';
+export { prepareOriginal, slideDependencies, verifyStructure } from './structure/verify.js';
+export type {
+  PreparedOriginal,
+  StructureExpectations,
+  StructureReport,
+} from './structure/verify.js';
 export { zipFiles } from './structure/zip.js';
-export type { ZipInput } from './structure/zip.js';
+export type { ZipFilesOptions, ZipInput } from './structure/zip.js';
 
 export {
   deduplicateMedia,

@@ -197,6 +197,31 @@ function linkedRuns(deck: Deck, slideIndex: number): Set<string> {
   return out;
 }
 
+/** An original deck opened and checked once, for comparing it with several outputs (Split). */
+export interface PreparedOriginal {
+  readonly bytes: Uint8Array;
+  readonly pkg: PptxPackage;
+  readonly deck: Deck;
+  /** `verifyPackage` problems of the original (keys). */
+  readonly problems: ReadonlySet<string>;
+  /** `structuralProblems` of the original. */
+  readonly structural: ReadonlySet<string>;
+}
+
+/** Opens and checks an original once; pass the result to `verifyStructure` for each output. */
+export function prepareOriginal(bytes: Uint8Array): PreparedOriginal {
+  const pkg = openPackage(bytes);
+  return {
+    bytes,
+    pkg,
+    deck: loadDeck(pkg),
+    problems: new Set(
+      verifyPackage(bytes).problems.map((p) => PROBLEM(p.code, p.part ?? '', p.detail)),
+    ),
+    structural: new Set(structuralProblems(pkg)),
+  };
+}
+
 /**
  * Compares the output of a structure transform with its original (both from bytes): integrity
  * (including problems `verifyPackage` does not check), slide list, every kept slide's shapes,
@@ -204,7 +229,7 @@ function linkedRuns(deck: Deck, slideIndex: number): Set<string> {
  * when every difference is allowed by `expectations`.
  */
 export function verifyStructure(
-  original: Uint8Array,
+  original: Uint8Array | PreparedOriginal,
   output: Uint8Array,
   expectations: StructureExpectations,
 ): StructureReport {
@@ -217,19 +242,18 @@ export function verifyStructure(
     removedParts,
     counts,
   });
-  const pa = openPackage(original);
-  const a = loadDeck(pa);
+  const prep = original instanceof Uint8Array ? prepareOriginal(original) : original;
+  const pa = prep.pkg;
+  const a = prep.deck;
   counts.slides = a.slides.length;
   let pb: PptxPackage;
   try {
     pb = openPackage(output);
-    const known = new Set(
-      verifyPackage(original).problems.map((p) => PROBLEM(p.code, p.part ?? '', p.detail)),
-    );
+    const known = prep.problems;
     for (const p of verifyPackage(output).problems)
       if (!known.has(PROBLEM(p.code, p.part ?? '', p.detail)))
         diffs.push({ kind: 'integrity', where: p.part ?? '', detail: `${p.code}: ${p.detail}` });
-    const before = new Set(structuralProblems(pa));
+    const before = prep.structural;
     for (const p of structuralProblems(pb))
       if (!before.has(p)) {
         const [code, part, detail] = p.split('|') as [string, string, string];

@@ -5,7 +5,9 @@ import { NS, nsView } from '../model/ns.js';
 import { elementOf } from '../model/shapes.js';
 import type { Fill, Paragraph, Resolved, ResolvedRun, Run, Script, Shape } from '../model/types.js';
 import type { XmlElement } from '../xml/tree.js';
+import { partKey } from '../opc/names.js';
 import { crc32 } from '../zip/crc32.js';
+import type { ZipEntry } from '../zip/read.js';
 import { openPackage } from '../open.js';
 import type { PptxPackage } from '../package.js';
 import { verifyPackage } from '../verify.js';
@@ -130,13 +132,30 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
+/** The part's archive entry while its bytes are still the original ones (not edited or added). */
+function cleanEntry(pkg: PptxPackage, name: string): ZipEntry | undefined {
+  const key = partKey(name);
+  return pkg.dirty.has(key) ? undefined : pkg.index.get(key)?.entry;
+}
+
+/** Same bytes: told from CRC and size where they differ or the stored data is identical. */
+function sameContent(a: PptxPackage, b: PptxPackage, name: string): boolean {
+  const ea = cleanEntry(a, name);
+  const eb = cleanEntry(b, name);
+  if (ea && eb) {
+    if (ea.crc32 !== eb.crc32 || ea.uncompressedSize !== eb.uncompressedSize) return false;
+    if (ea.method === eb.method && equalBytes(ea.raw, eb.raw)) return true;
+  }
+  return equalBytes(a.getBytes(name), b.getBytes(name));
+}
+
 export function compareParts(a: PptxPackage, b: PptxPackage): string[] {
   const names = new Map<string, string>();
   for (const p of [...a.listParts(), ...b.listParts()]) names.set(p.toLowerCase(), p);
   const changed: string[] = [];
   for (const [, name] of names) {
     if (!a.hasPart(name) || !b.hasPart(name)) changed.push(name);
-    else if (!equalBytes(a.getBytes(name), b.getBytes(name))) changed.push(name);
+    else if (!sameContent(a, b, name)) changed.push(name);
   }
   return changed;
 }
@@ -211,8 +230,12 @@ function imageKey(
   const k = target.toLowerCase();
   let hash = cache.get(k);
   if (hash === undefined) {
-    const bytes = pkg.getBytes(target);
-    hash = `image ${bytes.length}:${crc32(bytes).toString(16)}`;
+    // the archive's CRC and size identify the content without inflating it
+    const e = cleanEntry(pkg, target);
+    const bytes = e ? null : pkg.getBytes(target);
+    hash = e
+      ? `image ${e.uncompressedSize}:${e.crc32.toString(16)}`
+      : `image ${bytes!.length}:${crc32(bytes!).toString(16)}`;
     cache.set(k, hash);
   }
   return hash;

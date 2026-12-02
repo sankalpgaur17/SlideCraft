@@ -2,8 +2,7 @@ import { ErrorCode, PptxError } from '../errors.js';
 import { openPackage } from '../open.js';
 import { structuralProblems } from '../structure/verify.js';
 import { verifyPackage } from '../verify.js';
-import { crc32 } from '../zip/crc32.js';
-import { deflateEntry, writeZip, type WriteEntry } from '../zip/write.js';
+import { deflateEntry, storeEntry, writeZip, type WriteEntry } from '../zip/write.js';
 
 export interface PictureDeckImage {
   bytes: Uint8Array;
@@ -219,17 +218,6 @@ function validate(o: PictureDeckOptions): void {
 }
 
 /** Stored (uncompressed) ZIP entry: images are compressed already. */
-function storeEntry(name: string, data: Uint8Array): WriteEntry {
-  return {
-    name,
-    method: 0,
-    crc32: crc32(data),
-    compressedSize: data.length,
-    uncompressedSize: data.length,
-    data,
-  };
-}
-
 /**
  * Builds a new, minimal deck with one full-bleed picture per page (letterboxed when the
  * aspect ratio differs), alt text on every picture and optional speaker notes. The result is
