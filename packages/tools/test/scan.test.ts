@@ -349,6 +349,61 @@ describe('scan rules', () => {
     ).toHaveLength(1);
   });
 
+  it('does not judge contrast over a picture or a partly covering shape underneath', () => {
+    const white = '<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>';
+    const black = '<a:solidFill><a:srgbClr val="000000"/></a:solidFill>';
+    // white text over a full-bleed picture (lower in z-order)
+    const photo = pic(50, 'rIdImg', 13.333, 7.5, { descr: 'Photo' });
+    const over = patch(deck({ 2: photo + box('On photo', 1, 6.8, 4, 0.4, white) }))
+      .defaultType('jpeg', 'image/jpeg')
+      .add('ppt/media/photo.jpeg', BIG)
+      .rel('ppt/slides/slide2.xml', 'rIdImg', REL.image, '../media/photo.jpeg')
+      .bytes();
+    expect(issuesOf(scanDeck(over), 'low-contrast')).toEqual([]);
+    // the same picture above the text does not hide the text's backdrop (white on white)
+    const above = patch(deck({ 2: box('Under photo', 1, 6.8, 4, 0.4, white) + photo }))
+      .defaultType('jpeg', 'image/jpeg')
+      .add('ppt/media/photo.jpeg', BIG)
+      .rel('ppt/slides/slide2.xml', 'rIdImg', REL.image, '../media/photo.jpeg')
+      .bytes();
+    expect(issuesOf(scanDeck(above), 'low-contrast')).toHaveLength(1);
+    // a black rectangle fully under white text: measured against black (fine)
+    const rect = box('', 0.5, 6.5, 6, 1, '', black);
+    expect(
+      issuesOf(
+        scanDeck(deck({ 2: rect + box('On black', 1, 6.8, 4, 0.4, white) })),
+        'low-contrast',
+      ),
+    ).toEqual([]);
+    // black text over that rectangle: flagged
+    expect(
+      issuesOf(scanDeck(deck({ 2: rect + box('Lost', 1, 6.8, 4, 0.4) })), 'low-contrast'),
+    ).toHaveLength(1);
+    // a black rectangle covering only part of the box: unknown, not flagged
+    const part = box('', 0.5, 6.5, 2, 1, '', black);
+    expect(
+      issuesOf(scanDeck(deck({ 2: part + box('Half', 1, 6.8, 4, 0.4, white) })), 'low-contrast'),
+    ).toEqual([]);
+  });
+
+  it('flags only upper-case TODO / FIXME in notes', () => {
+    const notes = (t: string) =>
+      scanDeck(buildDeck({ slides: [{ xml: slideXml(okSlide('Notes')), notes: notesXml(t) }] }));
+    expect(issuesOf(notes('Hacer todo el trabajo; todo bem'), 'notes-todo')).toEqual([]);
+    expect(issuesOf(notes('fixme later'), 'notes-todo')).toEqual([]);
+    expect(issuesOf(notes('FIXME: numbers'), 'notes-todo')).toHaveLength(1);
+  });
+
+  it('does not ask for alt text on pictures marked decorative', () => {
+    const decorative = pic(50, 'rIdX', 1, 1).replace(
+      '<p:cNvPr id="50" name="Picture 50"/>',
+      '<p:cNvPr id="50" name="Picture 50"><a:extLst><a:ext uri="{C183D7F6-B498-43B3-948B-1728B52AA6E4}"><adec:decorative xmlns:adec="http://schemas.microsoft.com/office/drawing/2017/decorative" val="1"/></a:ext></a:extLst></p:cNvPr>',
+    );
+    expect(issuesOf(scanDeck(deck({ 1: decorative })), 'missing-alt-text')).toEqual([]);
+    const notDecorative = decorative.replace('val="1"', 'val="0"');
+    expect(issuesOf(scanDeck(deck({ 1: notDecorative })), 'missing-alt-text')).toHaveLength(1);
+  });
+
   it('checks contrast inside table cells against the cell fill', () => {
     const cell = (fill: string) =>
       `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="60" name="Table"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +

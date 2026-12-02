@@ -24,6 +24,7 @@ const shape = (nvId: number, p: Placeholder | null, children: Shape[] = []): Sha
   altText: null,
   altTitle: null,
   hidden: false,
+  decorative: false,
   placeholder: p,
   parentId: null,
   children,

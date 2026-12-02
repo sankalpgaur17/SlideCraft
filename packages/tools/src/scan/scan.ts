@@ -284,8 +284,46 @@ class Scanner {
     this.issues.push(issue);
   }
 
+  /**
+   * Colours of what lies under a shape (lower in z-order) where it overlaps: [] when nothing
+   * does, the fill of a shape that covers it fully, null when a picture, chart or other object,
+   * or a partly overlapping filled shape, makes the backdrop unknown.
+   */
+  private below(all: readonly Shape[], shape: Shape): string[] | null {
+    const deck = this.deck;
+    const box = deck.resolveShape(shape.id).bounds.value;
+    if (!box) return null;
+    const ancestors = new Set<string>();
+    for (let s = shape.parentId; s; s = deck.getShape(s).parentId) ancestors.add(s);
+    const at = all.indexOf(shape);
+    for (let i = at - 1; i >= 0; i--) {
+      const s = all[i]!;
+      if (s.hidden || ancestors.has(s.id) || s.kind === 'group' || s.kind === 'connector') continue;
+      const b = deck.resolveShape(s.id).bounds.value;
+      if (!b) continue;
+      const overlaps =
+        b.x < box.x + box.cx && box.x < b.x + b.cx && b.y < box.y + box.cy && box.y < b.y + b.cy;
+      if (!overlaps) continue;
+      if (s.kind !== 'shape') return null;
+      const c = fillColours(deck.resolveShape(s.id).fill.value);
+      if (c !== null && c.length === 0) continue;
+      const covers =
+        b.x <= box.x &&
+        b.y <= box.y &&
+        b.x + b.cx >= box.x + box.cx &&
+        b.y + b.cy >= box.y + box.cy;
+      return covers ? c : null;
+    }
+    return [];
+  }
+
   /** Colours a run's text is drawn on, or null when they cannot be told. */
-  private backdrop(slide: Slide, shape: Shape, cellId: string | null): string[] | null {
+  private backdrop(
+    slide: Slide,
+    all: readonly Shape[],
+    shape: Shape,
+    cellId: string | null,
+  ): string[] | null {
     const deck = this.deck;
     if (cellId !== null) {
       const c = fillColours(deck.resolveCellFill(cellId).value);
@@ -297,6 +335,8 @@ class Scanner {
       if (c === null || c.length > 0) return c;
       if (fill?.type !== 'group') break;
     }
+    const under = this.below(all, shape);
+    if (under === null || under.length > 0) return under;
     const bg = fillColours(deck.resolveBackground(slide.index).value);
     return bg === null || bg.length === 0 ? null : bg;
   }
@@ -363,7 +403,7 @@ class Scanner {
             if (c && size !== undefined) {
               const behind = rr.highlight.value
                 ? [rr.highlight.value.rgb]
-                : this.backdrop(slide, shape, cellId);
+                : this.backdrop(slide, all, shape, cellId);
               if (behind) {
                 const ratio = Math.min(
                   ...behind.map((bg) => contrastRatio(blend(c.rgb, c.alpha, bg), bg)),
@@ -419,11 +459,11 @@ class Scanner {
       this.layout(slide, all);
 
       for (const s of all) {
-        if (s.kind === 'picture' && (s.altText ?? '').trim() === '')
+        if (s.kind === 'picture' && !s.decorative && (s.altText ?? '').trim() === '')
           this.add('missing-alt-text', slide.index, `"${s.name}" has no alt text`, s.id);
       }
       if (slide.hidden) this.add('hidden-slide', slide.index, 'The slide is hidden');
-      if (slide.notesText && /\b(TODO|FIXME)\b/i.test(slide.notesText))
+      if (slide.notesText && /\b(TODO|FIXME)\b/.test(slide.notesText))
         this.add('notes-todo', slide.index, 'Speaker notes contain TODO or FIXME');
     }
 
