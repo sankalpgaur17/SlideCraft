@@ -57,6 +57,7 @@ test.describe('site', () => {
     expect(sitemap).toContain('<loc>https://slidedeck.in/tools/fix-fonts</loc>');
     const robots = await (await request.get('/robots.txt')).text();
     expect(robots).toContain('Sitemap: https://slidedeck.in/sitemap.xml');
+    expect(robots).not.toMatch(/^Host:/im);
   });
 
   test('404 page', async ({ page }) => {

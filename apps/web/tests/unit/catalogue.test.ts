@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { absoluteUrl, jsonLdHtml, SITE_TITLE, softwareAppJsonLd } from '@/lib/seo';
+import {
+  absoluteUrl,
+  jsonLdHtml,
+  pageMetadata,
+  SITE_DESCRIPTION,
+  SITE_TITLE,
+  softwareAppJsonLd,
+} from '@/lib/seo';
 import { LIVE_TOOLS, TOOLS } from '@/lib/tools';
 
 describe('tool catalogue', () => {
@@ -47,5 +54,30 @@ describe('seo helpers', () => {
       '@type': 'SoftwareApplication',
       url: 'https://slidedeck.in/x',
     });
+  });
+});
+
+describe('page metadata', () => {
+  it('gives every page its own title, description, Open Graph and Twitter card', () => {
+    const m = pageMetadata({ title: 'T — SlideDeck', description: 'D', path: '/tools/x' });
+    expect(m.title).toEqual({ absolute: 'T — SlideDeck' });
+    expect(m.alternates?.canonical).toBe('/tools/x');
+    expect(m.openGraph).toMatchObject({
+      type: 'website',
+      siteName: SITE_TITLE,
+      title: 'T — SlideDeck',
+      description: 'D',
+      url: '/tools/x',
+    });
+    expect(m.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'T — SlideDeck',
+      description: 'D',
+    });
+  });
+
+  it('describes only what is live', () => {
+    expect(SITE_DESCRIPTION).toMatch(/Fix fonts/);
+    expect(SITE_DESCRIPTION).toMatch(/coming soon/i);
   });
 });

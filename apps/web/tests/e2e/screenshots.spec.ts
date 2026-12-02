@@ -38,6 +38,7 @@ for (const scheme of ['light', 'dark'] as const)
       await page.screenshot({
         path: `${DIR}/fix-fonts-result-${scheme}-${device}.png`,
         fullPage: true,
+        animations: 'disabled',
       });
       await context.close();
     });

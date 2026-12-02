@@ -32,6 +32,10 @@ test.describe('Fix fonts', () => {
     await expect(page.getByRole('status')).toHaveText(
       'Fonts fixed. Your file is ready to download.',
     );
+    // exactly one live announcement for the state change (no duplicate alert + status)
+    await expect(
+      page.getByTestId('fix-fonts-tool').locator('[aria-live], [role=alert], [role=status]'),
+    ).toHaveCount(1);
     await expect(page.getByTestId('group-fixed')).toContainText('Times New Roman');
     await expect(page.getByTestId('group-fixed')).toContainText('Verdana');
     const kept = page.getByTestId('group-kept');
@@ -114,6 +118,26 @@ test.describe('Fix fonts', () => {
     });
     await expect(page.getByTestId('error')).toContainText('This isn’t a PowerPoint file');
     await expect(page.getByRole('heading', { name: 'This isn’t a PowerPoint file' })).toBeFocused();
+    await expect(
+      page.getByTestId('fix-fonts-tool').locator('[aria-live], [role=alert], [role=status]'),
+    ).toHaveCount(1);
+  });
+
+  test('a file dropped on a page without a drop zone does not leave the site', async ({ page }) => {
+    await page.goto('/no-such-page');
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+    // the browser opens a dropped file unless dragover/drop are default-prevented
+    const prevented = await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(['x'], 'deck.pptx'));
+      const h1 = document.querySelector('h1')!;
+      return ['dragover', 'drop'].map((type) => {
+        const e = new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true });
+        h1.dispatchEvent(e);
+        return e.defaultPrevented;
+      });
+    });
+    expect(prevented).toEqual([true, true]);
   });
 
   test('a file dropped anywhere on the home page opens Fix fonts', async ({ page }) => {
