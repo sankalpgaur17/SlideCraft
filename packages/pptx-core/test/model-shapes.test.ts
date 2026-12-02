@@ -160,6 +160,13 @@ describe('shape tree', () => {
     ]);
   });
 
+  it('reads the decorative mark', () => {
+    const pic = (id: number, val: string) =>
+      `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="p"><a:extLst><a:ext uri="{C183D7F6-B498-43B3-948B-1728B52AA6E4}"><adec:decorative xmlns:adec="http://schemas.microsoft.com/office/drawing/2017/decorative" val="${val}"/></a:ext></a:extLst></p:cNvPr><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill/><p:spPr/></p:pic>`;
+    const deck = deckOf(pic(2, '1') + pic(3, '0') + sp({ id: 4, name: 'plain' }));
+    expect(deck.slides[0]!.shapes.map((s) => s.decorative)).toEqual([true, false, false]);
+  });
+
   it('detects media pictures and placeholders', () => {
     const pic = (id: number, nvPr: string) =>
       `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="p" descr="alt" title="t" hidden="1"/><p:cNvPicPr/><p:nvPr>${nvPr}</p:nvPr></p:nvPicPr><p:blipFill/><p:spPr/></p:pic>`;

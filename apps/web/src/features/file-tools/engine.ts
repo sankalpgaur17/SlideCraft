@@ -1,0 +1,294 @@
+import { createPictureDeck, loadDeck, openPackage } from '@slidecraft/pptx-core';
+import {
+  cleanFile,
+  compressDeck,
+  extractContent,
+  mergeDecks,
+  scanDeck,
+  scanReportMarkdown,
+  splitDeck,
+} from '@slidecraft/tools';
+import type { ImageCodec } from '@slidecraft/tools';
+import { mimeFor } from '../fix-fonts/messages';
+import { PDF_MAX_PAGES_LOW_MEMORY } from './device';
+import type {
+  InFile,
+  OutFile,
+  PdfChoices,
+  PdfSummary,
+  ToolJob,
+  ToolResult,
+  WorkerRequest,
+  WorkerResponse,
+} from './protocol';
+
+export const ZIP_MIME = 'application/zip';
+export const PPTX_MIME = mimeFor('x.pptx');
+
+/** A failure in the web layer (PDF reading), with a code the page turns into a plain message. */
+export class WebToolError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'WebToolError';
+    this.code = code;
+  }
+}
+
+export const PDF_MAX_PAGES = 300;
+export { PDF_MAX_PAGES_LOW_MEMORY };
+
+export const PDF_QUALITY = {
+  balanced: { ppi: 150, quality: 0.85 },
+  high: { ppi: 220, quality: 0.9 },
+} as const;
+
+/** One PDF page rendered to a JPEG. */
+export interface RenderedPage {
+  bytes: Uint8Array;
+  widthPx: number;
+  heightPx: number;
+  /** Page size in PDF points (1/72 in). */
+  widthPt: number;
+  heightPt: number;
+  /** Page text in reading order ('' when not asked for). */
+  text: string;
+}
+
+export type PdfRenderer = (
+  bytes: Uint8Array,
+  options: { ppi: number; quality: number; text: boolean; maxPages: number },
+  progress: (done: number, total: number) => void,
+) => Promise<RenderedPage[]>;
+
+export interface EngineDeps {
+  codec: () => ImageCodec;
+  renderPdf: PdfRenderer;
+}
+
+type Progress = (done: number, total: number, label: string) => void;
+
+/** "Processing 3 of 12…": the item being worked on (the last one once all are done). */
+export function processing(done: number, total: number, what: 'file' | 'image' | 'page'): string {
+  if (total === 0) return 'Processing…';
+  const n = Math.min(done + 1, total);
+  return `Processing ${what} ${n} of ${total}…`;
+}
+
+const EMU_PER_PT = 12700;
+const MIN_EMU = 914400; // 1 in
+const MAX_EMU = 51206400; // 56 in
+
+/** Slide size for a PDF: its first page's size (kept within PowerPoint's limits) or a preset. */
+export function pdfSlideSize(
+  choice: PdfChoices['slideSize'],
+  page: { widthPt: number; heightPt: number } | undefined,
+): { cx: number; cy: number } {
+  if (choice === '16:9' || !page) return { cx: 12192000, cy: 6858000 };
+  if (choice === '4:3') return { cx: 9144000, cy: 6858000 };
+  let cx = page.widthPt * EMU_PER_PT;
+  let cy = page.heightPt * EMU_PER_PT;
+  const down = Math.min(1, MAX_EMU / Math.max(cx, cy));
+  cx *= down;
+  cy *= down;
+  const up = Math.max(1, MIN_EMU / Math.min(cx, cy));
+  cx = Math.min(MAX_EMU, cx * up);
+  cy = Math.min(MAX_EMU, cy * up);
+  return { cx: Math.round(cx), cy: Math.round(cy) };
+}
+
+const stem = (name: string): string => {
+  const leaf = name.split(/[\\/]/).pop() ?? '';
+  return leaf.replace(/\.[^.]+$/, '').trim() || 'presentation';
+};
+
+async function pdfToDeck(
+  file: InFile,
+  choices: PdfChoices,
+  deps: EngineDeps,
+  progress: Progress,
+): Promise<{ out: OutFile; summary: PdfSummary }> {
+  const q = PDF_QUALITY[choices.quality];
+  const maxPages = choices.lowMemory ? PDF_MAX_PAGES_LOW_MEMORY : PDF_MAX_PAGES;
+  let pages: RenderedPage[];
+  try {
+    pages = await deps.renderPdf(
+      file.bytes,
+      { ppi: q.ppi, quality: q.quality, text: choices.notes, maxPages },
+      (done, total) => progress(done, total, processing(done, total, 'page')),
+    );
+  } catch (e) {
+    if (choices.lowMemory && e instanceof WebToolError && e.code === 'PDF_TOO_MANY_PAGES')
+      throw new WebToolError('PDF_TOO_MANY_PAGES_LOW_MEMORY', e.message);
+    throw e;
+  }
+  if (pages.length === 0) throw new WebToolError('PDF_EMPTY', 'The PDF has no pages');
+  const slideSize = pdfSlideSize(choices.slideSize, pages[0]);
+  progress(pages.length, pages.length, 'Building the deck');
+  const notes = (t: string) => t.replace(/[ \t]+/g, ' ').trim();
+  const bytes = createPictureDeck({
+    slideSize,
+    title: stem(file.name),
+    pages: pages.map((p, i) => ({
+      image: {
+        bytes: p.bytes,
+        contentType: 'image/jpeg',
+        widthPx: p.widthPx,
+        heightPx: p.heightPx,
+      },
+      altText: `Page ${i + 1}`,
+      ...(choices.notes && notes(p.text) ? { notes: notes(p.text) } : {}),
+    })),
+  });
+  return {
+    out: { name: `${stem(file.name)}.pptx`, mime: PPTX_MIME, bytes },
+    summary: {
+      pages: pages.length,
+      notesPages: choices.notes ? pages.filter((p) => notes(p.text)).length : 0,
+      slideSize,
+      ppi: q.ppi,
+    },
+  };
+}
+
+const single = (out: OutFile): Pick<ToolResult, 'download' | 'files'> => ({
+  download: out,
+  files: [{ name: out.name, size: out.bytes.length }],
+});
+
+const many = (
+  files: { name: string; bytes: Uint8Array; contentType?: string }[],
+  zip: Uint8Array | undefined,
+  zipName: string | undefined,
+): Pick<ToolResult, 'download' | 'files'> => {
+  const list = files.map((f) => ({ name: f.name, size: f.bytes.length }));
+  if (zip && zipName)
+    return { download: { name: zipName, mime: ZIP_MIME, bytes: zip }, files: list };
+  const f = files[0];
+  if (!f) return { download: null, files: [] };
+  return {
+    download: { name: f.name, mime: f.contentType ?? mimeFor(f.name), bytes: f.bytes },
+    files: list,
+  };
+};
+
+/** Runs one tool job. Throws typed errors (`PptxError`, `ToolError`, `WebToolError`). */
+export async function runJob(
+  job: ToolJob,
+  deps: EngineDeps,
+  progress: Progress,
+): Promise<ToolResult> {
+  switch (job.tool) {
+    case 'inspect': {
+      const pkg = openPackage(job.file.bytes);
+      const deck = loadDeck(pkg);
+      return {
+        summary: {
+          tool: 'inspect',
+          info: {
+            slides: deck.slides.length,
+            hidden: deck.slides.filter((s) => s.hidden).length,
+            sections: deck.sections.map((s) => ({ name: s.name, slides: s.slideIndexes.length })),
+            kind: pkg.kind,
+          },
+        },
+        download: null,
+        files: [],
+      };
+    }
+    case 'clean': {
+      const r = cleanFile(job.file.bytes, { fileName: job.file.name, ...job.options });
+      return {
+        summary: { tool: 'clean', report: r.report },
+        ...single({ name: r.fileName, mime: mimeFor(r.fileName), bytes: r.bytes }),
+      };
+    }
+    case 'split': {
+      const r = splitDeck(job.file.bytes, {
+        fileName: job.file.name,
+        mode: job.mode,
+        onProgress: (done, total) => progress(done, total, processing(done, total, 'file')),
+      });
+      return {
+        summary: { tool: 'split', slideCount: r.report.slideCount, parts: r.report.parts },
+        ...many(r.files, r.zip, r.zipName),
+      };
+    }
+    case 'extract': {
+      const r = extractContent(job.file.bytes, { fileName: job.file.name, ...job.options });
+      return { summary: { tool: 'extract', report: r.report }, ...many(r.files, r.zip, r.zipName) };
+    }
+    case 'compress': {
+      const r = await compressDeck(
+        job.file.bytes,
+        {
+          fileName: job.file.name,
+          ...job.options,
+          onProgress: (done, total) => progress(done, total, processing(done, total, 'image')),
+        },
+        deps.codec(),
+      );
+      return {
+        summary: { tool: 'compress', report: r.report },
+        ...single({ name: r.fileName, mime: mimeFor(r.fileName), bytes: r.bytes }),
+      };
+    }
+    case 'merge': {
+      const n = job.files.length;
+      progress(0, n, processing(0, n, 'file'));
+      const r = mergeDecks(job.files, {
+        onProgress: (done, total) => progress(done, total, processing(done, total, 'file')),
+      });
+      return {
+        summary: { tool: 'merge', report: r.report },
+        ...single({ name: r.fileName, mime: PPTX_MIME, bytes: r.bytes }),
+      };
+    }
+    case 'scan': {
+      const result = scanDeck(job.file.bytes);
+      const md = new TextEncoder().encode(scanReportMarkdown(result, job.file.name));
+      return {
+        summary: { tool: 'scan', result },
+        ...single({
+          name: `${stem(job.file.name)}-quality-scan.md`,
+          mime: 'text/markdown',
+          bytes: md,
+        }),
+      };
+    }
+    case 'pdf': {
+      const { out, summary } = await pdfToDeck(job.file, job.options, deps, progress);
+      return { summary: { tool: 'pdf', summary }, ...single(out) };
+    }
+    default:
+      throw new WebToolError('UNKNOWN_TOOL', 'Unknown tool');
+  }
+}
+
+const errorCode = (e: unknown): string | null =>
+  e && typeof e === 'object' && 'code' in e && typeof e.code === 'string' ? e.code : null;
+
+/** Handles one worker request; never throws (errors become `error` responses). */
+export async function handleRequest(
+  req: WorkerRequest,
+  deps: EngineDeps,
+  post: (msg: WorkerResponse, transfer: ArrayBuffer[]) => void,
+): Promise<void> {
+  try {
+    const result = await runJob(req, deps, (done, total, label) =>
+      post({ id: req.id, type: 'progress', done, total, label }, []),
+    );
+    const buf = result.download?.bytes.buffer;
+    post({ id: req.id, type: 'done', result }, buf instanceof ArrayBuffer ? [buf] : []);
+  } catch (e) {
+    post(
+      {
+        id: req.id,
+        type: 'error',
+        code: errorCode(e),
+        message: e instanceof Error ? e.message : String(e),
+      },
+      [],
+    );
+  }
+}

@@ -7,6 +7,7 @@ import {
   SITE_TITLE,
   softwareAppJsonLd,
 } from '@/lib/seo';
+import { TOOL_PAGES } from '@/lib/tool-pages';
 import { CATEGORIES, LIVE_TOOLS, TOOLS, TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
 
 describe('tool catalogue', () => {
@@ -53,9 +54,28 @@ describe('tool catalogue', () => {
     }
   });
 
-  it('has only Fix fonts live, at its own page', () => {
-    expect(LIVE_TOOLS.map((t) => t.slug)).toEqual(['fix-fonts']);
+  it('has Fix fonts and the seven step-5 tools live, each at its own page', () => {
+    expect(LIVE_TOOLS.map((t) => t.slug)).toEqual([
+      'fix-fonts',
+      'quality-scan',
+      'compress',
+      'merge',
+      'split',
+      'clean-file',
+      'pdf-to-ppt',
+      'extract',
+    ]);
     expect(toolHref(LIVE_TOOLS[0]!)).toBe('/tools/fix-fonts');
+  });
+
+  it('has a page with copy for every live file tool', () => {
+    for (const t of LIVE_TOOLS.filter((x) => x.slug !== 'fix-fonts')) {
+      const c = TOOL_PAGES[t.slug as keyof typeof TOOL_PAGES];
+      expect(c.path).toBe(toolHref(t));
+      expect(c.faq).toHaveLength(5);
+      expect(c.steps.length).toBeGreaterThanOrEqual(3);
+      expect(c.description).toMatch(/never leave/);
+    }
   });
 });
 
@@ -99,7 +119,8 @@ describe('page metadata', () => {
   });
 
   it('describes only what is live', () => {
-    expect(SITE_DESCRIPTION).toMatch(/Fix fonts/);
-    expect(SITE_DESCRIPTION).toMatch(/coming soon/i);
+    for (const w of ['Fix fonts', 'compress', 'merge', 'split', 'clean', 'check'])
+      expect(SITE_DESCRIPTION).toContain(w);
+    expect(SITE_DESCRIPTION).not.toMatch(/translate|AI/i);
   });
 });

@@ -9,15 +9,16 @@ test.describe('site', () => {
     );
     await expect(
       page.getByText(
-        'Fix fonts in any PowerPoint in seconds. Free, no sign-up. More tools coming soon.',
+        'Fix fonts, compress, merge, split, clean and check PowerPoint files. Free, no sign-up.',
       ),
     ).toBeVisible();
     await expect(page.getByText(/never uploaded/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Choose PowerPoint file' })).toBeVisible();
     const list = page.getByTestId('tool-list');
     await expect(list.getByRole('listitem')).toHaveCount(27);
-    await expect(list.getByText('Soon', { exact: true })).toHaveCount(26);
-    await expect(list.getByRole('link')).toHaveCount(1);
+    await expect(list.getByText('Soon', { exact: true })).toHaveCount(19);
+    await expect(list.getByRole('link')).toHaveCount(8);
+    await expect(page.getByText('8 tools are live and free.')).toBeVisible();
     await list.getByRole('link', { name: 'Fix fonts' }).click();
     await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
     await expect(page).toHaveTitle('Fix fonts in PowerPoint — SlideDeck');
@@ -61,7 +62,18 @@ test.describe('site', () => {
   test('sitemap and robots', async ({ request }) => {
     const sitemap = await (await request.get('/sitemap.xml')).text();
     expect(sitemap).toContain('<loc>https://slidedeck.in</loc>');
-    expect(sitemap).toContain('<loc>https://slidedeck.in/tools/fix-fonts</loc>');
+    for (const slug of [
+      'fix-fonts',
+      'quality-scan',
+      'compress',
+      'merge',
+      'split',
+      'clean-file',
+      'pdf-to-ppt',
+      'extract',
+    ])
+      expect(sitemap).toContain(`<loc>https://slidedeck.in/tools/${slug}</loc>`);
+    expect(sitemap).not.toContain('/tools/translate');
     const robots = await (await request.get('/robots.txt')).text();
     expect(robots).toContain('Sitemap: https://slidedeck.in/sitemap.xml');
     expect(robots).not.toMatch(/^Host:/im);
@@ -77,12 +89,21 @@ test.describe('site', () => {
     const hosts = new Set<string>();
     page.on('request', (r) => hosts.add(new URL(r.url()).host));
     await page.goto('/');
-    await page.goto('/tools/fix-fonts');
-    await page.waitForLoadState('networkidle');
+    for (const slug of ['fix-fonts', 'merge', 'pdf-to-ppt', 'quality-scan']) {
+      await page.goto(`/tools/${slug}`);
+      await page.waitForLoadState('networkidle');
+    }
     expect([...hosts]).toEqual(['localhost:3100']);
   });
 
-  for (const path of ['/', '/tools/fix-fonts']) {
+  for (const path of [
+    '/',
+    '/tools/fix-fonts',
+    '/tools/merge',
+    '/tools/quality-scan',
+    '/tools/pdf-to-ppt',
+    '/tools/clean-file',
+  ]) {
     test(`no horizontal scroll at 360 px: ${path}`, async ({ browser }) => {
       const context = await browser.newContext({ viewport: { width: 360, height: 740 } });
       const page = await context.newPage();

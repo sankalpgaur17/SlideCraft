@@ -1,0 +1,225 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { DropZone } from '@/components/DropZone';
+import { useWindowFileDrop } from '@/lib/use-window-file-drop';
+import { createToolClient, EngineError } from './client';
+import type { Progress, ToolClient } from './client';
+import { checkDeck, checkPdf, PDF_ACCEPT, problemFor } from './messages';
+import type { Problem } from './messages';
+import type { DeckInfo, InFile, OutFile, ToolJob, ToolResult } from './protocol';
+import { Busy, ErrorView } from './ui';
+
+export interface Download {
+  url: string;
+  name: string;
+  size: number;
+}
+
+export const problemOf = (e: unknown): Problem =>
+  e instanceof EngineError ? problemFor(e.code, e.message) : problemFor(null);
+
+/** One worker per page plus the object URLs of its downloads, released on unmount. */
+export function useToolClient() {
+  const client = useRef<ToolClient | null>(null);
+  const urls = useRef<string[]>([]);
+  const release = useCallback(() => {
+    for (const u of urls.current) URL.revokeObjectURL(u);
+    urls.current = [];
+  }, []);
+  useEffect(
+    () => () => {
+      client.current?.terminate();
+      client.current = null;
+      release();
+    },
+    [release],
+  );
+  const run = useCallback(
+    (job: ToolJob, onProgress?: (p: Progress) => void) =>
+      (client.current ??= createToolClient()).run(job, onProgress),
+    [],
+  );
+  const urlFor = useCallback((out: OutFile | null): Download | null => {
+    if (!out) return null;
+    const blob = new Blob([out.bytes as Uint8Array<ArrayBuffer>], { type: out.mime });
+    const url = URL.createObjectURL(blob);
+    urls.current.push(url);
+    return { url, name: out.name, size: blob.size };
+  }, []);
+  return { run, urlFor, release };
+}
+
+/** Moves focus to the new step's heading, so keyboard and screen-reader users follow along. */
+export function useStepFocus(step: string) {
+  const root = useRef<HTMLDivElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    root.current?.querySelector<HTMLElement>('[data-focus-heading]')?.focus();
+  }, [step]);
+  return root;
+}
+
+type State<O> =
+  | { step: 'idle' }
+  | { step: 'reading'; name: string }
+  | { step: 'ready'; file: InFile; size: number; info: DeckInfo | null; options: O }
+  | { step: 'running'; name: string; progress: Progress | null }
+  | { step: 'result'; name: string; result: ToolResult; download: Download | null }
+  | { step: 'error'; problem: Problem };
+
+export interface OptionsProps<O> {
+  file: { name: string; size: number };
+  info: DeckInfo | null;
+  options: O;
+  setOptions: (o: O) => void;
+  start: () => void;
+  reset: () => void;
+}
+
+export interface ResultProps {
+  name: string;
+  result: ToolResult;
+  download: Download | null;
+  reset: () => void;
+}
+
+interface Props<O> {
+  testId: string;
+  input?: 'deck' | 'pdf';
+  /** Read the deck first (slide count, sections) to show with the options. */
+  inspect?: boolean;
+  /** Run as soon as a file is chosen (no options step). */
+  autoStart?: boolean;
+  initialOptions: O;
+  toJob: (file: InFile, options: O) => ToolJob;
+  renderOptions?: (p: OptionsProps<O>) => ReactNode;
+  renderResult: (p: ResultProps) => ReactNode;
+  busyLabel: string;
+  doneStatus: string;
+  privacy: string;
+  dropTitle?: string;
+}
+
+/** Drop a file → (options) → run in the worker with progress → result + download. */
+export function SingleFileTool<O>(props: Props<O>) {
+  const { input = 'deck', inspect = true } = props;
+  const [state, setState] = useState<State<O>>({ step: 'idle' });
+  const { run, urlFor, release } = useToolClient();
+  const root = useStepFocus(state.step);
+  const latest = useRef(props);
+  useEffect(() => {
+    latest.current = props;
+  });
+
+  const execute = useCallback(
+    async (file: InFile, options: O) => {
+      setState({ step: 'running', name: file.name, progress: null });
+      try {
+        const result = await run(latest.current.toJob(file, options), (progress) =>
+          setState((s) => (s.step === 'running' ? { ...s, progress } : s)),
+        );
+        setState({ step: 'result', name: file.name, result, download: urlFor(result.download) });
+      } catch (e) {
+        setState({ step: 'error', problem: problemOf(e) });
+      }
+    },
+    [run, urlFor],
+  );
+
+  const choose = useCallback(
+    async (f: File) => {
+      release();
+      const problem = input === 'pdf' ? checkPdf(f) : checkDeck(f);
+      if (problem) return setState({ step: 'error', problem });
+      setState({ step: 'reading', name: f.name });
+      try {
+        const file = { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) };
+        const options = latest.current.initialOptions;
+        if (latest.current.autoStart) return void (await execute(file, options));
+        let info: DeckInfo | null = null;
+        if (input === 'deck' && inspect) {
+          const r = await run({ tool: 'inspect', file });
+          if (r.summary.tool === 'inspect') info = r.summary.info;
+        }
+        setState({ step: 'ready', file, size: f.size, info, options });
+      } catch (e) {
+        setState({ step: 'error', problem: problemOf(e) });
+      }
+    },
+    [execute, input, inspect, release, run],
+  );
+
+  const reset = () => {
+    release();
+    setState({ step: 'idle' });
+  };
+
+  const busy = state.step === 'reading' || state.step === 'running';
+  useWindowFileDrop(busy ? null : (f) => void choose(f));
+
+  const status =
+    state.step === 'reading'
+      ? `Reading ${state.name}…`
+      : state.step === 'running'
+        ? props.busyLabel
+        : state.step === 'ready'
+          ? 'File ready. Choose your options.'
+          : state.step === 'result'
+            ? props.doneStatus
+            : state.step === 'error'
+              ? state.problem.title
+              : '';
+
+  return (
+    <div ref={root} data-testid={props.testId} data-step={state.step}>
+      <p className="sr-only" role="status" aria-live="polite">
+        {status}
+      </p>
+      {state.step === 'idle' && (
+        <>
+          <DropZone
+            onFile={(f) => void choose(f)}
+            {...(input === 'pdf'
+              ? {
+                  accept: PDF_ACCEPT,
+                  title: props.dropTitle ?? 'Drop your PDF here',
+                  hint: '.pdf up to 150 MB, 300 pages',
+                  button: 'Choose PDF file',
+                }
+              : props.dropTitle
+                ? { title: props.dropTitle }
+                : {})}
+          />
+          <p className="mt-2 text-sm text-muted">{props.privacy}</p>
+        </>
+      )}
+      {state.step === 'reading' && <Busy label="Reading your file…" name={state.name} />}
+      {state.step === 'running' && (
+        <Busy label={props.busyLabel} name={state.name} progress={state.progress} />
+      )}
+      {state.step === 'ready' &&
+        props.renderOptions?.({
+          file: { name: state.file.name, size: state.size },
+          info: state.info,
+          options: state.options,
+          setOptions: (options) => setState((s) => (s.step === 'ready' ? { ...s, options } : s)),
+          start: () => void execute(state.file, state.options),
+          reset,
+        })}
+      {state.step === 'result' &&
+        props.renderResult({
+          name: state.name,
+          result: state.result,
+          download: state.download,
+          reset,
+        })}
+      {state.step === 'error' && <ErrorView problem={state.problem} onReset={reset} />}
+    </div>
+  );
+}

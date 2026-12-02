@@ -6,5 +6,5 @@
     "noEmit": true,
     "paths": { "@slidecraft/pptx-core": ["../pptx-core/src/index.ts"] }
   },
-  "include": ["src", "../pptx-core/src/env.d.ts"]
+  "include": ["src"]
 }

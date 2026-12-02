@@ -4,7 +4,7 @@ export const SITE_URL = 'https://slidedeck.in';
 export const SITE_NAME = 'SlideDeck';
 export const SITE_TITLE = 'SlideDeck — the all-in-one PowerPoint toolkit';
 export const SITE_DESCRIPTION =
-  'Fix fonts in any PowerPoint in seconds — free, no sign-up. More tools coming soon.';
+  'Fix fonts, compress, merge, split, clean and check PowerPoint files in seconds — free, no sign-up, right in your browser.';
 export const OG_IMAGE = '/social-1200x630.png';
 
 /** Canonical absolute URL for a site path (`/` → the bare domain). */

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { HomeDropZone } from '@/components/HomeDropZone';
 import { JsonLd } from '@/components/JsonLd';
 import { ToolList } from '@/components/ToolList';
+import { LIVE_TOOLS } from '@/lib/tools';
 import {
   organizationJsonLd,
   pageMetadata,
@@ -26,21 +27,23 @@ export default function HomePage() {
           Fix any PowerPoint in seconds
         </h1>
         <p className="mt-2 text-muted">
-          Fix fonts in any PowerPoint in seconds. Free, no sign-up. More tools coming soon.
+          Fix fonts, compress, merge, split, clean and check PowerPoint files. Free, no sign-up.
         </p>
         <div className="mt-6">
           <HomeDropZone />
         </div>
         <p className="mt-2 text-sm text-muted">
-          Starts with <span className="font-medium text-ink">Fix fonts</span>. Your file is
-          processed in your browser and never uploaded.
+          Drop a deck to <span className="font-medium text-ink">fix its fonts</span>, or pick a tool
+          below. Your file is processed in your browser and never uploaded.
         </p>
       </section>
       <section id="tools" aria-labelledby="tools-title" className="mt-12 scroll-mt-16">
         <h2 id="tools-title" className="text-xl font-semibold tracking-tight text-ink">
           All tools
         </h2>
-        <p className="mt-1 mb-6 text-sm text-muted">Fix fonts is live. The rest are on the way.</p>
+        <p className="mt-1 mb-6 text-sm text-muted">
+          {LIVE_TOOLS.length} tools are live and free. The rest are on the way.
+        </p>
         <ToolList />
       </section>
     </>

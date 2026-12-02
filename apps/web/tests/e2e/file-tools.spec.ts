@@ -1,0 +1,301 @@
+import { expect, test } from '@playwright/test';
+import { loadDeck } from '@slidecraft/pptx-core';
+import { checkDeck, checkZip, DECKS, download } from './files';
+import { FLOWS } from './flows';
+import { upload, watchRequests } from './helpers';
+import { makeLockedPdf, PAGE_TEXT } from './pdf';
+
+const decoder = new TextDecoder();
+
+test.describe('file tools', () => {
+  test('Clean file: defaults remove comments and metadata; output verifies', async ({ page }) => {
+    await page.goto('/tools/clean-file');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Clean a PowerPoint file' }),
+    ).toBeVisible();
+    const offending = watchRequests(page);
+    await upload(page, DECKS.rich());
+    await expect(page.getByRole('heading', { name: 'What to remove' })).toBeFocused();
+    await expect(page.getByText('Board pack.pptx')).toBeVisible();
+    await expect(page.getByLabel('Comments')).toBeChecked();
+    await expect(page.getByLabel('Speaker notes')).not.toBeChecked();
+    await expect(page.getByLabel('Hidden slides')).not.toBeChecked();
+    await page.getByLabel('Hyperlinks').check();
+    await expect(page.getByLabel('Keep links that jump to another slide')).toBeChecked();
+    await page.getByRole('button', { name: 'Clean file' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Your deck is clean');
+    await expect(page.getByTestId('result-title')).toBeFocused();
+    await expect(page.getByTestId('group-removed')).toContainText('3 comments');
+    await expect(page.getByTestId('group-removed')).toContainText('Document details');
+    await expect(page.getByTestId('group-removed')).toContainText('hyperlink');
+    const out = await download(page);
+    expect(out.name).toBe('Board pack-clean.pptx');
+    const pkg = checkDeck(out.bytes);
+    expect(pkg.listParts().some((p) => /comment/i.test(p))).toBe(false);
+    expect(loadDeck(pkg).slides).toHaveLength(4);
+    expect(offending()).toEqual([]);
+    await page.getByRole('button', { name: 'Clean another file' }).click();
+    await expect(page.getByTestId('dropzone')).toBeVisible();
+  });
+
+  test('Clean file: a .pptm loses its macros and downloads as .pptx', async ({ page }) => {
+    await page.goto('/tools/clean-file');
+    await upload(page, DECKS.macros());
+    await page.getByRole('button', { name: 'Clean file' }).click();
+    await expect(page.getByTestId('group-removed')).toContainText('Macros');
+    const out = await download(page);
+    expect(out.name).toBe('Board pack-clean.pptx');
+    expect(checkDeck(out.bytes).kind).toBe('pptx');
+  });
+
+  test('Split: every 10 slides gives a ZIP of two verified decks', async ({ page }) => {
+    const offending = watchRequests(page);
+    await FLOWS.split!(page);
+    await expect(page.getByTestId('file-list')).toContainText('Training-part-01.pptx');
+    const out = await download(page);
+    expect(out.name).toBe('Training-split.zip');
+    const files = checkZip(out.bytes);
+    expect(Object.keys(files).sort()).toEqual(['Training-part-01.pptx', 'Training-part-02.pptx']);
+    expect(loadDeck(checkDeck(files['Training-part-02.pptx']!)).slides).toHaveLength(2);
+    expect(offending()).toEqual([]);
+  });
+
+  test('Split: by sections and by ranges', async ({ page }) => {
+    await page.goto('/tools/split');
+    await upload(page, DECKS.numbered());
+    await page.getByLabel('Sections').check();
+    await expect(page.getByTestId('split-preview')).toHaveText('You’ll get 2 files in one ZIP.');
+    await page.getByRole('button', { name: 'Split deck' }).click();
+    const zip = checkZip((await download(page)).bytes);
+    expect(Object.keys(zip).sort()).toEqual(['Training-advanced.pptx', 'Training-basics.pptx']);
+
+    await page.getByRole('button', { name: 'Split another file' }).click();
+    await upload(page, DECKS.numbered());
+    await page.getByLabel('Slide ranges').check();
+    await page.getByRole('textbox', { name: 'Ranges' }).fill('1-3');
+    await page.getByRole('button', { name: 'Split deck' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Your slides are in one file');
+    const one = await download(page);
+    expect(one.name).toBe('Training-part-01.pptx');
+    expect(loadDeck(checkDeck(one.bytes)).slides).toHaveLength(3);
+
+    // a bad range is explained, not a crash
+    await page.getByRole('button', { name: 'Split another file' }).click();
+    await upload(page, DECKS.numbered());
+    await page.getByLabel('Slide ranges').check();
+    await page.getByRole('textbox', { name: 'Ranges' }).fill('5-40');
+    await page.getByRole('button', { name: 'Split deck' }).click();
+    await expect(page.getByTestId('error')).toContainText('Check the options');
+    await expect(page.getByTestId('error')).toContainText('outside slides 1–12');
+  });
+
+  test('Extract: images, text and notes in one ZIP', async ({ page }) => {
+    const offending = watchRequests(page);
+    await FLOWS.extract!(page);
+    const out = await download(page);
+    expect(out.name).toBe('Board pack-extract.zip');
+    const files = checkZip(out.bytes);
+    const names = Object.keys(files);
+    expect(names).toContain('Board pack-text.md');
+    expect(names.some((n) => /^slide-02-image-1\.png$/.test(n))).toBe(true);
+    const md = decoder.decode(files['Board pack-text.md']);
+    expect(md).toContain('Welcome');
+    expect(md).toContain('Intro notes TODO');
+    expect(offending()).toEqual([]);
+  });
+
+  test('Compress: images are re-encoded in the browser and the deck shrinks', async ({ page }) => {
+    const offending = watchRequests(page);
+    const input = DECKS.images();
+    await FLOWS.compress!(page);
+    await expect(page.getByTestId('group-images')).toContainText('→');
+    const out = await download(page);
+    expect(out.name).toBe('Photos-compressed.pptx');
+    checkDeck(out.bytes);
+    expect(out.bytes.length).toBeLessThan(input.buffer.length);
+    expect(offending()).toEqual([]);
+  });
+
+  test('Merge: order with keyboard and drag, remove, then merge into a verified deck', async ({
+    page,
+  }) => {
+    await page.goto('/tools/merge');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Merge PowerPoint files' }),
+    ).toBeVisible();
+    const offending = watchRequests(page);
+    await page
+      .getByTestId('file-input')
+      .setInputFiles([DECKS.mixed(), await DECKS.pptxgen(), DECKS.small()]);
+    const names = page.getByTestId('merge-name');
+    await expect(names).toHaveText(['Alpha.pptx', 'Beta.pptx', 'Gamma.pptx']);
+    await expect(page.getByRole('heading', { name: 'Files to merge (3)' })).toBeFocused();
+
+    // keyboard: move Gamma up, focus follows the moved file
+    await page.getByRole('button', { name: 'Move Gamma.pptx up' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(names).toHaveText(['Alpha.pptx', 'Gamma.pptx', 'Beta.pptx']);
+    await expect(page.getByRole('button', { name: 'Move Gamma.pptx up' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(names).toHaveText(['Gamma.pptx', 'Alpha.pptx', 'Beta.pptx']);
+    // at the top "up" is disabled, so focus moves to "down"
+    await expect(page.getByRole('button', { name: 'Move Gamma.pptx down' })).toBeFocused();
+    await expect(page.getByRole('status')).toHaveText('Gamma.pptx moved to position 1 of 3.');
+
+    // drag Beta to the top
+    const items = page.getByTestId('merge-item');
+    await items.nth(2).dragTo(items.nth(0));
+    await expect(names).toHaveText(['Beta.pptx', 'Gamma.pptx', 'Alpha.pptx']);
+
+    // add a fourth file, then remove it
+    await page.getByTestId('add-files-input').setInputFiles([DECKS.rich()]);
+    await expect(names).toHaveCount(4);
+    await page.getByRole('button', { name: 'Remove Board pack.pptx' }).click();
+    await expect(names).toHaveText(['Beta.pptx', 'Gamma.pptx', 'Alpha.pptx']);
+    // a non-PowerPoint file is refused with a reason
+    await page
+      .getByTestId('add-files-input')
+      .setInputFiles([{ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') }]);
+    await expect(page.getByTestId('merge-rejected')).toContainText('notes.txt');
+
+    await page.getByRole('button', { name: 'Merge 3 files' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Merged 3 files into 7 slides');
+    await expect(page.getByTestId('group-sections')).toContainText('Beta');
+    const out = await download(page);
+    expect(out.name).toBe('merged.pptx');
+    const deck = loadDeck(checkDeck(out.bytes));
+    expect(deck.slides).toHaveLength(7);
+    expect(deck.sections.map((s) => [s.name, s.slideIndexes])).toEqual([
+      ['Beta', [1, 2]],
+      ['Gamma', [3, 4, 5]],
+      ['Alpha', [6, 7]],
+    ]);
+    expect(offending()).toEqual([]);
+
+    // merge again keeps the list
+    await page.getByRole('button', { name: 'Change the order and merge again' }).click();
+    await expect(names).toHaveCount(3);
+  });
+
+  test('Merge: a single file cannot be merged', async ({ page }) => {
+    await page.goto('/tools/merge');
+    await page.getByTestId('file-input').setInputFiles([DECKS.small()]);
+    await expect(page.getByRole('button', { name: 'Merge 1 file' })).toBeDisabled();
+    await expect(page.getByText('Add at least one more file to merge.')).toBeVisible();
+  });
+
+  test('Quality scan: score, grouped issues, live fix links and a report', async ({ page }) => {
+    const offending = watchRequests(page);
+    await FLOWS['quality-scan']!(page);
+    await expect(page.getByTestId('result-title')).toBeFocused();
+    const score = Number(await page.getByTestId('score').textContent());
+    expect(score).toBeGreaterThanOrEqual(0);
+    expect(score).toBeLessThan(100);
+    const hygiene = page.getByTestId('category-hygiene');
+    await hygiene.locator('summary').click();
+    await expect(hygiene).toContainText('Slide 2');
+    // only live tools are linked
+    const links = page.getByRole('link', { name: /^Fix with / });
+    expect(await links.count()).toBeGreaterThan(0);
+    for (const href of await links.evaluateAll((as) => as.map((a) => a.getAttribute('href'))))
+      expect([
+        '/tools/fix-fonts',
+        '/tools/compress',
+        '/tools/clean-file',
+        '/tools/merge',
+        '/tools/split',
+        '/tools/extract',
+        '/tools/quality-scan',
+        '/tools/pdf-to-ppt',
+      ]).toContain(href);
+    await expect(page.getByRole('link', { name: 'Fix with Clean file' }).first()).toBeVisible();
+    const out = await download(page);
+    expect(out.name).toBe('Board pack-quality-scan.md');
+    expect(decoder.decode(out.bytes)).toContain('/100');
+    expect(offending()).toEqual([]);
+  });
+
+  test('PDF → PPT: pages become slides with notes, in the page size', async ({ page }) => {
+    await page.goto('/tools/pdf-to-ppt');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Convert PDF to PowerPoint' }),
+    ).toBeVisible();
+    const offending = watchRequests(page);
+    await upload(page, DECKS.pdf());
+    await expect(page.getByLabel('Match the PDF page')).toBeChecked();
+    await expect(page.getByLabel('Balanced')).toBeChecked();
+    await page.getByRole('button', { name: 'Convert to PowerPoint' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Converted 3 pages to slides', {
+      timeout: 30_000,
+    });
+    await expect(page.getByText(/8\.5 × 11 in/)).toBeVisible();
+    const out = await download(page);
+    expect(out.name).toBe('Brochure.pptx');
+    const deck = loadDeck(checkDeck(out.bytes));
+    expect(deck.slides).toHaveLength(3);
+    expect(deck.slideSize).toEqual({ cx: 7772400, cy: 10058400 });
+    expect(deck.slides[0]!.notesText).toContain(PAGE_TEXT(1));
+    expect(deck.slides[2]!.notesText).toContain(PAGE_TEXT(3));
+    // the page picture is a real JPEG of a white page with a blue box
+    const pic = deck.slides[0]!.shapes.find((s) => s.kind === 'picture');
+    expect(pic).toBeTruthy();
+    // only same-origin static files (pdf.js data from /pdfjs/) were fetched
+    expect(offending()).toEqual([]);
+  });
+
+  test('PDF → PPT: 16:9 without notes', async ({ page }) => {
+    await page.goto('/tools/pdf-to-ppt');
+    await upload(page, DECKS.pdf());
+    await page.getByLabel('Widescreen 16:9').check();
+    await page.getByLabel('High').check();
+    await page.getByLabel('Put each page’s text in the speaker notes').uncheck();
+    await page.getByRole('button', { name: 'Convert to PowerPoint' }).click();
+    await expect(page.getByTestId('result-title')).toBeVisible({ timeout: 30_000 });
+    const deck = loadDeck(checkDeck((await download(page)).bytes));
+    expect(deck.slideSize).toEqual({ cx: 12192000, cy: 6858000 });
+    expect(deck.slides.every((s) => s.notesText === null)).toBe(true);
+  });
+
+  test('PDF → PPT: password-protected, damaged and non-PDF files get plain messages', async ({
+    page,
+  }) => {
+    await page.goto('/tools/pdf-to-ppt');
+    await upload(page, {
+      name: 'locked.pdf',
+      mimeType: 'application/pdf',
+      buffer: makeLockedPdf(),
+    });
+    await page.getByRole('button', { name: 'Convert to PowerPoint' }).click();
+    await expect(page.getByTestId('error')).toContainText('This PDF is password-protected');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await upload(page, {
+      name: 'broken.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('not a pdf at all'),
+    });
+    await page.getByRole('button', { name: 'Convert to PowerPoint' }).click();
+    await expect(page.getByTestId('error')).toContainText('This PDF looks damaged');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await upload(page, DECKS.rich());
+    await expect(page.getByTestId('error')).toContainText('This isn’t a PDF');
+  });
+
+  test('every tool page has its own metadata and JSON-LD', async ({ page }) => {
+    for (const slug of Object.keys(FLOWS)) {
+      await page.goto(`/tools/${slug}`);
+      await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
+        'href',
+        `https://slidedeck.in/tools/${slug}`,
+      );
+      await expect(page.locator('meta[name=description]')).toHaveAttribute(
+        'content',
+        /never leave/,
+      );
+      const types = (
+        await page.locator('script[type="application/ld+json"]').allTextContents()
+      ).map((t) => (JSON.parse(t) as { '@type': string })['@type']);
+      expect(types).toEqual(expect.arrayContaining(['SoftwareApplication', 'FAQPage']));
+      await expect(page.locator('dl dt')).toHaveCount(5);
+    }
+  });
+});

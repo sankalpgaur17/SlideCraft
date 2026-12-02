@@ -1,0 +1,78 @@
+import { checkFile, MAX_FILE_BYTES, messageFor } from '../fix-fonts/messages';
+import type { Problem } from '../fix-fonts/messages';
+
+export type { Problem };
+export { checkFile as checkDeck };
+
+export const PDF_ACCEPT = '.pdf,application/pdf';
+
+/** Checks a picked PDF before reading it; `null` when it may be opened. */
+export function checkPdf(file: { name: string; size: number }): Problem | null {
+  if (!/\.pdf$/i.test(file.name))
+    return {
+      title: 'This isn’t a PDF',
+      detail: 'Choose a .pdf file. To fix a PowerPoint file, use one of the other tools.',
+    };
+  if (file.size > MAX_FILE_BYTES)
+    return {
+      title: 'This file is too large',
+      detail: 'PDFs up to 150 MB can be converted in the browser. Try splitting the PDF first.',
+    };
+  if (file.size === 0)
+    return { title: 'This file is empty', detail: 'Choose a PDF with pages in it.' };
+  return null;
+}
+
+/** Plain-language message for a failure code; `message` is the engine's text for option errors. */
+export function problemFor(code: string | null, message = ''): Problem {
+  switch (code) {
+    case 'INVALID_OPTION':
+      return { title: 'Check the options', detail: message || 'One of the options can’t be used.' };
+    case 'PDF_PASSWORD':
+      return {
+        title: 'This PDF is password-protected',
+        detail:
+          'Open it, save a copy without the password (or print it to a new PDF), and try again.',
+      };
+    case 'PDF_DAMAGED':
+      return {
+        title: 'This PDF looks damaged',
+        detail: 'We couldn’t read it. Open it in a PDF viewer, save a fresh copy and try again.',
+      };
+    case 'PDF_TOO_MANY_PAGES':
+      return {
+        title: 'This PDF has more than 300 pages',
+        detail: 'Split it into parts of up to 300 pages and convert each part.',
+      };
+    case 'PDF_TOO_MANY_PAGES_LOW_MEMORY':
+      return {
+        title: 'This PDF has more than 100 pages',
+        detail:
+          'On this device we convert up to 100 pages at a time so it doesn’t run out of memory. Split the PDF into parts, or use a computer (up to 300 pages).',
+      };
+    case 'PDF_EMPTY':
+      return { title: 'This PDF has no pages', detail: 'Choose a PDF with at least one page.' };
+    case 'PDF_RENDER_FAILED':
+      return {
+        title: 'Your browser couldn’t draw this PDF',
+        detail: 'Try a current version of Chrome, Edge, Firefox or Safari.',
+      };
+    default: {
+      const p = messageFor(code);
+      return p.title === 'Something went wrong'
+        ? {
+            title: 'Something went wrong',
+            detail: 'We couldn’t process this file. Your original is untouched — please try again.',
+          }
+        : p;
+    }
+  }
+}
+
+export const formatSize = (n: number): string =>
+  n < 1024 * 1024
+    ? `${Math.max(1, Math.round(n / 1024))} KB`
+    : `${(n / 1024 / 1024).toFixed(1)} MB`;
+
+export const plural = (n: number, one: string, many = `${one}s`): string =>
+  `${n} ${n === 1 ? one : many}`;

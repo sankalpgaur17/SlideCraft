@@ -83,3 +83,12 @@ export function removeRel(rp: RelsPart, id: string): void {
 export function serializeRels(rp: RelsPart): Uint8Array {
   return serializeXmlBytes(rp.doc);
 }
+
+export function setRelTarget(rp: RelsPart, id: string, target: string): void {
+  for (const c of rp.doc.root.children)
+    if (c.type === 'element' && c.name === 'Relationship' && attr(c, 'Id') === id) {
+      const a = c.attrs.find(([k]) => k === 'Target');
+      if (a) a[1] = target;
+    }
+  for (const r of rp.rels) if (r.id === id) r.target = target;
+}

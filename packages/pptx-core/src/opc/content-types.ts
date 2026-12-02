@@ -80,14 +80,34 @@ export function setOverride(ct: ContentTypes, partName: string, type: string): v
   ct.overrides.set(k, type);
 }
 
+/** Part key of an `Override` element's `PartName` (cached: removing many parts stays linear). */
+const overrideKeys = new WeakMap<XmlElement, string | null>();
+function overrideKey(el: XmlElement): string | null {
+  let k = overrideKeys.get(el);
+  if (k === undefined) {
+    const n = attr(el, 'PartName');
+    k = n === undefined ? null : partKey(decodePartName(n));
+    overrideKeys.set(el, k);
+  }
+  return k;
+}
+
 export function removeOverride(ct: ContentTypes, partName: string): void {
   const k = partKey(partName);
-  ct.doc.root.children = ct.doc.root.children.filter((c) => {
-    if (c.type !== 'element' || c.name !== 'Override') return true;
-    const n = attr(c, 'PartName');
-    return n === undefined || partKey(decodePartName(n)) !== k;
-  });
+  ct.doc.root.children = ct.doc.root.children.filter(
+    (c) => c.type !== 'element' || c.name !== 'Override' || overrideKey(c) !== k,
+  );
   ct.overrides.delete(k);
+}
+
+/** Remove the Default for `ext` (case-insensitive). */
+export function removeDefault(ct: ContentTypes, ext: string): void {
+  const k = ext.toLowerCase();
+  ct.doc.root.children = ct.doc.root.children.filter(
+    (c) =>
+      !(c.type === 'element' && c.name === 'Default' && attr(c, 'Extension')?.toLowerCase() === k),
+  );
+  ct.defaults.delete(k);
 }
 
 /** Add a Default for `ext` unless one already exists. */

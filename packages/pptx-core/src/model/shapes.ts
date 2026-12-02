@@ -17,6 +17,8 @@ import type {
 } from './types.js';
 
 /** @internal Maps model objects to their XML element (exported via internal.ts only). */
+const ADEC = 'http://schemas.microsoft.com/office/drawing/2017/decorative';
+
 export const elementOf = new WeakMap<object, XmlElement>();
 
 export interface SlideModel {
@@ -236,6 +238,15 @@ export function parseSlideModel(
     seen.set(nvId, ord);
     const id = shapeId(slideIndex, nvId, ord);
     const hid = cNvPr && v.attr(cNvPr, 'hidden');
+    const decorative = (() => {
+      const ext = cNvPr && v.child(cNvPr, NS.A, 'extLst');
+      for (const e of ext ? v.children(ext, NS.A, 'ext') : []) {
+        const d = v.child(e, ADEC, 'decorative');
+        const val = d && v.attr(d, 'val');
+        if (val === '1' || val === 'true') return true;
+      }
+      return false;
+    })();
     const shape: Mutable<Shape> = {
       id,
       nvId,
@@ -245,6 +256,7 @@ export function parseSlideModel(
       altText: (cNvPr && v.attr(cNvPr, 'descr')) ?? null,
       altTitle: (cNvPr && v.attr(cNvPr, 'title')) ?? null,
       hidden: hid === '1' || hid === 'true',
+      decorative,
       placeholder: placeholderOf(nvPr),
       parentId,
       children: [],

@@ -116,6 +116,8 @@ export interface Shape {
   readonly altText: string | null;
   readonly altTitle: string | null;
   readonly hidden: boolean;
+  /** Marked decorative (`adec:decorative val="1"`): screen readers skip it, no alt text needed. */
+  readonly decorative: boolean;
   readonly placeholder: Placeholder | null;
   readonly parentId: string | null;
   readonly children: readonly Shape[];

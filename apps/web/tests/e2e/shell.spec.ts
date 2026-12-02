@@ -10,6 +10,17 @@ const CATEGORIES: [string, number][] = [
   ['AI writing', 7],
 ];
 
+const LIVE = [
+  'Fix fonts',
+  'Quality scan',
+  'Compress',
+  'Merge',
+  'Split',
+  'Clean file',
+  'PDF → PPT',
+  'Extract text, images & notes',
+];
+
 const categoryCounts = (page: Page, scope: string) =>
   page
     .locator(`${scope} [data-testid="tool-nav"] h2`)
@@ -35,10 +46,14 @@ test.describe('app shell', () => {
     const active = nav.getByRole('link', { name: 'Fix fonts' });
     await expect(active).toHaveAttribute('aria-current', 'page');
     await expect(nav.locator('[aria-current]')).toHaveCount(1);
-    // tools that are not built yet are plain text, never links
-    await expect(nav.getByRole('link')).toHaveCount(1);
-    await expect(nav.getByText('Soon', { exact: true })).toHaveCount(26);
-    await expect(nav.getByText('Compress')).toBeVisible();
+    // the eight live tools are links; tools that are not built yet are plain text
+    await expect(nav.getByRole('link')).toHaveText(LIVE);
+    await expect(nav.getByText('Soon', { exact: true })).toHaveCount(19);
+    await expect(nav.getByText('Translate')).toBeVisible();
+    await nav.getByRole('link', { name: 'Merge' }).click();
+    await expect(page).toHaveURL(/\/tools\/merge$/);
+    await expect(nav.getByRole('link', { name: 'Merge' })).toHaveAttribute('aria-current', 'page');
+    await page.goto('/tools/fix-fonts');
 
     // theme switch at the bottom of the sidebar; logo goes home
     await expect(sidebar.getByRole('radiogroup', { name: 'Colour theme' })).toBeVisible();

@@ -53,3 +53,55 @@ export type { EditSession } from './ops/session.js';
 export { assertEditOk, fontView, verifyEdit } from './ops/verify-edit.js';
 export type { EditDifference, EditExpectations, EditReport } from './ops/verify-edit.js';
 export type { StyledTextReason, ThemeFontScheme } from './model/text-info.js';
+export { pruneUnreachable } from './structure/common.js';
+export { keepSlides, pruneUnusedLayouts, removeSlides } from './structure/slides.js';
+export type { PruneLayoutsResult, RemoveSlidesResult } from './structure/slides.js';
+export { removeNotes } from './structure/notes.js';
+export type { RemoveNotesResult } from './structure/notes.js';
+export { removeComments } from './structure/comments.js';
+export type { RemoveCommentsResult } from './structure/comments.js';
+export {
+  removeCustomProperties,
+  removeMetadata,
+  removeThumbnail,
+  removeTrackingData,
+  TRACKING_REL_TYPES,
+} from './structure/metadata.js';
+export type { RemoveMetadataOptions, RemoveMetadataResult } from './structure/metadata.js';
+export { removeMacros } from './structure/macros.js';
+export type { RemoveMacrosResult } from './structure/macros.js';
+export { removeHyperlinks } from './structure/hyperlinks.js';
+export type { RemoveHyperlinksOptions, RemoveHyperlinksResult } from './structure/hyperlinks.js';
+export { repairTiming } from './structure/timing.js';
+export { prepareOriginal, slideDependencies, verifyStructure } from './structure/verify.js';
+export type {
+  PreparedOriginal,
+  StructureExpectations,
+  StructureReport,
+} from './structure/verify.js';
+export { zipFiles } from './structure/zip.js';
+export type { ZipFilesOptions, ZipInput } from './structure/zip.js';
+
+export {
+  deduplicateMedia,
+  imageRefs,
+  imageUsage,
+  removeUnusedMedia,
+  replaceMedia,
+} from './structure/media.js';
+export type { DeduplicateResult, ImageUse } from './structure/media.js';
+export { createPictureDeck, fitPicture } from './create/picture-deck.js';
+export type {
+  PictureDeckImage,
+  PictureDeckOptions,
+  PictureDeckPage,
+} from './create/picture-deck.js';
+export {
+  appendDeck,
+  convertToPresentation,
+  setSections,
+  textDefaultsDiffer,
+} from './structure/merge.js';
+export type { AppendDeckResult, AppendNote, AppendNoteCode } from './structure/merge.js';
+export { verifyMerge } from './structure/verify-merge.js';
+export type { MergeReport } from './structure/verify-merge.js';
