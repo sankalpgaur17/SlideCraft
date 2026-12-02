@@ -86,3 +86,12 @@ export type {
   PictureDeckOptions,
   PictureDeckPage,
 } from './create/picture-deck.js';
+export {
+  appendDeck,
+  convertToPresentation,
+  setSections,
+  textDefaultsDiffer,
+} from './structure/merge.js';
+export type { AppendDeckResult, AppendNote, AppendNoteCode } from './structure/merge.js';
+export { verifyMerge } from './structure/verify-merge.js';
+export type { MergeReport } from './structure/verify-merge.js';

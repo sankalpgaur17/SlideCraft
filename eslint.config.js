@@ -10,6 +10,7 @@ export default tseslint.config(
       '**/node_modules/',
       'corpus/',
       '**/.next/',
+      'apps/web/public/pdfjs/',
       '**/next-env.d.ts',
       '**/test-results/',
       '**/playwright-report/',

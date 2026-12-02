@@ -82,8 +82,8 @@ export function slideDependencies(
 
 const PROBLEM = (code: string, part: string, detail: string): string => `${code}|${part}|${detail}`;
 
-/** Integrity problems beyond `verifyPackage`: ids, references, animation targets, overrides. */
-function structuralProblems(pkg: PptxPackage): string[] {
+/** @internal Integrity problems beyond `verifyPackage`: ids, references, animation targets, overrides. */
+export function structuralProblems(pkg: PptxPackage): string[] {
   const out: string[] = [];
   for (const p of pkg.listParts().filter((n) => n.toLowerCase().endsWith('.rels'))) {
     const rels = (() => {

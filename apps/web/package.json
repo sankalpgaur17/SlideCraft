@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/copy-pdfjs-assets.mjs && next dev",
+    "build": "node scripts/copy-pdfjs-assets.mjs && next build",
     "start": "next start",
     "typecheck": "next typegen && tsc -p tsconfig.typecheck.json --noEmit",
     "test": "vitest run",
@@ -15,6 +15,7 @@
     "@slidecraft/pptx-core": "workspace:*",
     "@slidecraft/tools": "workspace:*",
     "next": "16.4.6",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -24,6 +25,7 @@
     "@types/node": "^22.0.0",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "fflate": "0.8.3",
     "pptxgenjs": "^4.0.1",
     "tailwindcss": "4.3.5",
     "vitest": "^5.0.0"

@@ -52,3 +52,12 @@ export type {
 } from './scan/scan.js';
 export { scanReportMarkdown } from './scan/markdown.js';
 export { contrastRatio } from './scan/contrast.js';
+export { MERGE_MAX_FILES, MERGE_MIN_FILES, mergeDecks } from './file-tools/merge.js';
+export type {
+  MergedFile,
+  MergeDecksReport,
+  MergeInput,
+  MergeNote,
+  MergeNoteCode,
+  MergeResult,
+} from './file-tools/merge.js';

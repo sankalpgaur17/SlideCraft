@@ -7,19 +7,35 @@ export const ACCEPT =
   '.pptx,.potx,.ppsx,.pptm,application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
 interface Props {
+  /** First file chosen or dropped. */
   onFile: (file: File) => void;
+  /** Every file chosen or dropped (with `multiple`); called instead of `onFile`. */
+  onFiles?: (files: File[]) => void;
+  multiple?: boolean;
+  accept?: string;
   title?: string;
   hint?: string;
+  button?: string;
   disabled?: boolean;
 }
 
 /** Drop a file or press the button; keyboard-operable (button + hidden file input). */
 export function DropZone({
   onFile,
+  onFiles,
+  multiple = false,
+  accept = ACCEPT,
   title = 'Drop your PowerPoint here',
   hint = '.pptx up to 150 MB',
+  button = 'Choose PowerPoint file',
   disabled = false,
 }: Props) {
+  const deliver = (list: Iterable<File>) => {
+    const files = [...list];
+    if (files.length === 0) return;
+    if (onFiles) onFiles(files);
+    else onFile(files[0]!);
+  };
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const hintId = useId();
@@ -29,8 +45,7 @@ export function DropZone({
     // handled here; keeps a page-level drop handler from receiving the same file again
     e.stopPropagation();
     setOver(false);
-    const file = e.dataTransfer.files[0];
-    if (file && !disabled) onFile(file);
+    if (!disabled) deliver(e.dataTransfer.files);
   };
 
   return (
@@ -73,20 +88,21 @@ export function DropZone({
         onClick={() => input.current?.click()}
         className="mt-1 rounded-md bg-brand px-4 py-2 font-medium text-on-brand hover:bg-brand-hover disabled:opacity-60"
       >
-        Choose PowerPoint file
+        {button}
       </button>
       <input
         ref={input}
         type="file"
-        accept={ACCEPT}
+        accept={accept}
+        multiple={multiple}
         className="sr-only"
         tabIndex={-1}
         aria-hidden="true"
         data-testid="file-input"
         onChange={(e) => {
-          const file = e.target.files?.[0];
+          const files = [...(e.target.files ?? [])];
           e.target.value = '';
-          if (file) onFile(file);
+          deliver(files);
         }}
       />
     </div>
