@@ -1,0 +1,94 @@
+/**
+ * The tool catalogue: the single source for the sidebar, the home list and the sitemap.
+ * Live tools have a page at `/tools/<slug>`; the rest are shown greyed with "Soon".
+ */
+export const CATEGORIES = [
+  { id: 'fix', label: 'Fix & polish' },
+  { id: 'check', label: 'Check' },
+  { id: 'file', label: 'File tools' },
+  { id: 'convert', label: 'Convert & extract' },
+  { id: 'ai', label: 'AI writing' },
+] as const;
+
+export type CategoryId = (typeof CATEGORIES)[number]['id'];
+
+export interface ToolInfo {
+  category: CategoryId;
+  slug: string;
+  name: string;
+  /** One short line for lists. */
+  blurb: string;
+  live: boolean;
+}
+
+export type LiveTool = ToolInfo & { live: true };
+
+const t = (
+  category: CategoryId,
+  slug: string,
+  name: string,
+  blurb: string,
+  live = false,
+): ToolInfo => ({ category, slug, name, blurb, live });
+
+export const TOOLS: readonly ToolInfo[] = [
+  t(
+    'fix',
+    'make-it-professional',
+    'Make it professional',
+    'One click: fonts, sizes, colours and layout.',
+  ),
+  t(
+    'fix',
+    'fix-fonts',
+    'Fix fonts',
+    'One heading font, one body font — code and symbols kept.',
+    true,
+  ),
+  t('fix', 'font-sizes', 'Font sizes', 'Consistent text sizes across slides.'),
+  t('fix', 'colours-and-theme', 'Colours & theme', 'Off-palette colours moved to the theme.'),
+  t('fix', 'alignment-and-spacing', 'Alignment & spacing', 'Line up boxes and even out gaps.'),
+  t('fix', 'stretched-images', 'Stretched images', 'Restore the original aspect ratio.'),
+  t('fix', '4-3-to-16-9', '4:3 → 16:9', 'Widescreen without distorted slides.'),
+  t('fix', 'apply-company-template', 'Apply company template', 'Move a deck onto your template.'),
+  t(
+    'fix',
+    'fix-canva-google-exports',
+    'Fix Canva/Google exports',
+    'Clean up decks exported from Canva or Google Slides.',
+  ),
+  t('check', 'quality-scan', 'Quality scan', 'See what needs fixing, slide by slide.'),
+  t('check', 'accessibility', 'Accessibility', 'Reading order, contrast and alt text.'),
+  t('check', 'spelling-and-consistency', 'Spelling & consistency', 'Typos and mixed spellings.'),
+  t(
+    'check',
+    'brand-compliance',
+    'Brand compliance',
+    'Fonts, colours and logos against your brand.',
+  ),
+  t('file', 'compress', 'Compress', 'Shrink big decks without visible loss.'),
+  t('file', 'merge', 'Merge', 'Combine decks into one.'),
+  t('file', 'split', 'Split', 'Break a deck into smaller ones.'),
+  t('file', 'clean-file', 'Clean file', 'Remove hidden junk, unused layouts and metadata.'),
+  t('convert', 'pdf-to-ppt', 'PDF → PPT', 'Turn a PDF into editable slides.'),
+  t('convert', 'ppt-to-pdf-images', 'PPT → PDF/images', 'Export slides as a PDF or images.'),
+  t('convert', 'extract', 'Extract text, images & notes', 'Pull out text, images and notes.'),
+  t('ai', 'translate', 'Translate', 'Ten languages, layout kept.'),
+  t('ai', 'tighten-text', 'Tighten text', 'Shorter, clearer bullets.'),
+  t('ai', 'tone', 'Tone', 'Make the wording formal, friendly or persuasive.'),
+  t('ai', 'better-titles', 'Better titles', 'Slide titles that say the point.'),
+  t('ai', 'speaker-notes', 'Speaker notes', 'Draft notes for every slide.'),
+  t('ai', 'alt-text', 'Alt text', 'Describe images for accessibility.'),
+  t('ai', 'data-to-chart', 'Data to chart', 'Turn tables into clean charts.'),
+];
+
+/** Page path of a tool (only live tools have one). */
+export const toolHref = (tool: Pick<ToolInfo, 'slug'>): string => `/tools/${tool.slug}`;
+
+export const LIVE_TOOLS: readonly LiveTool[] = TOOLS.filter((x): x is LiveTool => x.live);
+
+/** Categories in order, each with its tools in order. */
+export const TOOLS_BY_CATEGORY = CATEGORIES.map((c) => ({
+  ...c,
+  tools: TOOLS.filter((x) => x.category === c.id),
+}));

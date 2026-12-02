@@ -1,0 +1,16 @@
+import type { MetadataRoute } from 'next';
+import { absoluteUrl } from '@/lib/seo';
+import { LIVE_TOOLS, toolHref } from '@/lib/tools';
+
+export const dynamic = 'force-static';
+
+export default function sitemap(): MetadataRoute.Sitemap {
+  return [
+    { url: absoluteUrl('/'), changeFrequency: 'weekly', priority: 1 },
+    ...LIVE_TOOLS.map((t) => ({
+      url: absoluteUrl(toolHref(t)),
+      changeFrequency: 'weekly' as const,
+      priority: 0.8,
+    })),
+  ];
+}

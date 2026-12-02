@@ -4,3 +4,7 @@ coverage
 .superpowers
 node_modules
 corpus
+.next
+next-env.d.ts
+test-results
+playwright-report

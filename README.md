@@ -6,6 +6,7 @@ A website that fixes, cleans and redesigns existing PowerPoint decks into clean,
 
 - `packages/pptx-core` — isomorphic TypeScript engine that safely opens, edits and writes .pptx/.pptm/.potx/.ppsx packages.
 - `packages/tools` — fixing tools built on `pptx-core` (step 3: the font fixer).
+- `apps/web` — the website (Next.js + Tailwind): home page and the Fix fonts tool, light/dark theme. The engine runs in the visitor's browser in a Web Worker.
 - `docs/` — product context, design specs and plans (start with `docs/slidecraft-context.md`).
 
 ## Run
@@ -15,6 +16,8 @@ pnpm install && pnpm test
 ```
 
 Also: `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm format`.
+
+Website: `pnpm build` then `pnpm --filter @slidecraft/web start` (http://localhost:3000), or `pnpm --filter @slidecraft/web dev` after building the engine packages once. End-to-end tests (Playwright, against the production build; run `pnpm build` first): `pnpm test:e2e`. Screenshots land in `apps/web/test-results/screens/`.
 
 ## Document model
 
@@ -40,3 +43,7 @@ const { bytes, report, verify } = await fixFonts(input, { choice: { heading: 'Ge
 console.log(report.fixed, report.kept.length, report.unsure.length, verify.ok);
 // `bytes` is a new .pptx; `input` is never modified
 ```
+
+## Website
+
+`apps/web` is a static Next.js site. `/tools/fix-fonts` reads the file in the browser, sends it to a Web Worker (`src/features/fix-fonts/worker.ts`) that calls `analyseFonts` / `suggestFonts` / `fixFonts`, and offers the fixed copy as a download; nothing is uploaded. The theme (Light / Dark / System, stored in `localStorage`) is set by an inline script in `<head>` before first paint; colours are CSS variables in `src/app/globals.css`.

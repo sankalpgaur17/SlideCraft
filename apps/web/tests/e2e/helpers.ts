@@ -1,0 +1,62 @@
+import type { Page } from '@playwright/test';
+import { mixedDeck, pptxgenDeck } from '../unit/decks';
+
+export const PPTX_MIME =
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
+export async function deckFile(kind: 'mixed' | 'pptxgen' = 'mixed') {
+  const bytes = kind === 'mixed' ? mixedDeck() : await pptxgenDeck();
+  return { name: 'Quarterly review.pptx', mimeType: PPTX_MIME, buffer: Buffer.from(bytes) };
+}
+
+/** Uploads a file through the (hidden) file input of the page's drop zone. */
+export async function upload(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
+  await page.getByTestId('file-input').setInputFiles(file);
+}
+
+export async function setTheme(page: Page, pref: 'light' | 'dark' | 'system') {
+  await page
+    .getByRole('radio', { name: { light: 'Light', dark: 'Dark', system: 'System' }[pref] })
+    .click();
+}
+
+export const theme = (page: Page) =>
+  page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+
+/** Drops a file on the element matching `selector` (dispatches dragenter/dragover/drop). */
+export async function dropFile(
+  page: Page,
+  selector: string,
+  file: { name: string; mimeType: string; buffer: Buffer },
+) {
+  const dt = await page.evaluateHandle(
+    ({ name, type, data }) => {
+      const t = new DataTransfer();
+      t.items.add(new File([new Uint8Array(data)], name, { type }));
+      return t;
+    },
+    { name: file.name, type: file.mimeType, data: [...file.buffer] },
+  );
+  for (const type of ['dragenter', 'dragover', 'drop'])
+    await page.dispatchEvent(selector, type, { dataTransfer: dt });
+}
+
+/**
+ * Records every request after this call. Returns the requests that are not same-origin GETs of
+ * static assets (pages, scripts, styles, fonts, images, the worker) — i.e. anything that could
+ * carry deck data off the device.
+ */
+export function watchRequests(page: Page) {
+  const seen: { method: string; url: string }[] = [];
+  page.on('request', (r) => seen.push({ method: r.method(), url: r.url() }));
+  return () =>
+    seen.filter(({ method, url }) => {
+      const u = new URL(url);
+      if (u.protocol === 'blob:' || u.protocol === 'data:') return false;
+      const sameOrigin = u.origin === 'http://localhost:3100';
+      const asset = /^\/(_next\/static\/|tools\/fix-fonts$|$|[\w.-]+\.(svg|png|ico|txt|xml)$)/.test(
+        u.pathname,
+      );
+      return !(sameOrigin && method === 'GET' && asset);
+    });
+}

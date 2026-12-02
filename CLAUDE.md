@@ -1,4 +1,4 @@
-# CLAUDE.md — SlideCraft
+# CLAUDE.md — SlideDeck (formerly working name SlideCraft)
 
 Read this first in every session. Keep it updated at the end of each session (status, decisions, next step).
 
@@ -24,6 +24,12 @@ SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint d
 - 2026-12-02: Principle — rules first, AI only for judgment calls rules can't make (save tokens); minimal user interaction, best output. One AI review call at the end of a fix (built in step 3). AI vendor/models not chosen yet: provider-neutral `AiProvider` interface; decide later.
 - 2026-12-01: Step 2 document model — lazy cached model; provenance (`source`) on every resolved value; namespace-aware element/attribute matching (never compare `p:sp`-style qualified names).
 
+- 2026-12-02: Product name **SlideDeck**, domain **slidedeck.in** (user decision; Claude flagged generic-name risks: weak trademark, blends into category in AI answers, existing 'SlideDeck' app). Mitigation: always pair the name with a descriptor ("SlideDeck — all-in-one PowerPoint toolkit"), distinctive logo, consistent entity (same name/handles/schema everywhere). Code package names (`@slidecraft/*`) unchanged for now.
+- 2026-12-02: slidedeck.in **purchased** on Hostinger (1 year; renews ~₹899/yr — keep domain auto-renew on). Also took Hostinger email-marketing Starter (free 12 months, then ₹129/mo — review before renewal). Hostinger hosting not used; site hosting to be chosen at launch.
+
+- 2026-12-02: Website v1 design+plan approved: `docs/superpowers/specs/2026-12-02-web-app-v1-design-plan.md` (Next.js + Tailwind in `apps/web`, fixer runs in the browser, universal light/dark toggle, SEO/GEO basics).
+- 2026-12-02: Step 4 website v1 (design: `docs/superpowers/specs/2026-12-02-web-app-v1-design-plan.md`): W1 Next.js App Router + Tailwind in `apps/web`; W2 pages `/`, `/tools/fix-fonts`, 404; W3 upload → report + changeable suggested fonts → fix → Fixed / Kept on purpose / Left for review → download `<name>-fixed.pptx`; W4 engine runs in a browser Web Worker (rules-only, no server); W5 universal theme Light/Dark/System, default system, localStorage, no flash; W6 SEO/GEO (titles, canonical on slidedeck.in, OG, JSON-LD, sitemap, robots, static); W7 hosting at launch; W8 refuse > 150 MB / non-PowerPoint, plain error messages.
+
 ## Non-negotiables
 
 Never modify the original file. Output is native, editable PowerPoint. AI never edits the file; it proposes schema-validated operations. Numbers, dates, names, currency, %, URLs always preserved (automatic check). Unsupported features: preserve, skip, report.
@@ -45,10 +51,12 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 - Step 2 (document model + inheritance resolver) complete on branch `claude/laughing-gauss-lr6lbc`: 310 tests passing, 99.48% line coverage; per-task reviews + final whole-branch review done, all blocking findings fixed; merged to `main` via PR #2 on 2026-12-01. Known gaps: non-placeholder text chain unverified against PowerPoint until step 7; text measurement/overflow later; table cell borders later.
 - Known gaps (step 1): LibreOffice open-check deferred to step 7; Strict OOXML refused (`STRICT_OOXML`).
 - Follow-ups and build rulings: `docs/superpowers/plans/2026-11-30-pptx-core-step1-followups.md` (one item must be fixed before step 3).
-- Step 3 (edit engine in `pptx-core/src/ops` + font fixer and provider-neutral AI steps in `packages/tools`) complete on branch `claude/laughing-gauss-lr6lbc`; final whole-branch review done and all blocking findings fixed; awaiting user approval of PR to `main`: pptx-core 396 tests, 99.48% line coverage; tools 66 tests, 98.96% line coverage. Gaps: no AI vendor adapter yet (only `AiProvider` + `FakeProvider`); slide images for the AI need the render step; selectable-font list to verify; planner retry path (`fixFonts` re-plan after a missed target) untested.
+- Step 3 (edit engine in `pptx-core/src/ops` + font fixer and provider-neutral AI steps in `packages/tools`) complete on branch `claude/laughing-gauss-lr6lbc`; final whole-branch review done and all blocking findings fixed; merged to `main` via PR #3 on 2026-12-02: pptx-core 396 tests, 99.48% line coverage; tools 66 tests, 98.96% line coverage. Gaps: no AI vendor adapter yet (only `AiProvider` + `FakeProvider`); slide images for the AI need the render step; selectable-font list to verify; planner retry path (`fixFonts` re-plan after a missed target) untested.
 - Step 2 follow-ups and rulings: `docs/superpowers/plans/2026-12-01-document-model-resolver-followups.md` (three items handled in step 3).
 - Step 3 follow-ups and rulings: `docs/superpowers/plans/2026-12-02-operations-and-font-fixer-followups.md`.
+- Step 4 website (`apps/web`, Next 16 + Tailwind 4): v1 (home + Fix fonts in a Web Worker, universal light/dark/system theme, SEO, privacy) + final-review fix wave + v1.1 sidebar layout and plainer style (`docs/superpowers/specs/2026-12-02-web-sidebar-redesign.md`) on branch `claude/laughing-gauss-lr6lbc`; unit + Playwright e2e green in CI; awaiting user approval before the PR to `main`. Tool catalogue: `apps/web/src/lib/tools.ts`.
+- Step 4 (website v1: `apps/web`, home + Fix fonts in a Web Worker, universal theme, SEO) built on branch `claude/laughing-gauss-lr6lbc`: web unit tests (vitest) + Playwright e2e (against `next build && next start`, run in CI after build; screenshots uploaded as the `web-screenshots` artifact). Notes: web typecheck uses engine sources (`tsconfig.typecheck.json`), the Next bundle uses the built `dist` of the engine packages (Turbopack can't map `.js` imports to `.ts` sources), so `pnpm build` must build packages first (`pnpm -r` does). Inter self-hosted via `next/font` (fetched at build). Awaiting final whole-branch review and user testing before PR.
 
 ## Next step
 
-Step 4 — first web page (upload → free scan → fix fonts → review → download), plus more fix tools grouped per step (see CLAUDE.md speed rule); brainstorm briefly first.
+Final review of step 4, user tests the site, then PR to `main`. Then step 5: more fix tools grouped per step (see speed rule); brainstorm briefly first.
