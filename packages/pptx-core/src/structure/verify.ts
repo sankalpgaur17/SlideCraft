@@ -11,7 +11,16 @@ import { partKey } from '../opc/names.js';
 import { openPackage } from '../open.js';
 import type { PackageKind, PptxPackage } from '../package.js';
 import { verifyPackage } from '../verify.js';
-import { partsOfType, referencedIds, slideRefs, STRUCT_REL, targetPart } from './common.js';
+import type { XmlElement } from '../xml/tree.js';
+import {
+  partsOfType,
+  referencedIds,
+  relAttrs,
+  slideRefs,
+  STRUCT_REL,
+  targetPart,
+} from './common.js';
+import { hasDeadZoom, remainingTargets } from './slides.js';
 import { danglingTiming } from './timing.js';
 
 /** What a structure transform (remove slides, clean, split …) was allowed to change. */
@@ -175,6 +184,41 @@ export function structuralProblems(pkg: PptxPackage): string[] {
   return out;
 }
 
+/** Targets of kept slides' relationships referenced only from zooms whose target is gone. */
+function deadZoomParts(
+  pkg: PptxPackage,
+  kept: readonly number[],
+  targets: ReturnType<typeof remainingTargets>,
+): Set<string> {
+  const out = new Set<string>();
+  const refs = slideRefs(pkg);
+  for (const idx of kept) {
+    const part = refs.find((r) => r.index === idx)?.part;
+    if (!part) continue;
+    const doc = pkg.getXml(part);
+    const v = nsView(doc);
+    const inside = new Set<string>();
+    const outside = new Set<string>();
+    const walk = (el: XmlElement, dead: boolean): void => {
+      for (const c of v.children(el)) {
+        const d =
+          dead ||
+          ((v.is(c, NS.MC, 'AlternateContent') || v.is(c, NS.P, 'graphicFrame')) &&
+            hasDeadZoom(v, c, targets));
+        for (const id of relAttrs(v, c)) (d ? inside : outside).add(id);
+        walk(c, d);
+      }
+    };
+    walk(doc.root, false);
+    for (const r of pkg.relationships(part))
+      if (inside.has(r.id) && !outside.has(r.id)) {
+        const t = targetPart(pkg, part, r);
+        if (t) out.add(t);
+      }
+  }
+  return out;
+}
+
 /** Runs whose `a:rPr` carries a click or hover link. */
 function linkedRuns(deck: Deck, slideIndex: number): Set<string> {
   const slide = deck.slides[slideIndex - 1]!;
@@ -273,6 +317,8 @@ export function verifyStructure(
     });
 
   const needed = slideDependencies(pa, expectations.keptSlides, expectations.ignoreRelTypes);
+  // parts only zooms to removed slides or sections used may go with those zooms
+  const zoomOnly = deadZoomParts(pa, expectations.keptSlides, remainingTargets(pb));
   const changedParts = compareParts(pa, pb);
   const removedParts: string[] = [];
   for (const part of changedParts) {
@@ -282,7 +328,11 @@ export function verifyStructure(
       removedParts.push(part);
       if (part.toLowerCase().endsWith('.rels')) continue; // rels go with their source part
       const name = pa.index.get(partKey(part))!.partName;
-      if (needed.has(name) && !expectations.mayRemove?.(name, pa.contentType(name)))
+      if (
+        needed.has(name) &&
+        !zoomOnly.has(name) &&
+        !expectations.mayRemove?.(name, pa.contentType(name))
+      )
         diffs.push({ kind: 'part', where: part, detail: 'part removed but a kept slide needs it' });
     } else if (!inA) {
       const name = pb.index.get(partKey(part))!.partName;
@@ -301,6 +351,7 @@ export function verifyStructure(
     });
     return done(changedParts, removedParts);
   }
+  const targets = remainingTargets(pb);
   expectations.keptSlides.forEach((ia, i) => {
     const ib = i + 1;
     const sa = a.slides[ia - 1];
@@ -314,6 +365,14 @@ export function verifyStructure(
     }
     const sb = b.slides[i]!;
     const links = expectations.hyperlinksRemoved ? linkedRuns(a, ia) : null;
+    const zoomMayGo = (s: Shape): boolean => {
+      let el = elementOf.get(s);
+      const v = nsView(pa.getXml(sa.partName));
+      // a zoom's fallback picture goes with its mc:AlternateContent
+      for (let p = el && v.parent(el); p; p = v.parent(p))
+        if (v.is(p, NS.MC, 'AlternateContent')) el = p;
+      return el !== undefined && hasDeadZoom(v, el, targets);
+    };
     compareSlidePair(
       diffs,
       a,
@@ -321,6 +380,7 @@ export function verifyStructure(
       ia,
       ib,
       {
+        shapeMayGo: zoomMayGo,
         ...(links ? { linkMayChange: (id: string) => links.has(id) } : {}),
         ...(expectations.imageMayChange ? { imageMayChange: expectations.imageMayChange } : {}),
       },

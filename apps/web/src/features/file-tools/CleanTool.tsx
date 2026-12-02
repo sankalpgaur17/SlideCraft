@@ -35,7 +35,7 @@ const ITEMS: { key: keyof CleanChoices; label: string; hint: string }[] = [
   {
     key: 'metadata',
     label: 'Author, company and revision',
-    hint: 'Who made and edited the file. The title and dates are kept.',
+    hint: 'Who made and edited the file, its editing history and add-in data. The title and dates are kept.',
   },
   {
     key: 'customProperties',
@@ -115,6 +115,7 @@ export function CleanTool() {
         if (r.comments) removed.push(plural(r.comments, 'comment'));
         if (r.metadataFields.length)
           removed.push(`Document details: ${r.metadataFields.join(', ')}`);
+        if (r.trackingParts.length) removed.push('Editing history and add-in data');
         if (r.customProperties) removed.push('Custom properties');
         if (r.thumbnail) removed.push('Saved preview picture');
         if (r.hiddenSlides.length)

@@ -97,3 +97,33 @@ export function removeCustomProperties(pkg: PptxPackage): boolean {
 export function removeThumbnail(pkg: PptxPackage): boolean {
   return dropPackageRel(pkg, STRUCT_REL.thumbnail);
 }
+
+/** Relationship types (from the presentation or the package) of editing history and add-in data. */
+export const TRACKING_REL_TYPES = [
+  'http://schemas.microsoft.com/office/2015/10/relationships/revisionInfo',
+  'http://schemas.microsoft.com/office/2016/11/relationships/changesInfo',
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml',
+] as const;
+
+/**
+ * Removes revision info (`ppt/revisionInfo.xml`), co-authoring change history
+ * (`ppt/changesInfos/*`) and custom XML data items attached to the presentation or the package
+ * (with their properties parts, relationships and content types). Custom XML a slide links to
+ * (`p:custDataLst`) is kept. Returns the parts removed.
+ */
+export function removeTrackingData(pkg: PptxPackage): string[] {
+  const types = new Set<string>(TRACKING_REL_TYPES);
+  let changed = false;
+  for (const source of ['/', pkg.mainPart]) {
+    const ids = new Set(
+      pkg
+        .relationships(source)
+        .filter((r) => types.has(r.type))
+        .map((r) => r.id),
+    );
+    if (ids.size === 0) continue;
+    detachRels(pkg, source, ids);
+    changed = true;
+  }
+  return changed ? pruneUnreachable(pkg) : [];
+}

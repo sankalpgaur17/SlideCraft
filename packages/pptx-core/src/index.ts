@@ -60,7 +60,13 @@ export { removeNotes } from './structure/notes.js';
 export type { RemoveNotesResult } from './structure/notes.js';
 export { removeComments } from './structure/comments.js';
 export type { RemoveCommentsResult } from './structure/comments.js';
-export { removeCustomProperties, removeMetadata, removeThumbnail } from './structure/metadata.js';
+export {
+  removeCustomProperties,
+  removeMetadata,
+  removeThumbnail,
+  removeTrackingData,
+  TRACKING_REL_TYPES,
+} from './structure/metadata.js';
 export type { RemoveMetadataOptions, RemoveMetadataResult } from './structure/metadata.js';
 export { removeMacros } from './structure/macros.js';
 export type { RemoveMacrosResult } from './structure/macros.js';

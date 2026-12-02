@@ -18,6 +18,7 @@ import {
   removeNotes,
   removeSlides,
   removeThumbnail,
+  removeTrackingData,
   repairTiming,
   slideDependencies,
   verifyPackage,
@@ -26,9 +27,10 @@ import {
   zipFiles,
 } from '../src/index.js';
 import type { PptxPackage, StructureExpectations } from '../src/index.js';
+import { collapseAlternateContent } from '../src/structure/slides.js';
 import { generateCorpus } from './helpers/corpus.js';
 import { patch } from './helpers/opc-patch.js';
-import { buildNumberedDeck, buildRichDeck, REL, timing } from './helpers/structure-decks.js';
+import { buildNumberedDeck, buildRichDeck, PNG, REL, timing } from './helpers/structure-decks.js';
 
 const NOTES_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide';
 const parts = (bytes: Uint8Array): string[] => openPackage(bytes).listParts();
@@ -433,6 +435,120 @@ describe('cleaning operations', () => {
 const kinds2 = (a: Uint8Array, b: Uint8Array, exp: StructureExpectations): string[] =>
   verifyStructure(a, b, exp).differences.map((d) => `${d.kind}:${d.detail.split(' ')[0]}`);
 
+const PSLZ = 'http://schemas.microsoft.com/office/powerpoint/2016/slidezoom';
+const PSEZ = 'http://schemas.microsoft.com/office/powerpoint/2016/sectionzoom';
+const MC = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+/** A slide or section zoom in its mc:AlternateContent, with a fallback picture linking to the slide. */
+const zoom = (id: number, obj: string, ns: string, prefix: string, uri: string, link: string) =>
+  `<mc:AlternateContent xmlns:mc="${MC}"><mc:Choice xmlns:${prefix}="${ns}" Requires="${prefix}">` +
+  `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Zoom ${id}"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
+  '<p:xfrm><a:off x="100000" y="100000"/><a:ext cx="1000000" cy="600000"/></p:xfrm>' +
+  `<a:graphic><a:graphicData uri="${uri}">${obj}</a:graphicData></a:graphic></p:graphicFrame></mc:Choice>` +
+  `<mc:Fallback><p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Zoom ${id}"><a:hlinkClick r:id="${link}" action="ppaction://hlinksldjump"/></p:cNvPr><p:cNvPicPr/><p:nvPr/></p:nvPicPr>` +
+  `<p:blipFill><a:blip r:embed="rIdZoomImg${id}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
+  '<p:spPr><a:xfrm><a:off x="100000" y="100000"/><a:ext cx="1000000" cy="600000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></mc:Fallback></mc:AlternateContent>';
+const slideZoom = (id: number, sldId: number, link: string) =>
+  zoom(
+    id,
+    `<pslz:sldZm><pslz:sldZmObj sldId="${sldId}" cId="0"><pslz:zmPr><p166:blipFill xmlns:p166="http://schemas.microsoft.com/office/powerpoint/2016/6/main"><a:blip r:embed="rIdZoomImg${id}"/></p166:blipFill></pslz:zmPr></pslz:sldZmObj></pslz:sldZm>`,
+    PSLZ,
+    'pslz',
+    PSLZ,
+    link,
+  );
+const sectionZoom = (id: number, sectionId: string, link: string) =>
+  zoom(
+    id,
+    `<psez:sectionZm><psez:sectionZmObj sectionId="${sectionId}"><psez:zmPr/></psez:sectionZmObj></psez:sectionZm>`,
+    PSEZ,
+    'psez',
+    PSEZ,
+    link,
+  );
+
+describe('zooms to removed slides and sections', () => {
+  it('removes a slide zoom whose slide is gone, with its fallback picture, and keeps the rest', () => {
+    const input = patch(buildNumberedDeck(3))
+      .replace(
+        'ppt/slides/slide1.xml',
+        '</p:spTree>',
+        `${slideZoom(20, 258, 'rIdZ3')}${slideZoom(21, 257, 'rIdZ2')}</p:spTree>`,
+      )
+      .defaultType('png', 'image/png')
+      .add('ppt/media/zoom20.png', PNG)
+      .add('ppt/media/zoom21.png', PNG)
+      .rel('ppt/slides/slide1.xml', 'rIdZoomImg20', REL.image, '../media/zoom20.png')
+      .rel('ppt/slides/slide1.xml', 'rIdZoomImg21', REL.image, '../media/zoom21.png')
+      .rel('ppt/slides/slide1.xml', 'rIdZ3', REL.slide, 'slide3.xml')
+      .rel('ppt/slides/slide1.xml', 'rIdZ2', REL.slide, 'slide2.xml')
+      .bytes();
+    expect(verifyPackage(input).ok).toBe(true);
+    let res: ReturnType<typeof keepSlides> | undefined;
+    const out = transform(input, (pkg) => {
+      res = keepSlides(pkg, [1, 2]);
+    });
+    expect(res!.zoomsRemoved).toBe(1);
+    const xml = xmlOf(out, 'ppt/slides/slide1.xml');
+    expect(xml).not.toContain('sldId="258"');
+    expect(xml).not.toContain('rIdZoomImg20');
+    expect(xml).toContain('sldId="257"');
+    expect(parts(out)).not.toContain('/ppt/media/zoom20.png');
+    expect(parts(out)).toContain('/ppt/media/zoom21.png');
+    expect(verifyStructure(input, out, all({ keptSlides: [1, 2] })).differences).toEqual([]);
+    // a zoom that disappears although its slide stays is still caught
+    const bad = patch(out)
+      .replace('ppt/slides/slide1.xml', /<mc:AlternateContent[\s\S]*<\/mc:AlternateContent>/, '')
+      .bytes();
+    expect(kinds2(input, bad, all({ keptSlides: [1, 2] })).join()).toMatch(/shapes:/);
+  });
+
+  it('removes a section zoom whose section is gone', () => {
+    const rich = buildRichDeck();
+    const input = patch(rich)
+      .replace(
+        'ppt/slides/slide1.xml',
+        '</p:spTree>',
+        `${sectionZoom(30, '{00000000-0000-0000-0000-000000000002}', 'rIdS3')}${sectionZoom(31, '{00000000-0000-0000-0000-000000000001}', 'rIdS1')}</p:spTree>`,
+      )
+      .add('ppt/media/zoom30.png', PNG)
+      .add('ppt/media/zoom31.png', PNG)
+      .rel('ppt/slides/slide1.xml', 'rIdZoomImg30', REL.image, '../media/zoom30.png')
+      .rel('ppt/slides/slide1.xml', 'rIdZoomImg31', REL.image, '../media/zoom31.png')
+      .rel('ppt/slides/slide1.xml', 'rIdS3', REL.slide, 'slide3.xml')
+      .rel('ppt/slides/slide1.xml', 'rIdS1', REL.slide, 'slide1.xml')
+      .bytes();
+    let zooms = 0;
+    const out = transform(input, (pkg) => {
+      zooms = keepSlides(pkg, [1, 2]).zoomsRemoved;
+    });
+    expect(zooms).toBe(1);
+    const xml = xmlOf(out, 'ppt/slides/slide1.xml');
+    expect(xml).not.toContain('000000000002}');
+    expect(xml).toContain('000000000001}');
+    expect(
+      verifyStructure(input, out, all({ keptSlides: [1, 2], hyperlinksRemoved: true })).differences,
+    ).toEqual([]);
+  });
+
+  it('collapses an mc:AlternateContent left with only its Fallback', () => {
+    const input = patch(buildNumberedDeck(1))
+      .replace(
+        'ppt/slides/slide1.xml',
+        '</p:spTree>',
+        `<mc:AlternateContent xmlns:mc="${MC}"><mc:Fallback><p:sp><p:nvSpPr><p:cNvPr id="40" name="Kept"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp></mc:Fallback></mc:AlternateContent></p:spTree>`,
+      )
+      .bytes();
+    const pkg = openPackage(input);
+    expect(collapseAlternateContent(pkg, '/ppt/slides/slide1.xml')).toBe(true);
+    const xml = strFromU8(
+      writePackage(pkg).length ? pkg.getBytes('/ppt/slides/slide1.xml') : new Uint8Array(),
+    );
+    expect(xml).not.toContain('AlternateContent');
+    expect(xml).toContain('name="Kept"');
+    expect(collapseAlternateContent(pkg, '/ppt/slides/slide1.xml')).toBe(false);
+  });
+});
+
 describe('verifyStructure', () => {
   const input = buildNumberedDeck(3);
   const kinds = (out: Uint8Array, exp: StructureExpectations): string[] =>
@@ -567,6 +683,36 @@ describe('verifyStructure', () => {
     expect(deps.has('/ppt/presProps.xml') || deps.has('/ppt/presentation.xml')).toBe(true);
     const noComments = slideDependencies(pkg, [2], [REL.comments]);
     expect(noComments.has('/ppt/comments/comment1.xml')).toBe(false);
+  });
+});
+
+describe('removeTrackingData', () => {
+  it('removes revision info and custom XML items reachable from the presentation or the root', () => {
+    const input = patch(buildNumberedDeck(1))
+      .add('ppt/revisionInfo.xml', '<r/>', 'application/vnd.ms-powerpoint.revisioninfo+xml')
+      .rel(
+        'ppt/presentation.xml',
+        'rIdRev',
+        'http://schemas.microsoft.com/office/2015/10/relationships/revisionInfo',
+        'revisionInfo.xml',
+      )
+      .add('customXml/item2.xml', '<x/>', 'application/xml')
+      .rel(
+        '',
+        'rIdCx',
+        'http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml',
+        'customXml/item2.xml',
+      )
+      .bytes();
+    const pkg = openPackage(input);
+    expect(removeTrackingData(pkg).sort()).toEqual([
+      '/customXml/item2.xml',
+      '/ppt/revisionInfo.xml',
+    ]);
+    expect(removeTrackingData(pkg)).toEqual([]);
+    const out = writePackage(pkg);
+    expect(verifyPackage(out).ok).toBe(true);
+    expect(xmlOf(out, '[Content_Types].xml')).not.toContain('revisioninfo');
   });
 });
 

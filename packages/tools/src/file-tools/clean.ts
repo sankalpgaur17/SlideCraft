@@ -10,6 +10,7 @@ import {
   removeNotes,
   removeSlides,
   removeThumbnail,
+  removeTrackingData,
   pruneUnreachable,
   verifyStructure,
   writePackage,
@@ -50,6 +51,8 @@ export interface CleanReport {
   notes: number;
   comments: number;
   metadataFields: string[];
+  /** Editing history and add-in data removed with the metadata (revision info, change history, custom XML). */
+  trackingParts: string[];
   customProperties: boolean;
   thumbnail: boolean;
   /** Original 1-based indexes of the hidden slides removed. */
@@ -112,6 +115,7 @@ export function cleanFile(bytes: Uint8Array, options: CleanOptions = {}): CleanR
     notes: 0,
     comments: 0,
     metadataFields: [],
+    trackingParts: [],
     customProperties: false,
     thumbnail: false,
     hiddenSlides: [],
@@ -165,7 +169,11 @@ export function cleanFile(bytes: Uint8Array, options: CleanOptions = {}): CleanR
     report.animationsRemoved = r.timingRemoved;
     pruned(r.prunedParts);
   }
-  if (o.metadata) report.metadataFields = removeMetadata(pkg, { title: o.title }).fields;
+  if (o.metadata) {
+    report.metadataFields = removeMetadata(pkg, { title: o.title }).fields;
+    report.trackingParts = removeTrackingData(pkg);
+    pruned(report.trackingParts);
+  }
   if (o.customProperties) report.customProperties = removeCustomProperties(pkg);
   if (o.thumbnail) report.thumbnail = removeThumbnail(pkg);
   pruned(pruneUnreachable(pkg));
@@ -182,11 +190,13 @@ export function cleanFile(bytes: Uint8Array, options: CleanOptions = {}): CleanR
     report.macroLinks > 0 ||
     report.convertedToPptx ||
     report.metadataFields.length > 0 ||
+    report.trackingParts.length > 0 ||
     report.customProperties ||
     report.thumbnail ||
     report.prunedParts.length > 0;
 
   const hidden = new Set(report.hiddenSlides);
+  const tracking = new Set(report.trackingParts.map((p) => p.toLowerCase()));
   const ignoreRelTypes: string[] = [];
   if (o.notes) ignoreRelTypes.push(REL.notesSlide);
   if (o.comments) ignoreRelTypes.push(...REL.comments);
@@ -201,8 +211,9 @@ export function cleanFile(bytes: Uint8Array, options: CleanOptions = {}): CleanR
       p === opkg.mainPart ||
       isSlideLike(opkg.contentType(p)) ||
       (o.metadata && p.toLowerCase().startsWith('/docprops/')),
-    // pictures of removed ActiveX controls
-    mayRemove: (_p, ct) => report.activeX > 0 && !!ct?.startsWith('image/'),
+    // pictures of removed ActiveX controls; editing history and custom XML (metadata)
+    mayRemove: (p, ct) =>
+      (report.activeX > 0 && !!ct?.startsWith('image/')) || tracking.has(p.toLowerCase()),
     ignoreRelTypes,
     notesRemoved: o.notes,
     hyperlinksRemoved: o.hyperlinks || report.linksToRemovedSlides > 0 || report.macroLinks > 0,

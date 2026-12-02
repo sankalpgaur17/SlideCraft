@@ -43,6 +43,69 @@ describe('cleanFile', () => {
     expect(r.verify.ok).toBe(true);
   });
 
+  it('removes revision info, change history and custom XML with the metadata', () => {
+    const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+    const input = patch(buildNumberedDeck(2))
+      .add(
+        'ppt/revisionInfo.xml',
+        `${XML}<p1510:revInfo xmlns:p1510="http://schemas.microsoft.com/office/powerpoint/2015/10/main"/>`,
+        'application/vnd.ms-powerpoint.revisioninfo+xml',
+      )
+      .rel(
+        'ppt/presentation.xml',
+        'rIdRev',
+        'http://schemas.microsoft.com/office/2015/10/relationships/revisionInfo',
+        'revisionInfo.xml',
+      )
+      .add(
+        'ppt/changesInfos/changesInfo1.xml',
+        `${XML}<pc:chgInfo xmlns:pc="http://schemas.microsoft.com/office/powerpoint/2013/main/command"/>`,
+        'application/vnd.ms-powerpoint.changesinfo+xml',
+      )
+      .rel(
+        'ppt/presentation.xml',
+        'rIdChg',
+        'http://schemas.microsoft.com/office/2016/11/relationships/changesInfo',
+        'changesInfos/changesInfo1.xml',
+      )
+      .add('customXml/item1.xml', `${XML}<label owner="Asha"/>`, 'application/xml')
+      .add(
+        'customXml/itemProps1.xml',
+        `${XML}<ds:datastoreItem xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml" ds:itemID="{1}"/>`,
+        'application/vnd.openxmlformats-officedocument.customXmlProperties+xml',
+      )
+      .rel(
+        'customXml/item1.xml',
+        'rId1',
+        'http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps',
+        'itemProps1.xml',
+      )
+      .rel(
+        'ppt/presentation.xml',
+        'rIdCx',
+        'http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml',
+        '../customXml/item1.xml',
+      )
+      .bytes();
+    expect(verifyPackage(input).ok).toBe(true);
+    const r = cleanFile(input);
+    const parts = openPackage(r.bytes).listParts().join(' ');
+    for (const gone of ['revisionInfo', 'changesInfo', 'customXml'])
+      expect(parts).not.toMatch(new RegExp(gone, 'i'));
+    expect([...r.report.trackingParts].sort()).toEqual([
+      '/customXml/item1.xml',
+      '/customXml/itemProps1.xml',
+      '/ppt/changesInfos/changesInfo1.xml',
+      '/ppt/revisionInfo.xml',
+    ]);
+    expect(r.verify.ok).toBe(true);
+    expect(verifyPackage(r.bytes).ok).toBe(true);
+    // kept when metadata is not cleaned
+    const keep = cleanFile(input, { metadata: false });
+    expect(keep.report.trackingParts).toEqual([]);
+    expect(openPackage(keep.bytes).hasPart('/ppt/revisionInfo.xml')).toBe(true);
+  });
+
   it('turns a macro deck into a .pptx without macros or ActiveX', () => {
     const r = cleanFile(buildRichDeck({ macros: true }), { fileName: 'tool.pptm' });
     expect(r.fileName).toBe('tool-clean.pptx');

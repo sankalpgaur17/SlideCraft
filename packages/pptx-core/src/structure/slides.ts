@@ -6,10 +6,97 @@ import {
   checkIndexes,
   detachRels,
   pruneUnreachable,
+  removeElements,
+  removeRels,
   slideRefs,
   STRUCT_REL,
   targetPart,
 } from './common.js';
+import { repairTiming } from './timing.js';
+
+const PSLZ = 'http://schemas.microsoft.com/office/powerpoint/2016/slidezoom';
+const PSEZ = 'http://schemas.microsoft.com/office/powerpoint/2016/sectionzoom';
+
+/** @internal Slide ids and section ids the presentation has. */
+export function remainingTargets(pkg: PptxPackage): { slides: Set<number>; sections: Set<string> } {
+  const doc = pkg.getXml(pkg.mainPart);
+  const v = nsView(doc);
+  const slides = new Set<number>();
+  const sections = new Set<string>();
+  const lst = v.child(doc.root, NS.P, 'sldIdLst');
+  for (const e of lst ? v.children(lst, NS.P, 'sldId') : []) slides.add(Number(v.attr(e, 'id')));
+  const walk = (el: XmlElement): void => {
+    for (const c of v.children(el)) {
+      if (v.is(c, NS.P14, 'section')) sections.add((v.attr(c, 'id') ?? '').toUpperCase());
+      walk(c);
+    }
+  };
+  walk(doc.root);
+  return { slides, sections };
+}
+
+/** @internal A zoom object (slide or section zoom) inside `el` points at something that is gone. */
+export function hasDeadZoom(
+  v: ReturnType<typeof nsView>,
+  el: XmlElement,
+  t: ReturnType<typeof remainingTargets>,
+): boolean {
+  if (v.is(el, PSLZ, 'sldZmObj')) return !t.slides.has(Number(v.attr(el, 'sldId')));
+  if (v.is(el, PSEZ, 'sectionZmObj'))
+    return !t.sections.has((v.attr(el, 'sectionId') ?? '').toUpperCase());
+  return v.children(el).some((c) => hasDeadZoom(v, c, t));
+}
+
+/** Replaces each `mc:AlternateContent` left with a Fallback but no Choice by the Fallback's content. */
+export function collapseAlternateContent(pkg: PptxPackage, part: string): boolean {
+  const doc = pkg.getXml(part);
+  const v = nsView(doc);
+  let changed = false;
+  const walk = (el: XmlElement): void => {
+    for (let i = 0; i < el.children.length; i++) {
+      const c = el.children[i]!;
+      if (c.type !== 'element') continue;
+      if (v.is(c, NS.MC, 'AlternateContent') && !v.child(c, NS.MC, 'Choice')) {
+        const fb = v.child(c, NS.MC, 'Fallback');
+        const content = fb ? fb.children : [];
+        el.children.splice(i, 1, ...content);
+        i += content.length - 1;
+        changed = true;
+        continue;
+      }
+      walk(c);
+    }
+  };
+  walk(doc.root);
+  if (changed) {
+    forgetNsView(doc);
+    setPartXml(pkg, part, doc);
+  }
+  return changed;
+}
+
+/**
+ * Removes slide and section zooms (`pslz:sldZm`, `psez:sectionZm`, with their
+ * `mc:AlternateContent` wrapper and fallback picture) whose slide or section is gone.
+ */
+function removeDeadZooms(pkg: PptxPackage): number {
+  const t = remainingTargets(pkg);
+  let removed = 0;
+  for (const s of slideRefs(pkg)) {
+    const r = removeElements(
+      pkg,
+      s.part,
+      (v, el) =>
+        (v.is(el, NS.MC, 'AlternateContent') || v.is(el, NS.P, 'graphicFrame')) &&
+        hasDeadZoom(v, el, t),
+    );
+    if (r.removed === 0) continue;
+    removed += r.removed;
+    removeRels(pkg, s.part, r.orphanIds);
+    repairTiming(pkg, s.part);
+  }
+  return removed;
+}
 
 export interface RemoveSlidesResult {
   /** 1-based indexes (in the original order) of the slides removed. */
@@ -18,6 +105,8 @@ export interface RemoveSlidesResult {
   linksRemoved: number;
   /** Sections left without slides (dropped). */
   sectionsRemoved: string[];
+  /** Slide and section zooms on remaining slides whose target was removed (dropped whole). */
+  zoomsRemoved: number;
   /** Parts no longer used (removed). */
   prunedParts: string[];
 }
@@ -88,7 +177,7 @@ export function removeSlides(pkg: PptxPackage, indexes: readonly number[]): Remo
   const set = checkIndexes(indexes, refs.length);
   const gone = refs.filter((s) => set.has(s.index));
   if (gone.length === 0)
-    return { removed: [], linksRemoved: 0, sectionsRemoved: [], prunedParts: [] };
+    return { removed: [], linksRemoved: 0, sectionsRemoved: [], zoomsRemoved: 0, prunedParts: [] };
   const goneParts = new Set(gone.map((s) => s.part));
   // notes of removed slides link back to them; they are removed with the slide
   const goneNotes = new Set<string>();
@@ -102,6 +191,7 @@ export function removeSlides(pkg: PptxPackage, indexes: readonly number[]): Remo
   const main = pkg.mainPart;
   detachRels(pkg, main, new Set(gone.map((s) => s.rId)));
   const sectionsRemoved = updateSections(pkg, new Set(gone.map((s) => s.sldId)));
+  const zoomsRemoved = removeDeadZooms(pkg);
 
   let linksRemoved = 0;
   for (const source of pkg.listParts()) {
@@ -118,11 +208,13 @@ export function removeSlides(pkg: PptxPackage, indexes: readonly number[]): Remo
     );
     if (ids.size === 0) continue;
     linksRemoved += detachRels(pkg, source, ids).removed;
+    collapseAlternateContent(pkg, source);
   }
   return {
     removed: gone.map((s) => s.index),
     linksRemoved,
     sectionsRemoved,
+    zoomsRemoved,
     prunedParts: pruneUnreachable(pkg),
   };
 }

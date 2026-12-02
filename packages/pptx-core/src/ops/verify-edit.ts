@@ -176,6 +176,8 @@ export interface SlideCompareOptions {
    * difference is counted here instead of reported.
    */
   defaultsMayChange?: { count: number };
+  /** Original shapes that may be missing from the output (with their children), e.g. zooms to removed slides. */
+  shapeMayGo?: (shape: Shape) => boolean;
 }
 
 /** Pushes `d` unless the original value came from presentation defaults that may change. */
@@ -384,8 +386,19 @@ export function compareSlidePair(
   opts: SlideCompareOptions,
   counts: EditReport['counts'],
 ): void {
-  const fa = flatten(a, ia);
   const fb = flatten(b, ib);
+  const fa = flatten(a, ia);
+  if (opts.shapeMayGo) {
+    const inB = new Set(fb.shapes.map((s) => localId(s.id)));
+    const gone = new Set<string>();
+    for (const s of fa.shapes)
+      if (
+        (s.parentId !== null && gone.has(s.parentId)) ||
+        (!inB.has(localId(s.id)) && opts.shapeMayGo(s))
+      )
+        gone.add(s.id);
+    fa.shapes = fa.shapes.filter((s) => !gone.has(s.id));
+  }
   const where = `slide ${ia}`;
   counts.shapes += fa.shapes.length;
   const shapeSig = (f: Flat) => f.shapes.map((s) => `${localId(s.id)}:${s.kind}`).join(',');
