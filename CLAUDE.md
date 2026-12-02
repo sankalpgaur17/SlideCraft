@@ -1,4 +1,4 @@
-# CLAUDE.md — SlideCraft
+# CLAUDE.md — SlideDeck (formerly working name SlideCraft)
 
 Read this first in every session. Keep it updated at the end of each session (status, decisions, next step).
 
@@ -23,6 +23,8 @@ SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint d
 - 2026-11-30: Stack for step 1 — TypeScript, pnpm monorepo, Vitest, fflate, saxes-based order-preserving XML tree.
 - 2026-12-02: Principle — rules first, AI only for judgment calls rules can't make (save tokens); minimal user interaction, best output. One AI review call at the end of a fix (built in step 3). AI vendor/models not chosen yet: provider-neutral `AiProvider` interface; decide later.
 - 2026-12-01: Step 2 document model — lazy cached model; provenance (`source`) on every resolved value; namespace-aware element/attribute matching (never compare `p:sp`-style qualified names).
+
+- 2026-12-02: Product name **SlideDeck**, domain **slidedeck.in** (user decision; Claude flagged generic-name risks: weak trademark, blends into category in AI answers, existing 'SlideDeck' app). Mitigation: always pair the name with a descriptor ("SlideDeck — all-in-one PowerPoint toolkit"), distinctive logo, consistent entity (same name/handles/schema everywhere). Code package names (`@slidecraft/*`) unchanged for now.
 
 ## Non-negotiables
 
