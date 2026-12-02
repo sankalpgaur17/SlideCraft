@@ -1,0 +1,85 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('site', () => {
+  test('home: hero, drop zone, tool grid and SEO', async ({ page }) => {
+    await page.goto('/');
+    await expect(page).toHaveTitle('SlideDeck — the all-in-one PowerPoint toolkit');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Fix any PowerPoint in seconds',
+    );
+    await expect(page.getByRole('button', { name: 'Choose PowerPoint file' })).toBeVisible();
+    const grid = page.getByTestId('tool-grid');
+    await expect(grid.getByRole('listitem')).toHaveCount(14);
+    await expect(grid.getByText('Coming soon')).toHaveCount(13);
+    await grid.getByRole('link', { name: /Fix fonts/ }).click();
+    await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
+    await expect(page).toHaveTitle('Fix fonts in PowerPoint — SlideDeck');
+  });
+
+  test('metadata, canonical URLs and JSON-LD', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
+      'href',
+      'https://slidedeck.in',
+    );
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      'content',
+      /social-1200x630\.png$/,
+    );
+    const types = async () =>
+      (await page.locator('script[type="application/ld+json"]').allTextContents()).map(
+        (t) => (JSON.parse(t) as { '@type': string })['@type'],
+      );
+    expect(await types()).toEqual(expect.arrayContaining(['Organization', 'WebSite']));
+    await page.goto('/tools/fix-fonts');
+    await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
+      'href',
+      'https://slidedeck.in/tools/fix-fonts',
+    );
+    await expect(page.locator('meta[name=description]')).toHaveAttribute(
+      'content',
+      /never leaves your device/,
+    );
+    expect(await types()).toEqual(expect.arrayContaining(['SoftwareApplication', 'FAQPage']));
+  });
+
+  test('sitemap and robots', async ({ request }) => {
+    const sitemap = await (await request.get('/sitemap.xml')).text();
+    expect(sitemap).toContain('<loc>https://slidedeck.in</loc>');
+    expect(sitemap).toContain('<loc>https://slidedeck.in/tools/fix-fonts</loc>');
+    const robots = await (await request.get('/robots.txt')).text();
+    expect(robots).toContain('Sitemap: https://slidedeck.in/sitemap.xml');
+  });
+
+  test('404 page', async ({ page }) => {
+    const res = await page.goto('/nope');
+    expect(res?.status()).toBe(404);
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  });
+
+  test('no third-party requests', async ({ page }) => {
+    const hosts = new Set<string>();
+    page.on('request', (r) => hosts.add(new URL(r.url()).host));
+    await page.goto('/');
+    await page.goto('/tools/fix-fonts');
+    await page.waitForLoadState('networkidle');
+    expect([...hosts]).toEqual(['localhost:3100']);
+  });
+
+  for (const path of ['/', '/tools/fix-fonts']) {
+    test(`no horizontal scroll at 360 px: ${path}`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: { width: 360, height: 740 } });
+      const page = await context.newPage();
+      for (const scheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto(path);
+        const { scroll, client } = await page.evaluate(() => ({
+          scroll: document.documentElement.scrollWidth,
+          client: document.documentElement.clientWidth,
+        }));
+        expect(scroll).toBeLessThanOrEqual(client);
+      }
+      await context.close();
+    });
+  }
+});

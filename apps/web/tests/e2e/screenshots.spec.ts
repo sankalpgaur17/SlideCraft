@@ -1,0 +1,39 @@
+import { mkdir } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+import { deckFile, upload } from './helpers';
+
+const DIR = 'test-results/screens';
+const VIEWPORTS = {
+  mobile: { width: 390, height: 844 },
+  desktop: { width: 1280, height: 800 },
+} as const;
+
+for (const scheme of ['light', 'dark'] as const)
+  for (const [device, viewport] of Object.entries(VIEWPORTS))
+    test(`screenshots ${scheme} ${device}`, async ({ browser }) => {
+      await mkdir(DIR, { recursive: true });
+      const context = await browser.newContext({
+        viewport,
+        deviceScaleFactor: 2,
+        colorScheme: scheme,
+      });
+      const page = await context.newPage();
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({
+        path: `${DIR}/home-${scheme}-${device}.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+
+      await page.goto('/tools/fix-fonts');
+      await upload(page, await deckFile());
+      await page.getByRole('button', { name: 'Fix fonts' }).click();
+      await expect(page.getByTestId('download')).toBeVisible();
+      await page.getByTestId('group-kept').locator('summary').click();
+      await page.screenshot({
+        path: `${DIR}/fix-fonts-result-${scheme}-${device}.png`,
+        fullPage: true,
+      });
+      await context.close();
+    });

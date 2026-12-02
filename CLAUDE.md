@@ -28,6 +28,7 @@ SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint d
 - 2026-12-02: slidedeck.in **purchased** on Hostinger (1 year; renews ~₹899/yr — keep domain auto-renew on). Also took Hostinger email-marketing Starter (free 12 months, then ₹129/mo — review before renewal). Hostinger hosting not used; site hosting to be chosen at launch.
 
 - 2026-12-02: Website v1 design+plan approved: `docs/superpowers/specs/2026-12-02-web-app-v1-design-plan.md` (Next.js + Tailwind in `apps/web`, fixer runs in the browser, universal light/dark toggle, SEO/GEO basics).
+- 2026-12-02: Step 4 website v1 (design: `docs/superpowers/specs/2026-12-02-web-app-v1-design-plan.md`): W1 Next.js App Router + Tailwind in `apps/web`; W2 pages `/`, `/tools/fix-fonts`, 404; W3 upload → report + changeable suggested fonts → fix → Fixed / Kept on purpose / Left for review → download `<name>-fixed.pptx`; W4 engine runs in a browser Web Worker (rules-only, no server); W5 universal theme Light/Dark/System, default system, localStorage, no flash; W6 SEO/GEO (titles, canonical on slidedeck.in, OG, JSON-LD, sitemap, robots, static); W7 hosting at launch; W8 refuse > 150 MB / non-PowerPoint, plain error messages.
 
 ## Non-negotiables
 
@@ -53,7 +54,8 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 - Step 3 (edit engine in `pptx-core/src/ops` + font fixer and provider-neutral AI steps in `packages/tools`) complete on branch `claude/laughing-gauss-lr6lbc`; final whole-branch review done and all blocking findings fixed; merged to `main` via PR #3 on 2026-12-02: pptx-core 396 tests, 99.48% line coverage; tools 66 tests, 98.96% line coverage. Gaps: no AI vendor adapter yet (only `AiProvider` + `FakeProvider`); slide images for the AI need the render step; selectable-font list to verify; planner retry path (`fixFonts` re-plan after a missed target) untested.
 - Step 2 follow-ups and rulings: `docs/superpowers/plans/2026-12-01-document-model-resolver-followups.md` (three items handled in step 3).
 - Step 3 follow-ups and rulings: `docs/superpowers/plans/2026-12-02-operations-and-font-fixer-followups.md`.
+- Step 4 (website v1: `apps/web`, home + Fix fonts in a Web Worker, universal theme, SEO) built on branch `claude/laughing-gauss-lr6lbc`: web unit tests (vitest) + Playwright e2e (against `next build && next start`, run in CI after build; screenshots uploaded as the `web-screenshots` artifact). Notes: web typecheck uses engine sources (`tsconfig.typecheck.json`), the Next bundle uses the built `dist` of the engine packages (Turbopack can't map `.js` imports to `.ts` sources), so `pnpm build` must build packages first (`pnpm -r` does). Inter self-hosted via `next/font` (fetched at build). Awaiting final whole-branch review and user testing before PR.
 
 ## Next step
 
-Step 4 — first web page (upload → free scan → fix fonts → review → download), plus more fix tools grouped per step (see CLAUDE.md speed rule); brainstorm briefly first.
+Final review of step 4, user tests the site, then PR to `main`. Then step 5: more fix tools grouped per step (see speed rule); brainstorm briefly first.
