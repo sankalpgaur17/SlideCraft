@@ -123,6 +123,7 @@ export {
   compileQuery,
   expandReplacement,
   FIND_SCOPES,
+  findInDeck,
   findMatches,
   MAX_MATCHES,
   replaceMatches,

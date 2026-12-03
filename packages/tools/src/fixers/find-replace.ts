@@ -276,7 +276,11 @@ export function findMatches(
   query: FindQuery,
   options: FindOptions = {},
 ): FindResult {
-  const deck = loadDeck(openPackage(input));
+  return findInDeck(loadDeck(openPackage(input)), query, options);
+}
+
+/** `findMatches` on a deck that is already loaded (so a caller can time the search alone). */
+export function findInDeck(deck: Deck, query: FindQuery, options: FindOptions = {}): FindResult {
   const { found, truncated } = search(deck, query, options);
   return { matches: found.map(publicMatch), truncated };
 }

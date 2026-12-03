@@ -1,4 +1,10 @@
 import type {
+  FindMatch,
+  FindQuery,
+  FixReport,
+  FontChoice,
+  MakeProfessionalReport,
+  ProStep,
   CleanReport,
   CompressLevel,
   CompressReport,
@@ -58,8 +64,61 @@ export interface PdfChoices {
   lowMemory?: boolean;
 }
 
+export interface FontSizeChoices {
+  title: number;
+  subtitle: number;
+  body: number;
+  caption: number;
+  floor: number;
+}
+
+/** `keep`: no palette swap; a preset id; or six custom accents (RRGGBB). */
+export type PaletteChoice = 'keep' | string | { accents: string[] };
+
+export interface ColourChoices {
+  map: boolean;
+  palette: PaletteChoice;
+}
+
+export interface AlignmentChoices {
+  /** Inches. */
+  tolerance: number;
+}
+
+export interface StretchChoices {
+  flagLowResolution: boolean;
+}
+
+/** `keep`: leave as is; `add` / `remove` on every slide. */
+export type FooterAction = 'keep' | 'add' | 'remove';
+
+export interface FooterChoices {
+  slideNumber: FooterAction;
+  date: FooterAction;
+  /** `keep`, `remove` or set to `footerText`. */
+  footer: FooterAction;
+  footerText: string;
+  skipTitleSlides: boolean;
+}
+
+export interface ProChoices {
+  steps: Record<ProStep, boolean>;
+  /** Heading/body fonts; empty strings use the suggestion. */
+  heading: string;
+  body: string;
+}
+
+/** Extra facts the options of some tools show. */
+export type InspectExtra = 'fonts' | 'footer';
+
 export type ToolJob =
-  | { tool: 'inspect'; file: InFile }
+  | { tool: 'inspect'; file: InFile; extras?: InspectExtra[] }
+  | { tool: 'fontSizes'; file: InFile; options: FontSizeChoices }
+  | { tool: 'colours'; file: InFile; options: ColourChoices }
+  | { tool: 'alignment'; file: InFile; options: AlignmentChoices }
+  | { tool: 'stretched'; file: InFile; options: StretchChoices }
+  | { tool: 'footer'; file: InFile; options: FooterChoices }
+  | { tool: 'pro'; file: InFile; options: ProChoices }
   | { tool: 'clean'; file: InFile; options: CleanChoices }
   | { tool: 'split'; file: InFile; mode: SplitMode }
   | { tool: 'extract'; file: InFile; options: ExtractChoices }
@@ -77,6 +136,10 @@ export interface DeckInfo {
   hidden: number;
   sections: { name: string; slides: number }[];
   kind: string;
+  /** With the `fonts` extra: the suggested fonts and the fonts to choose from. */
+  fonts?: { suggested: FontChoice; options: string[] };
+  /** With the `footer` extra: slides showing each element, and the first footer text. */
+  footer?: { slideNumber: number; footer: number; date: number; footerText: string | null };
 }
 
 export interface PdfSummary {
@@ -88,6 +151,12 @@ export interface PdfSummary {
 
 export type Summary =
   | { tool: 'inspect'; info: DeckInfo }
+  | {
+      tool: 'fix';
+      fixer: 'fontSizes' | 'colours' | 'alignment' | 'stretched' | 'footer';
+      report: FixReport;
+    }
+  | { tool: 'pro'; report: MakeProfessionalReport }
   | { tool: 'clean'; report: CleanReport }
   | { tool: 'split'; slideCount: number; parts: SplitPart[] }
   | { tool: 'extract'; report: ExtractReport }
@@ -108,3 +177,13 @@ export type WorkerResponse =
   | { id: number; type: 'progress'; done: number; total: number; label: string }
   | { id: number; type: 'done'; result: ToolResult }
   | { id: number; type: 'error'; code: string | null; message: string };
+
+/** Messages of the short-lived Find & replace worker (one request per worker). */
+export type FindRequest =
+  | { type: 'find'; bytes: Uint8Array; query: FindQuery }
+  | { type: 'replace'; file: InFile; query: FindQuery; ids: string[]; replacement: string };
+
+export type FindResponse =
+  | { type: 'found'; matches: FindMatch[]; truncated: boolean }
+  | { type: 'replaced'; report: FixReport; replaced: number; download: OutFile }
+  | { type: 'error'; code: string | null; message: string };

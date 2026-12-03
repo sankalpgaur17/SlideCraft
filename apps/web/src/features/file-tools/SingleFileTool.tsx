@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { DropZone } from '@/components/DropZone';
+import { takePendingFile } from '@/lib/pending-file';
 import { useWindowFileDrop } from '@/lib/use-window-file-drop';
 import { createToolClient, EngineError } from './client';
 import type { Progress, ToolClient } from './client';
 import { checkDeck, checkPdf, PDF_ACCEPT, problemFor } from './messages';
 import type { Problem } from './messages';
-import type { DeckInfo, InFile, OutFile, ToolJob, ToolResult } from './protocol';
+import type { DeckInfo, InFile, InspectExtra, OutFile, ToolJob, ToolResult } from './protocol';
 import { Busy, ErrorView } from './ui';
 
 export interface Download {
@@ -94,6 +95,10 @@ interface Props<O> {
   input?: 'deck' | 'pdf';
   /** Read the deck first (slide count, sections) to show with the options. */
   inspect?: boolean;
+  /** Extra facts to read with the deck (fonts, footer). */
+  inspectExtras?: InspectExtra[];
+  /** Start with a file handed over from the home page, if there is one. */
+  takePending?: boolean;
   /** Run as soon as a file is chosen (no options step). */
   autoStart?: boolean;
   initialOptions: O;
@@ -144,7 +149,8 @@ export function SingleFileTool<O>(props: Props<O>) {
         if (latest.current.autoStart) return void (await execute(file, options));
         let info: DeckInfo | null = null;
         if (input === 'deck' && inspect) {
-          const r = await run({ tool: 'inspect', file });
+          const extras = latest.current.inspectExtras;
+          const r = await run({ tool: 'inspect', file, ...(extras ? { extras } : {}) });
           if (r.summary.tool === 'inspect') info = r.summary.info;
         }
         setState({ step: 'ready', file, size: f.size, info, options });
@@ -154,6 +160,13 @@ export function SingleFileTool<O>(props: Props<O>) {
     },
     [execute, input, inspect, release, run],
   );
+
+  const takePending = props.takePending ?? false;
+  useEffect(() => {
+    if (!takePending) return;
+    const f = takePendingFile();
+    if (f) void choose(f);
+  }, [takePending, choose]);
 
   const reset = () => {
     release();

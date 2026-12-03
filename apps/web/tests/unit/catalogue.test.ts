@@ -7,7 +7,8 @@ import {
   SITE_TITLE,
   softwareAppJsonLd,
 } from '@/lib/seo';
-import { TOOL_PAGES } from '@/lib/tool-pages';
+import type { ToolPageContent } from '@/components/ToolPage';
+import { FIX_PAGES, TOOL_PAGES } from '@/lib/tool-pages';
 import { CATEGORIES, LIVE_TOOLS, TOOLS, TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
 
 describe('tool catalogue', () => {
@@ -22,6 +23,8 @@ describe('tool catalogue', () => {
           'Colours & theme',
           'Alignment & spacing',
           'Stretched images',
+          'Slide numbers & footer',
+          'Find & replace',
           '4:3 → 16:9',
           'Apply company template',
           'Fix Canva/Google exports',
@@ -54,9 +57,16 @@ describe('tool catalogue', () => {
     }
   });
 
-  it('has Fix fonts and the seven step-5 tools live, each at its own page', () => {
+  it('has the Fix & polish tools and the step-5 tools live, each at its own page', () => {
     expect(LIVE_TOOLS.map((t) => t.slug)).toEqual([
+      'make-it-professional',
       'fix-fonts',
+      'font-sizes',
+      'colours-and-theme',
+      'alignment-and-spacing',
+      'stretched-images',
+      'slide-numbers-and-footer',
+      'find-and-replace',
       'quality-scan',
       'compress',
       'merge',
@@ -65,12 +75,13 @@ describe('tool catalogue', () => {
       'pdf-to-ppt',
       'extract',
     ]);
-    expect(toolHref(LIVE_TOOLS[0]!)).toBe('/tools/fix-fonts');
+    expect(toolHref(LIVE_TOOLS[1]!)).toBe('/tools/fix-fonts');
   });
 
   it('has a page with copy for every live file tool', () => {
+    const pages: Record<string, ToolPageContent> = { ...TOOL_PAGES, ...FIX_PAGES };
     for (const t of LIVE_TOOLS.filter((x) => x.slug !== 'fix-fonts')) {
-      const c = TOOL_PAGES[t.slug as keyof typeof TOOL_PAGES];
+      const c = pages[t.slug]!;
       expect(c.path).toBe(toolHref(t));
       expect(c.faq).toHaveLength(5);
       expect(c.steps.length).toBeGreaterThanOrEqual(3);

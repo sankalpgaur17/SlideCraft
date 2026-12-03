@@ -44,6 +44,53 @@ export const FLOWS: Record<string, (page: Page) => Promise<void>> = {
     await upload(page, DECKS.rich());
     await expect(page.getByTestId('score-card')).toBeVisible();
   },
+  'make-it-professional': async (page) => {
+    await page.goto('/tools/make-it-professional');
+    await upload(page, DECKS.messy());
+    await page.getByRole('button', { name: 'Make it professional' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Your deck looks more professional');
+  },
+  'font-sizes': async (page) => {
+    await page.goto('/tools/font-sizes');
+    await upload(page, DECKS.messy());
+    await page.getByRole('button', { name: 'Fix font sizes' }).click();
+    await expect(page.getByTestId('result-title')).toContainText('Sizes fixed in');
+  },
+  'colours-and-theme': async (page) => {
+    await page.goto('/tools/colours-and-theme');
+    await upload(page, DECKS.messy());
+    await page.getByRole('button', { name: 'Fix colours' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('1 colour fixed');
+  },
+  'alignment-and-spacing': async (page) => {
+    await page.goto('/tools/alignment-and-spacing');
+    await upload(page, DECKS.messy());
+    await page.getByRole('button', { name: 'Fix alignment' }).click();
+    await expect(page.getByTestId('result-title')).toContainText('lined up');
+  },
+  'stretched-images': async (page) => {
+    await page.goto('/tools/stretched-images');
+    await upload(page, DECKS.messy());
+    await page.getByRole('button', { name: 'Fix stretched images' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('1 picture restored');
+  },
+  'slide-numbers-and-footer': async (page) => {
+    await page.goto('/tools/slide-numbers-and-footer');
+    await upload(page, DECKS.messy());
+    await expect(page.getByText('Now on 1 of 3 slides.').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Update slides' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('2 changes made');
+  },
+  'find-and-replace': async (page) => {
+    await page.goto('/tools/find-and-replace');
+    await upload(page, DECKS.mixed());
+    await page.getByLabel('Find', { exact: true }).fill('alpha');
+    await page.getByLabel('Replace with').fill('omega');
+    await page.getByRole('button', { name: 'Find matches' }).click();
+    await expect(page.getByTestId('preview-title')).toHaveText('20 matches');
+    await page.getByRole('button', { name: 'Replace 20 matches' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Replaced 20 matches');
+  },
   'pdf-to-ppt': async (page) => {
     await page.goto('/tools/pdf-to-ppt');
     await upload(page, DECKS.pdf());
