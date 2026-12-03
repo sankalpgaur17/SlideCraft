@@ -29,3 +29,44 @@ Final whole-branch review found 12 items (2 blockers); all fixed on `claude/laug
 - Patterns that do not compile with the `u` flag fail with `INVALID_PATTERN` (no ASCII fallback).
 - Colours: text on an unknown backdrop is left for review; a fill mapping is skipped if any text
   over it would drop below AA.
+
+# Step 7 — follow-ups and gaps (chunks A and B)
+
+## Chunk A (4:3 ↔ 16:9, Fix Canva/Google exports)
+
+- `Deck.slideSize` is read at load; inside one edit session it keeps the old value after
+  `setSlideSize` (the op reads `p:sldSz` itself).
+- Layout/master shapes are still not compared by the verifier; the master/layout refit is covered
+  by unit tests only.
+- Connectors attached to stretched shapes may keep stale flips (bounds explicit, flips not re-derived).
+- Background pictures stretch with the slide (reported, not fixed).
+- Box merge and title promotion only for top-level, unrotated text boxes; word boxes on one line
+  are only reported. `moveShapeToPlaceholder` not built (template tool held back).
+- Decisions: PowerPoint default target sizes; "re-centred" = moved by half the size change; shapes
+  never shrink 16:9 → 4:3 (wide content may go off-slide and is listed).
+
+## Chunk B (Accessibility, Brand compliance, Spelling & consistency)
+
+- Accessibility: reading order is a heuristic (title not first in z-order, or an object read
+  before one directly above it); no reorder op, report only. Alt text and decorative marking are
+  report only (AI alt text later). Latin text without a language gets the deck's most common
+  Latin language (else en-US) — a French text in an English deck would be tagged English; Devanagari
+  → hi-IN (Marathi/Nepali indistinguishable by script). Mixed-script runs are left for review.
+  Header flag only when every first-row cell's fill and run look stay identical.
+- Brand compliance: the logo is matched by exact file content (FNV-1a hash); a re-encoded or
+  resized logo counts as missing. Theme colours checked: dk1/lt1/dk2/lt2 + accents (neutrals
+  allowed by default). Only explicit (non-theme) run/fill/line colours are checked per slide;
+  pictures and charts ignored. Fonts compared by effective Latin/script font name. Custom slide
+  sizes in a stored kit show as "Any size" in the form. Kit lives in localStorage only.
+- Spelling: no dictionary for en-IN (en-GB used) or Hindi (later; none licence-clean ≤ 5 MB on
+  npm). Words capitalised mid-sentence, all-caps words and words with inner capitals are never
+  spell-checked (names, acronyms, products). Only English (or no-language) paragraphs; notes always
+  treated as English. Number/currency/date formats and bullet punctuation are report only (numbers
+  are never rewritten). Mixed-spelling pairs come from suffix rules (our/or, ise/ize, yse/yze,
+  tre/ter, ogue/og, ence/ense, ll/l, grey/gray) and need both forms in the deck; licence/license
+  (noun/verb in British English) can be a false positive. Spelling capped at 150 unknown words;
+  nspell suggestions re-ranked by edit distance (no frequency data). Dictionary cached in the worker
+  and by the browser HTTP cache (no Cache Storage / offline install).
+- Decisions I made: brand report downloads as Markdown; accessibility downloads a deck only when a
+  safe fix was made; spelling applies one item per click and re-checks the whole deck after each;
+  default English is Indian English.

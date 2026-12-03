@@ -1,7 +1,7 @@
 import { loadDeck, openPackage } from '@slidecraft/pptx-core';
 import type { Deck, Shape } from '@slidecraft/pptx-core';
 import { ToolError, ToolErrorCode } from '../errors.js';
-import { clip, flatShapes, shapeLabel } from '../fixers/common.js';
+import { flatShapes, shapeLabel } from '../fixers/common.js';
 import { findInDeck, locations, replaceMatches } from '../fixers/find-replace.js';
 import type { FindQuery, FindScope, Location, ReplaceResult } from '../fixers/find-replace.js';
 
@@ -404,7 +404,7 @@ class SpellChecker {
         'spelling',
         w,
         ts.map((t) => t.loc.slide),
-        `“${clip(w, 40)}” is not in the dictionary${notes ? ' (in the speaker notes)' : ''}${suggestions.length ? '' : '; no suggestions'}`,
+        `Not in the dictionary${notes ? ' (in the speaker notes)' : ''}${suggestions.length ? '' : '; no suggestions'}`,
         suggestions,
         this.wordQuery(w),
       );
