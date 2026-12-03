@@ -155,6 +155,77 @@ test.describe('fix & polish tools', () => {
     expect(offending()).toEqual([]);
   });
 
+  test('4:3 → 16:9: widescreen chosen for a 4:3 deck, shapes re-centred, verified output', async ({
+    page,
+  }) => {
+    const offending = watchRequests(page);
+    await FLOWS['4-3-to-16-9']!(page);
+    await expect(page.getByTestId('group-fixed')).toContainText('Slide size changed to 16:9');
+    await page.getByTestId('group-unsure').locator('summary').click();
+    await expect(page.getByTestId('group-unsure')).toContainText('background picture stretches');
+    const out = await download(page);
+    expect(out.name).toBe('Old deck-16x9.pptx');
+    const deck = loadDeck(checkDeck(out.bytes));
+    expect(deck.slideSize).toEqual({ cx: 12192000, cy: 6858000 });
+    expect(deck.resolveShape('s1-4').bounds.value!.x).toBe(500000 + 1524000);
+    expect(deck.resolveShape('s1-5').bounds.value!.cx).toBe(12192000);
+    expect(offending()).toEqual([]);
+  });
+
+  test('4:3 → 16:9: a widescreen deck goes back to 4:3; choosing its own shape changes nothing', async ({
+    page,
+  }) => {
+    await page.goto('/tools/4-3-to-16-9');
+    await upload(page, DECKS.messy());
+    await expect(page.getByLabel('Standard 4:3')).toBeChecked();
+    await page.getByLabel('Widescreen 16:9').check();
+    await expect(page.getByTestId('slide-size-hint')).toHaveText(
+      'Your slides already have this size, so nothing will change.',
+    );
+    await page.getByLabel('Standard 4:3').check();
+    await page.getByRole('button', { name: 'Change to 4:3' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Slide size changed');
+    const out = await download(page);
+    expect(out.name).toBe('Pitch-4x3.pptx');
+    expect(loadDeck(checkDeck(out.bytes)).slideSize).toEqual({ cx: 9144000, cy: 6858000 });
+  });
+
+  test('Fix Canva/Google exports: lines merged, font names split, titles set, fonts handed on', async ({
+    page,
+  }) => {
+    const offending = watchRequests(page);
+    await FLOWS['fix-canva-google-exports']!(page);
+    const fixed = page.getByTestId('group-fixed');
+    await expect(fixed).toContainText('Montserrat Bold → Montserrat, bold');
+    await expect(fixed).toContainText('3 text boxes (one per line) merged into one');
+    await expect(fixed).toContainText('Now the slide title');
+    await page.getByTestId('group-unsure').locator('summary').click();
+    await expect(page.getByTestId('group-unsure')).toContainText('split into tiles');
+    await expect(page.getByTestId('fonts-handoff')).toContainText('Poppins SemiBold');
+    const out = await download(page);
+    expect(out.name).toBe('Canva design-fixed.pptx');
+    const deck = loadDeck(checkDeck(out.bytes));
+    expect(deck.getShape('s1-2').placeholder?.type).toBe('title');
+    expect(deck.getShape('s1-3').paragraphs).toHaveLength(3);
+    expect(deck.resolveRun('s1-2/p0/r0').fonts.latin.value).toBe('Montserrat');
+    expect(offending()).toEqual([]);
+    await page.getByRole('link', { name: 'Open Fix fonts' }).click();
+    await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
+  });
+
+  test('Fix Canva/Google exports: repairs can be switched off', async ({ page }) => {
+    await page.goto('/tools/fix-canva-google-exports');
+    await upload(page, DECKS.canva());
+    for (const label of ['Font names', 'Text split into lines', 'Missing slide titles'])
+      await page.getByLabel(label).uncheck();
+    await expect(page.getByRole('button', { name: 'Fix export problems' })).toBeDisabled();
+    await page.getByLabel('Font names').check();
+    await page.getByRole('button', { name: 'Fix export problems' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('1 export problem fixed');
+    const deck = loadDeck(checkDeck((await download(page)).bytes));
+    expect(deck.getShape('s1-2').placeholder).toBeNull();
+  });
+
   test('Find & replace: preview, untick, replace; numbers are protected', async ({ page }) => {
     const offending = watchRequests(page);
     await page.goto('/tools/find-and-replace');

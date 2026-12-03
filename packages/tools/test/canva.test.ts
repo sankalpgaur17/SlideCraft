@@ -120,7 +120,7 @@ describe('fixCanvaExport', () => {
 
   it('never changes the input and does nothing when everything is switched off', () => {
     const copy = buildCanvaDeck();
-    expect(input).toEqual(copy);
+    expect(Buffer.from(input).equals(Buffer.from(copy))).toBe(true);
     const none = fixCanvaExport(input, { fontNames: false, mergeLines: false, titles: false });
     expect(none.changes).toEqual([]);
   });

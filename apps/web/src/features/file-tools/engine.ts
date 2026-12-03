@@ -1,7 +1,10 @@
 import { createPictureDeck, loadDeck, openPackage } from '@slidecraft/pptx-core';
 import {
   analyseFooter,
+  aspectOf,
   cleanFile,
+  convertSlideSize,
+  fixCanvaExport,
   compressDeck,
   extractContent,
   fixAlignment,
@@ -23,6 +26,7 @@ import { PDF_MAX_PAGES_LOW_MEMORY } from './device';
 import type {
   ColourChoices,
   DeckInfo,
+  FixerName,
   FooterChoices,
   InFile,
   OutFile,
@@ -184,10 +188,23 @@ const colourOptions = (c: ColourChoices) => ({
   ...(c.palette === 'keep' ? {} : { palette: c.palette }),
 });
 
-type Fixer = 'fontSizes' | 'colours' | 'alignment' | 'stretched' | 'footer';
-const fixed = (fixer: Fixer, file: InFile, r: FixResult): ToolResult => ({
-  summary: { tool: 'fix', fixer, report: r.report },
-  ...single({ name: outName(file.name, 'fixed'), mime: PPTX_MIME, bytes: r.bytes }),
+const fixed = (
+  fixer: FixerName,
+  file: InFile,
+  r: FixResult,
+  extra: { suffix?: string; offThemeFonts?: string[] } = {},
+): ToolResult => ({
+  summary: {
+    tool: 'fix',
+    fixer,
+    report: r.report,
+    ...(extra.offThemeFonts ? { offThemeFonts: extra.offThemeFonts } : {}),
+  },
+  ...single({
+    name: outName(file.name, extra.suffix ?? 'fixed'),
+    mime: PPTX_MIME,
+    bytes: r.bytes,
+  }),
 });
 
 const single = (out: OutFile): Pick<ToolResult, 'download' | 'files'> => ({
@@ -238,6 +255,8 @@ export async function runJob(
           footerText: f.slides.find((x) => x.footer)?.footer ?? null,
         };
       }
+      if (job.extras?.includes('slideSize'))
+        info.slideSize = { ...deck.slideSize, aspect: aspectOf(deck.slideSize) };
       return { summary: { tool: 'inspect', info }, download: null, files: [] };
     }
     case 'fontSizes': {
@@ -274,6 +293,14 @@ export async function runJob(
       );
     case 'footer':
       return fixed('footer', job.file, fixFooter(job.file.bytes, footerOptions(job.options)));
+    case 'slideSize':
+      return fixed('slideSize', job.file, convertSlideSize(job.file.bytes, job.options), {
+        suffix: job.options.to === '16:9' ? '16x9' : '4x3',
+      });
+    case 'canva': {
+      const r = fixCanvaExport(job.file.bytes, job.options);
+      return fixed('canva', job.file, r, { offThemeFonts: r.offThemeFonts });
+    }
     case 'pro': {
       const { steps, heading, body } = job.options;
       const fonts = { ...(heading ? { heading } : {}), ...(body ? { body } : {}) };

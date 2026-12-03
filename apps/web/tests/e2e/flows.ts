@@ -81,6 +81,20 @@ export const FLOWS: Record<string, (page: Page) => Promise<void>> = {
     await page.getByRole('button', { name: 'Update slides' }).click();
     await expect(page.getByTestId('result-title')).toHaveText('2 changes made');
   },
+  '4-3-to-16-9': async (page) => {
+    await page.goto('/tools/4-3-to-16-9');
+    await upload(page, DECKS.old43());
+    await expect(page.getByText('Your slides are 4:3 (10 × 7.5 in).')).toBeVisible();
+    await expect(page.getByLabel('Widescreen 16:9')).toBeChecked();
+    await page.getByRole('button', { name: 'Change to 16:9' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Slide size changed');
+  },
+  'fix-canva-google-exports': async (page) => {
+    await page.goto('/tools/fix-canva-google-exports');
+    await upload(page, DECKS.canva());
+    await page.getByRole('button', { name: 'Fix export problems' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('3 export problems fixed');
+  },
   'find-and-replace': async (page) => {
     await page.goto('/tools/find-and-replace');
     await upload(page, DECKS.mixed());

@@ -9,6 +9,8 @@ import {
   buildRichDeck,
 } from '../../../../packages/pptx-core/test/helpers/structure-decks';
 import { buildMessyDeck } from '../../../../packages/tools/test/helpers/messy-deck';
+import { buildCanvaDeck } from '../../../../packages/tools/test/helpers/canva-deck';
+import { deck43 } from '../../../../packages/tools/test/helpers/slide-size-deck';
 import { box, bytesOf as deckBytes, para, run } from '../../../../packages/tools/test/helpers';
 import { mixedDeck, pptxgenDeck } from '../unit/decks';
 import { PPTX_MIME } from './helpers';
@@ -45,6 +47,8 @@ export const DECKS = {
   pptxgen: async () => pptx('Beta.pptx', await pptxgenDeck()),
   small: () => pptx('Gamma.pptx', buildNumberedDeck(3)),
   messy: () => pptx('Pitch.pptx', buildMessyDeck()),
+  old43: () => pptx('Old deck.pptx', deck43()),
+  canva: () => pptx('Canva design.pptx', buildCanvaDeck()),
   /** Slide text where `(a+)+$` backtracks for a very long time. */
   catastrophic: () =>
     pptx(

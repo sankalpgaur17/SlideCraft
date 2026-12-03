@@ -1,4 +1,5 @@
 import type {
+  SlideAspect,
   FindMatch,
   FindQuery,
   FixReport,
@@ -101,6 +102,16 @@ export interface FooterChoices {
   skipTitleSlides: boolean;
 }
 
+export interface SlideSizeChoices {
+  to: SlideAspect;
+}
+
+export interface CanvaChoices {
+  fontNames: boolean;
+  mergeLines: boolean;
+  titles: boolean;
+}
+
 export interface ProChoices {
   steps: Record<ProStep, boolean>;
   /** Heading/body fonts; empty strings use the suggestion. */
@@ -109,7 +120,7 @@ export interface ProChoices {
 }
 
 /** Extra facts the options of some tools show. */
-export type InspectExtra = 'fonts' | 'footer';
+export type InspectExtra = 'fonts' | 'footer' | 'slideSize';
 
 export type ToolJob =
   | { tool: 'inspect'; file: InFile; extras?: InspectExtra[] }
@@ -118,6 +129,8 @@ export type ToolJob =
   | { tool: 'alignment'; file: InFile; options: AlignmentChoices }
   | { tool: 'stretched'; file: InFile; options: StretchChoices }
   | { tool: 'footer'; file: InFile; options: FooterChoices }
+  | { tool: 'slideSize'; file: InFile; options: SlideSizeChoices }
+  | { tool: 'canva'; file: InFile; options: CanvaChoices }
   | { tool: 'pro'; file: InFile; options: ProChoices }
   | { tool: 'clean'; file: InFile; options: CleanChoices }
   | { tool: 'split'; file: InFile; mode: SplitMode }
@@ -140,6 +153,8 @@ export interface DeckInfo {
   fonts?: { suggested: FontChoice; options: string[] };
   /** With the `footer` extra: slides showing each element, and the first footer text. */
   footer?: { slideNumber: number; footer: number; date: number; footerText: string | null };
+  /** With the `slideSize` extra: the slide size (EMU) and its shape. */
+  slideSize?: { cx: number; cy: number; aspect: SlideAspect | 'other' };
 }
 
 export interface PdfSummary {
@@ -149,12 +164,17 @@ export interface PdfSummary {
   ppi: number;
 }
 
+export type FixerName =
+  'fontSizes' | 'colours' | 'alignment' | 'stretched' | 'footer' | 'slideSize' | 'canva';
+
 export type Summary =
   | { tool: 'inspect'; info: DeckInfo }
   | {
       tool: 'fix';
-      fixer: 'fontSizes' | 'colours' | 'alignment' | 'stretched' | 'footer';
+      fixer: FixerName;
       report: FixReport;
+      /** Fix Canva/Google exports: fonts outside the theme (handed to Fix fonts). */
+      offThemeFonts?: string[];
     }
   | { tool: 'pro'; report: MakeProfessionalReport }
   | { tool: 'clean'; report: CleanReport }

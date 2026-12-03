@@ -415,4 +415,62 @@ export const FIX_PAGES = {
       FREE('Find & replace'),
     ],
   },
+  '4-3-to-16-9': {
+    title: 'Change PowerPoint from 4:3 to 16:9',
+    description:
+      'Turn an old 4:3 PowerPoint into widescreen 16:9 (or back) without stretched pictures: layouts are refitted and shapes re-centred. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/4-3-to-16-9',
+    lead: 'Widescreen without squashed or stretched slides — and back to 4:3 when you need it.',
+    howTitle: 'How to change a PowerPoint to 16:9',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Pick Widescreen 16:9 or Standard 4:3 — the other shape from your deck is chosen for you.',
+      'Press Change, check what moved, and download your deck.',
+    ],
+    faq: [
+      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'Will my pictures get stretched?',
+        a: 'No. Pictures, charts, tables and logos keep their proportions and are re-centred. Only title and text placeholders and full-width bars stretch to the new shape.',
+      },
+      {
+        q: 'What happens to my layouts and master slides?',
+        a: 'They are refitted too, so new slides you add later already have the new shape and the placeholders sit in the right place.',
+      },
+      {
+        q: 'What if something ends up off the slide?',
+        a: 'Going from 16:9 to 4:3 can push wide content past the edges. Those shapes are listed under “Left for review” so you can move them; a background picture that stretches is listed as well.',
+      },
+      FREE('4:3 → 16:9'),
+    ],
+  },
+  'fix-canva-google-exports': {
+    title: 'Fix PowerPoint exports from Canva and Google Slides',
+    description:
+      'Repair decks exported from Canva or Google Slides: text split into one box per line, font names like “Montserrat Bold” and missing slide titles. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/fix-canva-google-exports',
+    lead: 'Editable text, working font names and real slide titles — without changing how the slides look.',
+    howTitle: 'How to fix a Canva or Google Slides export',
+    steps: [
+      'Drop the .pptx you exported from Canva or Google Slides above.',
+      'Keep the three repairs ticked, or untick the ones you do not want.',
+      'Press Fix export problems, check the list, and download your deck.',
+    ],
+    faq: [
+      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'Why is my exported text one box per line?',
+        a: 'Canva and some exporters place every line in its own text box. Lines with the same left edge and style are merged back into one box with paragraphs, so you can edit and reflow the text.',
+      },
+      {
+        q: 'What is wrong with “Montserrat Bold”?',
+        a: 'Exports often write the style into the font name. PowerPoint then looks for a font called “Montserrat Bold” and falls back to another font if it cannot find it. The name becomes Montserrat with bold switched on.',
+      },
+      {
+        q: 'Will my slides look different?',
+        a: 'No. Each repair is kept only when the text looks exactly as before; anything else is listed for you. Pictures split into tiles are listed too — they are never cut or joined.',
+      },
+      FREE('Fix Canva/Google exports'),
+    ],
+  },
 } as const satisfies Record<string, ToolPageContent>;

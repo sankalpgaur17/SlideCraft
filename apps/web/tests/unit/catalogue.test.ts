@@ -67,6 +67,8 @@ describe('tool catalogue', () => {
       'stretched-images',
       'slide-numbers-and-footer',
       'find-and-replace',
+      '4-3-to-16-9',
+      'fix-canva-google-exports',
       'quality-scan',
       'compress',
       'merge',
