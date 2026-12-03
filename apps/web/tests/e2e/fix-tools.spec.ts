@@ -39,8 +39,9 @@ test.describe('fix & polish tools', () => {
     await expect(page.getByTestId('fixed-stretchedImages')).toContainText(
       'original proportions restored',
     );
-    await expect(page.getByTestId('fixed-offSlide')).toContainText('moved back inside');
+    await expect(page.getByTestId('fixed-offSlide')).toHaveCount(0);
     await page.getByTestId('group-unsure').locator('summary').click();
+    await expect(page.getByTestId('unsure-offSlide')).toContainText('outside the slide');
     await expect(page.getByTestId('unsure-offSlide')).toContainText('overlap');
     const out = await download(page);
     expect(out.name).toBe('Pitch-professional.pptx');

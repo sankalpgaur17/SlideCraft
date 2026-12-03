@@ -142,7 +142,7 @@ export type {
 export { analyseEmptyPlaceholders, fixEmptyPlaceholders } from './fixers/empty-placeholders.js';
 export type { EmptyPlaceholderInfo } from './fixers/empty-placeholders.js';
 export { analyseOffSlide, fixOffSlide, OVERLAP_SHARE } from './fixers/off-slide.js';
-export type { OffSlideAnalysis, OffSlideMove } from './fixers/off-slide.js';
+export type { OffSlideAnalysis, OffSlideShape } from './fixers/off-slide.js';
 export {
   makeProfessional,
   PRO_STEP_LABELS,

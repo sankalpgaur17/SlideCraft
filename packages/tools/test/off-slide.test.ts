@@ -41,46 +41,45 @@ function deckBytes(): Uint8Array {
   return buildDeck({ slides: [{ xml: s1 }] });
 }
 
-describe('off-slide nudges', () => {
-  it('moves only shapes fully outside the slide and reports overlaps', () => {
+describe('shapes off the slide', () => {
+  it('lists shapes fully outside the slide for review, never moves them, reports overlaps', () => {
     const a = analyseOffSlide(reopen(deckBytes()));
-    expect(a.moves.map((m) => [m.shapeId, m.to.x, m.to.y])).toEqual([
-      ['s1-10', W - 2000000, 1000000],
-      ['s1-11', 1000000, 0],
-      ['s1-17', W - 2000000, H - 500000],
-    ]);
+    expect(a.outside.map((m) => m.shapeId)).toEqual(['s1-10', 's1-11', 's1-17']);
+    expect(a.outside[0]!.bounds).toMatchObject({ x: W + 100000, y: 1000000 });
     expect(a.kept.map((k) => [k.shapeId, k.reason])).toEqual([
       ['s1-13', 'rotated'],
       ['s1-14', 'locked'],
       ['s1-15', 'animated'],
       ['s1-16', 'connector'],
     ]);
-    // the moved box now covers part of the half-off one: reported for review
-    expect(a.overlaps.map((o) => [o.a, o.b])).toEqual([
-      ['s1-10', 's1-12'],
-      ['s1-18', 's1-19'],
-    ]);
+    // overlaps are checked where the shapes are; the half-off box overlaps nothing
+    expect(a.overlaps.map((o) => [o.a, o.b])).toEqual([['s1-18', 's1-19']]);
   });
 
-  it('fixes, verifies, leaves the input alone and is idempotent', () => {
+  it('changes nothing, leaves the input alone and lists the decisions', () => {
     const input = deckBytes();
     const copy = input.slice();
     const r = fixOffSlide(input);
     expect(input).toEqual(copy);
     expect(r.verify.ok).toBe(true);
-    expect(r.report.fixed.map((f) => f.id)).toEqual(['s1-10', 's1-11', 's1-17']);
-    expect(r.report.unsure.map((u) => u.reason)).toEqual(['overlap', 'overlap']);
+    expect(r.changes).toEqual([]);
+    expect(r.report.fixed).toEqual([]);
+    expect(r.report.unsure.map((u) => [u.id, u.reason])).toEqual([
+      ['s1-10', 'offSlide'],
+      ['s1-11', 'offSlide'],
+      ['s1-17', 'offSlide'],
+      ['s1-18', 'overlap'],
+    ]);
+    expect(r.report.unsure[0]!.detail).toMatch(/outside the slide/);
     const deck = reopen(r.bytes);
-    expect(deck.resolveShape('s1-11').bounds.value).toMatchObject({ x: 1000000, y: 0 });
-    expect(deck.resolveShape('s1-12').bounds.value).toMatchObject({ x: W - 1000000 });
-    const again = fixOffSlide(r.bytes);
-    expect(again.changes).toEqual([]);
+    expect(deck.resolveShape('s1-10').bounds.value).toMatchObject({ x: W + 100000 });
+    expect(deck.resolveShape('s1-11').bounds.value).toMatchObject({ x: 1000000, y: -900000 });
   });
 
-  it('a shape bigger than the slide goes to the top-left corner', () => {
+  it('a shape bigger than the slide but overlapping it is not outside', () => {
     const big = buildDeck({
-      slides: [{ xml: sld(shapeAt(10, { x: W + 5, y: 0, cx: W * 2, cy: H * 2 })) }],
+      slides: [{ xml: sld(shapeAt(10, { x: -5, y: 0, cx: W * 2, cy: H * 2 })) }],
     });
-    expect(analyseOffSlide(reopen(big)).moves[0]!.to).toMatchObject({ x: 0, y: 0 });
+    expect(analyseOffSlide(reopen(big)).outside).toEqual([]);
   });
 });

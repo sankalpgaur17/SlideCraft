@@ -1,29 +1,22 @@
 import { beginEdit, loadDeck, openPackage } from '@slidecraft/pptx-core';
-import type { Bounds, Deck, Operation, Shape } from '@slidecraft/pptx-core';
-import {
-  animatedShapeIds,
-  clip,
-  emptyReport,
-  finish,
-  inches,
-  partSet,
-  shapeLabel,
-} from './common.js';
+import type { Bounds, Deck, Shape } from '@slidecraft/pptx-core';
+import { animatedShapeIds, clip, emptyReport, finish, shapeLabel } from './common.js';
 import type { FixReport, FixResult } from './common.js';
 
-export interface OffSlideMove {
+/** A shape lying fully outside the slide, left where it is for the user to decide. */
+export interface OffSlideShape {
   shapeId: string;
   slide: number;
   name: string;
-  from: Bounds;
-  to: Bounds;
+  bounds: Bounds;
 }
 
 export interface OffSlideAnalysis {
-  moves: OffSlideMove[];
-  /** Off-slide shapes left where they are: `connector`, `rotated`, `locked`, `animated`. */
+  /** Fully outside the slide: never moved (parking shapes off the slide is often deliberate). */
+  outside: OffSlideShape[];
+  /** Off-slide shapes with a clear reason to be there: `connector`, `rotated`, `locked`, `animated`. */
   kept: Array<{ shapeId: string; slide: number; name: string; reason: string }>;
-  /** Pairs of text shapes that overlap after the moves (reported, never moved). */
+  /** Pairs of text shapes on the slide that overlap (reported, never moved). */
   overlaps: Array<{ a: string; b: string; slide: number; names: [string, string]; share: number }>;
 }
 
@@ -34,24 +27,17 @@ const FOOTERS = new Set(['dt', 'ftr', 'sldNum', 'hdr']);
 const fullyOutside = (b: Bounds, W: number, H: number): boolean =>
   b.x >= W || b.y >= H || b.x + b.cx <= 0 || b.y + b.cy <= 0;
 
-/** The nearest position that puts the box inside the slide (top-left aligned when it is bigger). */
-const inside = (b: Bounds, W: number, H: number): Bounds => ({
-  ...b,
-  x: Math.max(0, Math.min(b.x, W - b.cx)),
-  y: Math.max(0, Math.min(b.y, H - b.cy)),
-});
-
 const hasText = (s: Shape): boolean =>
   s.paragraphs.some((p) => p.runs.some((r) => r.text.trim() !== ''));
 
 /**
- * Top-level shapes that lie fully outside the slide (moved back inside, keeping their size)
- * and text shapes that overlap (reported only). Hidden shapes are ignored; connectors, rotated,
- * locked and animated shapes (often parked off the slide on purpose) are kept.
+ * Top-level shapes that lie fully outside the slide (listed for review, never moved) and text
+ * shapes on the slide that overlap (reported only). Hidden shapes are ignored; connectors,
+ * rotated, locked and animated shapes off the slide are listed as kept.
  */
 export function analyseOffSlide(deck: Deck): OffSlideAnalysis {
   const { cx: W, cy: H } = deck.slideSize;
-  const out: OffSlideAnalysis = { moves: [], kept: [], overlaps: [] };
+  const out: OffSlideAnalysis = { outside: [], kept: [], overlaps: [] };
   for (const slide of deck.slides) {
     let animated: Set<number> | null = null;
     const texty: Array<{ s: Shape; b: Bounds }> = [];
@@ -62,7 +48,7 @@ export function analyseOffSlide(deck: Deck): OffSlideAnalysis {
       if (!b) continue;
       const isText =
         s.kind === 'shape' && hasText(s) && !(s.placeholder && FOOTERS.has(s.placeholder.type));
-      // overlaps only matter on the slide: compared at the shapes' final positions
+      // overlaps only matter on the slide
       if (!fullyOutside(b, W, H)) {
         if (isText) texty.push({ s, b });
         continue;
@@ -80,11 +66,7 @@ export function analyseOffSlide(deck: Deck): OffSlideAnalysis {
                 ? 'animated'
                 : null;
       if (keep) out.kept.push({ ...base, reason: keep });
-      else {
-        const to = inside(b, W, H);
-        out.moves.push({ ...base, from: b, to });
-        if (isText) texty.push({ s, b: to });
-      }
+      else out.outside.push({ ...base, bounds: b });
     }
     for (let i = 0; i < texty.length; i++)
       for (let j = i + 1; j < texty.length; j++) {
@@ -116,13 +98,15 @@ const KEPT: Record<string, string> = {
 
 function reportOf(a: OffSlideAnalysis): FixReport {
   const report = emptyReport();
-  for (const m of a.moves)
-    report.fixed.push({
+  for (const m of a.outside)
+    report.unsure.push({
       id: m.shapeId,
       slide: m.slide,
       text: m.name,
-      reason: 'movedInside',
-      detail: `Was fully outside the slide; moved back inside (${inches(m.to.x)}, ${inches(m.to.y)})`,
+      reason: 'offSlide',
+      detail:
+        'This shape lies outside the slide, so it doesn’t show in the slideshow. Move it back if it should be seen — it may be parked there on purpose.',
+      signals: { xEmu: m.bounds.x, yEmu: m.bounds.y },
     });
   for (const k of a.kept)
     report.kept.push({
@@ -145,26 +129,13 @@ function reportOf(a: OffSlideAnalysis): FixReport {
 }
 
 /**
- * Off-slide nudges: moves shapes that lie fully outside the slide back inside (same size) and
- * reports overlapping text boxes for review. Never mutates `input`; verified (only the moved
- * shapes' positions change).
+ * Shapes off the slide: lists shapes that lie fully outside the slide and overlapping text
+ * boxes under "Left for review" and changes nothing (parking shapes off the slide is often
+ * deliberate, so the user decides). Never mutates `input`; the output is verified unchanged.
  */
 export function fixOffSlide(input: Uint8Array): FixResult {
   const deck = loadDeck(openPackage(input));
-  const analysis = analyseOffSlide(deck);
-  const ops: Operation[] = analysis.moves.map((m) => ({
-    op: 'setShapeBounds',
-    id: m.shapeId,
-    x: m.to.x,
-    y: m.to.y,
-  }));
-  const expectedBounds = new Map(analysis.moves.map((m) => [m.shapeId, { x: m.to.x, y: m.to.y }]));
-  const edit = beginEdit(deck);
-  const report = reportOf(analysis);
-  if (ops.length) for (const r of edit.apply(ops)) report.notes.push(...r.notes);
-  const done = finish(input, edit, {
-    allowedParts: partSet(deck.slides.map((s) => s.partName)),
-    expectedBounds,
-  });
+  const report = reportOf(analyseOffSlide(deck));
+  const done = finish(input, beginEdit(deck), { allowedParts: () => false });
   return { ...done, report };
 }

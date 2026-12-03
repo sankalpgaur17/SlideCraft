@@ -237,7 +237,7 @@ export const FIX_PAGES = {
       { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
       {
         q: 'What does it fix?',
-        a: 'In order: fonts, font sizes, colours (moved to your theme), alignment and spacing, stretched pictures, empty placeholders, shapes lying off the slide, and slide numbers (only if some slides already have them).',
+        a: 'In order: fonts, font sizes, colours (moved to your theme), alignment and spacing, stretched pictures, empty placeholders, and slide numbers (only if some slides already have them). Shapes lying outside the slide and overlapping text boxes are listed for you to decide — they are never moved, because a shape parked off the slide is often there on purpose.',
       },
       SAFE,
       {

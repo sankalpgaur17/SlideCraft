@@ -22,7 +22,7 @@ const HINTS: Record<ProStep, string> = {
   alignment: 'Nearly lined-up edges snapped; even gaps in rows and columns.',
   stretchedImages: 'Squashed or stretched pictures get their proportions back.',
   emptyPlaceholders: 'Empty “Click to add text” boxes removed (titles kept).',
-  offSlide: 'Shapes lying fully outside the slide moved back in; overlaps listed.',
+  offSlide: 'Shapes lying outside the slide and overlapping text listed for you to decide.',
   slideNumbers: 'Slide numbers on every slide — only if some slides already have them.',
 };
 

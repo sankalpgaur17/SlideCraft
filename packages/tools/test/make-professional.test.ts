@@ -36,8 +36,11 @@ describe('make it professional', { timeout: 60_000 }, () => {
     expect(reasons('alignment')).toEqual(expect.arrayContaining(['s2-5:moved', 's2-6:moved']));
     expect(reasons('stretchedImages')).toEqual(['s3-4:aspectRestored']);
     expect(reasons('emptyPlaceholders')).toEqual(['s2-3:removed']);
-    expect(reasons('offSlide')).toEqual(['s2-7:movedInside']);
-    expect(step('offSlide').unsure.map((u) => u.reason)).toEqual(['overlap']);
+    expect(reasons('offSlide')).toEqual([]);
+    expect(step('offSlide').unsure.map((u) => `${u.id}:${u.reason}`)).toEqual([
+      's2-7:offSlide',
+      expect.stringMatching(/:overlap$/),
+    ]);
     expect(reasons('slideNumbers')).toEqual(['slide:2:added', 'slide:3:added']);
 
     const t = r.report.totals;
@@ -47,8 +50,8 @@ describe('make it professional', { timeout: 60_000 }, () => {
 
     const deck = reopen(r.bytes);
     expect(deck.slides[1]!.shapes.some((s) => s.id === 's2-3')).toBe(false);
-    const parked = deck.resolveShape('s2-7').bounds.value!;
-    expect(parked.x + parked.cx).toBeLessThanOrEqual(W);
+    // a shape parked off the slide stays there (often deliberate): listed for review
+    expect(deck.resolveShape('s2-7').bounds.value!.x).toBeGreaterThanOrEqual(W);
     expect(deck.resolveRun(runIdOf(deck, MESSY_TEXT.title1)).effectiveFont.value).toBe(
       'Calibri Light',
     );
