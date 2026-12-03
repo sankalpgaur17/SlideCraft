@@ -5,7 +5,9 @@ import {
   findInDeck,
   findMatches,
   MAX_MATCHES,
+  REPLACE_BUDGET_MS,
   replaceMatches,
+  SEARCH_BUDGET_MS,
   ToolError,
   ToolErrorCode,
 } from '../src/index.js';
@@ -93,10 +95,13 @@ describe('findMatches', () => {
     const bytes = buildTextPartDeck();
     expect(code(() => findMatches(bytes, { text: '' }))).toBe(ToolErrorCode.INVALID_QUERY);
     expect(code(() => findMatches(bytes, { text: '(', regex: true }))).toBe(
-      ToolErrorCode.INVALID_QUERY,
+      ToolErrorCode.INVALID_PATTERN,
     );
-    // valid only without the unicode flag
-    expect(compileQuery({ text: '\\-', regex: true }).flags).toBe('gi');
+    // valid only without the unicode flag: refused, never compiled as an ASCII pattern
+    expect(code(() => compileQuery({ text: '\\-', regex: true }))).toBe(
+      ToolErrorCode.INVALID_PATTERN,
+    );
+    expect(compileQuery({ text: 'a-b', regex: true }).flags).toBe('giu');
     expect(compileQuery({ text: 'a', wholeWord: true }).flags).toBe('giu');
     expect(findMatches(bytes, { text: 'q*', regex: true }).matches).toEqual([]);
     const many = bytesOf([box(para(run('a'.repeat(MAX_MATCHES + 10))))]);
@@ -118,6 +123,33 @@ describe('findMatches', () => {
     })();
     expect(e?.code).toBe(ToolErrorCode.SEARCH_TIMEOUT);
     expect(e?.message).toMatch(/took too long/);
+  });
+});
+
+describe('whole words and protection in every script', () => {
+  const one = (t: string): Uint8Array => bytesOf([box(para(run(t)))]);
+  const texts = (bytes: Uint8Array, q: Parameters<typeof findMatches>[1]) =>
+    findMatches(bytes, q).matches.map((m) => [m.text, m.protected]);
+
+  it('treats combining marks and ZWJ/ZWNJ as word characters', () => {
+    expect(texts(one('किताब क'), { text: 'क', wholeWord: true })).toEqual([['क', null]]);
+    expect(texts(one('كتبَ'), { text: 'كتب', wholeWord: true })).toEqual([]);
+    expect(texts(one('كتب كتبَ'), { text: 'كتب', wholeWord: true })).toEqual([['كتب', null]]);
+    expect(texts(one('क\u200Dष क'), { text: 'क', wholeWord: true })).toEqual([['क', null]]);
+    expect(texts(one('cat catalog Cat'), { text: 'cat', wholeWord: true })).toEqual([
+      ['cat', null],
+      ['Cat', null],
+    ]);
+    expect(texts(one('東京 東京都'), { text: '東京', wholeWord: true })).toEqual([['東京', null]]);
+  });
+
+  it('protects digits of every script and web addresses in any case', () => {
+    expect(texts(one('१२३ and ٤٥٦'), { text: '२' })).toEqual([['२', 'number']]);
+    expect(texts(one('١٢٣'), { text: '٢' })).toEqual([['٢', 'number']]);
+    expect(texts(one('Visit ACME.COM or WWW.ACME.IN'), { text: 'acme' })).toEqual([
+      ['ACME', 'url'],
+      ['ACME', 'url'],
+    ]);
   });
 });
 
@@ -194,6 +226,41 @@ describe('replaceMatches', () => {
     expect(again.replaced).toBe(0);
     const same = replaceMatches(input, q, ids, 'Acme');
     expect(same.changes).toEqual([]);
+  });
+
+  it('replaces from the selected locations only, with a larger budget than Find', () => {
+    expect(REPLACE_BUDGET_MS).toBeGreaterThanOrEqual(3 * SEARCH_BUDGET_MS);
+    const input = bytesOf([
+      Array.from({ length: 40 }, (_, i) => box(para(run(`row ${i} acme`)), 100000 * i)).join(''),
+    ]);
+    const tick = () => {
+      let t = 0;
+      return () => (t += 100);
+    };
+    // a whole-deck search over these 40 paragraphs runs out of Find's budget …
+    expect(code(() => findMatches(input, { text: 'acme' }, { clock: tick() }))).toBe(
+      ToolErrorCode.SEARCH_TIMEOUT,
+    );
+    const ids = findMatches(input, { text: 'acme' }).matches.map((m) => m.id);
+    // … the replace re-checks only the two chosen paragraphs
+    const r = replaceMatches(input, { text: 'acme' }, [ids[3]!, ids[30]!], 'Zen', {
+      clock: tick(),
+      budgetMs: SEARCH_BUDGET_MS,
+    });
+    expect(r.replaced).toBe(2);
+    const texts = reopen(r.bytes)
+      .slides[0]!.shapes.map((s) => s.paragraphs[0]!.runs[0]!.text)
+      .filter((t) => t.includes('Zen'));
+    expect(texts).toEqual(['row 3 Zen', 'row 30 Zen']);
+    // a match whose text changed since Find is not replaced
+    const moved = replaceMatches(
+      input,
+      { text: 'acme' },
+      [ids[3]!.replace(/@\d+-\d+$/, '@0-4')],
+      'Zen',
+    );
+    expect(moved.replaced).toBe(0);
+    expect(moved.report.notes).toEqual(['1 selected match(es) were not found any more']);
   });
 
   it('rejects multi-line replacements', () => {

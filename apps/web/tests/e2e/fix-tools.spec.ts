@@ -214,6 +214,6 @@ test.describe('fix & polish tools', () => {
     await page.getByLabel('Regular expression').check();
     await page.getByLabel('Find', { exact: true }).fill('(');
     await page.getByRole('button', { name: 'Find matches' }).click();
-    await expect(page.getByTestId('find-problem')).toContainText('Check what you’re searching for');
+    await expect(page.getByTestId('find-problem')).toContainText('Check the pattern');
   });
 });

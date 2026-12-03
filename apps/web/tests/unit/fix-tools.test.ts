@@ -114,6 +114,7 @@ describe('fix-tool jobs', () => {
     expect(problemFor('SEARCH_TIMEOUT').title).toBe('This pattern is too complex');
     expect(problemFor(PATTERN_TOO_COMPLEX).title).toBe('This pattern is too complex');
     expect(problemFor('INVALID_QUERY', 'Bad pattern').detail).toBe('Bad pattern');
+    expect(problemFor('INVALID_PATTERN').title).toBe('Check the pattern');
     expect(problemFor('RECHECK_FAILED').title).toBe('We stopped to keep your deck safe');
   });
 });
@@ -149,7 +150,7 @@ describe('find & replace', () => {
 
   it('reports a bad pattern as an error message', () => {
     const r = collect({ type: 'find', bytes: mixedDeck(), query: { text: '(', regex: true } });
-    expect(r.at(-1)).toMatchObject({ type: 'error', code: 'INVALID_QUERY' });
+    expect(r.at(-1)).toMatchObject({ type: 'error', code: 'INVALID_PATTERN' });
   });
 
   /** A fake worker that answers with `script` (or hangs after `searching`). */

@@ -126,6 +126,7 @@ export {
   findInDeck,
   findMatches,
   MAX_MATCHES,
+  REPLACE_BUDGET_MS,
   replaceMatches,
   SEARCH_BUDGET_MS,
 } from './fixers/find-replace.js';

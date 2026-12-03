@@ -33,6 +33,13 @@ export function problemFor(code: string | null, message = ''): Problem {
         title: 'Check what you’re searching for',
         detail: message || 'The search text or pattern can’t be used.',
       };
+    case 'INVALID_PATTERN':
+      return {
+        title: 'Check the pattern',
+        detail:
+          message ||
+          'This regular expression can’t be used. Check it, or turn off “Regular expression”.',
+      };
     case 'SEARCH_TIMEOUT':
     case 'PATTERN_TOO_COMPLEX':
       return {

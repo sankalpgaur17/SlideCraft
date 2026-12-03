@@ -61,6 +61,8 @@ export interface FindResult {
 
 export const MAX_MATCHES = 5000;
 export const SEARCH_BUDGET_MS = 2000;
+/** Replace re-checks only the selected paragraphs, under a larger budget (it also writes). */
+export const REPLACE_BUDGET_MS = 6000;
 const MAX_QUERY = 1000;
 const MAX_REPLACEMENT = 10000;
 const CONTEXT = 30;
@@ -134,7 +136,7 @@ function locations(deck: Deck, scopes: ReadonlySet<FindScope>): Location[] {
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The search as a global RegExp (unicode-aware where the pattern allows it). */
+/** The search as a global Unicode RegExp; a pattern that does not compile is INVALID_PATTERN. */
 export function compileQuery(q: FindQuery): RegExp {
   if (typeof q.text !== 'string' || q.text === '' || q.text.length > MAX_QUERY)
     throw new ToolError(
@@ -142,29 +144,24 @@ export function compileQuery(q: FindQuery): RegExp {
       `Search text must be 1 to ${MAX_QUERY} characters`,
     );
   const source = q.regex ? q.text : escapeRe(q.text);
-  const flags = q.matchCase ? 'g' : 'gi';
-  const tries: Array<[string, string]> = [
-    [q.wholeWord ? `(?<![\\p{L}\\p{N}_])(?:${source})(?![\\p{L}\\p{N}_])` : source, `${flags}u`],
-    [q.wholeWord ? `\\b(?:${source})\\b` : source, flags],
-  ];
-  let error: unknown;
-  for (const [src, f] of tries) {
-    try {
-      return new RegExp(src, f);
-    } catch (e) {
-      error = e;
-    }
+  const flags = q.matchCase ? 'gu' : 'giu';
+  // letters, combining marks (Indic vowel signs, Arabic harakat), digits, _ and ZWNJ/ZWJ
+  const W = '[\\p{L}\\p{M}\\p{N}_\\u200C\\u200D]';
+  try {
+    return new RegExp(q.wholeWord ? `(?<!${W})(?:${source})(?!${W})` : source, flags);
+  } catch (e) {
+    throw new ToolError(
+      ToolErrorCode.INVALID_PATTERN,
+      `The pattern is not a valid regular expression: ${(e as Error).message}`,
+      { pattern: q.text },
+    );
   }
-  throw new ToolError(
-    ToolErrorCode.INVALID_QUERY,
-    `The pattern is not a valid regular expression: ${(error as Error).message}`,
-    { pattern: q.text },
-  );
 }
 
-const NUMBER = /\d+(?:[.,]\d+)*/g;
+/** Decimal digits of every script (Devanagari, Arabic-Indic …). */
+const NUMBER = /\p{Nd}+(?:[.,]\p{Nd}+)*/gu;
 const URL =
-  /(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:\/\S*)?/g;
+  /(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:\/\S*)?/gi;
 
 /** Numbers and web addresses in a text, as [start, end, kind]. */
 function tokens(text: string): Array<[number, number, 'number' | 'url']> {
@@ -203,17 +200,22 @@ interface Found extends FindMatch {
   loc: Location;
 }
 
+/** Location id of a match id (`<location>@<start>-<end>`). */
+const locationOf = (id: string): string => id.slice(0, id.lastIndexOf('@'));
+
 function search(
   deck: Deck,
   query: FindQuery,
   options: FindOptions,
+  only?: ReadonlySet<string>,
+  defaultBudget = SEARCH_BUDGET_MS,
 ): { found: Found[]; truncated: boolean } {
   const re = compileQuery(query);
   const scopes = new Set(
     FIND_SCOPES.filter((s) => (query.scopes ? query.scopes[s] === true : true)),
   );
   const clock = options.clock ?? Date.now;
-  const budget = options.budgetMs ?? SEARCH_BUDGET_MS;
+  const budget = options.budgetMs ?? defaultBudget;
   const t0 = clock();
   const check = (): void => {
     if (clock() - t0 > budget)
@@ -225,6 +227,7 @@ function search(
   };
   const found: Found[] = [];
   for (const loc of locations(deck, scopes)) {
+    if (only && !only.has(loc.id)) continue;
     check();
     const toks = tokens(loc.text);
     re.lastIndex = 0;
@@ -311,7 +314,8 @@ export interface ReplaceResult extends FixResult {
 }
 
 /**
- * Replaces the selected matches (ids from `findMatches` with the same query): each keeps the
+ * Replaces the selected matches (ids from `findMatches` with the same query, re-found at the
+ * same positions in their paragraphs only, under `REPLACE_BUDGET_MS`): each keeps the
  * formatting of its first run; protected matches (inside numbers or web addresses) are kept.
  * Regex replacements expand `$1`, `$&`, `$<name>`… Never mutates `input`; verified (only the
  * matched paragraphs' text and the alt texts change).
@@ -334,8 +338,16 @@ export function replaceMatches(
     );
   const pkg = openPackage(input);
   const deck = loadDeck(pkg);
-  const { found } = search(deck, query, options);
   const ids = new Set(selected);
+  // re-run the pattern only where the selected matches were: a match counts only when it is
+  // found again at the same position (same id), so text changed since Find is never replaced
+  const { found } = search(
+    deck,
+    query,
+    options,
+    new Set([...ids].map(locationOf)),
+    REPLACE_BUDGET_MS,
+  );
   const report = emptyReport();
   const chosen: Array<Found & { with: string }> = [];
   for (const f of found) {
