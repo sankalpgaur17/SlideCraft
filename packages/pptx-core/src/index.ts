@@ -53,15 +53,23 @@ export type {
   ColourTarget,
   FontCollection,
   Operation,
+  PlaceholderBinding,
   SrcRect,
   ThemeColourName,
 } from './ops/types.js';
+export { FULL_EXTENT, resizedBounds } from './ops/apply-layout.js';
+export type { ResizeHow } from './ops/apply-layout.js';
 export { validateOperation } from './ops/validate.js';
 export type { OpError, ValidationResult } from './ops/validate.js';
 export { beginEdit } from './ops/session.js';
 export type { EditSession } from './ops/session.js';
 export { assertEditOk, fontView, verifyEdit } from './ops/verify-edit.js';
-export type { EditDifference, EditExpectations, EditReport } from './ops/verify-edit.js';
+export type {
+  EditDifference,
+  EditExpectations,
+  EditReport,
+  RunPropsExpect,
+} from './ops/verify-edit.js';
 export type { StyledTextReason, ThemeFontScheme } from './model/text-info.js';
 export { pruneUnreachable } from './structure/common.js';
 export { keepSlides, pruneUnusedLayouts, removeSlides } from './structure/slides.js';

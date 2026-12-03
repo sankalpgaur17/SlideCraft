@@ -79,6 +79,29 @@ export interface EditExpectations {
   themeColoursChanged?: boolean;
   /** Parts that may be missing from the output (e.g. media only deleted shapes used). */
   partMayGo?: (partName: string) => boolean;
+  /** Slide size after the edit (EMU); without it the size must stay. */
+  expectedSlideSize?: { cx: number; cy: number };
+  /** Run id → bold, italic or language after the edit. */
+  expectedRunProps?: ReadonlyMap<string, RunPropsExpect>;
+  /**
+   * Kept text box id → ids of the boxes merged into it (these must be gone): its
+   * paragraphs are its own followed by theirs, each with the same runs, text and formatting.
+   */
+  expectedMerges?: ReadonlyMap<string, readonly string[]>;
+  /** Shape id → placeholder type after the edit; every other shape keeps its placeholder binding. */
+  expectedPlaceholders?: ReadonlyMap<string, PlaceholderType>;
+  /**
+   * Table id → header-row flag after the edit; every other table keeps its flag. The cell fills
+   * of these tables must stay.
+   */
+  expectedTableHeaders?: ReadonlyMap<string, boolean>;
+}
+
+/** Run properties `expectedRunProps` may set. */
+export interface RunPropsExpect {
+  bold?: boolean;
+  italic?: boolean;
+  lang?: string;
 }
 
 export interface EditDifference {
@@ -252,6 +275,71 @@ export interface SlideCompareOptions {
   footerMayChange?: boolean;
   footerTypes?: ReadonlySet<string>;
   themeColoursChanged?: boolean;
+  expectedRunProps?: ReadonlyMap<string, RunPropsExpect>;
+  expectedMerges?: ReadonlyMap<string, readonly string[]>;
+  /** Compare placeholder bindings (type and idx) and table header flags. */
+  compareBindings?: boolean;
+  expectedPlaceholders?: ReadonlyMap<string, PlaceholderType>;
+  expectedTableHeaders?: ReadonlyMap<string, boolean>;
+}
+
+/** Header-row flag of a table shape; null for other shapes. */
+function headerFlag(deck: Deck, s: Shape): boolean | null {
+  if (s.kind !== 'table') return null;
+  const el = elementOf.get(s);
+  if (!el) return null;
+  const v = nsView(deck.pkg.getXml(deck.slides[s.slideIndex - 1]!.partName));
+  const graphic = v.child(el, NS.A, 'graphic');
+  const data = graphic && v.child(graphic, NS.A, 'graphicData');
+  const tbl = data && v.child(data, NS.A, 'tbl');
+  const pr = tbl && v.child(tbl, NS.A, 'tblPr');
+  const f = pr && v.attr(pr, 'firstRow');
+  return f === '1' || f === 'true';
+}
+
+/** Placeholder binding, table header flag and (for expected tables) cell fills of a shape. */
+function compareBindings(
+  diffs: EditDifference[],
+  a: Deck,
+  b: Deck,
+  s: Shape,
+  t: Shape,
+  opts: SlideCompareOptions,
+): void {
+  const wantType = opts.expectedPlaceholders?.get(s.id);
+  if (wantType !== undefined) {
+    if (t.placeholder?.type !== wantType)
+      diffs.push({
+        kind: 'property',
+        where: s.id,
+        detail: `placeholder ${show(t.placeholder?.type)} (expected ${wantType})`,
+      });
+  } else {
+    const key = (x: Shape) => (x.placeholder ? `${x.placeholder.type}:${x.placeholder.idx}` : null);
+    if (key(s) !== key(t))
+      diffs.push({
+        kind: 'property',
+        where: s.id,
+        detail: `placeholder ${show(key(s))} → ${show(key(t))}`,
+      });
+  }
+  const fa = headerFlag(a, s);
+  const fb = headerFlag(b, t);
+  const wantFlag = opts.expectedTableHeaders?.get(s.id) ?? fa;
+  if (fb !== wantFlag)
+    diffs.push({
+      kind: 'property',
+      where: s.id,
+      detail: `table header row ${show(fa)} → ${show(fb)}${opts.expectedTableHeaders?.has(s.id) ? ` (expected ${show(wantFlag)})` : ''}`,
+    });
+  if (opts.expectedTableHeaders?.has(s.id) && s.table && t.table)
+    s.table.cells.forEach((c, i) => {
+      const d = t.table!.cells[i];
+      const ka = JSON.stringify(a.resolveCellFill(c.id).value);
+      const kb = d ? JSON.stringify(b.resolveCellFill(d.id).value) : 'missing';
+      if (ka !== kb)
+        diffs.push({ kind: 'geometry', where: c.id, detail: `cell fill ${ka} → ${kb}` });
+    });
 }
 
 const FOOTER_TYPES = new Set<PlaceholderType | undefined>(['sldNum', 'ftr', 'dt']);
@@ -410,6 +498,7 @@ function cropOf(deck: Deck, s: Shape, part: string): SrcRect | null {
 
 interface RunExpect {
   fonts: Partial<Record<FontSlot, string>> | undefined;
+  props?: RunPropsExpect | undefined;
   size: number | undefined;
   colour: string | undefined;
   linkMayChange: boolean;
@@ -460,6 +549,15 @@ function compareRun(
   }
   for (const k of RUN_PROPS) {
     if (k === 'colour' && linkMayChange) continue;
+    if ((k === 'bold' || k === 'italic' || k === 'lang') && want.props?.[k] !== undefined) {
+      if (y[k].value !== want.props[k])
+        diffs.push({
+          kind: 'property',
+          where: r0.id,
+          detail: `${k} ${show(x[k].value)} → ${show(y[k].value)} (expected ${show(want.props[k])})`,
+        });
+      continue;
+    }
     if (k === 'size' && want.size !== undefined) {
       if (y.size.value === undefined || Math.abs(y.size.value - want.size) > 0.005)
         diffs.push({
@@ -691,14 +789,21 @@ export function compareSlidePair(
       }
       if (!matches(norm(va[k]), norm(vb[k]))) geo(k);
     }
-    const pa = fa.paragraphs.get(s.id)!;
+    if (opts.compareBindings) compareBindings(diffs, a, b, s, sb, opts);
+    const merged = opts.expectedMerges?.get(s.id);
+    const pa = [
+      ...fa.paragraphs.get(s.id)!,
+      ...(merged ?? []).flatMap((id) => fa.paragraphs.get(id) ?? []),
+    ];
     const pb = fb.paragraphs.get(moveId(s.id, ib))!;
     counts.runs += pa.reduce((n, p) => n + p.runs.length, 0);
     if (
-      !same(
-        pa.map((p) => localId(p.id)),
-        pb.map((p) => localId(p.id)),
-      )
+      merged
+        ? pa.length !== pb.length
+        : !same(
+            pa.map((p) => localId(p.id)),
+            pb.map((p) => localId(p.id)),
+          )
     ) {
       diffs.push({
         kind: 'paragraphs',
@@ -714,7 +819,8 @@ export function compareSlidePair(
         compareTextParagraph(diffs, a, b, p, q, wantText, norm);
         return;
       }
-      const sig = (x: Paragraph) => x.runs.map((r) => `${localId(r.id)}:${r.kind}`).join(',');
+      const sig = (x: Paragraph) =>
+        x.runs.map((r) => (merged ? r.kind : `${localId(r.id)}:${r.kind}`)).join(',');
       if (sig(p) !== sig(q)) {
         diffs.push({ kind: 'runs', where: p.id, detail: `runs [${sig(p)}] → [${sig(q)}]` });
         return;
@@ -747,6 +853,7 @@ export function compareSlidePair(
           b,
           {
             fonts: opts.expectedFonts?.get(r.id),
+            props: opts.expectedRunProps?.get(r.id),
             size: opts.expectedSizes?.get(r.id),
             colour: opts.expectedRunColours?.get(r.id),
             linkMayChange: opts.linkMayChange?.(r.id) ?? false,
@@ -817,6 +924,13 @@ export function verifyEdit(
       diffs.push({ kind: 'part', where: part, detail: 'part changed but is not allowed to' });
 
   const b = loadDeck(pb);
+  const wantSize = expectations.expectedSlideSize ?? a.slideSize;
+  if (b.slideSize.cx !== wantSize.cx || b.slideSize.cy !== wantSize.cy)
+    diffs.push({
+      kind: 'geometry',
+      where: '',
+      detail: `slide size ${a.slideSize.cx}×${a.slideSize.cy} → ${b.slideSize.cx}×${b.slideSize.cy}${expectations.expectedSlideSize ? ` (expected ${wantSize.cx}×${wantSize.cy})` : ''}`,
+    });
   if (a.slides.length !== b.slides.length) {
     diffs.push({
       kind: 'slideCount',
@@ -827,7 +941,9 @@ export function verifyEdit(
   }
   const e = expectations;
   const followers = attachedConnectors(a, e.expectedBounds);
-  const deleted = e.deletedShapes;
+  const merged = [...(e.expectedMerges?.values() ?? [])].flat();
+  const deleted =
+    e.deletedShapes || merged.length ? new Set([...(e.deletedShapes ?? []), ...merged]) : undefined;
   for (const slide of a.slides)
     compareSlidePair(
       diffs,
@@ -848,6 +964,11 @@ export function verifyEdit(
         ...(deleted ? { shapeMayGo: (s: Shape) => deleted.has(s.id) } : {}),
         boundsMayChange: (id) => followers.has(id),
         footerMayChange: e.footerMayChange?.(slide.index) ?? false,
+        ...(e.expectedRunProps ? { expectedRunProps: e.expectedRunProps } : {}),
+        ...(e.expectedMerges ? { expectedMerges: e.expectedMerges } : {}),
+        ...(e.expectedPlaceholders ? { expectedPlaceholders: e.expectedPlaceholders } : {}),
+        ...(e.expectedTableHeaders ? { expectedTableHeaders: e.expectedTableHeaders } : {}),
+        compareBindings: true,
         ...(e.footerTypes ? { footerTypes: e.footerTypes } : {}),
         themeColoursChanged: e.themeColoursChanged ?? false,
       },

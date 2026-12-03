@@ -1,0 +1,510 @@
+import { describe, expect, it } from 'vitest';
+import {
+  beginEdit,
+  ErrorCode,
+  FULL_EXTENT,
+  loadDeck,
+  openPackage,
+  PptxError,
+  resizedBounds,
+  validateOperation,
+  verifyEdit,
+  verifyPackage,
+} from '../src/index.js';
+import type { Deck, EditExpectations, Operation } from '../src/index.js';
+import { serializeXml } from '../src/xml/serialize.js';
+import { buildDeck, DEFAULT_LAYOUT, DEFAULT_MASTER, sp, txBody } from './helpers/deck-builder.js';
+import { slideXml } from './helpers/shape-deck.js';
+import { timing } from './helpers/structure-decks.js';
+
+const SLIDE1 = '/ppt/slides/slide1.xml';
+const MASTER = '/ppt/slideMasters/slideMaster1.xml';
+const LAYOUT = '/ppt/slideLayouts/slideLayout1.xml';
+const PRES = '/ppt/presentation.xml';
+
+const reopen = (bytes: Uint8Array): Deck => loadDeck(openPackage(bytes));
+const xmlOf = (deck: Deck, part: string): string => serializeXml(deck.pkg.getXml(part));
+
+function snapshot(deck: Deck): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const p of deck.pkg.listParts())
+    if (p.endsWith('.xml')) out.set(p, serializeXml(deck.pkg.getXml(p)));
+  return out;
+}
+
+function expectCode(fn: () => unknown, code: string, message?: RegExp): void {
+  try {
+    fn();
+  } catch (e) {
+    expect(e).toBeInstanceOf(PptxError);
+    expect((e as PptxError).code).toBe(code);
+    if (message) expect((e as PptxError).message).toMatch(message);
+    return;
+  }
+  throw new Error('expected a PptxError');
+}
+
+/** Applies ops, checks the output opens cleanly, undoes all and compares the XML. */
+function roundTrip(bytes: Uint8Array, ops: Operation[]) {
+  const deck = reopen(bytes);
+  const before = snapshot(deck);
+  const edit = beginEdit(deck);
+  const records = edit.apply(ops);
+  const out = edit.write();
+  expect(verifyPackage(out).problems).toEqual([]);
+  edit.undoAll();
+  expect(snapshot(deck)).toEqual(before);
+  return { out, records, deck: reopen(out) };
+}
+
+const slidesOnly = (part: string) => /\/ppt\/slides\/slide\d+\.xml$/.test(part);
+
+const run = (
+  t: string,
+  rPr = '<a:rPr lang="en-US" sz="2000"><a:latin typeface="Arial"/></a:rPr>',
+) => `<a:r>${rPr}<a:t>${t}</a:t></a:r>`;
+const textBox = (
+  id: number,
+  y: number,
+  text: string,
+  o: { x?: number; rPr?: string; rot?: number; bodyPr?: string } = {},
+) =>
+  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="TextBox ${id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>` +
+  `<p:spPr><a:xfrm${o.rot ? ` rot="${o.rot}"` : ''}><a:off x="${o.x ?? 500000}" y="${y}"/><a:ext cx="4000000" cy="400000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>` +
+  `<p:txBody><a:bodyPr${o.bodyPr ?? ' wrap="square"'}/><a:lstStyle/><a:p><a:pPr algn="l"/>${run(text, o.rPr)}</a:p></p:txBody></p:sp>`;
+
+const PRES_43 = (sldIdLst: string): string =>
+  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+  '<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">' +
+  '<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rIdMaster"/></p:sldMasterIdLst>' +
+  sldIdLst +
+  '<p:sldSz cx="9144000" cy="6858000" type="screen4x3"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>';
+
+/** Master with a full-width bar, a small logo box and a picture; layout title has its own xfrm. */
+const MASTER_43 = DEFAULT_MASTER.replace(
+  '</p:spTree>',
+  '<p:sp><p:nvSpPr><p:cNvPr id="20" name="Bar"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="6400000"/><a:ext cx="9144000" cy="100000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp>' +
+    '<p:sp><p:nvSpPr><p:cNvPr id="21" name="Logo"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="8000000" y="100000"/><a:ext cx="900000" cy="300000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp>' +
+    '<p:pic><p:nvPicPr><p:cNvPr id="22" name="Wide picture"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill/><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="9144000" cy="500000"/></a:xfrm></p:spPr></p:pic>' +
+    '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="23" name="G"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="9144000" cy="10"/><a:chOff x="0" y="0"/><a:chExt cx="9144000" cy="10"/></a:xfrm></p:grpSpPr></p:grpSp>' +
+    '</p:spTree>',
+);
+const LAYOUT_43 = DEFAULT_LAYOUT.replace(
+  '<p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/>',
+  '<p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="274638"/><a:ext cx="8229600" cy="1143000"/></a:xfrm></p:spPr>',
+);
+
+const deck43 = (body = textBox(4, 2000000, 'Hello')): Uint8Array =>
+  buildDeck({
+    master: MASTER_43,
+    layouts: [LAYOUT_43],
+    presentation: PRES_43,
+    slides: [{ xml: slideXml(body) }],
+  });
+
+describe('validateOperation (step 7 operations)', () => {
+  const bad = (op: unknown): string[] => {
+    const r = validateOperation(op);
+    return r.ok ? [] : r.errors.map((e) => `${e.path}: ${e.message}`);
+  };
+
+  it('accepts well-formed operations', () => {
+    for (const op of [
+      { op: 'setSlideSize', cx: 12192000, cy: 6858000 },
+      { op: 'setPlaceholder', id: 's1-4', type: 'title' },
+      { op: 'mergeTextBoxes', ids: ['s1-4', 's1-5'] },
+      { op: 'setLang', runId: 's1-4/p0/r0', lang: 'hi-IN' },
+      { op: 'setRunStyle', runId: 's1-4/p0/r0', bold: true },
+      { op: 'setTableHeader', id: 's1-4', firstRow: false },
+    ])
+      expect(bad(op)).toEqual([]);
+  });
+
+  it('rejects bad fields with paths', () => {
+    expect(bad({ op: 'setSlideSize', cx: 100, cy: 6858000 })).toEqual([
+      'cx: must be an integer 914400 to 51206400',
+    ]);
+    expect(bad({ op: 'setPlaceholder', id: 's1-4', type: 'pic' })[0]).toMatch(
+      /^type: must be one of/,
+    );
+    expect(bad({ op: 'mergeTextBoxes', ids: ['a'] })[0]).toMatch(/2 to 200 shape ids/);
+    expect(bad({ op: 'mergeTextBoxes', ids: ['a', 'a'] })).toEqual([
+      'ids: must not repeat a shape id',
+    ]);
+    expect(bad({ op: 'mergeTextBoxes', ids: ['a', ''] })).toEqual([
+      'ids[1]: must be a non-empty string',
+    ]);
+    expect(bad({ op: 'setLang', runId: 'x', lang: 'english please' })).toEqual([
+      'lang: must be a language tag such as en-US',
+    ]);
+    expect(bad({ op: 'setRunStyle', runId: 'x' })).toEqual([
+      ': must set at least one of bold, italic',
+    ]);
+    expect(bad({ op: 'setTableHeader', id: 'x', firstRow: 1 })).toEqual([
+      'firstRow: must be true or false',
+    ]);
+  });
+});
+
+describe('resizedBounds', () => {
+  const from = { cx: 9144000, cy: 6858000 };
+  const to = { cx: 12192000, cy: 6858000 };
+  it('stretches placeholders, stretches full-width bars along that axis, re-centres the rest', () => {
+    const b = { x: 1000000, y: 1000000, cx: 2000000, cy: 1000000 };
+    expect(resizedBounds(b, from, to, { scale: true, stretchable: false })).toEqual({
+      x: 1333333,
+      y: 1000000,
+      cx: 2666667,
+      cy: 1000000,
+    });
+    expect(resizedBounds(b, from, to, { scale: false, stretchable: true })).toEqual({
+      ...b,
+      x: 2524000,
+    });
+    const bar = { x: 0, y: 0, cx: Math.ceil(9144000 * FULL_EXTENT), cy: 6858000 };
+    expect(resizedBounds(bar, from, to, { scale: false, stretchable: true }).cx).toBe(
+      Math.round((bar.cx * 4) / 3),
+    );
+    // a picture as wide never stretches
+    expect(resizedBounds(bar, from, to, { scale: false, stretchable: false }).cx).toBe(bar.cx);
+  });
+});
+
+describe('setSlideSize', () => {
+  it('changes the slide size and fits masters and layouts; undo restores them', () => {
+    const { out, records } = roundTrip(deck43(), [
+      { op: 'setSlideSize', cx: 12192000, cy: 6858000 },
+    ]);
+    expect(records.map((r) => r.part)).toEqual([PRES, MASTER, LAYOUT]);
+    expect(records[0]!.summary).toBe('Slide size 10 × 7.5 in → 13.33 × 7.5 in');
+    const deck = reopen(out);
+    expect(deck.slideSize).toEqual({ cx: 12192000, cy: 6858000 });
+    expect(xmlOf(deck, PRES)).toContain('<p:sldSz cx="12192000" cy="6858000"/>');
+    const master = xmlOf(deck, MASTER);
+    // title placeholder 838200 → ×4/3
+    expect(master).toContain('<a:off x="1117600" y="365125"/><a:ext cx="14020800" cy="1325563"/>');
+    expect(master).toContain('<a:off x="0" y="6400000"/><a:ext cx="12192000" cy="100000"/>'); // bar
+    expect(master).toContain('<a:off x="9524000" y="100000"/><a:ext cx="900000" cy="300000"/>'); // logo
+    expect(master).toContain('<a:off x="1524000" y="0"/><a:ext cx="9144000" cy="500000"/>'); // picture
+    expect(master).toContain(
+      '<a:off x="1524000" y="0"/><a:ext cx="9144000" cy="10"/><a:chOff x="0" y="0"/>',
+    ); // group shifted only
+    expect(xmlOf(deck, LAYOUT)).toContain('<a:off x="609600" y="274638"/><a:ext cx="10972800"');
+    // the inherited title on a slide follows the layout
+  });
+
+  it('writes the preset type, and verifies only with the expected size', () => {
+    const input = deck43();
+    const deck = reopen(input);
+    const edit = beginEdit(deck);
+    edit.apply([{ op: 'setSlideSize', cx: 9144000, cy: 5143500 }]);
+    const out = edit.write();
+    expect(xmlOf(reopen(out), PRES)).toContain('type="screen16x9"');
+    const allowed: EditExpectations = { allowedParts: () => true };
+    const strict = verifyEdit(input, out, allowed);
+    expect(strict.differences.map((d) => d.detail)).toContain(
+      'slide size 9144000×6858000 → 9144000×5143500',
+    );
+    // the slide's own text box moved nowhere; the size is now expected
+    const ok = verifyEdit(input, out, {
+      ...allowed,
+      expectedSlideSize: { cx: 9144000, cy: 5143500 },
+    });
+    expect(ok.differences).toEqual([]);
+  });
+
+  it('refuses a presentation without a slide size', () => {
+    const bytes = deck43();
+    const deck = reopen(bytes);
+    const v = deck.pkg.getXml(PRES);
+    v.root.children = v.root.children.filter(
+      (c) => !(c.type === 'element' && c.name === 'p:sldSz'),
+    );
+    expectCode(
+      () => beginEdit(deck).apply([{ op: 'setSlideSize', cx: 12192000, cy: 6858000 }]),
+      ErrorCode.OP_INVALID,
+      /no slide size/,
+    );
+  });
+});
+
+const titled = (body: string, layout = DEFAULT_LAYOUT) =>
+  buildDeck({ layouts: [layout], slides: [{ xml: slideXml(body) }] });
+
+describe('setPlaceholder', () => {
+  it('promotes a text box to the title placeholder, keeping its box settings', () => {
+    const input = titled(textBox(4, 300000, 'Quarterly results'));
+    const { out, records } = roundTrip(input, [
+      { op: 'setPlaceholder', id: 's1-4', type: 'title' },
+    ]);
+    expect(records[0]!.summary).toBe(
+      'Slide 1 shape s1-4 "TextBox 4": now the slide\'s title placeholder',
+    );
+    const deck = reopen(out);
+    expect(deck.getShape('s1-4').placeholder?.type).toBe('title');
+    const xml = xmlOf(deck, SLIDE1);
+    expect(xml).toContain('<p:nvPr><p:ph type="title"/></p:nvPr>');
+    expect(xml).toContain('<p:cNvSpPr/>');
+    expect(xml).toContain(
+      '<a:bodyPr wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" anchor="t" anchorCtr="0" vert="horz" rtlCol="0"><a:noAutofit/></a:bodyPr>',
+    );
+    // explicit run formatting: the look does not change
+    const ok = verifyEdit(input, out, {
+      allowedParts: slidesOnly,
+      expectedPlaceholders: new Map([['s1-4', 'title']]),
+    });
+    expect(ok.differences).toEqual([]);
+    const strict = verifyEdit(input, out, { allowedParts: slidesOnly });
+    expect(strict.differences.map((d) => d.detail)).toEqual(['placeholder null → "title:null"']);
+  });
+
+  it('copies the layout idx, keeps an autofit setting and inserts after a text warp', () => {
+    const input = titled(
+      textBox(4, 3000000, 'Body', {
+        bodyPr: '><a:prstTxWarp prst="textNoShape"><a:avLst/></a:prstTxWarp></a:bodyPr',
+      }).replace('</a:bodyPr/>', '</a:bodyPr>') +
+        textBox(5, 300000, 'T', { bodyPr: '><a:normAutofit/></a:bodyPr' }).replace(
+          '</a:bodyPr/>',
+          '</a:bodyPr>',
+        ),
+      DEFAULT_LAYOUT.replace('<p:ph idx="1"/>', '<p:ph type="body" idx="1"/>'),
+    );
+    const { deck } = roundTrip(input, [
+      { op: 'setPlaceholder', id: 's1-4', type: 'body' },
+      { op: 'setPlaceholder', id: 's1-5', type: 'title' },
+    ]);
+    const xml = xmlOf(deck, SLIDE1);
+    expect(xml).toContain('<p:ph type="body" idx="1"/>');
+    expect(xml).toContain('</a:prstTxWarp><a:noAutofit/>');
+    expect(xml.match(/Autofit/g)).toHaveLength(2); // the normAutofit box got no second one
+  });
+
+  it('refuses shapes it cannot promote', () => {
+    const body =
+      textBox(4, 300000, 'A') +
+      sp({ id: 5, name: 'Title', ph: { type: 'title' }, inner: txBody('<a:p/>') }) +
+      '<p:pic><p:nvPicPr><p:cNvPr id="6" name="P"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill/><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></a:xfrm></p:spPr></p:pic>' +
+      '<p:sp><p:nvSpPr><p:cNvPr id="7" name="No text"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></a:xfrm></p:spPr></p:sp>' +
+      '<p:sp><p:nvSpPr><p:cNvPr id="8" name="No xfrm"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/>' +
+      txBody('<a:p/>') +
+      '</p:sp>' +
+      `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="9" name="G"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${textBox(10, 0, 'In group')}</p:grpSp>`;
+    const deck = reopen(titled(body));
+    const tryOp = (id: string, type = 'title', re?: RegExp) =>
+      expectCode(
+        () => beginEdit(deck).apply([{ op: 'setPlaceholder', id, type }]),
+        ErrorCode.OP_INVALID,
+        re,
+      );
+    tryOp('s1-4', 'title', /already has a title placeholder/);
+    tryOp('s1-4', 'subTitle', /has no subTitle placeholder/);
+    tryOp('s1-5', 'title', /already a placeholder/);
+    tryOp('s1-6', 'title', /is a picture/);
+    tryOp('s1-7', 'title', /no text body/);
+    tryOp('s1-8', 'body', /no position of its own/);
+    tryOp('s1-10', 'title', /inside a group/);
+    expectCode(
+      () => beginEdit(deck).apply([{ op: 'setPlaceholder', id: 's1-99', type: 'title' }]),
+      ErrorCode.OP_TARGET_NOT_FOUND,
+    );
+  });
+});
+
+describe('mergeTextBoxes', () => {
+  const lines = (extra = '') =>
+    titled(
+      textBox(4, 1000000, 'First line') +
+        textBox(5, 1400000, 'Second line', { x: 500010 }) +
+        `<p:sp><p:nvSpPr><p:cNvPr id="6" name="TextBox 6"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="500000" y="1800000"/><a:ext cx="5000000" cy="400000"/></a:xfrm></p:spPr>` +
+        `<p:txBody><a:bodyPr/><a:lstStyle/><a:p>${run('Third <a:br/>')}</a:p><a:p>${run('Fourth')}</a:p></p:txBody></p:sp>`.replace(
+          '<a:t>Third <a:br/></a:t>',
+          '<a:t>Third</a:t></a:r><a:br><a:rPr lang="en-US"/></a:br><a:r><a:rPr lang="en-US" sz="2000"><a:latin typeface="Arial"/></a:rPr><a:t>line</a:t>',
+        ) +
+        extra,
+    );
+
+  it('appends paragraphs in order, removes the other boxes and takes the union of their bounds', () => {
+    const input = lines();
+    const { out, records } = roundTrip(input, [
+      { op: 'mergeTextBoxes', ids: ['s1-4', 's1-5', 's1-6'] },
+    ]);
+    expect(records[0]!.summary).toBe('Slide 1: text boxes s1-5, s1-6 merged into s1-4');
+    expect(records[0]!.targets).toEqual(['s1-4', 's1-5', 's1-6']);
+    const deck = reopen(out);
+    expect(deck.slides[0]!.shapes.map((s) => s.id)).toEqual(['s1-4']);
+    const s = deck.getShape('s1-4');
+    expect(s.paragraphs.map((p) => p.runs.map((r) => r.text).join(''))).toEqual([
+      'First line',
+      'Second line',
+      'Third\nline',
+      'Fourth',
+    ]);
+    expect(deck.resolveShape('s1-4').bounds.value).toEqual({
+      x: 500000,
+      y: 1000000,
+      cx: 5000000,
+      cy: 1200000,
+    });
+    const expect0: EditExpectations = {
+      allowedParts: slidesOnly,
+      expectedMerges: new Map([['s1-4', ['s1-5', 's1-6']]]),
+      expectedBounds: new Map([['s1-4', { cy: 1200000, cx: 5000000 }]]),
+    };
+    expect(verifyEdit(input, out, expect0).differences).toEqual([]);
+    // without the merge expectation the paragraphs and the removed boxes are reported
+    const kinds = verifyEdit(input, out, { allowedParts: slidesOnly }).differences.map(
+      (d) => d.kind,
+    );
+    expect(kinds).toContain('shapes');
+  });
+
+  it('reports merged text whose formatting changed', () => {
+    const input = lines();
+    const deck = reopen(input);
+    const edit = beginEdit(deck);
+    edit.apply([
+      { op: 'mergeTextBoxes', ids: ['s1-4', 's1-5'] },
+      { op: 'setRunStyle', runId: 's1-4/p1/r0', bold: true },
+    ]);
+    const out = edit.write();
+    const r = verifyEdit(input, out, {
+      allowedParts: slidesOnly,
+      expectedMerges: new Map([['s1-4', ['s1-5']]]),
+      expectedBounds: new Map([['s1-4', { cy: 800000, cx: 4000010 }]]),
+    });
+    expect(r.differences.map((d) => `${d.where} ${d.detail}`)).toEqual([
+      's1-5/p0/r0 bold false → true',
+    ]);
+    expect(
+      verifyEdit(input, out, {
+        allowedParts: slidesOnly,
+        expectedMerges: new Map([['s1-4', ['s1-5']]]),
+        expectedBounds: new Map([['s1-4', { cy: 800000, cx: 4000010 }]]),
+        expectedRunProps: new Map([['s1-5/p0/r0', { bold: true }]]),
+      }).ok,
+    ).toBe(true);
+  });
+
+  it('refuses boxes on other slides, animated, rotated or placeholder shapes', () => {
+    const rotated = textBox(7, 3000000, 'R', { rot: 5400000 });
+    const bytes = buildDeck({
+      slides: [
+        {
+          xml: slideXml(
+            textBox(4, 1000000, 'A') +
+              textBox(5, 1400000, 'B') +
+              rotated +
+              sp({
+                id: 8,
+                name: 'Body',
+                ph: { idx: 1 },
+                xfrm: { x: 0, y: 0, cx: 1, cy: 1 },
+                inner: txBody('<a:p/>'),
+              }),
+          ).replace('</p:sld>', `${timing([5])}</p:sld>`),
+        },
+        { xml: slideXml(textBox(4, 1000000, 'Other')) },
+      ],
+    });
+    const deck = reopen(bytes);
+    const tryOp = (ids: string[], re: RegExp) =>
+      expectCode(
+        () => beginEdit(deck).apply([{ op: 'mergeTextBoxes', ids }]),
+        ErrorCode.OP_INVALID,
+        re,
+      );
+    tryOp(['s1-4', 's2-4'], /on one slide/);
+    tryOp(['s1-4', 's1-5'], /s1-5 is animated/);
+    tryOp(['s1-4', 's1-7'], /is rotated/);
+    tryOp(['s1-4', 's1-8'], /already a placeholder/);
+    // the kept box may be animated
+    const edit = beginEdit(deck);
+    edit.apply([{ op: 'mergeTextBoxes', ids: ['s1-5', 's1-4'] }]);
+    expect(xmlOf(deck, SLIDE1)).toContain('spid="5"');
+  });
+});
+
+describe('setLang and setRunStyle', () => {
+  const input = titled(textBox(4, 1000000, 'नमस्ते', { rPr: '<a:rPr sz="2000"/>' }));
+
+  it('set the language and bold/italic of runs, verified per run', () => {
+    const { out, records } = roundTrip(input, [
+      { op: 'setLang', runId: 's1-4/p0/r0', lang: 'hi-IN' },
+      { op: 'setRunStyle', runId: 's1-4/p0/r0', bold: true, italic: false },
+    ]);
+    expect(records.map((r) => r.summary)).toEqual([
+      'Slide 1 run s1-4/p0/r0: language en-US → hi-IN',
+      'Slide 1 run s1-4/p0/r0: bold, not italic',
+    ]);
+    expect(records.map((r) => r.targets)).toEqual([['s1-4/p0/r0'], ['s1-4/p0/r0']]);
+    const deck = reopen(out);
+    const r = deck.resolveRun('s1-4/p0/r0');
+    expect([r.lang.value, r.bold.value, r.italic.value]).toEqual(['hi-IN', true, false]);
+    const props = new Map([['s1-4/p0/r0', { lang: 'hi-IN', bold: true, italic: false }]]);
+    expect(verifyEdit(input, out, { allowedParts: slidesOnly, expectedRunProps: props }).ok).toBe(
+      true,
+    );
+    const wrong = verifyEdit(input, out, {
+      allowedParts: slidesOnly,
+      expectedRunProps: new Map([['s1-4/p0/r0', { lang: 'mr-IN' }]]),
+    });
+    expect(wrong.differences.map((d) => d.detail)).toEqual([
+      'bold false → true',
+      'lang "en-US" → "hi-IN" (expected "mr-IN")',
+    ]);
+  });
+
+  it('creates a missing rPr and refuses line breaks', () => {
+    const bytes = titled(textBox(4, 0, 'x').replace(/<a:r><a:rPr[^]*?<\/a:rPr>/, '<a:br/><a:r>'));
+    const { deck } = roundTrip(bytes, [{ op: 'setLang', runId: 's1-4/p0/r1', lang: 'fr-FR' }]);
+    expect(xmlOf(deck, SLIDE1)).toContain('<a:r><a:rPr lang="fr-FR"/><a:t>x</a:t></a:r>');
+    expectCode(
+      () =>
+        beginEdit(reopen(bytes)).apply([{ op: 'setRunStyle', runId: 's1-4/p0/r0', bold: true }]),
+      ErrorCode.OP_INVALID,
+      /line break/,
+    );
+  });
+});
+
+describe('setTableHeader', () => {
+  const table = (tblPr: string) =>
+    '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Table 3"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>' +
+    '<p:xfrm><a:off x="0" y="0"/><a:ext cx="2000" cy="2000"/></p:xfrm>' +
+    `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>${tblPr}<a:tblGrid><a:gridCol w="1000"/></a:tblGrid>` +
+    `<a:tr h="1000"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p>${run('Head', '<a:rPr lang="en-US" b="1"/>')}</a:p></a:txBody><a:tcPr/></a:tc></a:tr>` +
+    `<a:tr h="1000"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p>${run('Cell')}</a:p></a:txBody><a:tcPr/></a:tc></a:tr>` +
+    '</a:tbl></a:graphicData></a:graphic></p:graphicFrame>';
+
+  it('sets and clears the header-row flag, verified per table', () => {
+    const input = titled(table(''));
+    const { out, records } = roundTrip(input, [
+      { op: 'setTableHeader', id: 's1-4', firstRow: true },
+    ]);
+    expect(records[0]!.summary).toBe('Slide 1 table s1-4: header row on');
+    expect(xmlOf(reopen(out), SLIDE1)).toContain('<a:tbl><a:tblPr firstRow="1"/>');
+    expect(
+      verifyEdit(input, out, {
+        allowedParts: slidesOnly,
+        expectedTableHeaders: new Map([['s1-4', true]]),
+      }).differences,
+    ).toEqual([]);
+    expect(
+      verifyEdit(input, out, { allowedParts: slidesOnly }).differences.map((d) => d.detail),
+    ).toEqual(['table header row false → true']);
+    const on = titled(table('<a:tblPr firstRow="1" bandRow="1"/>'));
+    const { deck } = roundTrip(on, [{ op: 'setTableHeader', id: 's1-4', firstRow: false }]);
+    expect(xmlOf(deck, SLIDE1)).toContain('<a:tblPr bandRow="1"/>');
+  });
+
+  it('refuses shapes that are not tables', () => {
+    expectCode(
+      () =>
+        beginEdit(reopen(titled(textBox(4, 0, 'x')))).apply([
+          { op: 'setTableHeader', id: 's1-4', firstRow: true },
+        ]),
+      ErrorCode.OP_INVALID,
+      /not a table/,
+    );
+  });
+});
