@@ -323,6 +323,23 @@ export class Deck {
     );
   }
 
+  /**
+   * Layout and master parts that draw text of their own on the slides using them: shapes that
+   * are not placeholders (a "Confidential" text box, a table) with visible text. Edits to shared
+   * style levels (master text styles, presentation defaults) would restyle that text, which the
+   * edit verifier does not compare.
+   */
+  drawnTemplateText(): string[] {
+    const hasText = (s: Shape): boolean =>
+      [...s.paragraphs, ...(s.table?.cells.flatMap((c) => c.paragraphs) ?? [])].some((p) =>
+        p.runs.some((r) => r.kind !== 'break' && r.text.trim() !== ''),
+      ) || s.children.some(hasText);
+    return [...this.layoutParts, ...this.masterParts].filter(
+      (part) =>
+        !!this.softXml(part) && this.partShapes(part).some((s) => !s.placeholder && hasText(s)),
+    );
+  }
+
   /** Image part, crop and fill mode of a picture; null for other shapes or without a blip fill. */
   pictureInfo(id: string): PictureInfo | null {
     return pictureInfoOf(this, id);

@@ -254,6 +254,28 @@ describe('verifyEdit modes', () => {
     ]);
   });
 
+  it('footer changes are limited to the placeholder kinds declared', () => {
+    const base = buildEditDeck({ layouts: [FOOTER_LAYOUT, DEFAULT_LAYOUT] });
+    const exp: EditExpectations = {
+      allowedParts: (p) => p.startsWith('/ppt/slides/') || p.startsWith('/ppt/slideMasters/'),
+      footerMayChange: () => true,
+      footerTypes: new Set(['sldNum']),
+    };
+    const numbers = edited([{ op: 'setFooterElements', slides: [1], slideNumber: true }], base);
+    expect(kinds(verifyEdit(base, numbers, exp))).toEqual([]);
+    // a footer placeholder added as well is caught when only slide numbers were declared
+    const both = edited(
+      [{ op: 'setFooterElements', slides: [1], slideNumber: true, footerText: 'Hi' }],
+      base,
+    );
+    expect(kinds(verifyEdit(base, both, exp))).toEqual([
+      expect.stringMatching(/^shapes slide 1: shapes/),
+    ]);
+    expect(
+      kinds(verifyEdit(base, both, { ...exp, footerTypes: new Set(['sldNum', 'ftr']) })),
+    ).toEqual([]);
+  });
+
   it('theme colour changes: theme references compare by reference, literal colours by value', () => {
     const out = edited([
       {

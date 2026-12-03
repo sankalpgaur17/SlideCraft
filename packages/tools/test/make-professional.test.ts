@@ -180,5 +180,16 @@ describe('unionExpectations', () => {
     expect(u.themeColoursChanged).toBe(true);
     expect(u.expectedFonts!.get('r')).toEqual({ latin: 'A', eastAsian: 'B' });
     expect(unionExpectations([])).toEqual({ allowedParts: expect.any(Function) });
+    // footer kinds: the union when every footer step declares them, else unrestricted
+    const f = (types?: Set<'sldNum' | 'ftr' | 'dt'>) => ({
+      allowedParts: () => false,
+      footerMayChange: () => true,
+      ...(types ? { footerTypes: types } : {}),
+    });
+    expect(unionExpectations([f(new Set(['sldNum'])), f(new Set(['dt']))]).footerTypes).toEqual(
+      new Set(['sldNum', 'dt']),
+    );
+    expect(unionExpectations([f(new Set(['sldNum'])), f()]).footerTypes).toBeUndefined();
+    expect(unionExpectations([f(new Set(['sldNum']))]).footerTypes).toEqual(new Set(['sldNum']));
   });
 });

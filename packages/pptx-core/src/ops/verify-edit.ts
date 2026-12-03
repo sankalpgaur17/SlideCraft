@@ -70,6 +70,11 @@ export interface EditExpectations {
   deletedShapes?: ReadonlySet<string>;
   /** Slides (1-based) whose slide-number, footer and date placeholders may be added, removed or changed. */
   footerMayChange?: (slideIndex: number) => boolean;
+  /**
+   * With `footerMayChange`: the only placeholder kinds that may change there (e.g. just
+   * `sldNum` when only slide numbers were edited); all three when omitted.
+   */
+  footerTypes?: ReadonlySet<'sldNum' | 'ftr' | 'dt'>;
   /** Theme colours changed: colours that reference the theme compare by reference, not value. */
   themeColoursChanged?: boolean;
   /** Parts that may be missing from the output (e.g. media only deleted shapes used). */
@@ -245,6 +250,7 @@ export interface SlideCompareOptions {
   expectedAltText?: ReadonlyMap<string, string | null>;
   /** Slide-number, footer and date placeholders of this slide are not compared. */
   footerMayChange?: boolean;
+  footerTypes?: ReadonlySet<string>;
   themeColoursChanged?: boolean;
 }
 
@@ -605,7 +611,12 @@ export function compareSlidePair(
   if (opts.footerMayChange)
     for (const f of [fa, fb])
       f.shapes = f.shapes.filter(
-        (s) => !(s.parentId === null && FOOTER_TYPES.has(s.placeholder?.type)),
+        (s) =>
+          !(
+            s.parentId === null &&
+            FOOTER_TYPES.has(s.placeholder?.type) &&
+            (!opts.footerTypes || opts.footerTypes.has(s.placeholder!.type))
+          ),
       );
   if (opts.shapeMayGo) {
     const inB = new Set(fb.shapes.map((s) => localId(s.id)));
@@ -837,6 +848,7 @@ export function verifyEdit(
         ...(deleted ? { shapeMayGo: (s: Shape) => deleted.has(s.id) } : {}),
         boundsMayChange: (id) => followers.has(id),
         footerMayChange: e.footerMayChange?.(slide.index) ?? false,
+        ...(e.footerTypes ? { footerTypes: e.footerTypes } : {}),
         themeColoursChanged: e.themeColoursChanged ?? false,
       },
       counts,

@@ -111,7 +111,8 @@ const LABEL = { slideNumber: 'Slide number', footer: 'Footer', date: 'Date' } as
  * Slide numbers & footer: adds, removes or sets slide numbers, footer text and date using the
  * layout's placeholders (the master position, else a default one, when the layout lacks one;
  * reported in `notes`), optionally skipping title slides. Re-checks every chosen slide and
- * verifies the output (only footer placeholders and master header/footer flags change).
+ * verifies the output (only the footer placeholder kinds asked for and master header/footer
+ * flags change).
  */
 export function fixFooter(input: Uint8Array, options: FooterOptions): FixResult {
   const pkg = openPackage(input);
@@ -124,6 +125,11 @@ export function fixFooter(input: Uint8Array, options: FooterOptions): FixResult 
   const done = finish(input, edit, {
     allowedParts: partSet([...deck.slides.map((s) => s.partName), ...deck.masterParts]),
     footerMayChange: (i) => chosen.has(i),
+    footerTypes: new Set([
+      ...(options.slideNumber !== undefined ? (['sldNum'] as const) : []),
+      ...(options.footerText !== undefined ? (['ftr'] as const) : []),
+      ...(options.date !== undefined ? (['dt'] as const) : []),
+    ]),
   });
   const after = analyseFooter(loadDeck(openPackage(done.bytes)));
   const skip = options.skipTitleSlides ?? true;

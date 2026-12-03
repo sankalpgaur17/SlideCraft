@@ -228,7 +228,9 @@ export interface FontSizePlan {
 
 /**
  * Plans `setFontSize` operations: at the style level that defines a run's size when every run
- * inheriting from it is planned with the same size, otherwise on the run; then pins every other
+ * inheriting from it is planned with the same size (never master text styles, presentation
+ * defaults or table styles while a layout or master draws text of its own, see
+ * `Deck.drawnTemplateText`), otherwise on the run; then pins every other
  * visible run the level changes would resize. Works out the effect in a trial edit that is
  * undone before returning (temporarily mutates `deck`).
  */
@@ -242,10 +244,13 @@ export function planFontSizes(deck: Deck, analysis: FontSizeAnalysis): FontSizeP
 
   const ops: Operation[] = [];
   const levels = new Map<string, boolean>();
+  // shared levels also style text that layouts and masters draw themselves (unverified): only
+  // edit them when no layout or master draws text of its own
+  const sharedOk = deck.drawnTemplateText().length === 0;
   for (const [id, target] of want) {
     if (near(before.get(id), target)) continue;
     const origin = deck.sizeOrigin(id);
-    if (origin?.kind === 'level') {
+    if (origin?.kind === 'level' && (sharedOk || !SHARED_OWNERS.has(origin.owner))) {
       const key = JSON.stringify(origin);
       let shared = levels.get(key);
       if (shared === undefined) {
@@ -285,6 +290,9 @@ export function planFontSizes(deck: Deck, analysis: FontSizeAnalysis): FontSizeP
     edit.undoAll();
   }
 }
+
+/** Style levels that non-placeholder text on layouts and masters can inherit from. */
+const SHARED_OWNERS = new Set(['masterTextStyle', 'presentationDefault', 'tableStyle']);
 
 const sizeOp = (target: FontTarget, size: number): Operation => ({
   op: 'setFontSize',

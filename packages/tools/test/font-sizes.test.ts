@@ -11,6 +11,7 @@ import {
   box,
   bytesOf,
   deckOf,
+  DEFAULT_MASTER,
   para,
   reopen,
   run,
@@ -114,6 +115,36 @@ describe('fixFontSizes', () => {
     expect(r.unsure.map((u) => u.reason)).toEqual(['mixedSizes']);
     expect(r.unsure[0]!.size).toBe(20);
     expect(r.unsure[0]!.signals).toBeDefined();
+  });
+
+  it('never edits a shared style level when layouts or masters draw their own text', () => {
+    const conf =
+      '<p:sp><p:nvSpPr><p:cNvPr id="40" name="Confidential"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>' +
+      '<p:spPr><a:xfrm><a:off x="0" y="6400000"/><a:ext cx="3000000" cy="300000"/></a:xfrm></p:spPr>' +
+      '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Confidential</a:t></a:r></a:p></p:txBody></p:sp>';
+    const slides = [
+      titlePh(para(run('Quarterly review'))) +
+        bodyPh(para(run(BODY1))) +
+        box(para(run(BODY2)), 5000000),
+    ];
+    const input = bytesOf(slides, { master: DEFAULT_MASTER.replace('<p:sp>', `${conf}<p:sp>`) });
+    const result = fixFontSizes(input);
+    expect(result.verify.ok).toBe(true);
+    expect(sizeIn(result.bytes, 'Quarterly review')).toBe(32);
+    expect(sizeIn(result.bytes, BODY1)).toBe(20);
+    expect(sizeIn(result.bytes, BODY2)).toBe(20);
+    const touched = result.changes.filter(
+      (c) => c.op.op === 'setFontSize' && c.op.target.kind === 'level',
+    );
+    expect(touched).toEqual([]);
+    const master = '/ppt/slideMasters/slideMaster1.xml';
+    const xml = (b: Uint8Array) => new TextDecoder().decode(reopen(b).pkg.getBytes(master));
+    expect(xml(result.bytes)).toBe(xml(input));
+    // without the master text box the same deck is fixed at the style levels
+    const plain = fixFontSizes(bytesOf(slides));
+    expect(
+      plain.changes.some((c) => c.op.op === 'setFontSize' && c.op.target.kind === 'level'),
+    ).toBe(true);
   });
 
   it('is idempotent', () => {

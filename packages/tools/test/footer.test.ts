@@ -3,6 +3,7 @@ import { analyseFooter, fixFooter, planFooter, ToolError } from '../src/index.js
 import {
   buildDeck,
   DEFAULT_LAYOUT,
+  DEFAULT_MASTER,
   sp,
   txBody,
 } from '../../pptx-core/test/helpers/deck-builder.js';
@@ -108,5 +109,31 @@ describe('fixFooter', () => {
       footer: 0,
       date: 3,
     });
+  });
+
+  it('declares only the placeholder kinds it changes and edits only p:hf on masters', () => {
+    const conf =
+      '<p:sp><p:nvSpPr><p:cNvPr id="40" name="Confidential"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>' +
+      '<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr>' +
+      '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Confidential</a:t></a:r></a:p></p:txBody></p:sp>';
+    const input = buildDeck({
+      master: DEFAULT_MASTER.replace('<p:sp>', `${conf}<p:sp>`),
+      layouts: [FOOTER_LAYOUT],
+      slides: [{ xml: slideXml(title()), layout: 0 }],
+    });
+    const result = fixFooter(input, { slideNumber: true });
+    expect(result.verify.ok).toBe(true);
+    expect(result.expectations.footerTypes).toEqual(new Set(['sldNum']));
+    expect(fixFooter(input, { footerText: 'x', date: false }).expectations.footerTypes).toEqual(
+      new Set(['ftr', 'dt']),
+    );
+    // the master changes only in its header/footer flags (the part is re-serialised)
+    const MASTER = '/ppt/slideMasters/slideMaster1.xml';
+    const withoutHf = (b: Uint8Array): string =>
+      new TextDecoder()
+        .decode(reopen(b).pkg.getBytes(MASTER))
+        .replace(/<p:hf\b[^>]*\/>|<p:hf\b[^>]*>.*?<\/p:hf>/, '')
+        .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)));
+    expect(withoutHf(result.bytes)).toBe(withoutHf(input));
   });
 });

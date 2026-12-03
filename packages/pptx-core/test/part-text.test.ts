@@ -11,6 +11,8 @@ import {
 import type { Deck, EditExpectations } from '../src/index.js';
 import { buildTextPartDeck } from './helpers/text-part-decks.js';
 import { buildEditDeck } from './helpers/edit-decks.js';
+import { buildDeck, DEFAULT_LAYOUT, DEFAULT_MASTER } from './helpers/deck-builder.js';
+import { slideXml } from './helpers/shape-deck.js';
 import { setPartXml } from '../src/internal.js';
 import type { XmlElement } from '../src/xml/tree.js';
 
@@ -330,5 +332,23 @@ describe('deck helpers for the fix tools', () => {
     expect(deck.isTitleSlide(9)).toBe(false);
     expect(deck.layoutPlaceholderTypes(1)).toEqual(['title', 'obj']);
     expect(deck.layoutPlaceholderTypes(9)).toEqual([]);
+    expect(deck.drawnTemplateText()).toEqual([]);
+  });
+
+  it('lists layouts and masters that draw their own text (not placeholders)', () => {
+    const conf =
+      '<p:sp><p:nvSpPr><p:cNvPr id="40" name="Confidential"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>' +
+      '<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr>' +
+      '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Confidential</a:t></a:r></a:p></p:txBody></p:sp>';
+    const blank = conf.replace('<a:t>Confidential</a:t>', '<a:t> </a:t>');
+    const at = (xml: string, add: string) => xml.replace('<p:sp>', `${add}<p:sp>`);
+    const slides = [{ xml: slideXml('') }];
+    const master = open(buildDeck({ slides, master: at(DEFAULT_MASTER, conf) }));
+    expect(master.drawnTemplateText()).toEqual(['/ppt/slideMasters/slideMaster1.xml']);
+    const layout = open(buildDeck({ slides, layouts: [at(DEFAULT_LAYOUT, blank + conf)] }));
+    expect(layout.drawnTemplateText()).toEqual(['/ppt/slideLayouts/slideLayout1.xml']);
+    expect(
+      open(buildDeck({ slides, master: at(DEFAULT_MASTER, blank) })).drawnTemplateText(),
+    ).toEqual([]);
   });
 });

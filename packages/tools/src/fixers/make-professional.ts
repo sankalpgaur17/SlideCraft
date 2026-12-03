@@ -204,6 +204,9 @@ export function unionExpectations(list: readonly EditExpectations[]): EditExpect
   if (deleted.length) out.deletedShapes = new Set(deleted.flatMap((s) => [...s!]));
   const footers = pick('footerMayChange').filter((f) => f !== undefined);
   if (footers.length) out.footerMayChange = anyOf(footers);
+  const footerSteps = list.filter((e) => e.footerMayChange);
+  if (footerSteps.length && footerSteps.every((e) => e.footerTypes))
+    out.footerTypes = new Set(footerSteps.flatMap((e) => [...e.footerTypes!]));
   if (list.some((e) => e.themeColoursChanged)) out.themeColoursChanged = true;
   const mayGo = pick('partMayGo').filter((f) => f !== undefined);
   if (mayGo.length) out.partMayGo = anyOf(mayGo);
