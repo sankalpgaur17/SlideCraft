@@ -497,6 +497,12 @@ describe('setTableHeader', () => {
     expect(xmlOf(deck, SLIDE1)).toContain('<a:tblPr bandRow="1"/>');
   });
 
+  it('Deck.tableHeaderRow reads the flag; null for other shapes', () => {
+    expect(reopen(titled(table(''))).tableHeaderRow('s1-4')).toBe(false);
+    expect(reopen(titled(table('<a:tblPr firstRow="true"/>'))).tableHeaderRow('s1-4')).toBe(true);
+    expect(reopen(titled(textBox(4, 0, 'x'))).tableHeaderRow('s1-4')).toBeNull();
+  });
+
   it('refuses shapes that are not tables', () => {
     expectCode(
       () =>

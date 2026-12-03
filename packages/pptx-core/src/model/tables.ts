@@ -159,6 +159,11 @@ function stylePartsFor(
  * Text levels the table style contributes to a cell run: one `tcTxStyle` per applicable
  * style part, highest precedence first (`b`/`i` attributes, theme font, colour).
  */
+/** Header-row flag (`a:tblPr@firstRow`) of a table shape; null for other shapes. */
+export function tableHeaderRowOf(deck: Deck, shape: Shape): boolean | null {
+  return tableOf(deck, shape)?.flags.firstRow ?? null;
+}
+
 export function cellTextLevels(deck: Deck, shape: Shape, row: number, col: number): TextLevel[] {
   const t = tableOf(deck, shape);
   if (t?.missingStyle) {

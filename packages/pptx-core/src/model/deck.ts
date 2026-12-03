@@ -18,7 +18,7 @@ import type { PlaceholderChain } from './placeholders.js';
 import { paragraphContext, runInput } from './text-chain.js';
 import type { ParagraphContext } from './text-chain.js';
 import { resolveShapeModel, resolveSlideBackground } from './shape-resolve.js';
-import { resolveCellFillOf } from './tables.js';
+import { resolveCellFillOf, tableHeaderRowOf } from './tables.js';
 import { fontInheritorsOf, fontOriginOf } from './font-origin.js';
 import { sizeInheritorsOf, sizeOriginOf } from './size-origin.js';
 import { chartTitleParagraphsOf, notesParagraphsOf } from './part-text.js';
@@ -345,6 +345,11 @@ export class Deck {
   /** Image part, crop and fill mode of a picture; null for other shapes or without a blip fill. */
   pictureInfo(id: string): PictureInfo | null {
     return pictureInfoOf(this, id);
+  }
+
+  /** Header-row flag of a table (`a:tblPr@firstRow`); null for shapes that are not tables. */
+  tableHeaderRow(id: string): boolean | null {
+    return tableHeaderRowOf(this, this.getShape(id));
   }
 
   /** Paragraphs of a slide's (1-based) notes body, read from the current XML (not cached). */

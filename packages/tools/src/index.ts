@@ -184,3 +184,16 @@ export type {
   MergeChain,
   TitleCandidate,
 } from './fixers/canva.js';
+export {
+  A11Y_RULES,
+  checkAccessibility,
+  MIN_TEXT_PT,
+  SCRIPT_LANG,
+} from './checks/accessibility.js';
+export type {
+  A11yIssue,
+  A11yRule,
+  A11yRuleInfo,
+  AccessibilityOptions,
+  AccessibilityResult,
+} from './checks/accessibility.js';
