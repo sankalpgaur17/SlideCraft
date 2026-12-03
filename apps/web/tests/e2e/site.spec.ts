@@ -8,17 +8,17 @@ test.describe('site', () => {
       'Fix any PowerPoint in seconds',
     );
     await expect(
-      page.getByText(
-        'Fix fonts, compress, merge, split, clean and check PowerPoint files. Free, no sign-up.',
-      ),
+      page.getByText(/^Make a deck look professional in one click, or fix fonts, sizes, colours/),
     ).toBeVisible();
     await expect(page.getByText(/never uploaded/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Choose PowerPoint file' })).toBeVisible();
     const list = page.getByTestId('tool-list');
-    await expect(list.getByRole('listitem')).toHaveCount(27);
-    await expect(list.getByText('Soon', { exact: true })).toHaveCount(19);
-    await expect(list.getByRole('link')).toHaveCount(8);
-    await expect(page.getByText('8 tools are live and free.')).toBeVisible();
+    await expect(list.getByRole('listitem')).toHaveCount(29);
+    await expect(list.getByText('Soon', { exact: true })).toHaveCount(14);
+    await expect(list.getByRole('link')).toHaveCount(15);
+    await expect(page.getByText('15 tools are live and free.')).toBeVisible();
+    // secondary link to Fix fonts under the drop zone
+    await expect(page.getByRole('main').getByRole('link', { name: 'Fix fonts' })).toHaveCount(2);
     await list.getByRole('link', { name: 'Fix fonts' }).click();
     await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
     await expect(page).toHaveTitle('Fix fonts in PowerPoint — SlideDeck');

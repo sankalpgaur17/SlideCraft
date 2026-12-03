@@ -71,11 +71,11 @@ test.describe('Fix fonts', () => {
     await expect(page.getByTestId('download')).toBeVisible();
   });
 
-  test('the home drop zone opens Fix fonts with the file', async ({ page }) => {
+  test('the home drop zone opens Make it professional with the file', async ({ page }) => {
     await page.goto('/');
     await upload(page, await deckFile());
-    await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
-    await expect(page.getByRole('heading', { name: 'Fonts in this deck' })).toBeVisible();
+    await expect(page).toHaveURL(/\/tools\/make-it-professional$/);
+    await expect(page.getByRole('heading', { name: 'What to fix' })).toBeVisible();
   });
 
   test('a non-PowerPoint file gets a plain message', async ({ page }) => {
@@ -140,10 +140,10 @@ test.describe('Fix fonts', () => {
     expect(prevented).toEqual([true, true]);
   });
 
-  test('a file dropped anywhere on the home page opens Fix fonts', async ({ page }) => {
+  test('a file dropped anywhere on the home page opens Make it professional', async ({ page }) => {
     await page.goto('/');
     await dropFile(page, 'h1', await deckFile());
-    await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
-    await expect(page.getByRole('heading', { name: 'Fonts in this deck' })).toBeVisible();
+    await expect(page).toHaveURL(/\/tools\/make-it-professional$/);
+    await expect(page.getByRole('heading', { name: 'What to fix' })).toBeVisible();
   });
 });

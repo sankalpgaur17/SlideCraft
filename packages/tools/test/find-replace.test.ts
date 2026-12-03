@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   compileQuery,
   expandReplacement,
+  findInDeck,
   findMatches,
   MAX_MATCHES,
   replaceMatches,
@@ -203,5 +204,13 @@ describe('replaceMatches', () => {
     const q = { text: 'Acme', regex: true, scopes: { notes: true } };
     const ids = findMatches(input, q).matches.map((m) => m.id);
     expect(code(() => replaceMatches(input, q, ids, "$'"))).toBe(ToolErrorCode.INVALID_QUERY);
+  });
+});
+
+describe('findInDeck', () => {
+  it('gives the same matches as findMatches on a loaded deck', () => {
+    const input = buildTextPartDeck();
+    const q = { text: 'a' };
+    expect(findInDeck(reopen(input), q)).toEqual(findMatches(input, q));
   });
 });

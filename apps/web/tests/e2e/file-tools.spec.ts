@@ -207,6 +207,13 @@ test.describe('file tools', () => {
         '/tools/extract',
         '/tools/quality-scan',
         '/tools/pdf-to-ppt',
+        '/tools/make-it-professional',
+        '/tools/font-sizes',
+        '/tools/colours-and-theme',
+        '/tools/alignment-and-spacing',
+        '/tools/stretched-images',
+        '/tools/slide-numbers-and-footer',
+        '/tools/find-and-replace',
       ]).toContain(href);
     await expect(page.getByRole('link', { name: 'Fix with Clean file' }).first()).toBeVisible();
     const out = await download(page);
