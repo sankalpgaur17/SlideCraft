@@ -136,3 +136,20 @@ export type {
   FindScope,
   ReplaceResult,
 } from './fixers/find-replace.js';
+export { analyseEmptyPlaceholders, fixEmptyPlaceholders } from './fixers/empty-placeholders.js';
+export type { EmptyPlaceholderInfo } from './fixers/empty-placeholders.js';
+export { analyseOffSlide, fixOffSlide, OVERLAP_SHARE } from './fixers/off-slide.js';
+export type { OffSlideAnalysis, OffSlideMove } from './fixers/off-slide.js';
+export {
+  makeProfessional,
+  PRO_STEP_LABELS,
+  PRO_STEPS,
+  unionExpectations,
+} from './fixers/make-professional.js';
+export type {
+  MakeProfessionalOptions,
+  MakeProfessionalReport,
+  MakeProfessionalResult,
+  ProStep,
+  ProStepReport,
+} from './fixers/make-professional.js';

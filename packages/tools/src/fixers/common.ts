@@ -50,6 +50,8 @@ export interface FixResult {
   changes: ChangeRecord[];
   report: FixReport;
   verify: EditReport;
+  /** What the verifier allowed (against the input), so a pipeline can verify the union. */
+  expectations: EditExpectations;
 }
 
 export const emptyReport = (): FixReport => ({ fixed: [], kept: [], unsure: [], notes: [] });
@@ -101,16 +103,37 @@ export function slideParts(deck: Deck): string[] {
   return deck.slides.map((s) => s.partName);
 }
 
+/** The relationship part of a part (`/ppt/slides/slide1.xml` → `/ppt/slides/_rels/slide1.xml.rels`). */
+export function relsPartOf(part: string): string {
+  const i = part.lastIndexOf('/');
+  return `${part.slice(0, i)}/_rels/${part.slice(i + 1)}.rels`;
+}
+
+/** `cNvPr` ids that a slide's animation timing targets (`spid`). */
+export function animatedShapeIds(deck: Deck, slidePart: string): Set<number> {
+  const xml = new TextDecoder().decode(deck.partBytes(slidePart));
+  const at = xml.search(/<(?:[\w-]+:)?timing[\s>]/);
+  const ids = new Set<number>();
+  if (at < 0) return ids;
+  for (const m of xml.slice(at).matchAll(/\bspid="(\d+)"/g)) ids.add(Number(m[1]));
+  return ids;
+}
+
 /** Writes the session, verifies the output against the input and throws when it differs. */
 export function finish(
   input: Uint8Array,
   edit: EditSession,
   expectations: EditExpectations,
-): { bytes: Uint8Array; verify: EditReport; changes: ChangeRecord[] } {
+): {
+  bytes: Uint8Array;
+  verify: EditReport;
+  changes: ChangeRecord[];
+  expectations: EditExpectations;
+} {
   const bytes = edit.write();
   const verify = verifyEdit(input, bytes, expectations);
   assertEditOk(verify);
-  return { bytes, verify, changes: [...edit.changes()] };
+  return { bytes, verify, changes: [...edit.changes()], expectations };
 }
 
 /** Throws INVALID_OPTION unless `v` is a finite number within [min, max]. */

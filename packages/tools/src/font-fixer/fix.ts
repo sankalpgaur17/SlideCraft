@@ -8,7 +8,14 @@ import {
   PptxError,
   verifyEdit,
 } from '@slidecraft/pptx-core';
-import type { ChangeRecord, Deck, EditReport, EditSession, FontSlot } from '@slidecraft/pptx-core';
+import type {
+  ChangeRecord,
+  Deck,
+  EditExpectations,
+  EditReport,
+  EditSession,
+  FontSlot,
+} from '@slidecraft/pptx-core';
 import type { AiProvider, Usage } from '../ai/provider.js';
 import { classifyUnsure } from '../ai/classify.js';
 import type { ClassifiedRole } from '../ai/classify.js';
@@ -36,6 +43,8 @@ export interface FontFixResult {
     usage: Usage & { calls: number };
   };
   verify: EditReport;
+  /** What the verifier allowed (against the input), so a pipeline can verify the union. */
+  expectations: EditExpectations;
 }
 
 export interface FixFontsOptions {
@@ -265,10 +274,11 @@ export async function fixFonts(
   }
 
   const bytes = edit.write();
-  const verify = verifyEdit(input, bytes, {
+  const expectations: EditExpectations = {
     allowedParts: allowedPartsOf(deck, pkg.mainPart),
     expectedFonts,
-  });
+  };
+  const verify = verifyEdit(input, bytes, expectations);
   assertEditOk(verify);
   const revertedSet = new Set(reverted);
   return {
@@ -284,5 +294,6 @@ export async function fixFonts(
       usage: tally.usage,
     },
     verify,
+    expectations,
   };
 }
