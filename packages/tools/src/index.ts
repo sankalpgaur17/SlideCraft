@@ -197,3 +197,18 @@ export type {
   AccessibilityOptions,
   AccessibilityResult,
 } from './checks/accessibility.js';
+export {
+  BRAND_RULES,
+  brandKitFromDeck,
+  checkBrand,
+  DEFAULT_BRAND_TOLERANCE,
+  imageHash,
+  parseBrandKit,
+} from './checks/brand.js';
+export type {
+  BrandDeviation,
+  BrandKit,
+  BrandOptions,
+  BrandResult,
+  BrandRule,
+} from './checks/brand.js';
