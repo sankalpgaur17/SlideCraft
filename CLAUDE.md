@@ -30,6 +30,9 @@ SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint d
 - 2026-12-02: Website v1 design+plan approved: `docs/superpowers/specs/2026-12-02-web-app-v1-design-plan.md` (Next.js + Tailwind in `apps/web`, fixer runs in the browser, universal light/dark toggle, SEO/GEO basics).
 - 2026-12-02: Step 4 website v1 (design: `docs/superpowers/specs/2026-12-02-web-app-v1-design-plan.md`): W1 Next.js App Router + Tailwind in `apps/web`; W2 pages `/`, `/tools/fix-fonts`, 404; W3 upload → report + changeable suggested fonts → fix → Fixed / Kept on purpose / Left for review → download `<name>-fixed.pptx`; W4 engine runs in a browser Web Worker (rules-only, no server); W5 universal theme Light/Dark/System, default system, localStorage, no flash; W6 SEO/GEO (titles, canonical on slidedeck.in, OG, JSON-LD, sitemap, robots, static); W7 hosting at launch; W8 refuse > 150 MB / non-PowerPoint, plain error messages.
 
+- 2026-12-03: **AI check on almost every tool** (user): every non-obvious tool gets an AI judgement layer on top of its rules (unsure items, final review); purely mechanical tools (split, merge, extract, compress, clean, PDF→PPT) excepted. Built later, once an AI vendor is chosen; until then rules-only with unsure items left unchanged and listed. "Apply company template" held back until AI is connected.
+- 2026-12-03: Steps 6–7 plan: `docs/superpowers/specs/2026-12-03-browser-fix-tools-design-plan.md` (step 6 = Font sizes, Colours & theme, Alignment & spacing, Stretched images, Slide numbers & footer, Find & replace, Make it professional; step 7 = 4:3↔16:9, Canva/Google fix, Accessibility, Brand compliance, Spelling & consistency).
+
 ## Non-negotiables
 
 Never modify the original file. Output is native, editable PowerPoint. AI never edits the file; it proposes schema-validated operations. Numbers, dates, names, currency, %, URLs always preserved (automatic check). Unsupported features: preserve, skip, report.

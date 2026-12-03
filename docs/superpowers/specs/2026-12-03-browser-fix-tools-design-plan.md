@@ -1,6 +1,6 @@
 # Steps 6–7: Remaining browser-only tools — Design & Plan
 
-Date: 2026-12-03 · Status: proposed (combined design + plan, CLAUDE.md speed rule)
+Date: 2026-12-03 · Status: approved 2026-12-03 — with: "Apply company template" (tool 9) held back until AI is connected; every non-obvious tool will later get an AI check (user decision), so all fixers must emit `unsure` items in the shared shape.
 Goal (user): finish every tool that can run in the browser before the server work (render service, AI vendor).
 
 ## 1. Scope — 13 tools in two steps
