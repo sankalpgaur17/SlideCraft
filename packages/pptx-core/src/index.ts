@@ -44,6 +44,8 @@ export type {
   TableModel,
   WarningCode,
 } from './model/types.js';
+export type { PartParagraph, PartRun } from './model/part-text.js';
+export type { PictureInfo } from './model/picture-info.js';
 export type { FontSlot, FontTarget } from './ops/types.js';
 export type {
   ChangeRecord,

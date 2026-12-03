@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import { analyseFooter, fixFooter, planFooter, ToolError } from '../src/index.js';
+import {
+  buildDeck,
+  DEFAULT_LAYOUT,
+  sp,
+  txBody,
+} from '../../pptx-core/test/helpers/deck-builder.js';
+import {
+  FOOTER_LAYOUT,
+  footerPh,
+  slideNumberPh,
+  TITLE_LAYOUT,
+} from '../../pptx-core/test/helpers/edit-decks.js';
+import { slideXml } from '../../pptx-core/test/helpers/shape-deck.js';
+import { para, reopen, run } from './helpers.js';
+
+const title = (type = 'title') =>
+  sp({ id: 2, name: 'Title', ph: { type }, inner: txBody(para(run('Heading'))) });
+
+/** 1: title slide; 2: number + footer "Old"; 3: nothing; 4: layout without footer placeholders. */
+const deckBytes = (): Uint8Array =>
+  buildDeck({
+    layouts: [FOOTER_LAYOUT, TITLE_LAYOUT, DEFAULT_LAYOUT],
+    slides: [
+      { xml: slideXml(title('ctrTitle')), layout: 1 },
+      { xml: slideXml(title() + slideNumberPh(3, 2) + footerPh(4, 'Old')), layout: 0 },
+      { xml: slideXml(title()), layout: 0 },
+      { xml: slideXml(title()), layout: 2 },
+    ],
+  });
+
+describe('analyseFooter', () => {
+  it('reads footer elements, title slides and layout placeholders', () => {
+    const a = analyseFooter(reopen(deckBytes()));
+    expect(a.counts).toEqual({ slideNumber: 1, footer: 1, date: 0 });
+    expect(a.slides.map((s) => [s.slide, s.title, s.slideNumber, s.footer])).toEqual([
+      [1, true, false, null],
+      [2, false, true, 'Old'],
+      [3, false, false, null],
+      [4, false, false, null],
+    ]);
+    expect(a.slides[2]!.layoutHas).toEqual({ slideNumber: true, footer: true, date: true });
+    expect(a.slides[3]!.layoutHas).toEqual({ slideNumber: false, footer: false, date: false });
+  });
+
+  it('validates options', () => {
+    const deck = reopen(deckBytes());
+    expect(() => planFooter(deck, {})).toThrow(ToolError);
+    expect(() => planFooter(deck, { date: true, slides: [9] })).toThrow(/existing slide/);
+    expect(() => planFooter(deck, { footerText: 'a\nb' })).toThrow(/one line/);
+    expect(planFooter(deck, { date: true, slides: [3, 2, 3], skipTitleSlides: false })).toEqual([
+      { op: 'setFooterElements', slides: [2, 3], skipTitleSlides: false, date: true },
+    ]);
+  });
+});
+
+describe('fixFooter', () => {
+  it('adds slide numbers and footer text, skipping the title slide, and verifies', () => {
+    const input = deckBytes();
+    const copy = input.slice();
+    const result = fixFooter(input, { slideNumber: true, footerText: 'Acme confidential' });
+    expect(input).toEqual(copy);
+    expect(result.verify.ok).toBe(true);
+    const after = analyseFooter(reopen(result.bytes));
+    expect(after.slides.map((s) => [s.slideNumber, s.footer])).toEqual([
+      [false, null],
+      [true, 'Acme confidential'],
+      [true, 'Acme confidential'],
+      [true, 'Acme confidential'],
+    ]);
+    const r = result.report;
+    expect(r.fixed.map((f) => [f.slide, f.reason, f.text])).toEqual([
+      [2, 'footerText', 'Acme confidential'],
+      [3, 'added', 'Slide number'],
+      [3, 'added', 'Footer'],
+      [4, 'added', 'Slide number'],
+      [4, 'added', 'Footer'],
+    ]);
+    expect(r.kept.map((k) => [k.slide, k.reason, k.text])).toEqual([
+      [1, 'titleSlide', 'Slide number'],
+      [1, 'titleSlide', 'Footer'],
+    ]);
+    expect(r.notes).toEqual([
+      'Slide 4: the layout has no slide number placeholder; placed at the master position',
+      'Slide 4: the layout has no footer placeholder; placed at the master position',
+    ]);
+  });
+
+  it('is idempotent and removes elements', () => {
+    const first = fixFooter(deckBytes(), { slideNumber: true, date: true });
+    const second = fixFooter(first.bytes, { slideNumber: true, date: true });
+    expect(second.changes).toEqual([]);
+    expect(second.report.fixed).toEqual([]);
+    const removed = fixFooter(first.bytes, {
+      slideNumber: false,
+      footerText: null,
+      slides: [2, 3],
+    });
+    expect(removed.verify.ok).toBe(true);
+    expect(removed.report.fixed.map((f) => [f.slide, f.reason, f.text])).toEqual([
+      [2, 'removed', 'Slide number'],
+      [2, 'removed', 'Footer'],
+      [3, 'removed', 'Slide number'],
+    ]);
+    expect(analyseFooter(reopen(removed.bytes)).counts).toEqual({
+      slideNumber: 1,
+      footer: 0,
+      date: 3,
+    });
+  });
+});

@@ -1,6 +1,7 @@
 import { imageUsage, loadDeck, openPackage } from '@slidecraft/pptx-core';
-import type { Deck, Fill, Paragraph, PptxPackage, Shape, Slide } from '@slidecraft/pptx-core';
+import type { Deck, Paragraph, PptxPackage, Shape, Slide } from '@slidecraft/pptx-core';
 import { imageSize } from '../file-tools/image-info.js';
+import { backdropOf } from './backdrop.js';
 import { blend, contrastRatio } from './contrast.js';
 
 export type ScanCategory =
@@ -250,14 +251,6 @@ function paragraphsOf(s: Shape): Array<{ para: Paragraph; cellId: string | null 
   ];
 }
 
-/** Colours behind a fill: [] when it is transparent, null when unknown (picture, pattern). */
-function fillColours(fill: Fill | undefined): string[] | null {
-  if (!fill || fill.type === 'none' || fill.type === 'group') return [];
-  if (fill.type === 'solid') return fill.colour.alpha > 0 ? [fill.colour.rgb] : [];
-  if (fill.type === 'gradient') return fill.stops.map((s) => s.colour.rgb);
-  return null;
-}
-
 class Scanner {
   readonly issues: ScanIssue[] = [];
   private readonly size: { cx: number; cy: number };
@@ -282,63 +275,6 @@ class Scanner {
     if (shapeId !== undefined) issue.shapeId = shapeId;
     if (info.fixTool !== undefined) issue.fixTool = info.fixTool;
     this.issues.push(issue);
-  }
-
-  /**
-   * Colours of what lies under a shape (lower in z-order) where it overlaps: [] when nothing
-   * does, the fill of a shape that covers it fully, null when a picture, chart or other object,
-   * or a partly overlapping filled shape, makes the backdrop unknown.
-   */
-  private below(all: readonly Shape[], shape: Shape): string[] | null {
-    const deck = this.deck;
-    const box = deck.resolveShape(shape.id).bounds.value;
-    if (!box) return null;
-    const ancestors = new Set<string>();
-    for (let s = shape.parentId; s; s = deck.getShape(s).parentId) ancestors.add(s);
-    const at = all.indexOf(shape);
-    for (let i = at - 1; i >= 0; i--) {
-      const s = all[i]!;
-      if (s.hidden || ancestors.has(s.id) || s.kind === 'group' || s.kind === 'connector') continue;
-      const b = deck.resolveShape(s.id).bounds.value;
-      if (!b) continue;
-      const overlaps =
-        b.x < box.x + box.cx && box.x < b.x + b.cx && b.y < box.y + box.cy && box.y < b.y + b.cy;
-      if (!overlaps) continue;
-      if (s.kind !== 'shape') return null;
-      const c = fillColours(deck.resolveShape(s.id).fill.value);
-      if (c !== null && c.length === 0) continue;
-      const covers =
-        b.x <= box.x &&
-        b.y <= box.y &&
-        b.x + b.cx >= box.x + box.cx &&
-        b.y + b.cy >= box.y + box.cy;
-      return covers ? c : null;
-    }
-    return [];
-  }
-
-  /** Colours a run's text is drawn on, or null when they cannot be told. */
-  private backdrop(
-    slide: Slide,
-    all: readonly Shape[],
-    shape: Shape,
-    cellId: string | null,
-  ): string[] | null {
-    const deck = this.deck;
-    if (cellId !== null) {
-      const c = fillColours(deck.resolveCellFill(cellId).value);
-      if (c === null || c.length > 0) return c;
-    }
-    for (let s: Shape | null = shape; s; s = s.parentId ? deck.getShape(s.parentId) : null) {
-      const fill = deck.resolveShape(s.id).fill.value;
-      const c = fillColours(fill);
-      if (c === null || c.length > 0) return c;
-      if (fill?.type !== 'group') break;
-    }
-    const under = this.below(all, shape);
-    if (under === null || under.length > 0) return under;
-    const bg = fillColours(deck.resolveBackground(slide.index).value);
-    return bg === null || bg.length === 0 ? null : bg;
   }
 
   run(): void {
@@ -403,7 +339,7 @@ class Scanner {
             if (c && size !== undefined) {
               const behind = rr.highlight.value
                 ? [rr.highlight.value.rgb]
-                : this.backdrop(slide, all, shape, cellId);
+                : backdropOf(deck, slide, all, shape, cellId);
               if (behind) {
                 const ratio = Math.min(
                   ...behind.map((bg) => contrastRatio(blend(c.rgb, c.alpha, bg), bg)),

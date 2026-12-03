@@ -26,6 +26,7 @@ import {
   applyAltText,
   applyFontSize,
   applyReplaceInParagraph,
+  applyReplaceInPartParagraph,
   applyReplaceText,
 } from './apply-text.js';
 import { applyThemeColours } from './apply-theme.js';
@@ -238,6 +239,8 @@ function dispatch(deck: Deck, op: Operation): Applied[] {
       return [applyReplaceText(deck, op)];
     case 'replaceInParagraph':
       return [applyReplaceInParagraph(deck, op)];
+    case 'replaceInPartParagraph':
+      return [applyReplaceInPartParagraph(deck, op)];
     case 'setAltText':
       return [applyAltText(deck, op)];
     case 'deleteShape':

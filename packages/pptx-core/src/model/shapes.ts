@@ -247,6 +247,12 @@ export function parseSlideModel(
       }
       return false;
     })();
+    const lockFlag = (name: string): boolean => {
+      const cNv = nv && v.children(nv, NS.P).find((c) => /^cNv.+Pr$/.test(v.local(c)));
+      const locks = cNv && v.children(cNv, NS.A).find((c) => v.local(c).endsWith('Locks'));
+      const val = locks && v.attr(locks, name);
+      return val === '1' || val === 'true';
+    };
     const shape: Mutable<Shape> = {
       id,
       nvId,
@@ -257,6 +263,8 @@ export function parseSlideModel(
       altTitle: (cNvPr && v.attr(cNvPr, 'title')) ?? null,
       hidden: hid === '1' || hid === 'true',
       decorative,
+      noMove: lockFlag('noMove'),
+      noResize: lockFlag('noResize'),
       placeholder: placeholderOf(nvPr),
       parentId,
       children: [],

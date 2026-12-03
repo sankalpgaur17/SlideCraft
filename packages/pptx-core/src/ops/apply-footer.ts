@@ -55,13 +55,6 @@ function guid(seed: string): string {
   return `{${x.slice(0, 8)}-${x.slice(8, 12)}-4${x.slice(13, 16)}-A${x.slice(17, 20)}-${x.slice(20, 32)}}`;
 }
 
-function isTitleSlide(deck: Deck, slide: Slide): boolean {
-  if (slide.shapes.some((s) => s.placeholder?.type === 'ctrTitle')) return true;
-  if (!slide.layoutPart) return false;
-  const doc = deck.softXml(slide.layoutPart);
-  return !!doc && nsView(doc).attr(doc.root, 'type') === 'title';
-}
-
 /** The layout (else master) placeholder a new footer element copies `idx`, `sz` and field from. */
 function source(
   deck: Deck,
@@ -267,7 +260,7 @@ export function applyFooterElements(
     const has = new Set(TYPES.filter((t) => footerOf(slide.shapes, t).length > 0));
     after.set(slide.index, has);
     if (!chosen.has(slide.index)) continue;
-    const title = isTitleSlide(deck, slide);
+    const title = deck.isTitleSlide(slide.index);
     const doc = deck.pkg.getXml(slide.partName);
     const ns = nsView(doc);
     const cSld = ns.child(doc.root, NS.P, 'cSld');

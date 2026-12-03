@@ -69,3 +69,70 @@ export type {
 } from './file-tools/merge.js';
 export { deltaE00, hexToLab, srgbToLab } from './colour/delta-e.js';
 export type { Lab } from './colour/delta-e.js';
+export type { FixItem, FixReport, FixResult, UnsureFixItem } from './fixers/common.js';
+export {
+  analyseFontSizes,
+  DEFAULT_SIZE_FLOOR,
+  DEFAULT_TYPE_SCALE,
+  fixFontSizes,
+  planFontSizes,
+} from './fixers/font-sizes.js';
+export type {
+  FontSizeAnalysis,
+  FontSizeOptions,
+  FontSizePlan,
+  ParagraphSizeInfo,
+  SizeRole,
+  TypeScale,
+} from './fixers/font-sizes.js';
+export {
+  analyseColours,
+  DEFAULT_DELTA_E,
+  fixColours,
+  NEUTRAL_CHROMA,
+  planColours,
+} from './fixers/colours.js';
+export type {
+  ColourAnalysis,
+  ColourCandidate,
+  ColourOptions,
+  ColourPlan,
+} from './fixers/colours.js';
+export { COLOUR_PALETTES } from './fixers/palettes.js';
+export type { ColourPalette } from './fixers/palettes.js';
+export {
+  analyseAlignment,
+  DEFAULT_ALIGN_TOLERANCE,
+  fixAlignment,
+  GAP_SPREAD,
+  planAlignment,
+} from './fixers/alignment.js';
+export type { AlignmentAnalysis, AlignmentOptions, AlignMove } from './fixers/alignment.js';
+export {
+  analyseStretchedImages,
+  DEFAULT_MIN_PPI,
+  DEFAULT_STRETCH_THRESHOLD,
+  fixStretchedImages,
+  HEAVY_STRETCH,
+  planStretchedImages,
+} from './fixers/stretched-images.js';
+export type { PictureFitInfo, StretchAnalysis, StretchOptions } from './fixers/stretched-images.js';
+export { analyseFooter, fixFooter, planFooter } from './fixers/footer.js';
+export type { FooterAnalysis, FooterOptions, FooterState } from './fixers/footer.js';
+export {
+  compileQuery,
+  expandReplacement,
+  FIND_SCOPES,
+  findMatches,
+  MAX_MATCHES,
+  replaceMatches,
+  SEARCH_BUDGET_MS,
+} from './fixers/find-replace.js';
+export type {
+  FindMatch,
+  FindOptions,
+  FindQuery,
+  FindResult,
+  FindScope,
+  ReplaceResult,
+} from './fixers/find-replace.js';

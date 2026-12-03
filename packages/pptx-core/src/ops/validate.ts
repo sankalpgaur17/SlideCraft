@@ -284,6 +284,22 @@ const SPECS: Record<Operation['op'], Record<string, Check>> = {
     end: integer(0, MAX_TEXT * 10),
     text,
   },
+  replaceInPartParagraph: {
+    op: () => {},
+    part: nonEmpty,
+    path: (v, path, errs) => {
+      if (
+        !Array.isArray(v) ||
+        v.length === 0 ||
+        v.length > 64 ||
+        !v.every((n) => Number.isInteger(n) && (n as number) >= 0)
+      )
+        errs.push({ path, message: 'must be a non-empty array of child indexes' });
+    },
+    start: integer(0, MAX_TEXT * 10),
+    end: integer(0, MAX_TEXT * 10),
+    text,
+  },
   setAltText: { op: () => {}, id: nonEmpty, text: nullable(text) },
   deleteShape: { op: () => {}, id: nonEmpty },
   setFooterElements: {
@@ -302,7 +318,7 @@ function crossCheck(op: Operation, errs: OpError[]): void {
     errs.push({ path: '', message: 'must set at least one of x, y, cx, cy' });
   if (op.op === 'replaceText' && op.from > op.to)
     errs.push({ path: 'to', message: 'must not be less than from' });
-  if (op.op === 'replaceInParagraph' && op.start > op.end)
+  if ((op.op === 'replaceInParagraph' || op.op === 'replaceInPartParagraph') && op.start > op.end)
     errs.push({ path: 'end', message: 'must not be less than start' });
   if (
     op.op === 'setFooterElements' &&

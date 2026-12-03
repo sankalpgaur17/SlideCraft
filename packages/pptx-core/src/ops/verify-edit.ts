@@ -16,6 +16,10 @@ import type {
 } from '../model/types.js';
 import type { XmlElement } from '../xml/tree.js';
 import { partKey } from '../opc/names.js';
+import { elementAtPath } from '../model/font-origin.js';
+import { paragraphRuns } from '../model/part-text.js';
+import type { NsView } from '../model/ns.js';
+import { serializeElement } from '../xml/serialize.js';
 import { crc32 } from '../zip/crc32.js';
 import type { ZipEntry } from '../zip/read.js';
 import { openPackage } from '../open.js';
@@ -52,6 +56,14 @@ export interface EditExpectations {
    * line breaks and fields must stay in order.
    */
   expectedText?: ReadonlyMap<string, string>;
+  /**
+   * Notes or chart-title paragraph id (`part#path`, see `Deck.notesParagraphs`) → its text
+   * after the edit. Their parts may change, but only in these paragraphs, under the same rules
+   * as `expectedText`.
+   */
+  expectedPartText?: ReadonlyMap<string, string>;
+  /** Shape id → alt text (`descr`) after the edit; every other shape keeps its alt text. */
+  expectedAltText?: ReadonlyMap<string, string | null>;
   /** Picture id → crop after the edit (`null`: uncropped). */
   expectedCrops?: ReadonlyMap<string, SrcRect | null>;
   /** Shapes that must be gone (with their children). */
@@ -230,6 +242,7 @@ export interface SlideCompareOptions {
   /** Shapes whose bounds and flips may change (connectors following moved shapes). */
   boundsMayChange?: (shapeId: string) => boolean;
   expectedText?: ReadonlyMap<string, string>;
+  expectedAltText?: ReadonlyMap<string, string | null>;
   /** Slide-number, footer and date placeholders of this slide are not compared. */
   footerMayChange?: boolean;
   themeColoursChanged?: boolean;
@@ -631,6 +644,13 @@ export function compareSlidePair(
         detail: `${k} ${show(va[k])} → ${show(vb[k])}${extra}`,
       });
     };
+    const wantAlt = opts.expectedAltText?.has(s.id) ? opts.expectedAltText.get(s.id)! : s.altText;
+    if (sb.altText !== wantAlt)
+      diffs.push({
+        kind: 'text',
+        where: s.id,
+        detail: `alt text ${show(s.altText)} → ${show(sb.altText)}${opts.expectedAltText?.has(s.id) ? ` (expected ${show(wantAlt)})` : ''}`,
+      });
     const moves = opts.boundsMayChange?.(s.id) ?? false;
     for (const k of Object.keys(va)) {
       if (k === 'bounds' && opts.expectedBounds?.has(s.id)) {
@@ -771,8 +791,11 @@ export function verifyEdit(
     return done();
   }
   const changedParts = compareParts(pa, pb);
+  const textParts = partTextByPart(expectations.expectedPartText);
   for (const part of changedParts)
     if (!pb.hasPart(part) && pa.hasPart(part) && expectations.partMayGo?.(part)) continue;
+    else if (pa.hasPart(part) && pb.hasPart(part) && textParts.has(part.toLowerCase()))
+      comparePartText(diffs, pa, pb, part, textParts.get(part.toLowerCase())!);
     else if (!pa.hasPart(part) || !pb.hasPart(part))
       diffs.push({
         kind: 'part',
@@ -810,6 +833,7 @@ export function verifyEdit(
         ...(e.expectedBounds ? { expectedBounds: e.expectedBounds } : {}),
         ...(e.expectedCrops ? { expectedCrops: e.expectedCrops } : {}),
         ...(e.expectedText ? { expectedText: e.expectedText } : {}),
+        ...(e.expectedAltText ? { expectedAltText: e.expectedAltText } : {}),
         ...(deleted ? { shapeMayGo: (s: Shape) => deleted.has(s.id) } : {}),
         boundsMayChange: (id) => followers.has(id),
         footerMayChange: e.footerMayChange?.(slide.index) ?? false,
@@ -829,6 +853,111 @@ export function verifyEdit(
       diffs.push({ kind: 'shapes', where: id, detail: 'shape was expected to be deleted' });
   }
   return done(changedParts);
+}
+
+/** `expectedPartText` grouped by part (lower-cased name) → path key → text. */
+function partTextByPart(
+  m: ReadonlyMap<string, string> | undefined,
+): Map<string, Map<string, string>> {
+  const out = new Map<string, Map<string, string>>();
+  for (const [id, text] of m ?? []) {
+    const hash = id.lastIndexOf('#');
+    if (hash < 0) continue;
+    const part = id.slice(0, hash).toLowerCase();
+    const paths = out.get(part) ?? new Map<string, string>();
+    paths.set(id.slice(hash + 1), text);
+    out.set(part, paths);
+  }
+  return out;
+}
+
+/** A shallow copy of `el` whose descendants at the given paths have no children. */
+function withoutParagraphs(el: XmlElement, paths: readonly number[][]): XmlElement {
+  const copy: XmlElement = { ...el, children: [...el.children] };
+  const here = paths.filter((p) => p.length > 0);
+  if (paths.some((p) => p.length === 0)) copy.children = [];
+  const byIndex = new Map<number, number[][]>();
+  for (const p of here) byIndex.set(p[0]!, [...(byIndex.get(p[0]!) ?? []), p.slice(1)]);
+  for (const [i, sub] of byIndex) {
+    const c = copy.children[i];
+    if (c?.type === 'element') copy.children[i] = withoutParagraphs(c, sub);
+  }
+  return copy;
+}
+
+/**
+ * A notes or chart part whose listed paragraphs may change text: the rest of the part stays
+ * identical, and each listed paragraph has its expected text, its properties, its breaks and
+ * fields in order, and only text runs formatted like one of its original text runs.
+ */
+function comparePartText(
+  diffs: EditDifference[],
+  pa: PptxPackage,
+  pb: PptxPackage,
+  part: string,
+  want: ReadonlyMap<string, string>,
+): void {
+  const da = pa.getXml(part);
+  const db = pb.getXml(part);
+  const paths = [...want.keys()].map((k) => k.split('.').map(Number));
+  if (
+    serializeElement(withoutParagraphs(da.root, paths)) !==
+    serializeElement(withoutParagraphs(db.root, paths))
+  ) {
+    diffs.push({
+      kind: 'part',
+      where: part,
+      detail: 'part changed outside the expected paragraphs',
+    });
+    return;
+  }
+  const va = nsView(da);
+  const vb = nsView(db);
+  for (const [key, text] of want) {
+    const path = key.split('.').map(Number);
+    const where = `${part}#${key}`;
+    const p = elementAtPath(da, path);
+    const q = elementAtPath(db, path);
+    if (!p || !q || !va.is(p, NS.A, 'p') || !vb.is(q, NS.A, 'p')) {
+      diffs.push({ kind: 'paragraphs', where, detail: 'expected paragraph not found' });
+      continue;
+    }
+    const ra = paragraphRuns(va, p);
+    const rb = paragraphRuns(vb, q);
+    const got = rb.map((r) => r.text).join('');
+    if (got !== text)
+      diffs.push({
+        kind: 'text',
+        where,
+        detail: `text ${JSON.stringify(got)} (expected ${JSON.stringify(text)})`,
+      });
+    const other = (v: NsView, x: XmlElement): string =>
+      v
+        .children(x)
+        .filter((c) => !(v.uri(c) === NS.A && ['r', 'fld', 'br'].includes(v.local(c))))
+        .map(serializeElement)
+        .join('');
+    if (other(va, p) !== other(vb, q))
+      diffs.push({ kind: 'property', where, detail: 'paragraph properties changed' });
+    const fixed = (rs: typeof ra): string =>
+      rs
+        .filter((r) => r.kind !== 'text')
+        .map((r) => (r.kind === 'break' ? 'break' : serializeElement(r.el)))
+        .join('|');
+    if (fixed(ra) !== fixed(rb))
+      diffs.push({ kind: 'runs', where, detail: 'line breaks or fields changed' });
+    const fmt = (v: NsView, r: XmlElement): string => {
+      const rPr = v.child(r, NS.A, 'rPr');
+      return rPr ? serializeElement(rPr) : '';
+    };
+    const allowed = new Set(ra.filter((r) => r.kind === 'text').map((r) => fmt(va, r.el)));
+    if (rb.some((r) => r.kind === 'text' && !allowed.has(fmt(vb, r.el))))
+      diffs.push({
+        kind: 'runs',
+        where,
+        detail: 'formatting of a text run is not one the paragraph had',
+      });
+  }
 }
 
 /** Connectors linked (`stCxn`/`endCxn`) to a shape with expected bounds or to its descendants. */

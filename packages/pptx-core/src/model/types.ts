@@ -118,6 +118,10 @@ export interface Shape {
   readonly hidden: boolean;
   /** Marked decorative (`adec:decorative val="1"`): screen readers skip it, no alt text needed. */
   readonly decorative: boolean;
+  /** Locked against moving (`noMove` on the shape's `*Locks` element). */
+  readonly noMove: boolean;
+  /** Locked against resizing (`noResize`). */
+  readonly noResize: boolean;
   readonly placeholder: Placeholder | null;
   readonly parentId: string | null;
   readonly children: readonly Shape[];

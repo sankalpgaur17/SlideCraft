@@ -5,6 +5,12 @@ import { parseId } from '../model/ids.js';
 import { NS, nsView } from '../model/ns.js';
 import type { NsView } from '../model/ns.js';
 import { elementOf } from '../model/shapes.js';
+import {
+  CHART_TYPE,
+  NOTES_SLIDE_TYPE,
+  paragraphRuns,
+  partParagraphId,
+} from '../model/part-text.js';
 import type { Paragraph, Run } from '../model/types.js';
 import type { XmlDocument, XmlElement, XmlNode } from '../xml/tree.js';
 import { aEl, cloneElement, el, fail, OWNER_LABEL, Rec, RPR_ORDER, xmlOf } from './kit.js';
@@ -227,21 +233,34 @@ export function applyReplaceText(
   };
 }
 
-export function applyReplaceInParagraph(
-  deck: Deck,
-  op: Extract<Operation, { op: 'replaceInParagraph' }>,
-): Applied {
-  const { part, doc, ns, p, para, slideIndex } = paragraphAt(deck, op.paragraphId);
-  const full = para.runs.map((r) => r.text).join('');
+interface RangeRun {
+  el: XmlElement;
+  kind: Run['kind'];
+  text: string;
+  id: string;
+}
+
+/**
+ * Replaces `start`-`end` of a paragraph's text (runs joined) with `text`: the first affected
+ * text run gets the replacement, emptied runs go, breaks and fields fully inside go.
+ */
+function replaceRange(
+  rec: Rec,
+  ns: NsView,
+  p: XmlElement,
+  runs: readonly RangeRun[],
+  op: { start: number; end: number; text: string },
+  label: string,
+): string {
+  const full = runs.map((r) => r.text).join('');
   if (op.end > full.length || splitsPair(full, op.start) || splitsPair(full, op.end))
-    fail(
-      ErrorCode.OP_INVALID,
-      `Range ${op.start}-${op.end} does not fit paragraph ${op.paragraphId}`,
-      { id: op.paragraphId, length: full.length },
-    );
+    fail(ErrorCode.OP_INVALID, `Range ${op.start}-${op.end} does not fit paragraph ${label}`, {
+      id: label,
+      length: full.length,
+    });
   // segments of each run in the paragraph text
   let pos = 0;
-  const segs = para.runs.map((run) => {
+  const segs = runs.map((run) => {
     const s = { run, start: pos, end: pos + run.text.length };
     pos = s.end;
     return s;
@@ -258,8 +277,8 @@ export function applyReplaceInParagraph(
   }
   const first = affected.find((s) => s.run.kind === 'text');
   if (!first && (op.text !== '' || affected.length === 0))
-    fail(ErrorCode.OP_INVALID, `No text run in range ${op.start}-${op.end} of ${op.paragraphId}`, {
-      id: op.paragraphId,
+    fail(ErrorCode.OP_INVALID, `No text run in range ${op.start}-${op.end} of ${label}`, {
+      id: label,
     });
   for (const s of affected)
     if (s.run.kind !== 'text' && (s.start < op.start || s.end > op.end))
@@ -268,10 +287,8 @@ export function applyReplaceInParagraph(
         `Range ${op.start}-${op.end} cuts through ${s.run.kind} ${s.run.id}`,
         { id: s.run.id },
       );
-  const before = cloneElement(p);
-  const rec = new Rec();
   for (const s of affected) {
-    const r = elementOf.get(s.run)!;
+    const r = s.run.el;
     if (s.run.kind !== 'text') {
       rec.remove(p, r);
       continue;
@@ -283,14 +300,61 @@ export function applyReplaceInParagraph(
     else if (ls === 0 && le === t.length) rec.remove(p, r);
     else setRunText(rec, ns, r, t.slice(0, ls) + t.slice(le));
   }
+  return full.slice(op.start, op.end);
+}
+
+export function applyReplaceInParagraph(
+  deck: Deck,
+  op: Extract<Operation, { op: 'replaceInParagraph' }>,
+): Applied {
+  const { part, doc, ns, p, para, slideIndex } = paragraphAt(deck, op.paragraphId);
+  const before = cloneElement(p);
+  const rec = new Rec();
+  const runs = para.runs.map((run) => ({ ...run, el: elementOf.get(run)! }));
+  const old = replaceRange(rec, ns, p, runs, op, op.paragraphId);
   return {
     part,
     doc,
     el: p,
     before,
-    summary: `Slide ${slideIndex} paragraph ${op.paragraphId}: "${full.slice(op.start, op.end)}" → "${op.text}"`,
+    summary: `Slide ${slideIndex} paragraph ${op.paragraphId}: "${old}" → "${op.text}"`,
     undo: rec.done(),
     targets: para.runs.map((r) => r.id),
+  };
+}
+
+const PART_TEXT_TYPES = new Map([
+  [NOTES_SLIDE_TYPE, 'Notes'],
+  [CHART_TYPE, 'Chart title'],
+]);
+
+export function applyReplaceInPartParagraph(
+  deck: Deck,
+  op: Extract<Operation, { op: 'replaceInPartParagraph' }>,
+): Applied {
+  const id = partParagraphId(op.part, op.path);
+  const kind = PART_TEXT_TYPES.get(deck.pkg.contentType(op.part) ?? '');
+  if (!kind)
+    fail(ErrorCode.OP_INVALID, `Part ${op.part} is not a notes slide or chart`, {
+      part: op.part,
+    });
+  const doc = xmlOf(deck, op.part);
+  const ns = nsView(doc);
+  const p = elementAtPath(doc, op.path);
+  if (!p || !ns.is(p, NS.A, 'p'))
+    return fail(ErrorCode.OP_TARGET_NOT_FOUND, `No paragraph at ${id}`, { id });
+  const before = cloneElement(p);
+  const rec = new Rec();
+  const runs = paragraphRuns(ns, p).map((r, i) => ({ ...r, id: `${id}/r${i}` }));
+  const old = replaceRange(rec, ns, p, runs, op, id);
+  return {
+    part: op.part,
+    doc,
+    el: p,
+    before,
+    summary: `${kind!} paragraph ${id}: "${old}" → "${op.text}"`,
+    undo: rec.done(),
+    targets: [id],
   };
 }
 

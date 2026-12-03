@@ -133,6 +133,16 @@ export type Operation =
       end: number;
       text: string;
     }
+  | {
+      /** Replace text in a notes-slide or chart-title paragraph (see `Deck.notesParagraphs`). */
+      op: 'replaceInPartParagraph';
+      part: string;
+      /** Child-index path from the part root to the `a:p` element. */
+      path: number[];
+      start: number;
+      end: number;
+      text: string;
+    }
   | { op: 'setAltText'; id: string; text: string | null }
   | { op: 'deleteShape'; id: string }
   | {

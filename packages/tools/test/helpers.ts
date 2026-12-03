@@ -54,3 +54,31 @@ export function runIdOf(deck: Deck, text: string): string {
 
 export const words = (n: number, w = 'word'): string =>
   Array.from({ length: n }, () => w).join(' ');
+
+/** A one-row table whose cells hold the given raw paragraphs. */
+export const table = (id: number, cells: string[], y = 4000000): string =>
+  `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Table ${id}"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
+  `<p:xfrm><a:off x="500000" y="${y}"/><a:ext cx="6000000" cy="1000000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>` +
+  `<a:tblGrid>${cells.map(() => '<a:gridCol w="2000000"/>').join('')}</a:tblGrid><a:tr h="370840">` +
+  cells.map((c) => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${c}</a:txBody></a:tc>`).join('') +
+  '</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>';
+
+/** Shape with an explicit id, position, raw spPr extras and optional text (EMU). */
+export const shapeAt = (
+  id: number,
+  b: { x: number; y: number; cx: number; cy: number },
+  opts: {
+    extra?: string;
+    paras?: string;
+    name?: string;
+    nvExtra?: string;
+    xfrmAttrs?: string;
+  } = {},
+): string =>
+  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${opts.name ?? `Shape ${id}`}"/><p:cNvSpPr>${opts.nvExtra ?? ''}</p:cNvSpPr><p:nvPr/></p:nvSpPr>` +
+  `<p:spPr><a:xfrm${opts.xfrmAttrs ?? ''}><a:off x="${b.x}" y="${b.y}"/><a:ext cx="${b.cx}" cy="${b.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${opts.extra ?? ''}</p:spPr>` +
+  (opts.paras ? `<p:txBody><a:bodyPr/><a:lstStyle/>${opts.paras}</p:txBody>` : '') +
+  '</p:sp>';
+
+/** Re-opens output bytes as a deck. */
+export const reopen = (bytes: Uint8Array): Deck => loadDeck(openPackage(bytes));
