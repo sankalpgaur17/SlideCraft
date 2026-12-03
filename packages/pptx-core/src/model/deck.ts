@@ -18,6 +18,7 @@ import type { ParagraphContext } from './text-chain.js';
 import { resolveShapeModel, resolveSlideBackground } from './shape-resolve.js';
 import { resolveCellFillOf } from './tables.js';
 import { fontInheritorsOf, fontOriginOf } from './font-origin.js';
+import { sizeInheritorsOf, sizeOriginOf } from './size-origin.js';
 import { masterBodySizeOf, styledTextOf, themeFontsOf } from './text-info.js';
 import type { StyledTextReason, ThemeFontScheme } from './text-info.js';
 import type { FontSlot, FontTarget } from '../ops/types.js';
@@ -249,6 +250,25 @@ export class Deck {
     let hit = this.cache.fontInheritors.get(key);
     if (!hit) {
       hit = fontInheritorsOf(this, target, slot);
+      this.cache.fontInheritors.set(key, hit);
+    }
+    return [...hit];
+  }
+
+  /**
+   * The style level (or run) that sets a run's font size (`sz`), or null when the size is the
+   * built-in default (18 pt) or comes from a level that cannot be edited.
+   */
+  sizeOrigin(runId: string): FontTarget | null {
+    return sizeOriginOf(this, runId);
+  }
+
+  /** Run ids (all slides, document order) whose size origin is `target` (cached). */
+  sizeInheritors(target: FontTarget): string[] {
+    const key = `size|${JSON.stringify(target)}`;
+    let hit = this.cache.fontInheritors.get(key);
+    if (!hit) {
+      hit = sizeInheritorsOf(this, target);
       this.cache.fontInheritors.set(key, hit);
     }
     return [...hit];

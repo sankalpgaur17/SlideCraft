@@ -67,3 +67,5 @@ export type {
   MergeNoteCode,
   MergeResult,
 } from './file-tools/merge.js';
+export { deltaE00, hexToLab, srgbToLab } from './colour/delta-e.js';
+export type { Lab } from './colour/delta-e.js';

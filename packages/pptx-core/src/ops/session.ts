@@ -5,7 +5,9 @@ import type { ResolvedRun } from '../model/types.js';
 import { serializeElement } from '../xml/serialize.js';
 import type { XmlDocument, XmlElement } from '../xml/tree.js';
 import { writePackage } from '../write.js';
-import { anchorOf, applyOperation, commit, undoStep } from './apply.js';
+import { openPackage } from '../open.js';
+import { pruneUnreachable, referencedIds, removeRels, STRUCT_REL } from '../structure/common.js';
+import { anchorsOf, applyOperation, commit, undoStep } from './apply.js';
 import type { UndoStep } from './apply.js';
 import type { ChangeRecord, Operation } from './types.js';
 import { validateOperation } from './validate.js';
@@ -20,7 +22,11 @@ export interface EditSession {
   undoAll(): void;
   /** Changes in effect, in application order. */
   changes(): readonly ChangeRecord[];
-  /** The edited package as new bytes (the original input bytes are never modified). */
+  /**
+   * The edited package as new bytes (the original input bytes are never modified). Relationships
+   * only removed shapes used (pictures, media, charts, links) and parts left unreachable by
+   * them are dropped from the output; the session itself keeps them for undo.
+   */
   write(): Uint8Array;
 }
 
@@ -30,10 +36,32 @@ interface Entry {
   id: string;
   part: string;
   doc: XmlDocument;
-  /** The edited element, or the inserted child for an insertion (for dependency checks). */
-  el: XmlElement;
+  /** Edited elements, inserted or removed children (for dependency checks). */
+  els: XmlElement[];
   undo: UndoStep;
+  /** Entries made by one operation share a batch and are undone together. */
+  batch: number;
+  /** Relationship ids of `part` the change stopped referencing. */
+  droppedRels: string[];
 }
+
+/** Relationship types whose only references are inside shapes (safe to drop when unused). */
+const SHAPE_REL_TYPES = new Set<string>([
+  STRUCT_REL.image,
+  STRUCT_REL.hyperlink,
+  STRUCT_REL.oleObject,
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart',
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/video',
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/audio',
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/package',
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData',
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramLayout',
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramQuickStyle',
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramColors',
+  'http://schemas.microsoft.com/office/2007/relationships/diagramDrawing',
+  'http://schemas.microsoft.com/office/2007/relationships/media',
+  'http://schemas.microsoft.com/office/2007/relationships/hdphoto',
+]);
 
 function deepFreeze<T>(v: T): T {
   if (typeof v === 'object' && v !== null) {
@@ -55,6 +83,8 @@ function contains(outer: XmlElement, inner: XmlElement): boolean {
 
 const related = (a: XmlElement, b: XmlElement): boolean =>
   a === b || contains(a, b) || contains(b, a);
+const anyRelated = (xs: readonly XmlElement[], ys: readonly XmlElement[]): boolean =>
+  xs.some((x) => ys.some((y) => related(x, y)));
 
 const SLOT_KEY = {
   latin: 'latin',
@@ -70,6 +100,10 @@ function targetsOf(deck: Deck, ops: readonly Operation[]): string[][] {
   return ops.map((op) => {
     if (op.op === 'setFontRef')
       return op.target.kind === 'run' ? [op.target.id] : deck.fontInheritors(op.target, op.slot);
+    if (op.op === 'setFontSize')
+      return op.target.kind === 'run' ? [op.target.id] : deck.sizeInheritors(op.target);
+    if (op.op === 'setColour') return [op.target.id];
+    if (op.op !== 'setThemeFont' && op.op !== 'setThemeScriptFont') return [];
     if (op.op === 'setThemeFont')
       return resolved()
         .filter(({ r }) => {
@@ -91,6 +125,7 @@ function targetsOf(deck: Deck, ops: readonly Operation[]): string[][] {
 class Session implements EditSession {
   private entries: Entry[] = [];
   private seq = 0;
+  private batches = 0;
 
   constructor(private readonly deck: Deck) {}
 
@@ -112,27 +147,32 @@ class Session implements EditSession {
     const done: Entry[] = [];
     try {
       valid.forEach((op, opIndex) => {
-        const a = applyOperation(this.deck, op);
-        const entry: Entry = {
-          id: `c${++this.seq}`,
-          part: a.part,
-          doc: a.doc,
-          el: anchorOf(a.undo),
-          undo: a.undo,
-        };
-        done.push(entry);
-        const record: ChangeRecord = {
-          id: entry.id,
-          opIndex,
-          op,
-          part: a.part,
-          path: pathOf(a.doc, a.el)!,
-          before: serializeElement(a.before),
-          after: serializeElement(a.el),
-          summary: a.summary,
-          targets: targets[opIndex]!,
-        };
-        entry.record = freezeRecord(record);
+        const batch = ++this.batches;
+        for (const a of applyOperation(this.deck, op)) {
+          const entry: Entry = {
+            id: `c${++this.seq}`,
+            part: a.part,
+            doc: a.doc,
+            els: anchorsOf(a.undo),
+            undo: a.undo,
+            batch,
+            droppedRels: a.droppedRels ?? [],
+          };
+          done.push(entry);
+          const record: ChangeRecord = {
+            id: entry.id,
+            opIndex,
+            op,
+            part: a.part,
+            path: a.path ?? pathOf(a.doc, a.el)!,
+            before: a.beforeXml ?? serializeElement(a.before),
+            after: a.afterXml ?? serializeElement(a.el),
+            summary: a.summary,
+            targets: a.targets ?? targets[opIndex]!,
+            notes: a.notes ?? [],
+          };
+          entry.record = freezeRecord(record);
+        }
       });
     } catch (e) {
       for (const entry of done.reverse()) this.restore(entry);
@@ -148,9 +188,15 @@ class Session implements EditSession {
       throw new PptxError(ErrorCode.OP_TARGET_NOT_FOUND, `No change with id "${changeId}"`, {
         id: changeId,
       });
-    const group = [this.entries[start]!];
-    for (const later of this.entries.slice(start + 1))
-      if (group.some((g) => related(g.el, later.el))) group.push(later);
+    const batch = this.entries[start]!.batch;
+    const from = this.entries.findIndex((e) => e.batch === batch);
+    const group: Entry[] = [];
+    const batches = new Set<number>([batch]);
+    for (const e of this.entries.slice(from))
+      if (batches.has(e.batch) || group.some((g) => anyRelated(g.els, e.els))) {
+        group.push(e);
+        batches.add(e.batch);
+      }
     group.reverse().forEach((e) => this.restore(e));
     this.entries = this.entries.filter((e) => !group.includes(e));
     return group.map((e) => e.id);
@@ -166,7 +212,32 @@ class Session implements EditSession {
   }
 
   write(): Uint8Array {
-    return writePackage(this.deck.pkg);
+    const bytes = writePackage(this.deck.pkg);
+    const dropped = new Map<string, Set<string>>();
+    for (const e of this.entries)
+      for (const id of e.droppedRels) {
+        const set = dropped.get(e.part) ?? new Set<string>();
+        set.add(id);
+        dropped.set(e.part, set);
+      }
+    if (dropped.size === 0) return bytes;
+    const pkg = openPackage(bytes);
+    let changed = false;
+    for (const [part, ids] of dropped) {
+      if (!pkg.hasPart(part)) continue;
+      const used = referencedIds(pkg.getXml(part));
+      const unused = pkg
+        .relationships(part)
+        .filter((r) => ids.has(r.id) && !used.has(r.id) && SHAPE_REL_TYPES.has(r.type))
+        .map((r) => r.id);
+      if (unused.length) {
+        removeRels(pkg, part, unused);
+        changed = true;
+      }
+    }
+    if (!changed) return bytes;
+    pruneUnreachable(pkg);
+    return writePackage(pkg);
   }
 
   private restore(e: Entry): void {

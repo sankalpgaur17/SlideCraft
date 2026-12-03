@@ -84,12 +84,21 @@ const listLevel: Check = (v, path, errs) => {
 
 const join = (prefix: string, key: string): string => (prefix ? `${prefix}.${key}` : key);
 
+const OPTIONAL = new WeakSet<Check>();
+/** A field that may be left out (or be `undefined`). */
+const opt = (check: Check): Check => {
+  const c: Check = (v, path, errs, deck) => check(v, path, errs, deck);
+  OPTIONAL.add(c);
+  return c;
+};
+
 /** Checks the exact field set of an object: each listed field present and valid, none extra. */
 function fields(o: Obj, spec: Record<string, Check>, prefix: string, errs: OpError[], deck?: Deck) {
   for (const [key, check] of Object.entries(spec)) {
     const path = join(prefix, key);
-    if (!(key in o)) errs.push({ path, message: 'is required' });
-    else check(o[key], path, errs, deck);
+    if (!(key in o) || (o[key] === undefined && OPTIONAL.has(check))) {
+      if (!OPTIONAL.has(check)) errs.push({ path, message: 'is required' });
+    } else check(o[key], path, errs, deck);
   }
   for (const key of Object.keys(o))
     if (!(key in spec)) errs.push({ path: join(prefix, key), message: 'is not allowed' });
@@ -111,6 +120,120 @@ const target: Check = (v, path, errs) => {
   else errs.push({ path: join(path, 'kind'), message: 'must be "run" or "level"' });
 };
 
+const integer =
+  (min: number, max: number): Check =>
+  (v, path, errs) => {
+    if (!Number.isInteger(v) || (v as number) < min || (v as number) > max)
+      errs.push({ path, message: `must be an integer ${min} to ${max}` });
+  };
+/** EMU coordinates: within ±2^31 (slide space is far smaller). */
+const COORD = integer(-2147483648, 2147483647);
+const EXTENT = integer(0, 2147483647);
+
+const fontSize: Check = (v, path, errs) => {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 1 || v > 400)
+    errs.push({ path, message: 'must be a number of points from 1 to 400' });
+};
+
+const bool: Check = (v, path, errs) => {
+  if (typeof v !== 'boolean') errs.push({ path, message: 'must be true or false' });
+};
+
+const MAX_TEXT = 100000;
+/** Text written into `a:t`: XML-safe characters only (tab allowed; line breaks are runs). */
+const text: Check = (v, path, errs) => {
+  if (typeof v !== 'string') errs.push({ path, message: 'must be a string' });
+  else if (v.length > MAX_TEXT)
+    errs.push({ path, message: `must be at most ${MAX_TEXT} characters` });
+  else if (BAD_CHAR.test(v.replace(/\t/g, ' ')))
+    errs.push({ path, message: 'must not contain control or non-XML characters' });
+};
+const nullable =
+  (check: Check): Check =>
+  (v, path, errs, deck) => {
+    if (v !== null) check(v, path, errs, deck);
+  };
+
+/** Scheme colour names `a:schemeClr` may name (not `phClr`). */
+export const SCHEME_NAMES = [
+  'dk1', 'lt1', 'dk2', 'lt2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6',
+  'hlink', 'folHlink', 'tx1', 'bg1', 'tx2', 'bg2',
+]; // prettier-ignore
+export const THEME_SLOTS = SCHEME_NAMES.slice(0, 12);
+const HEX = /^[0-9A-Fa-f]{6}$/;
+const hex: Check = (v, path, errs) => {
+  if (typeof v !== 'string' || !HEX.test(v))
+    errs.push({ path, message: 'must be a six-digit hex colour (RRGGBB)' });
+};
+
+const colourSpec: Check = (v, path, errs) => {
+  if (!isObj(v)) errs.push({ path, message: 'must be an object' });
+  else if ('scheme' in v) fields(v, { scheme: oneOf(SCHEME_NAMES) }, path, errs);
+  else if ('srgb' in v) fields(v, { srgb: hex }, path, errs);
+  else errs.push({ path, message: 'must be { scheme } or { srgb }' });
+};
+
+const colourTarget: Check = (v, path, errs) => {
+  if (!isObj(v)) {
+    errs.push({ path, message: 'must be an object' });
+    return;
+  }
+  if (v.kind === 'runText' || v.kind === 'shapeFill' || v.kind === 'shapeLine')
+    fields(v, { kind: () => {}, id: nonEmpty }, path, errs);
+  else
+    errs.push({
+      path: join(path, 'kind'),
+      message: 'must be "runText", "shapeFill" or "shapeLine"',
+    });
+};
+
+const themeColours: Check = (v, path, errs) => {
+  if (!isObj(v) || Object.keys(v).length === 0) {
+    errs.push({ path, message: 'must be an object with at least one colour' });
+    return;
+  }
+  for (const [k, c] of Object.entries(v)) {
+    if (!THEME_SLOTS.includes(k))
+      errs.push({ path: join(path, k), message: `must be one of ${THEME_SLOTS.join(', ')}` });
+    else hex(c, join(path, k), errs);
+  }
+};
+
+const bounds: Check = (v, path, errs) => {
+  if (!isObj(v)) errs.push({ path, message: 'must be an object' });
+  else fields(v, { x: COORD, y: COORD, cx: EXTENT, cy: EXTENT }, path, errs);
+};
+
+const PCT = integer(-1000000, 1000000);
+const srcRect: Check = (v, path, errs) => {
+  if (v === null) return;
+  if (!isObj(v)) {
+    errs.push({ path, message: 'must be an object or null' });
+    return;
+  }
+  const before = errs.length;
+  fields(v, { l: PCT, t: PCT, r: PCT, b: PCT }, path, errs);
+  if (errs.length > before) return;
+  const n = v as Record<string, number>;
+  if (n.l! + n.r! >= 100000 || n.t! + n.b! >= 100000)
+    errs.push({ path, message: 'must leave part of the image visible (l + r and t + b < 100000)' });
+};
+
+const slideList: Check = (v, path, errs, deck) => {
+  if (!Array.isArray(v) || v.length === 0) {
+    errs.push({ path, message: 'must be a non-empty array of slide numbers' });
+    return;
+  }
+  const max = deck ? deck.slides.length : Infinity;
+  v.forEach((n, i) => {
+    if (!Number.isInteger(n) || (n as number) < 1 || (n as number) > max)
+      errs.push({
+        path: `${path}[${i}]`,
+        message: deck ? `must be a slide number from 1 to ${max}` : 'must be a positive integer',
+      });
+  });
+};
+
 const SPECS: Record<Operation['op'], Record<string, Check>> = {
   setFontRef: { op: () => {}, target, slot: oneOf(SLOTS), typeface },
   setThemeFont: {
@@ -130,7 +253,67 @@ const SPECS: Record<Operation['op'], Record<string, Check>> = {
     },
     typeface,
   },
+  setFontSize: { op: () => {}, target, size: fontSize },
+  setColour: {
+    op: () => {},
+    target: colourTarget,
+    colour: colourSpec,
+    keepTransforms: opt(bool),
+  },
+  setThemeColours: { op: () => {}, theme, colours: themeColours },
+  setShapeBounds: {
+    op: () => {},
+    id: nonEmpty,
+    x: opt(COORD),
+    y: opt(COORD),
+    cx: opt(EXTENT),
+    cy: opt(EXTENT),
+  },
+  setPictureFit: { op: () => {}, id: nonEmpty, bounds, srcRect: opt(srcRect) },
+  replaceText: {
+    op: () => {},
+    runId: nonEmpty,
+    from: integer(0, MAX_TEXT * 10),
+    to: integer(0, MAX_TEXT * 10),
+    text,
+  },
+  replaceInParagraph: {
+    op: () => {},
+    paragraphId: nonEmpty,
+    start: integer(0, MAX_TEXT * 10),
+    end: integer(0, MAX_TEXT * 10),
+    text,
+  },
+  setAltText: { op: () => {}, id: nonEmpty, text: nullable(text) },
+  deleteShape: { op: () => {}, id: nonEmpty },
+  setFooterElements: {
+    op: () => {},
+    slides: slideList,
+    slideNumber: opt(bool),
+    footerText: opt(nullable(text)),
+    date: opt(bool),
+    skipTitleSlides: opt(bool),
+  },
 };
+
+/** Cross-field rules checked once every field is valid. */
+function crossCheck(op: Operation, errs: OpError[]): void {
+  if (op.op === 'setShapeBounds' && [op.x, op.y, op.cx, op.cy].every((v) => v === undefined))
+    errs.push({ path: '', message: 'must set at least one of x, y, cx, cy' });
+  if (op.op === 'replaceText' && op.from > op.to)
+    errs.push({ path: 'to', message: 'must not be less than from' });
+  if (op.op === 'replaceInParagraph' && op.start > op.end)
+    errs.push({ path: 'end', message: 'must not be less than start' });
+  if (
+    op.op === 'setFooterElements' &&
+    op.slideNumber === undefined &&
+    op.footerText === undefined &&
+    op.date === undefined
+  )
+    errs.push({ path: '', message: 'must set at least one of slideNumber, footerText, date' });
+  if (op.op === 'setFontSize' && Math.round(op.size * 100) < 100)
+    errs.push({ path: 'size', message: 'must be at least 1 point' });
+}
 
 /**
  * Validates an operation's shape (hand-written schema). With `deck`, theme part names must name
@@ -149,6 +332,7 @@ export function validateOperation(op: unknown, deck?: Deck): ValidationResult {
     };
   const errors: OpError[] = [];
   fields(op, spec, '', errors, deck);
+  if (!errors.length) crossCheck(op as unknown as Operation, errors);
   if (errors.length) return { ok: false, errors };
   return { ok: true, op: JSON.parse(JSON.stringify(op)) as Operation };
 }

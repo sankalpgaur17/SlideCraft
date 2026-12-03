@@ -1,43 +1,35 @@
 import { ErrorCode, PptxError } from '../errors.js';
-import { setPartXml } from '../internal.js';
 import type { Deck } from '../model/deck.js';
 import { elementAtPath } from '../model/font-origin.js';
 import { parseId } from '../model/ids.js';
 import { NS, nsView } from '../model/ns.js';
 import type { NsView } from '../model/ns.js';
 import { elementOf } from '../model/shapes.js';
-import type { XmlDocument, XmlElement, XmlNode } from '../xml/tree.js';
+import type { XmlElement } from '../xml/tree.js';
+import {
+  attrsStep,
+  cloneElement,
+  commit,
+  fail,
+  insertOrdered,
+  newChild,
+  OWNER_LABEL,
+  recordInsert,
+  RPR_ORDER,
+  setAttr,
+  xmlOf,
+} from './kit.js';
+import type { Applied, UndoStep } from './kit.js';
+import { applyFooterElements } from './apply-footer.js';
+import { applyColour, applyDeleteShape, applyPictureFit, applyShapeBounds } from './apply-shape.js';
+import {
+  applyAltText,
+  applyFontSize,
+  applyReplaceInParagraph,
+  applyReplaceText,
+} from './apply-text.js';
+import { applyThemeColours } from './apply-theme.js';
 import type { FontCollection, FontSlot, FontTarget, Operation } from './types.js';
-
-/**
- * How to undo one applied change, by element identity and touching nothing else: restore the
- * attributes of an edited element in place, or remove an inserted child from its parent.
- */
-export type UndoStep =
-  | { kind: 'attrs'; el: XmlElement; attrs: Array<[string, string]> }
-  | { kind: 'insert'; parent: XmlElement; child: XmlElement; selfClosing: boolean };
-
-/**
- * What an applier changed: the edited element (for the change record), a structural copy of it
- * from before, a summary, and the precise undo step.
- */
-export interface Applied {
-  part: string;
-  doc: XmlDocument;
-  el: XmlElement;
-  before: XmlElement;
-  summary: string;
-  undo: UndoStep;
-}
-
-/** The element an undo step is about: the edited element or the inserted child. */
-export const anchorOf = (u: UndoStep): XmlElement => (u.kind === 'attrs' ? u.el : u.child);
-
-const attrsStep = (el: XmlElement): UndoStep => ({
-  kind: 'attrs',
-  el,
-  attrs: el.attrs.map(([k, v]) => [k, v] as [string, string]),
-});
 
 const SLOT_LOCAL: Record<FontSlot, string> = {
   latin: 'latin',
@@ -46,25 +38,6 @@ const SLOT_LOCAL: Record<FontSlot, string> = {
 };
 const THEME_REF = /^\+(mj|mn)-(lt|ea|cs)$/;
 
-/** DrawingML child order inside `a:rPr` / `a:defRPr` (CT_TextCharacterProperties). */
-const RPR_ORDER = new Map<string, number>(
-  [
-    ['ln'],
-    ['noFill', 'solidFill', 'gradFill', 'blipFill', 'pattFill', 'grpFill'],
-    ['effectLst', 'effectDag'],
-    ['highlight'],
-    ['uLnTx', 'uLn'],
-    ['uFillTx', 'uFill'],
-    ['latin'],
-    ['ea'],
-    ['cs'],
-    ['sym'],
-    ['hlinkClick'],
-    ['hlinkMouseOver'],
-    ['rtl'],
-    ['extLst'],
-  ].flatMap((names, rank) => names.map((n) => [n, rank] as [string, number])),
-);
 /** Child order inside a font collection (`a:majorFont`, `a:minorFont`, table style `a:font`). */
 const COLLECTION_ORDER = new Map<string, number>([
   ['latin', 0],
@@ -73,95 +46,6 @@ const COLLECTION_ORDER = new Map<string, number>([
   ['font', 3],
   ['extLst', 4],
 ]);
-
-const fail = (code: ErrorCode, message: string, detail?: Record<string, unknown>): never => {
-  throw new PptxError(code, message, detail);
-};
-
-/** Structural deep copy of an element. */
-export function cloneElement(el: XmlElement): XmlElement {
-  const copy = (n: XmlNode): XmlNode => (n.type === 'element' ? cloneElement(n) : { ...n });
-  return {
-    type: 'element',
-    name: el.name,
-    attrs: el.attrs.map(([k, v]) => [k, v] as [string, string]),
-    children: el.children.map(copy),
-    selfClosing: el.selfClosing,
-  };
-}
-
-function contains(outer: XmlElement, inner: XmlElement): boolean {
-  for (const c of outer.children)
-    if (c.type === 'element' && (c === inner || contains(c, inner))) return true;
-  return false;
-}
-
-/**
- * Undoes one step in place. The element (or the parent and inserted child) must still be in
- * `doc`; otherwise the deck was changed outside the session and `EDIT_UNDO_FAILED` is thrown.
- */
-export function undoStep(doc: XmlDocument, u: UndoStep, detail: Record<string, unknown>): void {
-  const holder = u.kind === 'attrs' ? u.el : u.parent;
-  const inTree = holder === doc.root || contains(doc.root, holder);
-  const at = u.kind === 'insert' ? u.parent.children.indexOf(u.child) : 0;
-  if (!inTree || at < 0)
-    fail(
-      ErrorCode.EDIT_UNDO_FAILED,
-      'Cannot undo: the changed element is no longer in its part',
-      detail,
-    );
-  if (u.kind === 'attrs') {
-    u.el.attrs = u.attrs.map(([k, v]) => [k, v] as [string, string]);
-    return;
-  }
-  u.parent.children.splice(at, 1);
-  if (u.parent.children.length === 0)
-    u.parent.selfClosing = firstSelfClosing.get(u.parent) ?? u.selfClosing;
-}
-
-/**
- * `selfClosing` of a parent before its first recorded insertion, so that undoing insertions in
- * any order restores `<a:rPr/>` rather than the state at a later insertion.
- */
-const firstSelfClosing = new WeakMap<XmlElement, boolean>();
-
-const recordInsert = (parent: XmlElement, child: XmlElement): UndoStep => {
-  if (!firstSelfClosing.has(parent)) firstSelfClosing.set(parent, parent.selfClosing);
-  return { kind: 'insert', parent, child, selfClosing: parent.selfClosing };
-};
-
-/** A new empty element in the namespace of `parent`, using the prefix `parent` itself uses. */
-function newChild(parent: XmlElement, local: string, attrs: Array<[string, string]>): XmlElement {
-  const i = parent.name.indexOf(':');
-  const name = i < 0 ? local : `${parent.name.slice(0, i)}:${local}`;
-  return { type: 'element', name, attrs, children: [], selfClosing: true };
-}
-
-/** Inserts `child` before the first sibling that comes later in `order` (else appends). */
-function insertOrdered(
-  ns: NsView,
-  parent: XmlElement,
-  child: XmlElement,
-  order: Map<string, number>,
-): UndoStep {
-  const step = recordInsert(parent, child);
-  const rank = order.get(child.name.slice(child.name.indexOf(':') + 1))!;
-  const at = parent.children.findIndex((c) => {
-    if (c.type !== 'element') return false;
-    const r = ns.uri(c) === NS.A ? order.get(ns.local(c)) : undefined;
-    return (r ?? Infinity) > rank;
-  });
-  if (at < 0) parent.children.push(child);
-  else parent.children.splice(at, 0, child);
-  parent.selfClosing = false;
-  return step;
-}
-
-function setAttr(el: XmlElement, name: string, value: string): void {
-  const a = el.attrs.find(([k]) => k === name);
-  if (a) a[1] = value;
-  else el.attrs.push([name, value]);
-}
 
 /** Sets `<slot typeface>` inside a holder, inserting the slot element in order when missing. */
 function setSlot(
@@ -194,28 +78,8 @@ const SLOT_LABEL: Record<FontSlot, string> = {
   eastAsian: 'East Asian',
   complexScript: 'complex script',
 };
-const OWNER_LABEL: Record<string, string> = {
-  shapeListStyle: 'Shape list style',
-  layout: 'Layout placeholder style',
-  master: 'Master placeholder style',
-  masterTextStyle: 'Master text style',
-  presentationDefault: 'Presentation default text style',
-  shapeStyle: 'Shape style font reference',
-  tableStyle: 'Table style',
-};
 const change = (from: string | undefined, to: string): string =>
   `${from ? `${describeFace(from)} → ` : ''}${describeFace(to)}`;
-
-function xmlOf(deck: Deck, part: string): XmlDocument {
-  if (!deck.pkg.hasPart(part))
-    fail(ErrorCode.OP_TARGET_NOT_FOUND, `Part not found: ${part}`, { part });
-  try {
-    return deck.pkg.getXml(part);
-  } catch (e) {
-    if (!(e instanceof PptxError)) throw e;
-    return fail(ErrorCode.OP_TARGET_NOT_FOUND, `Part is not readable XML: ${part}`, { part });
-  }
-}
 
 function applyRunFont(
   deck: Deck,
@@ -344,18 +208,44 @@ function applyThemeScriptFont(
  * Applies one validated operation to the deck's XML in place, marks the part dirty and
  * invalidates the deck's caches for it.
  */
-export function applyOperation(deck: Deck, op: Operation): Applied {
-  let a: Applied;
-  if (op.op === 'setFontRef')
-    a = op.target.kind === 'run' ? applyRunFont(deck, op, op.target.id) : applyLevelFont(deck, op);
-  else if (op.op === 'setThemeFont') a = applyThemeFont(deck, op);
-  else a = applyThemeScriptFont(deck, op);
-  commit(deck, a.part, a.doc);
-  return a;
+export function applyOperation(deck: Deck, op: Operation): Applied[] {
+  const list = dispatch(deck, op);
+  for (const a of list) commit(deck, a.part, a.doc);
+  return list;
 }
 
-/** Marks an edited part dirty and drops the deck's derived values for it. */
-export function commit(deck: Deck, part: string, doc: XmlDocument): void {
-  setPartXml(deck.pkg, part, doc);
-  deck.invalidate([part]);
+function dispatch(deck: Deck, op: Operation): Applied[] {
+  switch (op.op) {
+    case 'setFontRef':
+      return [
+        op.target.kind === 'run' ? applyRunFont(deck, op, op.target.id) : applyLevelFont(deck, op),
+      ];
+    case 'setThemeFont':
+      return [applyThemeFont(deck, op)];
+    case 'setThemeScriptFont':
+      return [applyThemeScriptFont(deck, op)];
+    case 'setFontSize':
+      return [applyFontSize(deck, op)];
+    case 'setColour':
+      return [applyColour(deck, op)];
+    case 'setThemeColours':
+      return [applyThemeColours(deck, op)];
+    case 'setShapeBounds':
+      return [applyShapeBounds(deck, op)];
+    case 'setPictureFit':
+      return [applyPictureFit(deck, op)];
+    case 'replaceText':
+      return [applyReplaceText(deck, op)];
+    case 'replaceInParagraph':
+      return [applyReplaceInParagraph(deck, op)];
+    case 'setAltText':
+      return [applyAltText(deck, op)];
+    case 'deleteShape':
+      return [applyDeleteShape(deck, op)];
+    case 'setFooterElements':
+      return applyFooterElements(deck, op);
+  }
 }
+
+export { anchorsOf, commit, undoStep } from './kit.js';
+export type { Applied, UndoStep } from './kit.js';

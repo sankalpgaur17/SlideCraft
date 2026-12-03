@@ -24,6 +24,38 @@ export type FontTarget =
 /** Theme font collection: `a:majorFont` (headings) or `a:minorFont` (body). */
 export type FontCollection = 'major' | 'minor';
 
+/** Theme colour slots of `a:clrScheme`. */
+export type ThemeColourName =
+  | 'dk1'
+  | 'lt1'
+  | 'dk2'
+  | 'lt2'
+  | 'accent1'
+  | 'accent2'
+  | 'accent3'
+  | 'accent4'
+  | 'accent5'
+  | 'accent6'
+  | 'hlink'
+  | 'folHlink';
+
+/** A colour to write: a theme colour (`dk1`…, or a mapped name `tx1`, `bg1`, `tx2`, `bg2`) or sRGB. */
+export type ColourSpec = { scheme: string } | { srgb: string };
+
+/** What `setColour` recolours: a run's text, a shape's fill or a shape's outline. */
+export type ColourTarget =
+  | { kind: 'runText'; id: string }
+  | { kind: 'shapeFill'; id: string }
+  | { kind: 'shapeLine'; id: string };
+
+/** Picture crop in 1/1000 % of the image (OOXML `a:srcRect`; 100000 = 100 %). */
+export interface SrcRect {
+  l: number;
+  t: number;
+  r: number;
+  b: number;
+}
+
 /** A schema-validated change proposed by a tool or the AI; applied by an edit session. */
 export type Operation =
   | {
@@ -48,6 +80,73 @@ export type Operation =
       /** ISO 15924 script code of the `a:font` entry, e.g. `Deva`. */
       script: string;
       typeface: string;
+    }
+  | {
+      op: 'setFontSize';
+      /** A run, or a style level (`a:rPr`/`a:defRPr` holder) that runs inherit from. */
+      target: FontTarget;
+      /** Points, 1-400 (written in hundredths). */
+      size: number;
+    }
+  | {
+      op: 'setColour';
+      target: ColourTarget;
+      colour: ColourSpec;
+      /** Keep the old colour's transforms (`lumMod`, `alpha` …); default false. */
+      keepTransforms?: boolean;
+    }
+  | {
+      op: 'setThemeColours';
+      theme: string;
+      colours: Partial<Record<ThemeColourName, string>>;
+    }
+  | {
+      op: 'setShapeBounds';
+      id: string;
+      /** Slide coordinates in EMU; omitted values stay. */
+      x?: number;
+      y?: number;
+      cx?: number;
+      cy?: number;
+    }
+  | {
+      op: 'setPictureFit';
+      id: string;
+      /** Slide coordinates in EMU. */
+      bounds: { x: number; y: number; cx: number; cy: number };
+      /** New crop; `null` removes the crop; omitted keeps it. */
+      srcRect?: SrcRect | null;
+    }
+  | {
+      op: 'replaceText';
+      runId: string;
+      /** UTF-16 offsets into the run's text, `from` <= `to`. */
+      from: number;
+      to: number;
+      text: string;
+    }
+  | {
+      op: 'replaceInParagraph';
+      paragraphId: string;
+      /** UTF-16 offsets into the paragraph's text (runs joined; a line break counts as one character). */
+      start: number;
+      end: number;
+      text: string;
+    }
+  | { op: 'setAltText'; id: string; text: string | null }
+  | { op: 'deleteShape'; id: string }
+  | {
+      op: 'setFooterElements';
+      /** 1-based slide indexes. */
+      slides: number[];
+      /** true adds a slide-number placeholder where missing; false removes it; omitted leaves it. */
+      slideNumber?: boolean;
+      /** A string sets (adds) the footer text; null removes the footer; omitted leaves it. */
+      footerText?: string | null;
+      /** true adds a date placeholder where missing; false removes it; omitted leaves it. */
+      date?: boolean;
+      /** Do not add elements to title slides (removals still apply). Default false. */
+      skipTitleSlides?: boolean;
     };
 
 /** One applied operation, as returned by `EditSession.apply`. */
@@ -65,6 +164,11 @@ export interface ChangeRecord {
   after: string;
   /** Human-readable description of the change. */
   summary: string;
-  /** Run ids whose font the change affects (computed before the `apply` call). */
+  /**
+   * Model ids the change affects, computed before the `apply` call: run ids for font, size,
+   * text and run colour changes; shape ids for shape changes; empty for theme colours.
+   */
   targets: string[];
+  /** What the change could not do or did on the side (e.g. a connector left in place). */
+  notes: string[];
 }

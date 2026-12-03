@@ -45,7 +45,15 @@ export type {
   WarningCode,
 } from './model/types.js';
 export type { FontSlot, FontTarget } from './ops/types.js';
-export type { ChangeRecord, FontCollection, Operation } from './ops/types.js';
+export type {
+  ChangeRecord,
+  ColourSpec,
+  ColourTarget,
+  FontCollection,
+  Operation,
+  SrcRect,
+  ThemeColourName,
+} from './ops/types.js';
 export { validateOperation } from './ops/validate.js';
 export type { OpError, ValidationResult } from './ops/validate.js';
 export { beginEdit } from './ops/session.js';
