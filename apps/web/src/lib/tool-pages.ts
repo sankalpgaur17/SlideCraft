@@ -474,3 +474,94 @@ export const FIX_PAGES = {
     ],
   },
 } as const satisfies Record<string, ToolPageContent>;
+
+/** Copy for the Check pages (step 7). */
+export const CHECK_PAGES = {
+  accessibility: {
+    title: 'PowerPoint accessibility checker',
+    description:
+      'Check a PowerPoint for alt text, slide titles, reading order, colour contrast, small text, table headers, text language and link text — with safe fixes. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/accessibility',
+    lead: 'Find what makes a deck hard to use with a screen reader or hard to read — and fix the safe parts in one go.',
+    howTitle: 'How to check a PowerPoint for accessibility',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Keep the two safe fixes ticked (text language and table header rows), or untick them.',
+      'Press Check accessibility, open each group, and use the links to fix the rest; download the fixed deck if anything was fixed.',
+    ],
+    faq: [
+      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'What does it check?',
+        a: 'Alt text on pictures and charts (pictures marked decorative need none), a title on every slide and no two slides with the same title, a reading order that follows the slide, text contrast of at least 4.5:1 (3:1 for large text), text under 12 pt, header rows on tables, a language on all text, and links that only say “click here”.',
+      },
+      {
+        q: 'What does it change?',
+        a: 'Only two safe things, both switchable: text without a language gets one from its script (for example en-GB for English text when the rest of the deck is en-GB, hi-IN for Devanagari), and tables whose first row is bold get their header row marked — only when the table looks exactly the same afterwards.',
+      },
+      {
+        q: 'How do I fix the rest?',
+        a: 'Each finding links to the tool that fixes it — Font sizes for small text, Colours & theme for contrast, Fix Canva/Google exports for missing titles, Find & replace for link text. Alt text and reading order are yours to decide.',
+      },
+      FREE('The accessibility checker'),
+    ],
+  },
+  'brand-compliance': {
+    title: 'Check a PowerPoint against your brand',
+    description:
+      'Check every slide against your brand: fonts, colour palette, logo, slide size and text sizes, from a reference deck or a simple brand kit. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/brand-compliance',
+    lead: 'Every font, colour, missing logo and odd size that is off brand — slide by slide, with the tool that fixes it.',
+    howTitle: 'How to check brand compliance in PowerPoint',
+    steps: [
+      'Drop the deck to check above, or choose it with the button.',
+      'Choose where the rules come from: a reference deck that is on brand, or a brand kit (fonts, colours, logo, slide size, text sizes).',
+      'Press Check brand, open each slide’s list, and use the links to fix what is off brand.',
+    ],
+    faq: [
+      { q: 'Are my files uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'Where is my brand kit stored?',
+        a: 'Only in this browser, on this device. It is never uploaded; clearing your browser data removes it.',
+      },
+      {
+        q: 'What does a reference deck give?',
+        a: 'Its theme fonts and the fonts its text uses, its theme colours and the colours on its slides, the picture shown on most slides (taken as the logo), its slide size and its usual title and body sizes.',
+      },
+      {
+        q: 'Does it change my deck?',
+        a: 'No. It only reports. Each finding links to Fix fonts, Colours & theme, Font sizes or 4:3 → 16:9 so you can fix it there.',
+      },
+      FREE('Brand compliance'),
+    ],
+  },
+  'spelling-and-consistency': {
+    title: 'Spell check and consistency check for PowerPoint',
+    description:
+      'Find typos, mixed spellings (colour and color), inconsistent capitals, number, currency and date formats, bullet punctuation, double spaces and repeated words in PowerPoint. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/spelling-and-consistency',
+    lead: 'Typos and the small inconsistencies that make a deck look careless — fixed one click at a time.',
+    howTitle: 'How to check spelling and consistency in PowerPoint',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Choose Indian, British or American English, and keep the dictionary on for spelling.',
+      'Press Check spelling, press a suggestion to fix an item, and download the corrected deck.',
+    ],
+    faq: [
+      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'Which dictionaries are used?',
+        a: 'The free Hunspell dictionaries for British and American English (from the SCOWL word lists). They are loaded from this site the first time you check spelling. Indian English uses the British dictionary; a Hindi dictionary is planned.',
+      },
+      {
+        q: 'What is checked besides spelling?',
+        a: 'Words spelled two ways in one deck (colour and color), a word written with different capitals, numbers grouped two ways (₹1,00,000 and ₹100,000), mixed currency signs, mixed date formats, bullets that end with a full stop on some lines and not others, double spaces and repeated words.',
+      },
+      {
+        q: 'Does it change my text by itself?',
+        a: 'No. Nothing changes until you press a suggestion. Each change keeps the formatting and is checked before it is kept; numbers, dates and formats are only listed, never changed.',
+      },
+      FREE('Spelling & consistency'),
+    ],
+  },
+} as const satisfies Record<string, ToolPageContent>;

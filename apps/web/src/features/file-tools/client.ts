@@ -99,7 +99,9 @@ export class ToolClient {
     const req: WorkerRequest =
       job.tool === 'merge'
         ? { ...job, id: this.nextId++, files: job.files.map(copy) }
-        : { ...job, id: this.nextId++, file: copy(job.file) };
+        : job.tool === 'brand' && job.reference
+          ? { ...job, id: this.nextId++, file: copy(job.file), reference: copy(job.reference) }
+          : { ...job, id: this.nextId++, file: copy(job.file) };
     return new Promise((resolve, reject) => {
       this.pending.set(req.id, { resolve, reject, onProgress, timer: this.arm() });
       this.worker.postMessage(req, transfer);

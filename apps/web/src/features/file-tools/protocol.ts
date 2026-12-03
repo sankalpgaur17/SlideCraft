@@ -1,4 +1,10 @@
 import type {
+  A11yIssue,
+  BrandKit,
+  BrandResult,
+  EnglishVariant,
+  SpellFix,
+  SpellingResult,
   SlideAspect,
   FindMatch,
   FindQuery,
@@ -119,6 +125,17 @@ export interface ProChoices {
   body: string;
 }
 
+export interface A11yChoices {
+  fixLanguage: boolean;
+  fixTableHeaders: boolean;
+}
+
+export interface SpellingChoices {
+  variant: EnglishVariant;
+  /** Check spelling with a dictionary (loaded from the site); off: consistency only. */
+  dictionary: boolean;
+}
+
 /** Extra facts the options of some tools show. */
 export type InspectExtra = 'fonts' | 'footer' | 'slideSize';
 
@@ -132,6 +149,10 @@ export type ToolJob =
   | { tool: 'slideSize'; file: InFile; options: SlideSizeChoices }
   | { tool: 'canva'; file: InFile; options: CanvaChoices }
   | { tool: 'pro'; file: InFile; options: ProChoices }
+  | { tool: 'a11y'; file: InFile; options: A11yChoices }
+  | { tool: 'brand'; file: InFile; kit: BrandKit | null; reference?: InFile }
+  | { tool: 'spelling'; file: InFile; options: SpellingChoices }
+  | { tool: 'spellFix'; file: InFile; fix: SpellFix; replacement: string }
   | { tool: 'clean'; file: InFile; options: CleanChoices }
   | { tool: 'split'; file: InFile; mode: SplitMode }
   | { tool: 'extract'; file: InFile; options: ExtractChoices }
@@ -177,6 +198,23 @@ export type Summary =
       offThemeFonts?: string[];
     }
   | { tool: 'pro'; report: MakeProfessionalReport }
+  | { tool: 'a11y'; report: FixReport; issues: A11yIssue[] }
+  | {
+      tool: 'brand';
+      result: BrandResult;
+      /** The rules used (read from the reference deck, or the kit given). */
+      kit: BrandKit;
+      from: 'reference' | 'kit';
+    }
+  | {
+      tool: 'spelling';
+      result: SpellingResult;
+      /** Dictionary file used (en-IN uses the British one), or null. */
+      dictionary: 'en-US' | 'en-GB' | null;
+      /** Why no dictionary was used although one was asked for. */
+      dictionaryNote?: string;
+    }
+  | { tool: 'spellFix'; report: FixReport; replaced: number }
   | { tool: 'clean'; report: CleanReport }
   | { tool: 'split'; slideCount: number; parts: SplitPart[] }
   | { tool: 'extract'; report: ExtractReport }
