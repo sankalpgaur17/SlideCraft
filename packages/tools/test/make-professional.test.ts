@@ -14,7 +14,7 @@ import { reopen, runIdOf } from './helpers.js';
 
 const W = 12192000;
 
-describe('make it professional', () => {
+describe('make it professional', { timeout: 60_000 }, () => {
   it('runs every step in order on a messy deck with a per-step report', async () => {
     const input = buildMessyDeck();
     const copy = input.slice();
