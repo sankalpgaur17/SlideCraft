@@ -82,23 +82,33 @@ export function fixEmptyPlaceholders(input: Uint8Array): FixResult {
   const found = analyseEmptyPlaceholders(deck);
   const report = emptyReport();
   const ops: Operation[] = [];
-  const deleted = new Set<string>();
-  const touched = new Set<string>();
   for (const p of found) {
     const base = { id: p.shapeId, slide: p.slide, text: p.name };
-    if (p.status === 'kept') {
-      report.kept.push({ ...base, reason: p.reason!, detail: KEPT[p.reason!]! });
-      continue;
-    }
-    ops.push({ op: 'deleteShape', id: p.shapeId });
-    deleted.add(p.shapeId);
-    touched.add(deck.slides[p.slide - 1]!.partName);
-    report.fixed.push({ ...base, reason: 'removed', detail: 'Empty placeholder removed' });
+    if (p.status === 'kept') report.kept.push({ ...base, reason: p.reason!, detail: KEPT[p.reason!]! });
+    else ops.push({ op: 'deleteShape', id: p.shapeId });
   }
   const edit = beginEdit(deck);
   if (ops.length) {
-    const records = edit.apply(ops);
-    for (const r of records) for (const n of r.notes) report.notes.push(n);
+    // a deletion that took the slide's animations with it (a target the quick scan missed) is
+    // undone: this tool never removes animations
+    for (const r of edit.apply(ops))
+      if (r.notes.some((n) => /animations removed/i.test(n)) && edit.changes().includes(r))
+        edit.undo(r.id);
+  }
+  const deleted = new Set<string>();
+  const touched = new Set<string>();
+  for (const c of edit.changes()) {
+    if (c.op.op !== 'deleteShape') continue;
+    deleted.add(c.op.id);
+    touched.add(c.part);
+    report.notes.push(...c.notes);
+  }
+  for (const p of found) {
+    if (p.status === 'kept') continue;
+    const base = { id: p.shapeId, slide: p.slide, text: p.name };
+    if (deleted.has(p.shapeId))
+      report.fixed.push({ ...base, reason: 'removed', detail: 'Empty placeholder removed' });
+    else report.kept.push({ ...base, reason: 'animated', detail: KEPT.animated! });
   }
   const done = finish(input, edit, {
     allowedParts: partSet([...touched].flatMap((p) => [p, relsPartOf(p)])),

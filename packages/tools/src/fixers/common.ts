@@ -109,13 +109,13 @@ export function relsPartOf(part: string): string {
   return `${part.slice(0, i)}/_rels/${part.slice(i + 1)}.rels`;
 }
 
-/** `cNvPr` ids that a slide's animation timing targets (`spid`). */
+/** `cNvPr` ids that a slide's animation timing targets (`spid`; a quick text scan). */
 export function animatedShapeIds(deck: Deck, slidePart: string): Set<number> {
   const xml = new TextDecoder().decode(deck.partBytes(slidePart));
   const at = xml.search(/<(?:[\w-]+:)?timing[\s>]/);
   const ids = new Set<number>();
   if (at < 0) return ids;
-  for (const m of xml.slice(at).matchAll(/\bspid="(\d+)"/g)) ids.add(Number(m[1]));
+  for (const m of xml.slice(at).matchAll(/\bspid\s*=\s*["'](\d+)["']/g)) ids.add(Number(m[1]));
   return ids;
 }
 

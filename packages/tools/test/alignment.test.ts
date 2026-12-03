@@ -66,6 +66,20 @@ describe('analyseAlignment', () => {
     expect(a.unsure.map((u) => u.reason)).toEqual(['unevenGaps']);
   });
 
+  it('skips a group without a position of its own with a note', () => {
+    const group =
+      '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="70" name="Loose group"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>' +
+      at(71, 1020000, 4000000) +
+      '</p:grpSp>';
+    const input = bytesOf([at(20, 1000000, 1000000) + at(21, 1030000, 2500000) + group]);
+    const r = fixAlignment(input);
+    expect(r.verify.ok).toBe(true);
+    expect(r.report.fixed.map((f) => f.id)).toEqual(['s1-21']);
+    expect(r.report.notes).toEqual([
+      'Slide 1: the group "Loose group" has no position of its own, so it was left where it is',
+    ]);
+  });
+
   it('evens out a column and ignores full-slide, hidden and inherited-position shapes', () => {
     const hidden =
       '<p:sp><p:nvSpPr><p:cNvPr id="70" name="Hidden" hidden="1"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>' +

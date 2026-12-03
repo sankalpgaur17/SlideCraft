@@ -96,6 +96,26 @@ describe('analyseStretchedImages', () => {
     ]);
   });
 
+  it('skips pictures drawn with stretch insets (a:fillRect) with a note', () => {
+    const tree = pic(
+      10,
+      'rIdWide',
+      { x: 1000000, y: 1000000, cx: 2000000, cy: 2000000 },
+      { fill: '<a:stretch><a:fillRect l="16667" r="16667"/></a:stretch>' },
+    );
+    const input = patch(buildDeck({ slides: [{ xml: slideXml(tree) }] }))
+      .add('ppt/media/image1.png', WIDE)
+      .defaultType('png', 'image/png')
+      .rel('ppt/slides/slide1.xml', 'rIdWide', REL.image, '../media/image1.png')
+      .bytes();
+    const a = analyseStretchedImages(reopen(input));
+    expect(a.pictures.map((p) => [p.status, p.reason])).toEqual([['kept', 'insets']]);
+    const r = fixStretchedImages(input);
+    expect(r.changes).toEqual([]);
+    expect(r.report.kept.map((k) => [k.id, k.reason])).toEqual([['s1-10', 'insets']]);
+    expect(r.report.kept[0]!.detail).toMatch(/inset/);
+  });
+
   it('validates options', () => {
     const deck = reopen(deckBytes());
     expect(() => analyseStretchedImages(deck, { threshold: 2 })).toThrow(ToolError);

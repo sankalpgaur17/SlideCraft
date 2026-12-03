@@ -36,8 +36,11 @@ export function shapeAt(deck: Deck, id: string): ShapeAt {
   return { ...slideOf(deck, id), shape, sEl: elementOf.get(shape)! };
 }
 
+/** `p:spPr`, or `p:grpSpPr` for a group. */
 function spPrOf(at: ShapeAt): XmlElement {
-  const spPr = at.ns.child(at.sEl, NS.P, 'spPr');
+  const spPr =
+    at.ns.child(at.sEl, NS.P, 'spPr') ??
+    (at.shape.kind === 'group' ? at.ns.child(at.sEl, NS.P, 'grpSpPr') : undefined);
   if (!spPr)
     return fail(ErrorCode.OP_INVALID, `Shape ${at.shape.id} has no shape properties`, {
       id: at.shape.id,

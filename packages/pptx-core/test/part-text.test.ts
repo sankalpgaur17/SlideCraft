@@ -13,6 +13,7 @@ import { buildTextPartDeck } from './helpers/text-part-decks.js';
 import { buildEditDeck } from './helpers/edit-decks.js';
 import { buildDeck, DEFAULT_LAYOUT, DEFAULT_MASTER } from './helpers/deck-builder.js';
 import { slideXml } from './helpers/shape-deck.js';
+import { patch } from './helpers/opc-patch.js';
 import { setPartXml } from '../src/internal.js';
 import type { XmlElement } from '../src/xml/tree.js';
 
@@ -61,6 +62,7 @@ describe('part paragraphs (notes, chart titles)', () => {
     expect(deck.pictureInfo('s1-5')).toEqual({
       imagePart: '/ppt/media/image1.png',
       srcRect: { l: 10000, t: 0, r: 5000, b: 0 },
+      fillRect: { l: 0, t: 0, r: 0, b: 0 },
       mode: 'stretch',
     });
     expect(deck.getShape('s1-5')).toMatchObject({ noMove: true, noResize: false });
@@ -71,6 +73,13 @@ describe('part paragraphs (notes, chart titles)', () => {
       srcRect: { l: 0, t: 0, r: 0, b: 0 },
       mode: 'stretch',
     });
+    // stretch insets (a:fillRect l/t/r/b)
+    const inset = open(
+      patch(buildEditDeck())
+        .replace('ppt/slides/slide1.xml', /<a:fillRect\/>/, '<a:fillRect l="5000" b="-2000"/>')
+        .bytes(),
+    );
+    expect(inset.pictureInfo('s1-10')!.fillRect).toEqual({ l: 5000, t: 0, r: 0, b: -2000 });
   });
 });
 

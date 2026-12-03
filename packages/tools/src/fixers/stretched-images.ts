@@ -39,7 +39,8 @@ export interface PictureFitInfo {
   /** Effective resolution at the (new) displayed size, pixels per inch. */
   ppi: number | null;
   /**
-   * `fix`; `ok`; `kept`: `tiled`, `unknownSize`, `locked`, `inTransformedGroup`, `noImage`;
+   * `fix`; `ok`; `kept`: `tiled`, `insets` (stretched into an inset area: not measured),
+   * `unknownSize`, `locked`, `inTransformedGroup`, `noImage`;
    * `unsure`: `heavyStretch`.
    */
   status: 'fix' | 'ok' | 'kept' | 'unsure';
@@ -98,6 +99,11 @@ export function analyseStretchedImages(deck: Deck, options: StretchOptions = {})
       }
       if (info.mode !== 'stretch') {
         kept('tiled');
+        continue;
+      }
+      const f = info.fillRect;
+      if (f.l || f.t || f.r || f.b) {
+        kept('insets');
         continue;
       }
       const b = p.bounds;
@@ -159,6 +165,7 @@ export function planStretchedImages(analysis: StretchAnalysis): {
 
 const KEPT: Record<string, string> = {
   tiled: 'The picture is tiled or not stretched to its box',
+  insets: 'The picture is stretched into an inset area of its box, so its proportions are left as they are',
   unknownSize: 'The image size cannot be read (e.g. SVG or EMF)',
   locked: 'Locked against resizing',
   inTransformedGroup: 'Inside a rotated or flipped group',

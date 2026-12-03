@@ -106,4 +106,21 @@ describe('empty placeholders', () => {
     expect(r.changes).toEqual([]);
     expect(r.report.fixed).toEqual([]);
   });
+
+  it('never removes a slide\'s animations, even when the target is written unusually', () => {
+    // the animation targets shape 3 through a character reference the quick scan cannot read
+    const tail = timing([3]).replace('spid="3"', 'spid="&#51;"');
+    const input = buildDeck({
+      layouts: [FOOTER_LAYOUT],
+      slides: [{ xml: sld(phWith(3, '<p:ph idx="1"/>') + phWith(4, '<p:ph type="body" idx="13"/>'), tail) }],
+    });
+    const r = fixEmptyPlaceholders(input);
+    expect(r.verify.ok).toBe(true);
+    const out = reopen(r.bytes);
+    expect(out.slides[0]!.shapes.map((s) => s.id)).toContain('s1-3');
+    expect(new TextDecoder().decode(out.pkg.getBytes('/ppt/slides/slide1.xml'))).toMatch(/timing/);
+    expect(r.report.kept.map((k) => [k.id, k.reason])).toContainEqual(['s1-3', 'animated']);
+    expect(r.report.fixed.map((f) => f.id)).not.toContain('s1-3');
+    expect(r.report.notes.join(' ')).not.toMatch(/animations removed/i);
+  });
 });

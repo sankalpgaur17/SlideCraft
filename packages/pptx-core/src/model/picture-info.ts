@@ -1,4 +1,5 @@
 import type { SrcRect } from '../ops/types.js';
+import type { XmlElement } from '../xml/tree.js';
 import type { Deck } from './deck.js';
 import { NS, nsView } from './ns.js';
 import { elementOf } from './shapes.js';
@@ -9,6 +10,11 @@ export interface PictureInfo {
   imagePart: string | null;
   /** Crop in 1/1000 % (`a:srcRect`); zeros when uncropped. */
   srcRect: SrcRect;
+  /**
+   * Stretch insets in 1/1000 % of the box (`a:stretch/a:fillRect`; negative values reach
+   * outside it); zeros without insets or when tiled.
+   */
+  fillRect: SrcRect;
   /** `stretch` (the image fills the box), `tile` (texture) or `none` (neither given). */
   mode: 'stretch' | 'tile' | 'none';
 }
@@ -26,14 +32,18 @@ export function pictureInfoOf(deck: Deck, id: string): PictureInfo | null {
   const rel = rId ? deck.pkg.relationships(slide.partName).find((r) => r.id === rId) : undefined;
   const target =
     rel && rel.targetMode !== 'External' ? deck.pkg.resolve(slide.partName, rel) : null;
-  const rect = v.child(bf, NS.A, 'srcRect');
-  const n = (k: string): number => {
-    const x = Number(rect && v.attr(rect, k));
-    return Number.isFinite(x) ? x : 0;
+  const rectOf = (el: XmlElement | undefined): SrcRect => {
+    const n = (k: string): number => {
+      const x = Number(el && v.attr(el, k));
+      return Number.isFinite(x) ? x : 0;
+    };
+    return { l: n('l'), t: n('t'), r: n('r'), b: n('b') };
   };
+  const stretch = v.child(bf, NS.A, 'stretch');
   return {
     imagePart: target !== null && deck.pkg.hasPart(target) ? target : null,
-    srcRect: { l: n('l'), t: n('t'), r: n('r'), b: n('b') },
+    srcRect: rectOf(v.child(bf, NS.A, 'srcRect')),
+    fillRect: rectOf(stretch ? v.child(stretch, NS.A, 'fillRect') : undefined),
     mode: v.child(bf, NS.A, 'stretch') ? 'stretch' : v.child(bf, NS.A, 'tile') ? 'tile' : 'none',
   };
 }

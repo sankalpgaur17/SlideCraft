@@ -940,6 +940,36 @@ function patchSlide1(bytes: Uint8Array, f: (xml: string) => string): Uint8Array 
   return p.setText('ppt/slides/slide1.xml', f(p.text('ppt/slides/slide1.xml'))).bytes();
 }
 
+describe('setShapeBounds on groups', () => {
+  const grp = (xfrm: string) =>
+    '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="70" name="G"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>' +
+    `<p:grpSpPr>${xfrm}</p:grpSpPr>` +
+    '<p:sp><p:nvSpPr><p:cNvPr id="71" name="In"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="100" y="100"/><a:ext cx="500" cy="500"/></a:xfrm></p:spPr></p:sp>' +
+    '</p:grpSp>';
+  const withGroup = (xfrm: string) =>
+    open(patchSlide1(buildEditDeck(), (x) => x.replace('</p:spTree>', `${grp(xfrm)}</p:spTree>`)));
+
+  it('moves a group through its grpSpPr transform', () => {
+    const deck = withGroup(
+      '<a:xfrm><a:off x="1000" y="1000"/><a:ext cx="500" cy="500"/><a:chOff x="100" y="100"/><a:chExt cx="500" cy="500"/></a:xfrm>',
+    );
+    const edit = beginEdit(deck);
+    edit.apply([{ op: 'setShapeBounds', id: 's1-70', x: 2000 }]);
+    const out = reopen(edit.write());
+    expect(out.resolveShape('s1-70').bounds.value).toMatchObject({ x: 2000, y: 1000 });
+    expect(out.resolveShape('s1-71').bounds.value).toMatchObject({ x: 2000, y: 1000 });
+  });
+
+  it('refuses a group without a position of its own with a typed error', () => {
+    const deck = withGroup('');
+    const e = expectCode(
+      () => beginEdit(deck).apply([{ op: 'setShapeBounds', id: 's1-70', x: 2000 }]),
+      'OP_INVALID',
+    );
+    expect(e.message).toMatch(/no known position/);
+  });
+});
+
 describe('setFooterElements', () => {
   const twoLayouts = (o: Parameters<typeof buildEditDeck>[0] = {}) =>
     open(buildEditDeck({ layouts: [DEFAULT_LAYOUT, FOOTER_LAYOUT, TITLE_LAYOUT], ...o }));

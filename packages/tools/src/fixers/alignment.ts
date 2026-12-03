@@ -53,6 +53,8 @@ export interface AlignmentAnalysis {
   kept: FixItem[];
   /** Near misses and uneven gaps the rules leave alone. */
   unsure: UnsureFixItem[];
+  /** Deck-level notes (e.g. groups without a position of their own, left alone). */
+  notes: string[];
   tolerance: number;
 }
 
@@ -72,13 +74,17 @@ interface Item {
 const val = (it: Item, e: Edge): number =>
   e === 'left' ? it.x : e === 'right' ? it.x + it.b.cx : e === 'top' ? it.y : it.y + it.b.cy;
 
-function itemsOf(deck: Deck, shapes: readonly Shape[]): Item[] {
+function itemsOf(deck: Deck, shapes: readonly Shape[], notes: string[]): Item[] {
   const { cx: W, cy: H } = deck.slideSize;
   const out: Item[] = [];
   for (const s of shapes) {
     if (s.kind === 'connector' || s.kind === 'unknown' || s.hidden) continue;
     const r = deck.resolveShape(s.id);
     const b = r.bounds.value;
+    if (!b && s.kind === 'group')
+      notes.push(
+        `Slide ${s.slideIndex}: the group "${shapeLabel(s)}" has no position of its own, so it was left where it is`,
+      );
     if (!b || (b.cx >= FULL * W && b.cy >= FULL * H)) continue;
     const reason =
       (r.rotation.value ?? 0) % 360 !== 0
@@ -256,8 +262,9 @@ export function analyseAlignment(deck: Deck, options: AlignmentOptions = {}): Al
   const moves: AlignMove[] = [];
   const kept: FixItem[] = [];
   const unsure: UnsureFixItem[] = [];
+  const notes: string[] = [];
   for (const slide of deck.slides) {
-    const items = itemsOf(deck, slide.shapes);
+    const items = itemsOf(deck, slide.shapes, notes);
     const keptItems = new Map<string, Item>();
     snapEdges(items, tolerance, keptItems);
     equaliseGaps(items, slide.index, unsure);
@@ -284,7 +291,7 @@ export function analyseAlignment(deck: Deck, options: AlignmentOptions = {}): Al
       moves.push(m);
     }
   }
-  return { moves, kept, unsure, tolerance };
+  return { moves, kept, unsure, notes, tolerance };
 }
 
 export function planAlignment(analysis: AlignmentAnalysis): {
@@ -321,6 +328,7 @@ export function fixAlignment(input: Uint8Array, options: AlignmentOptions = {}):
     });
   report.kept.push(...analysis.kept);
   report.unsure.push(...analysis.unsure);
+  report.notes.push(...analysis.notes);
   for (const r of records)
     for (const note of r.notes)
       report.unsure.push({
