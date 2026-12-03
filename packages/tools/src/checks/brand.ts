@@ -466,7 +466,9 @@ export function checkBrand(
     );
   let onBrand = 0;
   for (const slide of deck.slides)
-    if (checker.slide(slide, logoNowhere ? undefined : (images?.get(slide.index) ?? undefined)) === 0)
+    if (
+      checker.slide(slide, logoNowhere ? undefined : (images?.get(slide.index) ?? undefined)) === 0
+    )
       onBrand++;
   return { deviations: checker.out, slides: deck.slides.length, slidesOnBrand: onBrand };
 }

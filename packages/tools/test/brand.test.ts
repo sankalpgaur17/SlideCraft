@@ -8,7 +8,12 @@ import {
   ToolError,
 } from '../src/index.js';
 import type { BrandDeviation, BrandKit } from '../src/index.js';
-import { buildOffBrandDeck, buildReferenceDeck, LOGO, OTHER_PICTURE } from './helpers/brand-deck.js';
+import {
+  buildOffBrandDeck,
+  buildReferenceDeck,
+  LOGO,
+  OTHER_PICTURE,
+} from './helpers/brand-deck.js';
 
 const lines = (d: BrandDeviation[]) => d.map((x) => `${x.slide} ${x.rule}: ${x.detail}`);
 
@@ -107,9 +112,7 @@ describe('parseBrandKit', () => {
     });
     for (const bad of [null, 3, { fonts: 'x', colours: [] }, { fonts: [], colours: [1] }])
       expect(() => parseBrandKit(bad)).toThrow(ToolError);
-    expect(() => parseBrandKit({ fonts: [], colours: [], sizes: { title: 900 } })).toThrow(
-      /title/,
-    );
+    expect(() => parseBrandKit({ fonts: [], colours: [], sizes: { title: 900 } })).toThrow(/title/);
   });
 
   it('lists every rule', () => {

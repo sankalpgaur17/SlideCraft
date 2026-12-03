@@ -67,7 +67,7 @@ const MAX_QUERY = 1000;
 const MAX_REPLACEMENT = 10000;
 const CONTEXT = 30;
 
-interface Location {
+export interface Location {
   scope: FindScope;
   slide: number;
   id: string;
@@ -79,7 +79,7 @@ interface Location {
   part?: { part: string; path: number[] };
 }
 
-function locations(deck: Deck, scopes: ReadonlySet<FindScope>): Location[] {
+export function locations(deck: Deck, scopes: ReadonlySet<FindScope>): Location[] {
   const out: Location[] = [];
   const charts = new Set<string>();
   for (const slide of deck.slides) {

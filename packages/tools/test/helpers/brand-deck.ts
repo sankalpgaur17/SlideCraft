@@ -1,4 +1,9 @@
-import { buildDeck, DEFAULT_THEME, sp, txBody } from '../../../pptx-core/test/helpers/deck-builder.js';
+import {
+  buildDeck,
+  DEFAULT_THEME,
+  sp,
+  txBody,
+} from '../../../pptx-core/test/helpers/deck-builder.js';
 import { makePng } from '../../../pptx-core/test/helpers/images.js';
 import { patch } from '../../../pptx-core/test/helpers/opc-patch.js';
 import { slideXml } from '../../../pptx-core/test/helpers/shape-deck.js';
@@ -91,7 +96,10 @@ export function buildOffBrandDeck(): Uint8Array {
       },
       {
         xml: slideXml(
-          title(2, 'Numbers', ' sz="3600"') + body(3, 'Fine') + logo(4, 'rIdOther') + filled(5, '00B050'),
+          title(2, 'Numbers', ' sz="3600"') +
+            body(3, 'Fine') +
+            logo(4, 'rIdOther') +
+            filled(5, '00B050'),
         ),
       },
       { xml: slideXml(title(2, 'Thanks') + body(3, 'Bye') + logo(4)) },

@@ -212,3 +212,21 @@ export type {
   BrandResult,
   BrandRule,
 } from './checks/brand.js';
+export {
+  applySpellingFix,
+  checkSpelling,
+  MAX_SPELLING_ITEMS,
+  rankSuggestions,
+  SPELL_RULES,
+  spellingVariants,
+} from './checks/spelling.js';
+export type {
+  EnglishVariant,
+  SpellFix,
+  SpellingOptions,
+  SpellingResult,
+  SpellItem,
+  Speller,
+  SpellRule,
+  SpellSuggestion,
+} from './checks/spelling.js';

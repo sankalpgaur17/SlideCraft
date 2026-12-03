@@ -463,7 +463,13 @@ export function checkAccessibility(
   const issues = checker.issues.sort((a, b) => a.slide - b.slide);
   report.kept.push(...checker.kept);
   report.unsure.push(
-    ...issues.map((i) => ({ id: i.id, slide: i.slide, text: i.text, reason: i.rule, detail: i.detail })),
+    ...issues.map((i) => ({
+      id: i.id,
+      slide: i.slide,
+      text: i.text,
+      reason: i.rule,
+      detail: i.detail,
+    })),
   );
   const done = finish(input, edit, {
     allowedParts: partSet(deck.slides.map((s) => s.partName)),
