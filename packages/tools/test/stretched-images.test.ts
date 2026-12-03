@@ -24,7 +24,12 @@ const pic = (
 
 const SQ = { x: 1000000, y: 1000000, cx: 2000000, cy: 2000000 };
 
+const WIDE = makePng(900, 600, { noise: false });
+const TINY = makePng(100, 100, { noise: false });
+let cached: Uint8Array | undefined;
+
 function deckBytes(): Uint8Array {
+  if (cached) return cached;
   const tree =
     pic(10, 'rIdWide', SQ) + // 900×600 shown square: 33 % stretched
     pic(11, 'rIdWide', { x: 4000000, y: 1000000, cx: 3000000, cy: 2000000 }) + // correct
@@ -56,9 +61,9 @@ function deckBytes(): Uint8Array {
       },
     ) +
     pic(18, 'rIdGif', { x: 9500000, y: 2500000, cx: 1000000, cy: 500000 });
-  return patch(buildDeck({ slides: [{ xml: slideXml(tree) }] }))
-    .add('ppt/media/image1.png', makePng(900, 600))
-    .add('ppt/media/image2.png', makePng(100, 100))
+  cached = patch(buildDeck({ slides: [{ xml: slideXml(tree) }] }))
+    .add('ppt/media/image1.png', WIDE)
+    .add('ppt/media/image2.png', TINY)
     .add('ppt/media/image3.gif', new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0]))
     .defaultType('png', 'image/png')
     .defaultType('gif', 'image/gif')
@@ -66,6 +71,7 @@ function deckBytes(): Uint8Array {
     .rel('ppt/slides/slide1.xml', 'rIdTiny', REL.image, '../media/image2.png')
     .rel('ppt/slides/slide1.xml', 'rIdGif', REL.image, '../media/image3.gif')
     .bytes();
+  return cached;
 }
 
 describe('analyseStretchedImages', () => {
@@ -139,7 +145,7 @@ describe('fixStretchedImages', () => {
         slides: [{ xml: slideXml(pic(10, 'rIdWide', { x: 0, y: 0, cx: 2000000, cy: 2600000 })) }],
       }),
     )
-      .add('ppt/media/image1.png', makePng(900, 600))
+      .add('ppt/media/image1.png', WIDE)
       .defaultType('png', 'image/png')
       .rel('ppt/slides/slide1.xml', 'rIdWide', REL.image, '../media/image1.png')
       .bytes();
