@@ -5,7 +5,9 @@ import { parseId } from './ids.js';
 import { parseSlideModel } from './shapes.js';
 import type { SlideModel } from './shapes.js';
 import { buildSections, readPresentation, REL_TYPE } from './presentation.js';
-import { forgetNsView, nsView } from './ns.js';
+import { forgetNsView, NS, nsView } from './ns.js';
+import { elementOf } from './shapes.js';
+import { serializeElement } from '../xml/serialize.js';
 import { DeckCache, freezeTheme, frozenMap } from './cache.js';
 import { buildColourMap, colourMapKey } from './colour-map.js';
 import type { ColourMapTarget } from './colour-map.js';
@@ -371,6 +373,25 @@ export class Deck {
    */
   styledText(runId: string): StyledTextReason | null {
     return styledTextOf(this, runId);
+  }
+
+  /**
+   * The text-body settings of a slide shape (its `a:bodyPr` and `a:lstStyle`, serialised), or
+   * null without a text body: two text boxes with the same key lay their text out alike.
+   */
+  textBodyKey(shapeId: string): string | null {
+    const shape = this.getShape(shapeId);
+    const el = elementOf.get(shape);
+    const slide = this.slides[shape.slideIndex - 1]!;
+    const v = nsView(this.pkg.getXml(slide.partName));
+    const body = el && v.child(el, NS.P, 'txBody');
+    if (!body) return null;
+    return ['bodyPr', 'lstStyle']
+      .map((local) => {
+        const c = v.child(body, NS.A, local);
+        return c ? serializeElement(c) : '';
+      })
+      .join('');
   }
 
   /** Resolved paragraph properties (cached, frozen). */

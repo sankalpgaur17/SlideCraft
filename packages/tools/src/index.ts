@@ -156,3 +156,31 @@ export type {
   ProStep,
   ProStepReport,
 } from './fixers/make-professional.js';
+export {
+  analyseSlideSize,
+  aspectOf,
+  convertSlideSize,
+  planSlideSize,
+  SLIDE_SIZES,
+} from './fixers/slide-size.js';
+export type {
+  SizeMove,
+  SlideAspect,
+  SlideSizeAnalysis,
+  SlideSizeOptions,
+} from './fixers/slide-size.js';
+export {
+  analyseCanvaExport,
+  fixCanvaExport,
+  LEFT_EDGE_TOLERANCE,
+  splitStyledName,
+  TILE_TOLERANCE,
+} from './fixers/canva.js';
+export type {
+  CanvaAnalysis,
+  CanvaOptions,
+  CanvaResult,
+  FontNameFix,
+  MergeChain,
+  TitleCandidate,
+} from './fixers/canva.js';

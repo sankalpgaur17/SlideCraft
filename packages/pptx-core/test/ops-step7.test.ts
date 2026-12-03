@@ -508,3 +508,20 @@ describe('setTableHeader', () => {
     );
   });
 });
+
+describe('Deck.textBodyKey', () => {
+  it('serialises a text body’s settings, null without one', () => {
+    const deck = reopen(
+      titled(
+        textBox(4, 0, 'a') +
+          textBox(5, 0, 'b') +
+          textBox(6, 0, 'c', { bodyPr: ' wrap="none"' }) +
+          '<p:sp><p:nvSpPr><p:cNvPr id="7" name="Plain"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp>',
+      ),
+    );
+    expect(deck.textBodyKey('s1-4')).toBe('<a:bodyPr wrap="square"/><a:lstStyle/>');
+    expect(deck.textBodyKey('s1-4')).toBe(deck.textBodyKey('s1-5'));
+    expect(deck.textBodyKey('s1-6')).not.toBe(deck.textBodyKey('s1-4'));
+    expect(deck.textBodyKey('s1-7')).toBeNull();
+  });
+});
