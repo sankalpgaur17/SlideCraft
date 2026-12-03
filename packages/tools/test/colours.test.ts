@@ -165,4 +165,53 @@ describe('fixColours', () => {
     expect(plan.skipped.map((c) => c.target.kind)).toEqual(['shapeFill']);
     expect(plan.ops).toEqual([]);
   });
+
+  it('leaves text on an unknown backdrop (a picture) for review', () => {
+    const pic =
+      '<p:pic><p:nvPicPr><p:cNvPr id="70" name="Photo"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>' +
+      '<p:blipFill><a:blip/><a:stretch><a:fillRect/></a:stretch></p:blipFill>' +
+      '<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="9000000" cy="6000000"/></a:xfrm></p:spPr></p:pic>';
+    const input = bytesOf([
+      pic +
+        shapeAt(
+          21,
+          { x: 500000, y: 500000, cx: 3000000, cy: 1000000 },
+          { paras: para(coloured('On photo', '4573C2')) },
+        ),
+    ]);
+    const result = fixColours(input);
+    expect(colourIn(result.bytes, 'On photo').rgb).toBe('4573C2');
+    expect(result.report.fixed).toEqual([]);
+    expect(result.report.unsure.map((u) => [u.text, u.reason])).toEqual([
+      ['On photo', 'unknownBackdrop'],
+    ]);
+  });
+
+  it('skips a fill change that would make a text box lying over it harder to read', () => {
+    const under = shapeAt(
+      20,
+      { x: 0, y: 0, cx: 6000000, cy: 3000000 },
+      { extra: fillOf('FFD040') },
+    );
+    const label = shapeAt(
+      21,
+      { x: 500000, y: 500000, cx: 3000000, cy: 1000000 },
+      { paras: para(coloured('Label', '7F7F7F')) },
+    );
+    const deck = deckOf([under + label]);
+    const plan = planColours(deck, analyseColours(deck));
+    expect(plan.skipped.map((c) => [c.target.kind, c.shapeId])).toEqual([['shapeFill', 's1-20']]);
+    expect(plan.ops).toEqual([]);
+    // the same text box hidden behind a covering white panel does not hold the fill back
+    const panel = shapeAt(
+      22,
+      { x: 400000, y: 400000, cx: 3500000, cy: 1500000 },
+      { extra: fillOf('FFFFFF') },
+    );
+    const deck2 = deckOf([under + panel + label]);
+    // the label now sits on the panel, which is drawn above the yellow fill
+    const plan2 = planColours(deck2, analyseColours(deck2));
+    expect(plan2.skipped).toEqual([]);
+    expect(plan2.mapped.map((c) => c.shapeId)).toEqual(['s1-20']);
+  });
 });

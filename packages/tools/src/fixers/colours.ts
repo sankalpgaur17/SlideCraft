@@ -10,7 +10,7 @@ import type {
 } from '@slidecraft/pptx-core';
 import { deltaE00, hexToLab } from '../colour/delta-e.js';
 import { ToolError, ToolErrorCode } from '../errors.js';
-import { backdropOf } from '../scan/backdrop.js';
+import { backdropOf, fillColours } from '../scan/backdrop.js';
 import { blend, contrastRatio } from '../scan/contrast.js';
 import {
   checkNumber,
@@ -20,6 +20,7 @@ import {
   flatShapes,
   partSet,
   shapeLabel,
+  shapeParagraphs,
 } from './common.js';
 import type { FixReport, FixResult } from './common.js';
 import { COLOUR_PALETTES } from './palettes.js';
@@ -55,7 +56,9 @@ export interface ColourCandidate {
   nearest: { slot: ThemeColourName; scheme: string; rgb: string; deltaE: number } | null;
   /**
    * `map`: planned; `kept`: `neutral`, `transformed`, `noTheme`, `contrast` (set by the plan);
-   * `unsure`: `offPalette` (farther than the threshold), `inGroup` (may be part of a logo).
+   * `unsure`: `offPalette` (farther than the threshold), `inGroup` (may be part of a logo),
+   * `unknownBackdrop` (text drawn on a picture or another backdrop that cannot be read; set by
+   * the plan).
    */
   status: 'map' | 'kept' | 'unsure';
   reason: string | null;
@@ -167,8 +170,60 @@ export interface ColourPlan {
   mapped: ColourCandidate[];
   /** Mappings skipped because text contrast would get worse (status set to `kept`/`contrast`). */
   skipped: ColourCandidate[];
+  /** Text mappings left for review: the backdrop is unknown (status `unsure`/`unknownBackdrop`). */
+  unsure: ColourCandidate[];
   /** The palette swapped in, or null when none was asked for or the theme already has it. */
   palette: ColourPalette | null;
+}
+
+type Box = { x: number; y: number; cx: number; cy: number };
+const overlap = (a: Box, b: Box): boolean =>
+  a.x < b.x + b.cx && b.x < a.x + a.cx && a.y < b.y + b.cy && b.y < a.y + a.cy;
+const covers = (a: Box, b: Box): boolean =>
+  a.x <= b.x && a.y <= b.y && a.x + a.cx >= b.x + b.cx && a.y + a.cy >= b.y + b.cy;
+
+/** The text's own backdrop (cell, shape or group fill) is transparent. */
+function ownBackdropClear(deck: Deck, shape: Shape, cellId: string | null): boolean {
+  if (cellId !== null && fillColours(deck.resolveCellFill(cellId).value)?.length !== 0)
+    return false;
+  for (let s: Shape | null = shape; s; s = s.parentId ? deck.getShape(s.parentId) : null) {
+    const fill = deck.resolveShape(s.id).fill.value;
+    if (fillColours(fill)?.length !== 0) return false;
+    if (fill?.type !== 'group') break;
+  }
+  return true;
+}
+
+/**
+ * Visible text runs of other shapes drawn over `under` (later in z-order, overlapping it, with a
+ * clear backdrop of their own and not hidden from it by a shape between that covers them).
+ */
+function runsOver(deck: Deck, all: readonly Shape[], under: Shape): string[] {
+  const box = deck.resolveShape(under.id).bounds.value;
+  if (!box) return [];
+  const out: string[] = [];
+  const at = all.indexOf(under);
+  for (let i = at + 1; i < all.length; i++) {
+    const t = all[i]!;
+    if (t.hidden) continue;
+    const tb = deck.resolveShape(t.id).bounds.value;
+    if (!tb || !overlap(tb, box)) continue;
+    const ancestors = new Set<string>();
+    for (let p = t.parentId; p; p = deck.getShape(p).parentId) ancestors.add(p);
+    const hidden = all.slice(at + 1, i).some((s) => {
+      if (s.hidden || ancestors.has(s.id) || s.kind === 'group' || s.kind === 'connector')
+        return false;
+      const b = deck.resolveShape(s.id).bounds.value;
+      if (!b || !covers(b, tb)) return false;
+      return s.kind !== 'shape' || fillColours(deck.resolveShape(s.id).fill.value)?.length !== 0;
+    });
+    if (hidden) continue;
+    for (const { para, cellId } of shapeParagraphs(t)) {
+      if (!ownBackdropClear(deck, t, cellId)) continue;
+      for (const r of para.runs) if (r.kind !== 'break' && r.text.trim() !== '') out.push(r.id);
+    }
+  }
+  return out;
 }
 
 const minRatio = (fg: { rgb: string; alpha: number }, bgs: readonly string[]): number =>
@@ -223,6 +278,7 @@ export function planColours(
   const runNew = new Map<string, string>();
   const fillNew = new Map<string, string>();
   const skipped: ColourCandidate[] = [];
+  const unsure: ColourCandidate[] = [];
   const shapesOf = new Map<number, Shape[]>();
   const all = (slide: number): Shape[] => {
     let s = shapesOf.get(slide);
@@ -240,37 +296,46 @@ export function planColours(
     const r = deck.resolveRun(c.target.id).colour.value!;
     const slide = deck.slides[c.slide - 1]!;
     const bgs = backdropOf(deck, slide, all(c.slide), deck.getShape(c.shapeId), c.cellId);
-    if (bgs && bgs.length) {
-      const after = { rgb: c.nearest!.rgb, alpha: r.alpha };
-      if (worse(minRatio(r, bgs), minRatio(after, bgs), large(c.target.id))) {
-        skipped.push(c);
-        continue;
-      }
+    // without a known backdrop the contrast cannot be checked: left for review
+    if (!bgs?.length) {
+      unsure.push(c);
+      continue;
+    }
+    const after = { rgb: c.nearest!.rgb, alpha: r.alpha };
+    if (worse(minRatio(r, bgs), minRatio(after, bgs), large(c.target.id))) {
+      skipped.push(c);
+      continue;
     }
     runNew.set(c.target.id, c.nearest!.rgb);
   }
-  // fills: the shape's own text (with its planned colour) on the old fill vs the new one
+  // fills: the shape's own text and the text of shapes lying over it (with their planned
+  // colours) on the old fill vs the new one
   for (const c of planned.filter((x) => x.target.kind === 'shapeFill')) {
     const shape = deck.getShape(c.shapeId);
     const fill = deck.resolveShape(shape.id).fill.value;
     const alpha = fill?.type === 'solid' ? fill.colour.alpha : 1;
-    const bad = shape.paragraphs
+    const own = shape.paragraphs
       .flatMap((p) => p.runs)
       .filter((r) => r.kind !== 'break' && r.text.trim() !== '')
-      .some((r) => {
-        const rc = deck.resolveRun(r.id).colour.value;
-        if (!rc || alpha < 1) return false;
-        const now = { rgb: runNew.get(r.id) ?? rc.rgb, alpha: rc.alpha };
-        return worse(minRatio(rc, [c.rgb]), minRatio(now, [c.nearest!.rgb]), large(r.id));
-      });
+      .map((r) => r.id);
+    const bad = [...own, ...runsOver(deck, all(c.slide), shape)].some((id) => {
+      const rc = deck.resolveRun(id).colour.value;
+      if (!rc || alpha < 1) return false;
+      const now = { rgb: runNew.get(id) ?? rc.rgb, alpha: rc.alpha };
+      return worse(minRatio(rc, [c.rgb]), minRatio(now, [c.nearest!.rgb]), large(id));
+    });
     if (bad) skipped.push(c);
     else fillNew.set(c.shapeId, c.nearest!.rgb);
   }
 
-  const skippedSet = new Set(skipped);
+  const skippedSet = new Set([...skipped, ...unsure]);
   for (const c of skipped) {
     c.status = 'kept';
     c.reason = 'contrast';
+  }
+  for (const c of unsure) {
+    c.status = 'unsure';
+    c.reason = 'unknownBackdrop';
   }
   const mapped = planned.filter((c) => !skippedSet.has(c));
   const ops: Operation[] = mapped.map((c) => ({
@@ -293,7 +358,7 @@ export function planColours(
       ops.push({ op: 'setThemeColours', theme, colours });
       swapped = true;
     }
-  return { ops, mapped, skipped, palette: swapped ? palette : null };
+  return { ops, mapped, skipped, unsure, palette: swapped ? palette : null };
 }
 
 const DETAIL: Record<string, string> = {
@@ -303,6 +368,8 @@ const DETAIL: Record<string, string> = {
   contrast: 'Mapping it would make the text harder to read',
   offPalette: 'Far from every theme colour; it may be a deliberate accent',
   inGroup: 'Part of a group; it may belong to a logo or illustration',
+  unknownBackdrop:
+    'Drawn on a picture or another backdrop whose colour can’t be read, so contrast can’t be checked',
 };
 const WHAT: Record<ColourTarget['kind'], string> = {
   runText: 'Text colour',
@@ -360,21 +427,21 @@ export function fixColours(input: Uint8Array, options: ColourOptions = {}): FixR
   const plan = planColours(deck, analysis, options);
   const edit = beginEdit(deck);
   if (plan.ops.length) edit.apply(plan.ops);
+  // expectations come from the plan (never read back from the edited deck): the planned
+  // theme colour, as the swapped palette defines it when its accents changed
+  const planned = (c: ColourCandidate): string => {
+    const n = c.nearest!;
+    const accent = /^accent([1-6])$/.exec(n.slot);
+    return plan.palette && accent ? plan.palette.accents[Number(accent[1]) - 1]! : n.rgb;
+  };
   const runs = new Map<string, string>();
   const fills = new Map<string, string>();
   const lines = new Map<string, string>();
-  for (const c of plan.mapped) {
-    const id = c.target.id;
-    if (c.target.kind === 'runText') runs.set(id, deck.resolveRun(id).colour.value!.rgb);
-    else {
-      const r = deck.resolveShape(id);
-      const fill = c.target.kind === 'shapeFill' ? r.fill.value : r.outline.value?.fill;
-      (c.target.kind === 'shapeFill' ? fills : lines).set(
-        id,
-        fill?.type === 'solid' ? fill.colour.rgb : c.nearest!.rgb,
-      );
-    }
-  }
+  for (const c of plan.mapped)
+    (c.target.kind === 'runText' ? runs : c.target.kind === 'shapeFill' ? fills : lines).set(
+      c.target.id,
+      planned(c),
+    );
   const themeChanged = plan.ops.some((o) => o.op === 'setThemeColours');
   const done = finish(input, edit, {
     allowedParts: partSet([
