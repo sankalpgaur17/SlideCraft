@@ -17,8 +17,12 @@ export interface AlignmentOptions {
 }
 
 export const DEFAULT_ALIGN_TOLERANCE = Math.round(0.05 * EMU_PER_INCH);
-/** Gaps that differ by at most this much (EMU) are equalised; up to twice as much is unsure. */
-export const GAP_SPREAD = Math.round(0.25 * EMU_PER_INCH);
+/**
+ * Gaps that differ by at most this much (EMU) are equalised (larger spreads are usually a
+ * deliberate grouping, e.g. a pair plus one); up to `GAP_UNSURE` they are left for review.
+ */
+export const GAP_SPREAD = Math.round(0.1 * EMU_PER_INCH);
+export const GAP_UNSURE = Math.round(0.5 * EMU_PER_INCH);
 /** Sizes within this fraction of each other count as near-equal (rows and columns). */
 const SIZE_SPREAD = 0.1;
 const FULL = 0.95;
@@ -180,7 +184,7 @@ function equaliseGaps(items: Item[], slide: number, unsure: UnsureFixItem[]): vo
       if (spread <= 2) continue;
       const middle = line.slice(1, -1);
       if (spread > GAP_SPREAD || middle.some((it) => (row ? it.movedX : it.movedY))) {
-        if (spread <= 2 * GAP_SPREAD)
+        if (spread <= GAP_UNSURE)
           unsure.push({
             id: line[0]!.shape.id,
             slide,
@@ -243,7 +247,7 @@ const KEPT_DETAIL: Record<string, string> = {
 /**
  * Alignment & spacing per slide (top-level shapes only): edges within the tolerance snap to
  * the median edge (or to an edge that cannot move), then 3+ shapes in a row or column with
- * near-equal sizes get equal gaps when the gaps differ by at most 0.25 in. Rotated, locked,
+ * near-equal sizes get equal gaps when the gaps differ by at most 0.1 in (up to 0.5 in: review). Rotated, locked,
  * hidden and layout-positioned placeholders never move; connectors follow moved shapes.
  */
 export function analyseAlignment(deck: Deck, options: AlignmentOptions = {}): AlignmentAnalysis {

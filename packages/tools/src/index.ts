@@ -105,6 +105,7 @@ export {
   DEFAULT_ALIGN_TOLERANCE,
   fixAlignment,
   GAP_SPREAD,
+  GAP_UNSURE,
   planAlignment,
 } from './fixers/alignment.js';
 export type { AlignmentAnalysis, AlignmentOptions, AlignMove } from './fixers/alignment.js';

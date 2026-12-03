@@ -10,10 +10,10 @@ const slide = (): string =>
   titlePh(para(run('Plan'))) +
   at(20, 1000000, 1000000) +
   at(21, 1030000, 2500000) +
-  // a row of three with slightly uneven gaps (500000, 600000)
+  // a row of three with slightly uneven gaps (500000, 580000)
   at(30, 1000000, 4500000, 1500000) +
   at(31, 3000000, 4500000, 1500000) +
-  at(32, 5100000, 4500000, 1500000) +
+  at(32, 5080000, 4500000, 1500000) +
   // a rotated anchor, a locked shape and a movable one sharing a left edge
   at(40, 7000000, 1000000, 2000000, 1000000, { xfrmAttrs: ' rot="5400000"' }) +
   at(41, 7010000, 2500000, 2000000, 1000000, { nvExtra: '<a:spLocks noMove="1"/>' }) +
@@ -30,7 +30,7 @@ describe('analyseAlignment', () => {
     const a = analyseAlignment(deckOf([slide()]));
     expect(a.moves.map((m) => [m.shapeId, m.x, m.y])).toEqual([
       ['s1-21', 1000000, undefined],
-      ['s1-31', 3050000, undefined],
+      ['s1-31', 3040000, undefined],
       ['s1-42', 7000000, undefined],
     ]);
     expect(a.moves[0]!.why).toEqual(['Left edge aligned (moved 0.03 in)']);
@@ -53,6 +53,19 @@ describe('analyseAlignment', () => {
     expect(a.unsure.map((u) => [u.reason, u.signals?.direction])).toEqual([['unevenGaps', 'row']]);
   });
 
+  it('leaves a deliberate pair-plus-one row alone (gaps 0.1 in and 0.35 in)', () => {
+    const IN = 914400;
+    const w = 1500000;
+    const deck = deckOf([
+      at(30, 1000000, 4500000, w) +
+        at(31, 1000000 + w + 0.1 * IN, 4500000, w) +
+        at(32, 1000000 + 2 * w + 0.45 * IN, 4500000, w),
+    ]);
+    const a = analyseAlignment(deck);
+    expect(a.moves).toEqual([]);
+    expect(a.unsure.map((u) => u.reason)).toEqual(['unevenGaps']);
+  });
+
   it('evens out a column and ignores full-slide, hidden and inherited-position shapes', () => {
     const hidden =
       '<p:sp><p:nvSpPr><p:cNvPr id="70" name="Hidden" hidden="1"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>' +
@@ -62,7 +75,7 @@ describe('analyseAlignment', () => {
         at(10, 0, 0, 12192000, 6858000) +
           hidden +
           at(30, 1000000, 1000000, 1500000, 800000) +
-          at(31, 1000000, 2300000, 1500000, 800000) +
+          at(31, 1000000, 2360000, 1500000, 800000) +
           at(32, 1000000, 3800000, 1500000, 800000),
       ]),
     );
@@ -79,7 +92,7 @@ describe('fixAlignment', () => {
     expect(input).toEqual(copy);
     expect(result.verify.ok).toBe(true);
     expect(boundsIn(result.bytes, 's1-21').x).toBe(1000000);
-    expect(boundsIn(result.bytes, 's1-31').x).toBe(3050000);
+    expect(boundsIn(result.bytes, 's1-31').x).toBe(3040000);
     expect(boundsIn(result.bytes, 's1-40').x).toBe(7000000);
     expect(boundsIn(result.bytes, 's1-41').x).toBe(7010000);
     expect(result.report.fixed.map((f) => [f.id, f.reason])).toEqual([
