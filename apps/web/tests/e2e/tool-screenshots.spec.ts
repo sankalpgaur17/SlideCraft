@@ -17,6 +17,9 @@ const MOBILE = new Set([
   'find-and-replace',
   '4-3-to-16-9',
   'fix-canva-google-exports',
+  'accessibility',
+  'brand-compliance',
+  'spelling-and-consistency',
 ]);
 // SCREEN_TOOLS=a,b limits the run to some tools (e.g. when only new pages need pictures)
 const ONLY = process.env.SCREEN_TOOLS ? new Set(process.env.SCREEN_TOOLS.split(',')) : null;

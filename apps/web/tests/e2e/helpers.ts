@@ -55,7 +55,7 @@ export function watchRequests(page: Page) {
       if (u.protocol === 'blob:' || u.protocol === 'data:') return false;
       const sameOrigin = u.origin === 'http://localhost:3100';
       const asset =
-        /^\/(_next\/static\/|pdfjs\/|tools\/[a-z0-9-]+$|$|[\w.-]+\.(svg|png|ico|txt|xml)$)/.test(
+        /^\/(_next\/static\/|pdfjs\/|dict\/|tools\/[a-z0-9-]+$|$|[\w.-]+\.(svg|png|ico|txt|xml)$)/.test(
           u.pathname,
         );
       return !(sameOrigin && method === 'GET' && asset);

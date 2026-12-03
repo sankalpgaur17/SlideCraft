@@ -321,7 +321,7 @@ function SpellingResultView({
           key={rule}
           title={SPELL_RULES[rule].title}
           count={list.length}
-          open={i < 2}
+          open={n <= 20 || i < 2}
           testId={`rule-${rule}`}
         >
           <ul className="divide-y divide-line">

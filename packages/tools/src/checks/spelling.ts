@@ -595,5 +595,8 @@ export function applySpellingFix(
 ): ReplaceResult {
   if (!fix || !Array.isArray(fix.ids) || fix.ids.length === 0)
     throw new ToolError(ToolErrorCode.INVALID_OPTION, 'There is nothing to change for this item');
-  return replaceMatches(input, fix.query, fix.ids, replacement);
+  const r = replaceMatches(input, fix.query, fix.ids, replacement);
+  if (replacement.trim() === '')
+    for (const f of r.report.fixed) f.detail = 'Extra spaces between words removed';
+  return r;
 }

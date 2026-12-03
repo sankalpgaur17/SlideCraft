@@ -96,6 +96,8 @@ describe('applySpellingFix', () => {
       const res = applySpellingFix(bytes, item.fix!, item.suggestions[0]!.replacement);
       expect(res.replaced).toBe(item.occurrences);
       expect(res.verify.ok).toBe(true);
+      if (item.rule === 'double-space')
+        expect(res.report.fixed[0]!.detail).toBe('Extra spaces between words removed');
       bytes = res.bytes;
     }
     const deck = reopen(bytes);
