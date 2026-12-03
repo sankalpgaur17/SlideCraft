@@ -1,7 +1,7 @@
 import { beginEdit, loadDeck, openPackage } from '@slidecraft/pptx-core';
 import type { Deck, Operation, Shape } from '@slidecraft/pptx-core';
 import { ToolError, ToolErrorCode } from '../errors.js';
-import { clip, emptyReport, finish, partSet } from './common.js';
+import { animatedShapeIds, clip, emptyReport, finish, partSet } from './common.js';
 import type { FixResult } from './common.js';
 
 export interface FooterOptions {
@@ -117,11 +117,54 @@ const LABEL = { slideNumber: 'Slide number', footer: 'Footer', date: 'Date' } as
 export function fixFooter(input: Uint8Array, options: FooterOptions): FixResult {
   const pkg = openPackage(input);
   const deck = loadDeck(pkg);
-  const ops = planFooter(deck, options);
-  const chosen = new Set((ops[0] as { slides: number[] }).slides);
+  const planned = planFooter(deck, options);
+  const chosen = new Set((planned[0] as { slides: number[] }).slides);
   const before = analyseFooter(deck);
-  const edit = beginEdit(deck);
-  const records = edit.apply(ops);
+  // this tool never removes animations: slides whose removed placeholders are animated keep
+  // them (found by a quick scan, else by the engine's note on a first try) and go to review
+  const removing = new Set<string>([
+    ...(options.slideNumber === false ? ['sldNum'] : []),
+    ...(options.footerText === null ? ['ftr'] : []),
+    ...(options.date === false ? ['dt'] : []),
+  ]);
+  const guarded = new Set<number>();
+  if (removing.size)
+    for (const slide of deck.slides) {
+      if (!chosen.has(slide.index)) continue;
+      const animated = animatedShapeIds(deck, slide.partName);
+      if (
+        slide.shapes.some(
+          (s) => s.placeholder && removing.has(s.placeholder.type) && animated.has(s.nvId),
+        )
+      )
+        guarded.add(slide.index);
+    }
+  const opsFor = (): Operation[] => {
+    const base = planned[0] as Extract<Operation, { op: 'setFooterElements' }>;
+    const free = base.slides.filter((n) => !guarded.has(n));
+    const out: Operation[] = free.length ? [{ ...base, slides: free }] : [];
+    const kept = base.slides.filter((n) => guarded.has(n));
+    if (kept.length) {
+      const add: Extract<Operation, { op: 'setFooterElements' }> = { ...base, slides: kept };
+      if (options.slideNumber === false) delete add.slideNumber;
+      if (options.footerText === null) delete add.footerText;
+      if (options.date === false) delete add.date;
+      if ('slideNumber' in add || 'footerText' in add || 'date' in add) out.push(add);
+    }
+    return out;
+  };
+  const LOST = /animations removed/i;
+  let edit = beginEdit(deck);
+  let records = edit.apply(opsFor());
+  const lost = records.filter((r) => r.notes.some((n) => LOST.test(n)));
+  if (lost.length) {
+    for (const r of lost) {
+      const slide = deck.slides.find((s) => s.partName === r.part);
+      if (slide) guarded.add(slide.index);
+    }
+    edit = beginEdit(loadDeck(openPackage(input)));
+    records = edit.apply(opsFor());
+  }
   const done = finish(input, edit, {
     allowedParts: partSet([...deck.slides.map((s) => s.partName), ...deck.masterParts]),
     footerMayChange: (i) => chosen.has(i),
@@ -135,6 +178,14 @@ export function fixFooter(input: Uint8Array, options: FooterOptions): FixResult 
   const skip = options.skipTitleSlides ?? true;
   const report = emptyReport();
   for (const r of records) report.notes.push(...r.notes);
+  for (const n of guarded)
+    report.kept.push({
+      id: `slide:${n}`,
+      slide: n,
+      text: 'Footer elements',
+      reason: 'animated',
+      detail: 'Animated footer placeholder kept: removing it would remove the slide animations',
+    });
   const fail = (slide: number, what: string): never => {
     throw new ToolError(
       ToolErrorCode.RECHECK_FAILED,
@@ -145,13 +196,20 @@ export function fixFooter(input: Uint8Array, options: FooterOptions): FixResult 
   for (const a of after.slides) {
     if (!chosen.has(a.slide)) continue;
     const b = before.slides[a.slide - 1]!;
+    const removal = (k: 'slideNumber' | 'date' | 'footer'): boolean =>
+      guarded.has(a.slide) &&
+      (k === 'slideNumber'
+        ? options.slideNumber === false
+        : k === 'date'
+          ? options.date === false
+          : options.footerText === null);
     const base = { id: `slide:${a.slide}`, slide: a.slide };
     const element = (
       key: 'slideNumber' | 'date' | 'footer',
       want: boolean | undefined,
       has: (s: FooterState) => boolean,
     ): void => {
-      if (want === undefined) return;
+      if (want === undefined || removal(key)) return;
       if (want && !has(a) && b.title && skip) {
         report.kept.push({
           ...base,

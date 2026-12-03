@@ -14,6 +14,7 @@ import {
   TITLE_LAYOUT,
 } from '../../pptx-core/test/helpers/edit-decks.js';
 import { slideXml } from '../../pptx-core/test/helpers/shape-deck.js';
+import { timing } from '../../pptx-core/test/helpers/structure-decks.js';
 import { para, reopen, run } from './helpers.js';
 
 const title = (type = 'title') =>
@@ -135,5 +136,36 @@ describe('fixFooter', () => {
         .replace(/<p:hf\b[^>]*\/>|<p:hf\b[^>]*>.*?<\/p:hf>/, '')
         .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)));
     expect(withoutHf(result.bytes)).toBe(withoutHf(input));
+  });
+
+  it.each([
+    ['scanned', 'spid="3"'],
+    ['unusual form, caught by the engine note', 'spid="&#51;"'],
+  ])('never removes an animated footer placeholder (%s)', (_, target) => {
+    const animated = (n: number) =>
+      slideXml(title() + slideNumberPh(3, n) + footerPh(4, 'Old')).replace(
+        '</p:sld>',
+        `${timing([3]).replace('spid="3"', target)}</p:sld>`,
+      );
+    const bytes = buildDeck({
+      layouts: [FOOTER_LAYOUT],
+      slides: [
+        { xml: animated(1), layout: 0 },
+        { xml: slideXml(title() + slideNumberPh(3, 2) + footerPh(4, 'Old')), layout: 0 },
+      ],
+    });
+    const out = fixFooter(bytes, { slideNumber: false, footerText: null });
+    expect(out.verify.ok).toBe(true);
+    const deck = reopen(out.bytes);
+    expect(new TextDecoder().decode(deck.partBytes(deck.slides[0]!.partName))).toMatch(/timing/);
+    expect(analyseFooter(deck).slides.map((s) => [s.slideNumber, s.footer])).toEqual([
+      [true, 'Old'],
+      [false, null],
+    ]);
+    expect(out.report.kept.map((k) => [k.slide, k.reason])).toEqual([[1, 'animated']]);
+    expect(out.report.fixed.map((f) => [f.slide, f.reason])).toEqual([
+      [2, 'removed'],
+      [2, 'removed'],
+    ]);
   });
 });

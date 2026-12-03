@@ -9,6 +9,8 @@ Final whole-branch review found 12 items (2 blockers); all fixed on `claude/laug
   Mitigation: no fixer deletes animated shapes — the scan keeps them, and Empty placeholders
   undoes any deletion whose record reports removed animations (test with an unusually written
   `spid`). Undo cascades to later deletions on the same slide; those are then reported as kept.
+  Slide numbers & footer does the same for removals: animated footer placeholders are kept
+  (scan, else a second pass after the engine's "animations removed" note) and reported as kept/`animated`.
 - Stretched images: pictures with `a:fillRect` insets are skipped with a note (not measured).
 - Groups without their own `a:xfrm` in `p:grpSpPr`: `setShapeBounds` refuses with `OP_INVALID`;
   Alignment skips them with a note.
