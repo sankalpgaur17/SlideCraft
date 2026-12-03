@@ -10,7 +10,9 @@ const VIEWPORTS = {
   desktop: { width: 1280, height: 800 },
   mobile: { width: 390, height: 844 },
 } as const;
-const MOBILE = new Set(['quality-scan', 'merge']);
+const MOBILE = new Set(['quality-scan', 'merge', 'make-it-professional', 'find-and-replace']);
+// SCREEN_TOOLS=a,b limits the run to some tools (e.g. when only new pages need pictures)
+const ONLY = process.env.SCREEN_TOOLS ? new Set(process.env.SCREEN_TOOLS.split(',')) : null;
 
 async function shoot(page: Page, name: string) {
   // the focused step heading would show its keyboard focus ring
@@ -23,7 +25,7 @@ async function shoot(page: Page, name: string) {
 for (const scheme of ['light', 'dark'] as const)
   for (const [device, viewport] of Object.entries(VIEWPORTS))
     test(`tool screenshots ${scheme} ${device}`, async ({ browser }) => {
-      test.setTimeout(120_000);
+      test.setTimeout(240_000);
       await mkdir(DIR, { recursive: true });
       const context = await browser.newContext({
         viewport,
@@ -34,6 +36,7 @@ for (const scheme of ['light', 'dark'] as const)
       const page = await context.newPage();
       for (const [slug, flow] of Object.entries(FLOWS)) {
         if (device === 'mobile' && !MOBILE.has(slug)) continue;
+        if (ONLY && !ONLY.has(slug)) continue;
         if (slug === 'merge') {
           await page.goto('/tools/merge');
           await page

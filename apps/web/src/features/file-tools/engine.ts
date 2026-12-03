@@ -1,17 +1,29 @@
 import { createPictureDeck, loadDeck, openPackage } from '@slidecraft/pptx-core';
 import {
+  analyseFooter,
   cleanFile,
   compressDeck,
   extractContent,
+  fixAlignment,
+  fixColours,
+  fixFontSizes,
+  fixFooter,
+  fixStretchedImages,
+  makeProfessional,
   mergeDecks,
+  PRO_STEP_LABELS,
   scanDeck,
   scanReportMarkdown,
   splitDeck,
 } from '@slidecraft/tools';
-import type { ImageCodec } from '@slidecraft/tools';
+import type { FixResult, FooterOptions, ImageCodec } from '@slidecraft/tools';
+import { summariseAnalysis } from '../fix-fonts/engine';
 import { mimeFor } from '../fix-fonts/messages';
 import { PDF_MAX_PAGES_LOW_MEMORY } from './device';
 import type {
+  ColourChoices,
+  DeckInfo,
+  FooterChoices,
   InFile,
   OutFile,
   PdfChoices,
@@ -97,7 +109,7 @@ export function pdfSlideSize(
   return { cx: Math.round(cx), cy: Math.round(cy) };
 }
 
-const stem = (name: string): string => {
+export const stem = (name: string): string => {
   const leaf = name.split(/[\\/]/).pop() ?? '';
   return leaf.replace(/\.[^.]+$/, '').trim() || 'presentation';
 };
@@ -151,6 +163,33 @@ async function pdfToDeck(
   };
 }
 
+/** `deck.pptx` → `deck-<suffix>.pptx`, keeping a PowerPoint extension. */
+export function outName(name: string, suffix: string): string {
+  const ext = /\.(pptx|pptm|potx|ppsx)$/i.exec(name)?.[0] ?? '.pptx';
+  return `${stem(name)}-${suffix}${ext}`;
+}
+
+/** Footer choices → `fixFooter` options (`keep` leaves an element out). */
+export function footerOptions(c: FooterChoices): FooterOptions {
+  const o: FooterOptions = { skipTitleSlides: c.skipTitleSlides };
+  if (c.slideNumber !== 'keep') o.slideNumber = c.slideNumber === 'add';
+  if (c.date !== 'keep') o.date = c.date === 'add';
+  if (c.footer === 'remove') o.footerText = null;
+  else if (c.footer === 'add') o.footerText = c.footerText.trim();
+  return o;
+}
+
+const colourOptions = (c: ColourChoices) => ({
+  map: c.map,
+  ...(c.palette === 'keep' ? {} : { palette: c.palette }),
+});
+
+type Fixer = 'fontSizes' | 'colours' | 'alignment' | 'stretched' | 'footer';
+const fixed = (fixer: Fixer, file: InFile, r: FixResult): ToolResult => ({
+  summary: { tool: 'fix', fixer, report: r.report },
+  ...single({ name: outName(file.name, 'fixed'), mime: PPTX_MIME, bytes: r.bytes }),
+});
+
 const single = (out: OutFile): Pick<ToolResult, 'download' | 'files'> => ({
   download: out,
   files: [{ name: out.name, size: out.bytes.length }],
@@ -182,18 +221,81 @@ export async function runJob(
     case 'inspect': {
       const pkg = openPackage(job.file.bytes);
       const deck = loadDeck(pkg);
-      return {
-        summary: {
-          tool: 'inspect',
-          info: {
-            slides: deck.slides.length,
-            hidden: deck.slides.filter((s) => s.hidden).length,
-            sections: deck.sections.map((s) => ({ name: s.name, slides: s.slideIndexes.length })),
-            kind: pkg.kind,
+      const info: DeckInfo = {
+        slides: deck.slides.length,
+        hidden: deck.slides.filter((s) => s.hidden).length,
+        sections: deck.sections.map((s) => ({ name: s.name, slides: s.slideIndexes.length })),
+        kind: pkg.kind,
+      };
+      if (job.extras?.includes('fonts')) {
+        const a = summariseAnalysis(job.file.bytes);
+        info.fonts = { suggested: a.suggested, options: a.options };
+      }
+      if (job.extras?.includes('footer')) {
+        const f = analyseFooter(deck);
+        info.footer = {
+          ...f.counts,
+          footerText: f.slides.find((x) => x.footer)?.footer ?? null,
+        };
+      }
+      return { summary: { tool: 'inspect', info }, download: null, files: [] };
+    }
+    case 'fontSizes': {
+      const { floor, ...sizes } = job.options;
+      return fixed(
+        'fontSizes',
+        job.file,
+        fixFontSizes(job.file.bytes, {
+          floor,
+          scale: {
+            title: sizes.title,
+            subtitle: sizes.subtitle,
+            body1: sizes.body,
+            body2: Math.max(floor, sizes.body - 2),
+            body3: Math.max(floor, sizes.body - 4),
+            caption: sizes.caption,
           },
-        },
-        download: null,
-        files: [],
+        }),
+      );
+    }
+    case 'colours':
+      return fixed('colours', job.file, fixColours(job.file.bytes, colourOptions(job.options)));
+    case 'alignment':
+      return fixed(
+        'alignment',
+        job.file,
+        fixAlignment(job.file.bytes, { tolerance: Math.round(job.options.tolerance * 914400) }),
+      );
+    case 'stretched':
+      return fixed(
+        'stretched',
+        job.file,
+        fixStretchedImages(job.file.bytes, job.options.flagLowResolution ? {} : { minPpi: 1 }),
+      );
+    case 'footer':
+      return fixed('footer', job.file, fixFooter(job.file.bytes, footerOptions(job.options)));
+    case 'pro': {
+      const { steps, heading, body } = job.options;
+      const fonts = { ...(heading ? { heading } : {}), ...(body ? { body } : {}) };
+      const r = await makeProfessional(job.file.bytes, {
+        steps,
+        ...(heading || body ? { fonts } : {}),
+        onProgress: (done, total, step) =>
+          progress(
+            done,
+            total,
+            step
+              ? `Step ${done + 1} of ${total}: ${PRO_STEP_LABELS[step]}…`
+              : 'Checking the result…',
+          ),
+      });
+      return {
+        summary: { tool: 'pro', report: r.report },
+        ...single({
+          name: outName(job.file.name, 'professional'),
+          mime: PPTX_MIME,
+          bytes: r.bytes,
+        }),
       };
     }
     case 'clean': {

@@ -2,6 +2,14 @@ export const ToolErrorCode = {
   INVALID_CHOICE: 'INVALID_CHOICE',
   NO_FONT_TARGET: 'NO_FONT_TARGET',
   INVALID_OPTION: 'INVALID_OPTION',
+  /** An output re-check found a planned change missing. */
+  RECHECK_FAILED: 'RECHECK_FAILED',
+  /** Find & replace: the search text or pattern is not usable. */
+  INVALID_QUERY: 'INVALID_QUERY',
+  /** Find & replace: the regular expression does not compile (with the `u` flag). */
+  INVALID_PATTERN: 'INVALID_PATTERN',
+  /** Find & replace: the pattern took longer than its time budget. */
+  SEARCH_TIMEOUT: 'SEARCH_TIMEOUT',
 } as const;
 
 export type ToolErrorCode = (typeof ToolErrorCode)[keyof typeof ToolErrorCode];

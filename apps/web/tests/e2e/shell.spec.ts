@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { setTheme, theme } from './helpers';
 
 const CATEGORIES: [string, number][] = [
-  ['Fix & polish', 9],
+  ['Fix & polish', 11],
   ['Check', 4],
   ['File tools', 4],
   ['Convert & extract', 3],
@@ -11,7 +11,14 @@ const CATEGORIES: [string, number][] = [
 ];
 
 const LIVE = [
+  'Make it professional',
   'Fix fonts',
+  'Font sizes',
+  'Colours & theme',
+  'Alignment & spacing',
+  'Stretched images',
+  'Slide numbers & footer',
+  'Find & replace',
   'Quality scan',
   'Compress',
   'Merge',
@@ -46,9 +53,9 @@ test.describe('app shell', () => {
     const active = nav.getByRole('link', { name: 'Fix fonts' });
     await expect(active).toHaveAttribute('aria-current', 'page');
     await expect(nav.locator('[aria-current]')).toHaveCount(1);
-    // the eight live tools are links; tools that are not built yet are plain text
+    // the live tools are links; tools that are not built yet are plain text
     await expect(nav.getByRole('link')).toHaveText(LIVE);
-    await expect(nav.getByText('Soon', { exact: true })).toHaveCount(19);
+    await expect(nav.getByText('Soon', { exact: true })).toHaveCount(14);
     await expect(nav.getByText('Translate')).toBeVisible();
     await nav.getByRole('link', { name: 'Merge' }).click();
     await expect(page).toHaveURL(/\/tools\/merge$/);
@@ -70,6 +77,7 @@ test.describe('app shell', () => {
     const link = page.getByTestId('sidebar').getByRole('link', { name: 'Fix fonts' });
     await page.keyboard.press('Tab'); // skip link
     await page.keyboard.press('Tab'); // logo
+    await page.keyboard.press('Tab'); // Make it professional
     await page.keyboard.press('Tab');
     await expect(link).toBeFocused();
     const outline = await link.evaluate((el) => getComputedStyle(el).outlineStyle);

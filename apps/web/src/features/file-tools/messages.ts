@@ -28,6 +28,31 @@ export function problemFor(code: string | null, message = ''): Problem {
   switch (code) {
     case 'INVALID_OPTION':
       return { title: 'Check the options', detail: message || 'One of the options can’t be used.' };
+    case 'INVALID_QUERY':
+      return {
+        title: 'Check what you’re searching for',
+        detail: message || 'The search text or pattern can’t be used.',
+      };
+    case 'INVALID_PATTERN':
+      return {
+        title: 'Check the pattern',
+        detail:
+          message ||
+          'This regular expression can’t be used. Check it, or turn off “Regular expression”.',
+      };
+    case 'SEARCH_TIMEOUT':
+    case 'PATTERN_TOO_COMPLEX':
+      return {
+        title: 'This pattern is too complex',
+        detail:
+          'The search was stopped so your browser doesn’t freeze. Try a simpler pattern, or turn off “Regular expression”.',
+      };
+    case 'RECHECK_FAILED':
+      return {
+        title: 'We stopped to keep your deck safe',
+        detail:
+          'A change didn’t come out as asked, so nothing was changed. Your original file is untouched.',
+      };
     case 'PDF_PASSWORD':
       return {
         title: 'This PDF is password-protected',

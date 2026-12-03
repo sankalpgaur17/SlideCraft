@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { HomeDropZone } from '@/components/HomeDropZone';
 import { JsonLd } from '@/components/JsonLd';
 import { ToolList } from '@/components/ToolList';
@@ -27,14 +28,22 @@ export default function HomePage() {
           Fix any PowerPoint in seconds
         </h1>
         <p className="mt-2 text-muted">
-          Fix fonts, compress, merge, split, clean and check PowerPoint files. Free, no sign-up.
+          Make a deck look professional in one click, or fix fonts, sizes, colours and alignment;
+          compress, merge, split, clean and check. Free, no sign-up.
         </p>
         <div className="mt-6">
           <HomeDropZone />
         </div>
         <p className="mt-2 text-sm text-muted">
-          Drop a deck to <span className="font-medium text-ink">fix its fonts</span>, or pick a tool
-          below. Your file is processed in your browser and never uploaded.
+          Drop a deck to <span className="font-medium text-ink">make it professional</span> — fonts,
+          sizes, colours, alignment and pictures in one go. Only want the fonts?{' '}
+          <Link
+            href="/tools/fix-fonts"
+            className="font-medium text-brand-text underline-offset-2 hover:underline"
+          >
+            Fix fonts
+          </Link>
+          . Your file is processed in your browser and never uploaded.
         </p>
       </section>
       <section id="tools" aria-labelledby="tools-title" className="mt-12 scroll-mt-16">

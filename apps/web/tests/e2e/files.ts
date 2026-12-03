@@ -8,6 +8,8 @@ import {
   buildNumberedDeck,
   buildRichDeck,
 } from '../../../../packages/pptx-core/test/helpers/structure-decks';
+import { buildMessyDeck } from '../../../../packages/tools/test/helpers/messy-deck';
+import { box, bytesOf as deckBytes, para, run } from '../../../../packages/tools/test/helpers';
 import { mixedDeck, pptxgenDeck } from '../unit/decks';
 import { PPTX_MIME } from './helpers';
 import { makePdf } from './pdf';
@@ -42,6 +44,13 @@ export const DECKS = {
   mixed: () => pptx('Alpha.pptx', mixedDeck()),
   pptxgen: async () => pptx('Beta.pptx', await pptxgenDeck()),
   small: () => pptx('Gamma.pptx', buildNumberedDeck(3)),
+  messy: () => pptx('Pitch.pptx', buildMessyDeck()),
+  /** Slide text where `(a+)+$` backtracks for a very long time. */
+  catastrophic: () =>
+    pptx(
+      'Patterns.pptx',
+      deckBytes([box(para(run(`${'a'.repeat(40)}b`))) + box(para(run('Acme 2025 plan')), 5000000)]),
+    ),
   pdf: (): UploadFile => ({
     name: 'Brochure.pdf',
     mimeType: 'application/pdf',

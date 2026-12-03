@@ -213,3 +213,206 @@ export const TOOL_PAGES = {
     ],
   },
 } as const satisfies Record<string, ToolPageContent>;
+
+const SAFE = {
+  q: 'Will my deck still be editable?',
+  a: 'Yes. You get a normal, fully editable .pptx file, and your original file is never changed. Every change is checked against the original before you can download.',
+};
+
+/** Copy for the Fix & polish pages (step 6). */
+export const FIX_PAGES = {
+  'make-it-professional': {
+    title: 'Make a PowerPoint look professional',
+    description:
+      'One click fixes fonts, text sizes, colours, alignment, stretched pictures, empty placeholders and slide numbers in your PowerPoint. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/make-it-professional',
+    lead: 'Fonts, sizes, colours, alignment and pictures fixed in one go — with a report of every change.',
+    howTitle: 'How to make a PowerPoint look professional',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Keep every step ticked (recommended) or untick the ones you don’t want, and pick your fonts if you like.',
+      'Press Make it professional, check what was fixed, kept and left for you, and download your deck.',
+    ],
+    faq: [
+      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'What does it fix?',
+        a: 'In order: fonts, font sizes, colours (moved to your theme), alignment and spacing, stretched pictures, empty placeholders, and slide numbers (only if some slides already have them). Shapes lying outside the slide and overlapping text boxes are listed for you to decide — they are never moved, because a shape parked off the slide is often there on purpose.',
+      },
+      SAFE,
+      {
+        q: 'What is “Left for review”?',
+        a: 'Things the rules can’t decide safely — for example a colour that may be a deliberate accent, or two text boxes that overlap. They are left unchanged and listed so you can check them.',
+      },
+      FREE('Make it professional'),
+    ],
+  },
+  'font-sizes': {
+    title: 'Fix font sizes in PowerPoint',
+    description:
+      'Give every slide the same text sizes — titles, subtitles, body text and captions — with nothing below 12 pt. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/font-sizes',
+    lead: 'One size per role across every slide, and nothing too small to read.',
+    howTitle: 'How to make font sizes consistent in PowerPoint',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Check the sizes: titles 32 pt, subtitles 24 pt, body 20 pt, captions 12 pt and nothing under 12 pt by default.',
+      'Press Fix font sizes, review what changed, and download your deck.',
+    ],
+    faq: [
+      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'How does it know what is a title?',
+        a: 'Title and subtitle placeholders decide first; for other text boxes it looks at size, position, length and weight. Text it can’t place is left unchanged and listed for review.',
+      },
+      {
+        q: 'Will text overflow its box?',
+        a: 'Boxes that shrink text to fit keep doing so. Where bigger text may no longer fit, the box is listed under “Left for review”.',
+      },
+      {
+        q: 'What about big numbers and tables?',
+        a: 'Large display text, such as a big “42%”, is kept. Tables keep their sizes and only get the smallest size.',
+      },
+      FREE('Font sizes'),
+    ],
+  },
+  'colours-and-theme': {
+    title: 'Fix colours in PowerPoint',
+    description:
+      'Move off-theme text and shape colours to your deck’s theme colours, or swap the theme for a new palette — contrast checked. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/colours-and-theme',
+    lead: 'Near-miss colours moved to the theme, an optional new palette, and contrast kept readable.',
+    howTitle: 'How to fix colours in PowerPoint',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Keep “Move off-theme colours” ticked, and pick a palette if you want new theme colours (or keep yours).',
+      'Press Fix colours, check the contrast warnings, and download your deck.',
+    ],
+    faq: [
+      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'Which colours are changed?',
+        a: 'Text, fill and outline colours that are close to one of your theme colours (a colour difference ΔE of 12 or less). Greys, pictures and logos are never touched.',
+      },
+      {
+        q: 'Can it make text harder to read?',
+        a: 'No. Each change is checked for contrast against what the text sits on; a change that would make it worse and fall below the readable level is skipped and listed.',
+      },
+      {
+        q: 'What does a palette swap do?',
+        a: 'It replaces the six accent colours of your theme, so every shape, chart and text that uses them changes together.',
+      },
+      FREE('Colours & theme'),
+    ],
+  },
+  'alignment-and-spacing': {
+    title: 'Align shapes and fix spacing in PowerPoint',
+    description:
+      'Snap nearly lined-up boxes into line and even out gaps between rows and columns, on every slide. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/alignment-and-spacing',
+    lead: 'Edges that almost line up are snapped, and gaps in rows and columns evened out.',
+    howTitle: 'How to align shapes in PowerPoint',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Choose how close edges must be to snap (0.05 in by default).',
+      'Press Fix alignment, check what moved, and download your deck.',
+    ],
+    faq: [
+      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'Which shapes move?',
+        a: 'Only shapes whose edges are within the snap distance of each other, and middle boxes in an evenly spaced row or column. Rotated, locked and grouped shapes stay where they are.',
+      },
+      {
+        q: 'Do connectors follow?',
+        a: 'Straight connectors attached to a moved box follow it. Bent connectors are listed for review.',
+      },
+      SAFE,
+      FREE('Alignment & spacing'),
+    ],
+  },
+  'stretched-images': {
+    title: 'Fix stretched images in PowerPoint',
+    description:
+      'Restore the original proportions of squashed or stretched pictures in PowerPoint, without cropping, and find blurry ones. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/stretched-images',
+    lead: 'Squashed and stretched pictures get their real proportions back — nothing cropped.',
+    howTitle: 'How to fix stretched pictures in PowerPoint',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Keep “Flag blurry pictures” ticked to also list low-resolution pictures.',
+      'Press Fix stretched images and download your deck.',
+    ],
+    faq: [
+      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'How is the picture fixed?',
+        a: 'It is fitted inside its current box at its real proportions and centred, so it never grows past where it was. Crops you made are kept.',
+      },
+      {
+        q: 'What if the stretch was on purpose?',
+        a: 'Pictures stretched a lot (like a thin band or texture) are left alone and listed for review. Tiled pictures are kept too.',
+      },
+      {
+        q: 'What does “blurry” mean here?',
+        a: 'Fewer than 96 pixels per inch at the size the picture is shown. Nothing is changed; the picture is listed so you can replace it.',
+      },
+      FREE('Stretched images'),
+    ],
+  },
+  'slide-numbers-and-footer': {
+    title: 'Add slide numbers and footers in PowerPoint',
+    description:
+      'Add or remove slide numbers, footer text and the date on every slide, using your layouts — title slides skipped. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/slide-numbers-and-footer',
+    lead: 'Slide numbers, footer text and date on every slide, placed where your layouts put them.',
+    howTitle: 'How to add slide numbers in PowerPoint',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Choose Add, Remove or Leave as is for slide numbers, footer text and the date.',
+      'Press Update slides and download your deck.',
+    ],
+    faq: [
+      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'Where do the numbers go?',
+        a: 'Where each slide’s layout puts its slide number, footer and date. If a layout has none, the master’s position is used and the report says so.',
+      },
+      {
+        q: 'Are title slides numbered?',
+        a: 'Not by default: “Skip title slides” is ticked. Untick it to number them too.',
+      },
+      SAFE,
+      FREE('Slide numbers & footer'),
+    ],
+  },
+  'find-and-replace': {
+    title: 'Find and replace in PowerPoint',
+    description:
+      'Find and replace text across slides, tables, speaker notes, chart titles and alt text, with a preview of every match. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/find-and-replace',
+    lead: 'Search every slide, table, note, chart title and alt text — preview, pick, replace.',
+    howTitle: 'How to find and replace in PowerPoint',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Type what to find and what to replace it with; choose match case, whole words or a regular expression.',
+      'Press Find matches, untick any you want to keep, press Replace and download your deck.',
+    ],
+    faq: [
+      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'Does it keep my formatting?',
+        a: 'Yes. Each replacement takes the formatting of the text it replaces (the first part, if the match spans several styles).',
+      },
+      {
+        q: 'Can it change numbers by mistake?',
+        a: 'No. A match inside a number or web address — like “5” in “2025” — is shown but never replaced. Search for the whole number to change it.',
+      },
+      {
+        q: 'Can I use regular expressions?',
+        a: 'Yes. Tick “Regular expression” and use $1, $2 … in the replacement. A pattern that takes too long is stopped after 2 seconds so your browser stays responsive.',
+      },
+      FREE('Find & replace'),
+    ],
+  },
+} as const satisfies Record<string, ToolPageContent>;

@@ -5,7 +5,7 @@ import { parseId } from './ids.js';
 import { parseSlideModel } from './shapes.js';
 import type { SlideModel } from './shapes.js';
 import { buildSections, readPresentation, REL_TYPE } from './presentation.js';
-import { forgetNsView } from './ns.js';
+import { forgetNsView, nsView } from './ns.js';
 import { DeckCache, freezeTheme, frozenMap } from './cache.js';
 import { buildColourMap, colourMapKey } from './colour-map.js';
 import type { ColourMapTarget } from './colour-map.js';
@@ -18,6 +18,11 @@ import type { ParagraphContext } from './text-chain.js';
 import { resolveShapeModel, resolveSlideBackground } from './shape-resolve.js';
 import { resolveCellFillOf } from './tables.js';
 import { fontInheritorsOf, fontOriginOf } from './font-origin.js';
+import { sizeInheritorsOf, sizeOriginOf } from './size-origin.js';
+import { chartTitleParagraphsOf, notesParagraphsOf } from './part-text.js';
+import type { PartParagraph } from './part-text.js';
+import { pictureInfoOf } from './picture-info.js';
+import type { PictureInfo } from './picture-info.js';
 import { masterBodySizeOf, styledTextOf, themeFontsOf } from './text-info.js';
 import type { StyledTextReason, ThemeFontScheme } from './text-info.js';
 import type { FontSlot, FontTarget } from '../ops/types.js';
@@ -252,6 +257,102 @@ export class Deck {
       this.cache.fontInheritors.set(key, hit);
     }
     return [...hit];
+  }
+
+  /**
+   * The style level (or run) that sets a run's font size (`sz`), or null when the size is the
+   * built-in default (18 pt) or comes from a level that cannot be edited.
+   */
+  sizeOrigin(runId: string): FontTarget | null {
+    return sizeOriginOf(this, runId);
+  }
+
+  /** Run ids (all slides, document order) whose size origin is `target` (cached). */
+  sizeInheritors(target: FontTarget): string[] {
+    const key = `size|${JSON.stringify(target)}`;
+    let hit = this.cache.fontInheritors.get(key);
+    if (!hit) {
+      hit = sizeInheritorsOf(this, target);
+      this.cache.fontInheritors.set(key, hit);
+    }
+    return [...hit];
+  }
+
+  /**
+   * Theme colours (`dk1` … `folHlink` → `RRGGBB`) of the theme a slide (1-based) or slide master
+   * uses; null without a usable theme.
+   */
+  themeColours(target: { slide: number } | { master: string }): ReadonlyMap<string, string> | null {
+    const master = 'master' in target ? target.master : this.slides[target.slide - 1]?.masterPart;
+    return master ? (this.themeFor(master)?.colours ?? null) : null;
+  }
+
+  /** Theme part a slide master uses, or null. */
+  themePartOf(masterPart: string): string | null {
+    return this.themeFor(masterPart)?.part ?? null;
+  }
+
+  /** Colour map in effect on a slide (1-based): `tx1` → `dk1`, `bg1` → `lt1` … */
+  colourMap(slideIndex: number): ReadonlyMap<string, string> {
+    return this.colourMapFor({ slide: slideIndex });
+  }
+
+  /** Bytes of a part of the deck's package (e.g. an image from `pictureInfo`). */
+  partBytes(part: string): Uint8Array {
+    return this.pkg.getBytes(part);
+  }
+
+  /**
+   * A title slide: it has a centred-title placeholder or its layout is of type `title`
+   * (1-based index; false for unknown slides).
+   */
+  isTitleSlide(slideIndex: number): boolean {
+    const slide = this.slides[slideIndex - 1];
+    if (!slide) return false;
+    if (slide.shapes.some((s) => s.placeholder?.type === 'ctrTitle')) return true;
+    const doc = slide.layoutPart ? this.softXml(slide.layoutPart) : null;
+    return !!doc && nsView(doc).attr(doc.root, 'type') === 'title';
+  }
+
+  /** Placeholder types of a slide's layout (1-based index); empty without a layout. */
+  layoutPlaceholderTypes(slideIndex: number): string[] {
+    const slide = this.slides[slideIndex - 1];
+    if (!slide?.layoutPart || !this.softXml(slide.layoutPart)) return [];
+    return this.partShapes(slide.layoutPart).flatMap((s) =>
+      s.placeholder ? [s.placeholder.type] : [],
+    );
+  }
+
+  /**
+   * Layout and master parts that draw text of their own on the slides using them: shapes that
+   * are not placeholders (a "Confidential" text box, a table) with visible text. Edits to shared
+   * style levels (master text styles, presentation defaults) would restyle that text, which the
+   * edit verifier does not compare.
+   */
+  drawnTemplateText(): string[] {
+    const hasText = (s: Shape): boolean =>
+      [...s.paragraphs, ...(s.table?.cells.flatMap((c) => c.paragraphs) ?? [])].some((p) =>
+        p.runs.some((r) => r.kind !== 'break' && r.text.trim() !== ''),
+      ) || s.children.some(hasText);
+    return [...this.layoutParts, ...this.masterParts].filter(
+      (part) =>
+        !!this.softXml(part) && this.partShapes(part).some((s) => !s.placeholder && hasText(s)),
+    );
+  }
+
+  /** Image part, crop and fill mode of a picture; null for other shapes or without a blip fill. */
+  pictureInfo(id: string): PictureInfo | null {
+    return pictureInfoOf(this, id);
+  }
+
+  /** Paragraphs of a slide's (1-based) notes body, read from the current XML (not cached). */
+  notesParagraphs(slideIndex: number): PartParagraph[] {
+    return notesParagraphsOf(this, slideIndex);
+  }
+
+  /** Paragraphs of a chart part's rich-text titles (chart and axis titles; not cached). */
+  chartTitleParagraphs(chartPart: string): PartParagraph[] {
+    return chartTitleParagraphsOf(this, chartPart);
   }
 
   /** Fonts of the theme used by a slide master (frozen), or null when it has no usable theme. */

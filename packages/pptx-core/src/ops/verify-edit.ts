@@ -3,22 +3,82 @@ import { loadDeck } from '../model/deck.js';
 import type { Deck } from '../model/deck.js';
 import { NS, nsView } from '../model/ns.js';
 import { elementOf } from '../model/shapes.js';
-import type { Fill, Paragraph, Resolved, ResolvedRun, Run, Script, Shape } from '../model/types.js';
+import type {
+  Bounds,
+  Fill,
+  Paragraph,
+  PlaceholderType,
+  Resolved,
+  ResolvedRun,
+  Run,
+  Script,
+  Shape,
+} from '../model/types.js';
 import type { XmlElement } from '../xml/tree.js';
 import { partKey } from '../opc/names.js';
+import { elementAtPath } from '../model/font-origin.js';
+import { paragraphRuns } from '../model/part-text.js';
+import type { NsView } from '../model/ns.js';
+import { serializeElement } from '../xml/serialize.js';
 import { crc32 } from '../zip/crc32.js';
 import type { ZipEntry } from '../zip/read.js';
 import { openPackage } from '../open.js';
 import type { PptxPackage } from '../package.js';
 import { verifyPackage } from '../verify.js';
-import type { FontSlot } from './types.js';
+import type { FontSlot, SrcRect } from './types.js';
 
-/** What an edit was allowed to change. */
+/**
+ * What an edit was allowed to change. Ids are the original deck's model ids. Everything not
+ * declared here must stay identical (structure, text, geometry, fills, images, backgrounds and
+ * every resolved paragraph and run property).
+ */
 export interface EditExpectations {
-  /** Parts (by part name) the edit may change. */
+  /** Parts (by part name, including `.rels` parts) the edit may change. */
   allowedParts: (partName: string) => boolean;
   /** Run id → expected font per slot after the edit; every other run keeps its fonts. */
-  expectedFonts: ReadonlyMap<string, Partial<Record<FontSlot, string>>>;
+  expectedFonts?: ReadonlyMap<string, Partial<Record<FontSlot, string>>>;
+  /** Run id → font size (pt) after the edit. */
+  expectedSizes?: ReadonlyMap<string, number>;
+  /** Run id → text colour (RRGGBB) after the edit. */
+  expectedRunColours?: ReadonlyMap<string, string>;
+  /** Shape id → solid fill colour (RRGGBB) after the edit. */
+  expectedFillColours?: ReadonlyMap<string, string>;
+  /** Shape id → solid outline colour (RRGGBB) after the edit; width and dash must stay. */
+  expectedLineColours?: ReadonlyMap<string, string>;
+  /**
+   * Shape id → slide bounds (EMU) after the edit; omitted keys keep their value (±2 EMU, more
+   * inside scaled groups). Straight connectors attached to these shapes may move and flip.
+   */
+  expectedBounds?: ReadonlyMap<string, Partial<Bounds>>;
+  /**
+   * Paragraph id → its whole text after the edit. Its runs may be split, merged or dropped, but
+   * each text run must keep the formatting of one of the paragraph's original text runs, and its
+   * line breaks and fields must stay in order.
+   */
+  expectedText?: ReadonlyMap<string, string>;
+  /**
+   * Notes or chart-title paragraph id (`part#path`, see `Deck.notesParagraphs`) → its text
+   * after the edit. Their parts may change, but only in these paragraphs, under the same rules
+   * as `expectedText`.
+   */
+  expectedPartText?: ReadonlyMap<string, string>;
+  /** Shape id → alt text (`descr`) after the edit; every other shape keeps its alt text. */
+  expectedAltText?: ReadonlyMap<string, string | null>;
+  /** Picture id → crop after the edit (`null`: uncropped). */
+  expectedCrops?: ReadonlyMap<string, SrcRect | null>;
+  /** Shapes that must be gone (with their children). */
+  deletedShapes?: ReadonlySet<string>;
+  /** Slides (1-based) whose slide-number, footer and date placeholders may be added, removed or changed. */
+  footerMayChange?: (slideIndex: number) => boolean;
+  /**
+   * With `footerMayChange`: the only placeholder kinds that may change there (e.g. just
+   * `sldNum` when only slide numbers were edited); all three when omitted.
+   */
+  footerTypes?: ReadonlySet<'sldNum' | 'ftr' | 'dt'>;
+  /** Theme colours changed: colours that reference the theme compare by reference, not value. */
+  themeColoursChanged?: boolean;
+  /** Parts that may be missing from the output (e.g. media only deleted shapes used). */
+  partMayGo?: (partName: string) => boolean;
 }
 
 export interface EditDifference {
@@ -178,7 +238,45 @@ export interface SlideCompareOptions {
   defaultsMayChange?: { count: number };
   /** Original shapes that may be missing from the output (with their children), e.g. zooms to removed slides. */
   shapeMayGo?: (shape: Shape) => boolean;
+  expectedSizes?: ReadonlyMap<string, number>;
+  expectedRunColours?: ReadonlyMap<string, string>;
+  expectedFillColours?: ReadonlyMap<string, string>;
+  expectedLineColours?: ReadonlyMap<string, string>;
+  expectedBounds?: ReadonlyMap<string, Partial<Bounds>>;
+  expectedCrops?: ReadonlyMap<string, SrcRect | null>;
+  /** Shapes whose bounds and flips may change (connectors following moved shapes). */
+  boundsMayChange?: (shapeId: string) => boolean;
+  expectedText?: ReadonlyMap<string, string>;
+  expectedAltText?: ReadonlyMap<string, string | null>;
+  /** Slide-number, footer and date placeholders of this slide are not compared. */
+  footerMayChange?: boolean;
+  footerTypes?: ReadonlySet<string>;
+  themeColoursChanged?: boolean;
 }
+
+const FOOTER_TYPES = new Set<PlaceholderType | undefined>(['sldNum', 'ftr', 'dt']);
+
+/** Colours that reference the theme as their reference and transforms only (theme swap mode). */
+function schemeOnly(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(schemeOnly);
+  if (v !== null && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    if (
+      'rgb' in o &&
+      'ref' in o &&
+      'transforms' in o &&
+      (o.ref as { kind: string }).kind === 'scheme'
+    )
+      return { ref: o.ref, transforms: o.transforms, alpha: o.alpha };
+    return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, schemeOnly(x)]));
+  }
+  return v;
+}
+
+const hexOf = (f: unknown): string | undefined => {
+  const fill = f as Fill | undefined;
+  return fill?.type === 'solid' ? fill.colour.rgb : undefined;
+};
 
 /** Pushes `d` unless the original value came from presentation defaults that may change. */
 function report(
@@ -292,7 +390,30 @@ function visualKey(
     fill: fillKey(deck.pkg, r.fill, mayChange),
     outline: r.outline.value,
     images: blipKeys(deck, s, part, mayChange),
+    crop: cropOf(deck, s, part),
   };
+}
+
+/** A picture's crop (`a:srcRect`, zeros when uncropped); null for other shapes. */
+function cropOf(deck: Deck, s: Shape, part: string): SrcRect | null {
+  const el = elementOf.get(s);
+  if (!el || s.kind !== 'picture') return null;
+  const v = nsView(deck.pkg.getXml(part));
+  const bf = v.child(el, NS.P, 'blipFill');
+  const rect = bf && v.child(bf, NS.A, 'srcRect');
+  const n = (k: string): number => {
+    const x = Number(rect && v.attr(rect, k));
+    return Number.isFinite(x) ? x : 0;
+  };
+  return { l: n('l'), t: n('t'), r: n('r'), b: n('b') };
+}
+
+interface RunExpect {
+  fonts: Partial<Record<FontSlot, string>> | undefined;
+  size: number | undefined;
+  colour: string | undefined;
+  linkMayChange: boolean;
+  norm: (v: unknown) => unknown;
 }
 
 function compareRun(
@@ -301,10 +422,11 @@ function compareRun(
   idB: string,
   a: Deck,
   b: Deck,
-  expected: Partial<Record<FontSlot, string>> | undefined,
-  linkMayChange: boolean,
+  want: RunExpect,
   drift: { count: number } | undefined,
 ): void {
+  const expected = want.fonts;
+  const linkMayChange = want.linkMayChange;
   const x = a.resolveRun(r0.id);
   const y = b.resolveRun(idB);
   if (r0.kind !== 'break') {
@@ -338,7 +460,25 @@ function compareRun(
   }
   for (const k of RUN_PROPS) {
     if (k === 'colour' && linkMayChange) continue;
-    if (!same(x[k].value, y[k].value))
+    if (k === 'size' && want.size !== undefined) {
+      if (y.size.value === undefined || Math.abs(y.size.value - want.size) > 0.005)
+        diffs.push({
+          kind: 'property',
+          where: r0.id,
+          detail: `size ${show(x.size.value)} → ${show(y.size.value)} (expected ${want.size})`,
+        });
+      continue;
+    }
+    if (k === 'colour' && want.colour !== undefined) {
+      if (y.colour.value?.rgb !== want.colour.toUpperCase())
+        diffs.push({
+          kind: 'property',
+          where: r0.id,
+          detail: `colour #${x.colour.value?.rgb ?? '?'} → #${y.colour.value?.rgb ?? '?'} (expected #${want.colour.toUpperCase()})`,
+        });
+      continue;
+    }
+    if (!same(want.norm(x[k].value), want.norm(y[k].value)))
       report(
         diffs,
         {
@@ -350,7 +490,7 @@ function compareRun(
         drift,
       );
   }
-  if (x.renderedSize !== y.renderedSize)
+  if (x.renderedSize !== y.renderedSize && want.size === undefined)
     report(
       diffs,
       {
@@ -367,6 +507,85 @@ function compareRun(
       where: r0.id,
       detail: `hyperlink ${show(x.hyperlink)} → ${show(y.hyperlink)}`,
     });
+}
+
+/** Bounds within 2 EMU (scaled by the group mapping of the output shape). */
+function boundsClose(
+  got: Bounds | undefined,
+  want: Bounds,
+  r: { localXfrm: { ext: [number, number] } | null },
+): boolean {
+  if (!got) return false;
+  const ext = r.localXfrm?.ext;
+  const sx = ext && ext[0] > 0 ? got.cx / ext[0] : 1;
+  const sy = ext && ext[1] > 0 ? got.cy / ext[1] : 1;
+  const tol = 2 * Math.max(1, sx, sy);
+  return (['x', 'y', 'cx', 'cy'] as const).every((k) => Math.abs(got[k] - want[k]) <= tol);
+}
+
+/** Everything about a run's formatting that a reader sees (for text-changing paragraphs). */
+function formatKey(deck: Deck, id: string, norm: (v: unknown) => unknown): string {
+  const r = deck.resolveRun(id);
+  return JSON.stringify(
+    norm({
+      fonts: fontView(r),
+      symbol: r.fonts.symbol.value,
+      props: RUN_PROPS.map((k) => (k === 'lang' ? null : r[k].value)),
+      rendered: r.renderedSize,
+      link: r.hyperlink,
+    }),
+  );
+}
+
+/**
+ * A paragraph whose text may change: its text must be `want`, its paragraph properties stay,
+ * its line breaks and fields stay in order, and each text run keeps an original run's formatting.
+ */
+function compareTextParagraph(
+  diffs: EditDifference[],
+  a: Deck,
+  b: Deck,
+  p: Paragraph,
+  q: Paragraph,
+  want: string,
+  norm: (v: unknown) => unknown,
+): void {
+  const text = q.runs.map((r) => r.text).join('');
+  if (text !== want)
+    diffs.push({
+      kind: 'text',
+      where: p.id,
+      detail: `text ${JSON.stringify(text)} (expected ${JSON.stringify(want)})`,
+    });
+  const xa = a.resolveParagraph(p.id);
+  const xb = b.resolveParagraph(q.id);
+  for (const k of PARA_PROPS)
+    if (!same(norm(xa[k].value), norm(xb[k].value)))
+      diffs.push({
+        kind: 'property',
+        where: p.id,
+        detail: `${k} ${show(xa[k].value)} → ${show(xb[k].value)}`,
+      });
+  const fixed = (x: Paragraph) =>
+    x.runs
+      .filter((r) => r.kind !== 'text')
+      .map((r) => (r.kind === 'field' ? `field ${r.fieldType ?? ''}` : 'break'));
+  if (!same(fixed(p), fixed(q)))
+    diffs.push({
+      kind: 'runs',
+      where: p.id,
+      detail: `line breaks and fields [${fixed(p).join(', ')}] → [${fixed(q).join(', ')}]`,
+    });
+  const allowed = new Set(
+    p.runs.filter((r) => r.kind === 'text').map((r) => formatKey(a, r.id, norm)),
+  );
+  for (const r of q.runs)
+    if (r.kind === 'text' && !allowed.has(formatKey(b, r.id, norm)))
+      diffs.push({
+        kind: 'runs',
+        where: r.id,
+        detail: 'formatting of the text run is not one the paragraph had',
+      });
 }
 
 /** Model id `s{ia}-…` of the original as it reads on output slide `ib`. */
@@ -388,6 +607,17 @@ export function compareSlidePair(
 ): void {
   const fb = flatten(b, ib);
   const fa = flatten(a, ia);
+  const norm = opts.themeColoursChanged ? schemeOnly : (v: unknown): unknown => v;
+  if (opts.footerMayChange)
+    for (const f of [fa, fb])
+      f.shapes = f.shapes.filter(
+        (s) =>
+          !(
+            s.parentId === null &&
+            FOOTER_TYPES.has(s.placeholder?.type) &&
+            (!opts.footerTypes || opts.footerTypes.has(s.placeholder!.type))
+          ),
+      );
   if (opts.shapeMayGo) {
     const inB = new Set(fb.shapes.map((s) => localId(s.id)));
     const gone = new Set<string>();
@@ -412,18 +642,55 @@ export function compareSlidePair(
   }
   const bgA = fillKey(a.pkg, a.resolveBackground(ia), opts.imageMayChange);
   const bgB = fillKey(b.pkg, b.resolveBackground(ib), undefined);
-  if (!matches(bgA, bgB))
+  if (!matches(norm(bgA), norm(bgB)))
     diffs.push({ kind: 'background', where, detail: `background ${show(bgA)} → ${show(bgB)}` });
   for (const s of fa.shapes) {
     const va = visualKey(a, s, opts.imageMayChange);
-    const vb = visualKey(b, b.getShape(moveId(s.id, ib)), undefined);
-    for (const k of Object.keys(va))
-      if (!matches(va[k], vb[k]))
-        diffs.push({
-          kind: 'geometry',
-          where: s.id,
-          detail: `${k} ${show(va[k])} → ${show(vb[k])}`,
-        });
+    const sb = b.getShape(moveId(s.id, ib));
+    const vb = visualKey(b, sb, undefined);
+    const geo = (k: string, extra = ''): void => {
+      diffs.push({
+        kind: 'geometry',
+        where: s.id,
+        detail: `${k} ${show(va[k])} → ${show(vb[k])}${extra}`,
+      });
+    };
+    const wantAlt = opts.expectedAltText?.has(s.id) ? opts.expectedAltText.get(s.id)! : s.altText;
+    if (sb.altText !== wantAlt)
+      diffs.push({
+        kind: 'text',
+        where: s.id,
+        detail: `alt text ${show(s.altText)} → ${show(sb.altText)}${opts.expectedAltText?.has(s.id) ? ` (expected ${show(wantAlt)})` : ''}`,
+      });
+    const moves = opts.boundsMayChange?.(s.id) ?? false;
+    for (const k of Object.keys(va)) {
+      if (k === 'bounds' && opts.expectedBounds?.has(s.id)) {
+        const want = { ...(va.bounds as Bounds), ...opts.expectedBounds.get(s.id) };
+        if (!boundsClose(vb.bounds as Bounds | undefined, want, b.resolveShape(sb.id)))
+          geo(k, ` (expected ${show(want)})`);
+        continue;
+      }
+      if ((k === 'bounds' || k === 'flip') && moves) continue;
+      if (k === 'crop' && opts.expectedCrops?.has(s.id)) {
+        const want = opts.expectedCrops.get(s.id) ?? { l: 0, t: 0, r: 0, b: 0 };
+        if (!same(vb.crop, want)) geo(k, ` (expected ${show(want)})`);
+        continue;
+      }
+      if (k === 'fill' && opts.expectedFillColours?.has(s.id)) {
+        const want = opts.expectedFillColours.get(s.id)!.toUpperCase();
+        if (hexOf(vb.fill) !== want) geo(k, ` (expected solid #${want})`);
+        continue;
+      }
+      if (k === 'outline' && opts.expectedLineColours?.has(s.id)) {
+        const want = opts.expectedLineColours.get(s.id)!.toUpperCase();
+        const oa = va.outline as { width: unknown; dash: unknown } | undefined;
+        const ob = vb.outline as { fill: unknown; width: unknown; dash: unknown } | undefined;
+        if (hexOf(ob?.fill) !== want || ob?.width !== oa?.width || ob?.dash !== oa?.dash)
+          geo(k, ` (expected solid #${want})`);
+        continue;
+      }
+      if (!matches(norm(va[k]), norm(vb[k]))) geo(k);
+    }
     const pa = fa.paragraphs.get(s.id)!;
     const pb = fb.paragraphs.get(moveId(s.id, ib))!;
     counts.runs += pa.reduce((n, p) => n + p.runs.length, 0);
@@ -442,6 +709,11 @@ export function compareSlidePair(
     }
     pa.forEach((p, i) => {
       const q = pb[i]!;
+      const wantText = opts.expectedText?.get(p.id);
+      if (wantText !== undefined) {
+        compareTextParagraph(diffs, a, b, p, q, wantText, norm);
+        return;
+      }
       const sig = (x: Paragraph) => x.runs.map((r) => `${localId(r.id)}:${r.kind}`).join(',');
       if (sig(p) !== sig(q)) {
         diffs.push({ kind: 'runs', where: p.id, detail: `runs [${sig(p)}] → [${sig(q)}]` });
@@ -450,7 +722,7 @@ export function compareSlidePair(
       const xa = a.resolveParagraph(p.id);
       const xb = b.resolveParagraph(q.id);
       for (const k of PARA_PROPS)
-        if (!same(xa[k].value, xb[k].value))
+        if (!same(norm(xa[k].value), norm(xb[k].value)))
           report(
             diffs,
             {
@@ -473,8 +745,13 @@ export function compareSlidePair(
           t.id,
           a,
           b,
-          opts.expectedFonts?.get(r.id),
-          opts.linkMayChange?.(r.id) ?? false,
+          {
+            fonts: opts.expectedFonts?.get(r.id),
+            size: opts.expectedSizes?.get(r.id),
+            colour: opts.expectedRunColours?.get(r.id),
+            linkMayChange: opts.linkMayChange?.(r.id) ?? false,
+            norm,
+          },
           opts.defaultsMayChange,
         );
       });
@@ -510,7 +787,14 @@ export function verifyEdit(
     const known = new Set(baseline.problems.map((p) => `${p.code}|${p.part}|${p.detail}`));
     const integrity = verifyPackage(output, baseline);
     // problems the original already had are not caused by the edit
-    for (const p of integrity.problems.filter((x) => !known.has(`${x.code}|${x.part}|${x.detail}`)))
+    // with parts allowed to go, fewer parts and relationships are checked part by part below
+    const counted = (x: { code: string; detail: string }): boolean =>
+      !!expectations.partMayGo &&
+      x.code === 'COUNT_CHANGED' &&
+      /^(partCount|relationshipCount) /.test(x.detail);
+    for (const p of integrity.problems.filter(
+      (x) => !known.has(`${x.code}|${x.part}|${x.detail}`) && !counted(x),
+    ))
       diffs.push({ kind: 'integrity', where: p.part ?? '', detail: `${p.code}: ${p.detail}` });
   } catch (e) {
     if (!(e instanceof PptxError)) throw e;
@@ -518,8 +802,12 @@ export function verifyEdit(
     return done();
   }
   const changedParts = compareParts(pa, pb);
+  const textParts = partTextByPart(expectations.expectedPartText);
   for (const part of changedParts)
-    if (!pa.hasPart(part) || !pb.hasPart(part))
+    if (!pb.hasPart(part) && pa.hasPart(part) && expectations.partMayGo?.(part)) continue;
+    else if (pa.hasPart(part) && pb.hasPart(part) && textParts.has(part.toLowerCase()))
+      comparePartText(diffs, pa, pb, part, textParts.get(part.toLowerCase())!);
+    else if (!pa.hasPart(part) || !pb.hasPart(part))
       diffs.push({
         kind: 'part',
         where: part,
@@ -537,6 +825,9 @@ export function verifyEdit(
     });
     return done(changedParts);
   }
+  const e = expectations;
+  const followers = attachedConnectors(a, e.expectedBounds);
+  const deleted = e.deletedShapes;
   for (const slide of a.slides)
     compareSlidePair(
       diffs,
@@ -544,10 +835,183 @@ export function verifyEdit(
       b,
       slide.index,
       slide.index,
-      { expectedFonts: expectations.expectedFonts },
+      {
+        ...(e.expectedFonts ? { expectedFonts: e.expectedFonts } : {}),
+        ...(e.expectedSizes ? { expectedSizes: e.expectedSizes } : {}),
+        ...(e.expectedRunColours ? { expectedRunColours: e.expectedRunColours } : {}),
+        ...(e.expectedFillColours ? { expectedFillColours: e.expectedFillColours } : {}),
+        ...(e.expectedLineColours ? { expectedLineColours: e.expectedLineColours } : {}),
+        ...(e.expectedBounds ? { expectedBounds: e.expectedBounds } : {}),
+        ...(e.expectedCrops ? { expectedCrops: e.expectedCrops } : {}),
+        ...(e.expectedText ? { expectedText: e.expectedText } : {}),
+        ...(e.expectedAltText ? { expectedAltText: e.expectedAltText } : {}),
+        ...(deleted ? { shapeMayGo: (s: Shape) => deleted.has(s.id) } : {}),
+        boundsMayChange: (id) => followers.has(id),
+        footerMayChange: e.footerMayChange?.(slide.index) ?? false,
+        ...(e.footerTypes ? { footerTypes: e.footerTypes } : {}),
+        themeColoursChanged: e.themeColoursChanged ?? false,
+      },
       counts,
     );
+  for (const id of deleted ?? []) {
+    let still = false;
+    try {
+      b.getShape(id);
+      still = true;
+    } catch (err) {
+      if (!(err instanceof PptxError)) throw err;
+    }
+    if (still)
+      diffs.push({ kind: 'shapes', where: id, detail: 'shape was expected to be deleted' });
+  }
   return done(changedParts);
+}
+
+/** `expectedPartText` grouped by part (lower-cased name) → path key → text. */
+function partTextByPart(
+  m: ReadonlyMap<string, string> | undefined,
+): Map<string, Map<string, string>> {
+  const out = new Map<string, Map<string, string>>();
+  for (const [id, text] of m ?? []) {
+    const hash = id.lastIndexOf('#');
+    if (hash < 0) continue;
+    const part = id.slice(0, hash).toLowerCase();
+    const paths = out.get(part) ?? new Map<string, string>();
+    paths.set(id.slice(hash + 1), text);
+    out.set(part, paths);
+  }
+  return out;
+}
+
+/** A shallow copy of `el` whose descendants at the given paths have no children. */
+function withoutParagraphs(el: XmlElement, paths: readonly number[][]): XmlElement {
+  const copy: XmlElement = { ...el, children: [...el.children] };
+  const here = paths.filter((p) => p.length > 0);
+  if (paths.some((p) => p.length === 0)) copy.children = [];
+  const byIndex = new Map<number, number[][]>();
+  for (const p of here) byIndex.set(p[0]!, [...(byIndex.get(p[0]!) ?? []), p.slice(1)]);
+  for (const [i, sub] of byIndex) {
+    const c = copy.children[i];
+    if (c?.type === 'element') copy.children[i] = withoutParagraphs(c, sub);
+  }
+  return copy;
+}
+
+/**
+ * A notes or chart part whose listed paragraphs may change text: the rest of the part stays
+ * identical, and each listed paragraph has its expected text, its properties, its breaks and
+ * fields in order, and only text runs formatted like one of its original text runs.
+ */
+function comparePartText(
+  diffs: EditDifference[],
+  pa: PptxPackage,
+  pb: PptxPackage,
+  part: string,
+  want: ReadonlyMap<string, string>,
+): void {
+  const da = pa.getXml(part);
+  const db = pb.getXml(part);
+  const paths = [...want.keys()].map((k) => k.split('.').map(Number));
+  if (
+    serializeElement(withoutParagraphs(da.root, paths)) !==
+    serializeElement(withoutParagraphs(db.root, paths))
+  ) {
+    diffs.push({
+      kind: 'part',
+      where: part,
+      detail: 'part changed outside the expected paragraphs',
+    });
+    return;
+  }
+  const va = nsView(da);
+  const vb = nsView(db);
+  for (const [key, text] of want) {
+    const path = key.split('.').map(Number);
+    const where = `${part}#${key}`;
+    const p = elementAtPath(da, path);
+    const q = elementAtPath(db, path);
+    if (!p || !q || !va.is(p, NS.A, 'p') || !vb.is(q, NS.A, 'p')) {
+      diffs.push({ kind: 'paragraphs', where, detail: 'expected paragraph not found' });
+      continue;
+    }
+    const ra = paragraphRuns(va, p);
+    const rb = paragraphRuns(vb, q);
+    const got = rb.map((r) => r.text).join('');
+    if (got !== text)
+      diffs.push({
+        kind: 'text',
+        where,
+        detail: `text ${JSON.stringify(got)} (expected ${JSON.stringify(text)})`,
+      });
+    const other = (v: NsView, x: XmlElement): string =>
+      v
+        .children(x)
+        .filter((c) => !(v.uri(c) === NS.A && ['r', 'fld', 'br'].includes(v.local(c))))
+        .map(serializeElement)
+        .join('');
+    if (other(va, p) !== other(vb, q))
+      diffs.push({ kind: 'property', where, detail: 'paragraph properties changed' });
+    const fixed = (rs: typeof ra): string =>
+      rs
+        .filter((r) => r.kind !== 'text')
+        .map((r) => (r.kind === 'break' ? 'break' : serializeElement(r.el)))
+        .join('|');
+    if (fixed(ra) !== fixed(rb))
+      diffs.push({ kind: 'runs', where, detail: 'line breaks or fields changed' });
+    const fmt = (v: NsView, r: XmlElement): string => {
+      const rPr = v.child(r, NS.A, 'rPr');
+      return rPr ? serializeElement(rPr) : '';
+    };
+    const allowed = new Set(ra.filter((r) => r.kind === 'text').map((r) => fmt(va, r.el)));
+    if (rb.some((r) => r.kind === 'text' && !allowed.has(fmt(vb, r.el))))
+      diffs.push({
+        kind: 'runs',
+        where,
+        detail: 'formatting of a text run is not one the paragraph had',
+      });
+  }
+}
+
+/** Connectors linked (`stCxn`/`endCxn`) to a shape with expected bounds or to its descendants. */
+function attachedConnectors(
+  deck: Deck,
+  moved: ReadonlyMap<string, Partial<Bounds>> | undefined,
+): Set<string> {
+  const out = new Set<string>();
+  if (!moved) return out;
+  const walk = function* (list: readonly Shape[]): Generator<Shape> {
+    for (const s of list) {
+      yield s;
+      yield* walk(s.children);
+    }
+  };
+  for (const id of moved.keys()) {
+    let shape: Shape;
+    try {
+      shape = deck.getShape(id);
+    } catch (err) {
+      if (!(err instanceof PptxError)) throw err;
+      continue;
+    }
+    const nv = new Set([...walk([shape])].map((s) => String(s.nvId)));
+    const slide = deck.slides[shape.slideIndex - 1]!;
+    const v = nsView(deck.pkg.getXml(slide.partName));
+    for (const c of walk(slide.shapes)) {
+      if (c.kind !== 'connector') continue;
+      const nvc = v.child(elementOf.get(c)!, NS.P, 'nvCxnSpPr');
+      const cnv = nvc && v.child(nvc, NS.P, 'cNvCxnSpPr');
+      const links = cnv
+        ? v.children(cnv, NS.A).filter((l) => ['stCxn', 'endCxn'].includes(v.local(l)))
+        : [];
+      const spPr = v.child(elementOf.get(c)!, NS.P, 'spPr');
+      const geom = spPr && v.child(spPr, NS.A, 'prstGeom');
+      const straight = ['line', 'straightConnector1'].includes(
+        (geom && v.attr(geom, 'prst')) ?? '',
+      );
+      if (straight && links.some((l) => nv.has(v.attr(l, 'id') ?? ''))) out.add(c.id);
+    }
+  }
+  return out;
 }
 
 /** Throws `EDIT_VERIFY_FAILED` (with `detail.differences`) unless the report is ok. */
