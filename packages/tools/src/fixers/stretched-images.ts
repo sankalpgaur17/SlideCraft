@@ -165,7 +165,8 @@ export function planStretchedImages(analysis: StretchAnalysis): {
 
 const KEPT: Record<string, string> = {
   tiled: 'The picture is tiled or not stretched to its box',
-  insets: 'The picture is stretched into an inset area of its box, so its proportions are left as they are',
+  insets:
+    'The picture is stretched into an inset area of its box, so its proportions are left as they are',
   unknownSize: 'The image size cannot be read (e.g. SVG or EMF)',
   locked: 'Locked against resizing',
   inTransformedGroup: 'Inside a rotated or flipped group',

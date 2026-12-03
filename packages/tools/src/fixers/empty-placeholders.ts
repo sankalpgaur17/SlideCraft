@@ -84,7 +84,8 @@ export function fixEmptyPlaceholders(input: Uint8Array): FixResult {
   const ops: Operation[] = [];
   for (const p of found) {
     const base = { id: p.shapeId, slide: p.slide, text: p.name };
-    if (p.status === 'kept') report.kept.push({ ...base, reason: p.reason!, detail: KEPT[p.reason!]! });
+    if (p.status === 'kept')
+      report.kept.push({ ...base, reason: p.reason!, detail: KEPT[p.reason!]! });
     else ops.push({ op: 'deleteShape', id: p.shapeId });
   }
   const edit = beginEdit(deck);
