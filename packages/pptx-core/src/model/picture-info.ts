@@ -1,5 +1,5 @@
 import type { SrcRect } from '../ops/types.js';
-import type { XmlElement } from '../xml/tree.js';
+import { blipMode, rectOf } from './fill.js';
 import type { Deck } from './deck.js';
 import { NS, nsView } from './ns.js';
 import { elementOf } from './shapes.js';
@@ -22,28 +22,27 @@ export interface PictureInfo {
 /** @internal See `Deck.pictureInfo`. */
 export function pictureInfoOf(deck: Deck, id: string): PictureInfo | null {
   const shape = deck.getShape(id);
-  if (shape.kind !== 'picture') return null;
+  if (shape.kind !== 'picture' && shape.kind !== 'shape') return null;
   const slide = deck.slides[shape.slideIndex - 1]!;
   const v = nsView(deck.pkg.getXml(slide.partName));
-  const bf = v.child(elementOf.get(shape)!, NS.P, 'blipFill');
+  const el = elementOf.get(shape)!;
+  // a picture's p:blipFill, or a shape's own picture fill (p:spPr/a:blipFill)
+  const spPr = shape.kind === 'shape' ? v.child(el, NS.P, 'spPr') : undefined;
+  const bf =
+    shape.kind === 'picture'
+      ? v.child(el, NS.P, 'blipFill')
+      : spPr && v.child(spPr, NS.A, 'blipFill');
   if (!bf) return null;
   const blip = v.child(bf, NS.A, 'blip');
   const rId = blip && v.attr(blip, 'embed', NS.R);
   const rel = rId ? deck.pkg.relationships(slide.partName).find((r) => r.id === rId) : undefined;
   const target =
     rel && rel.targetMode !== 'External' ? deck.pkg.resolve(slide.partName, rel) : null;
-  const rectOf = (el: XmlElement | undefined): SrcRect => {
-    const n = (k: string): number => {
-      const x = Number(el && v.attr(el, k));
-      return Number.isFinite(x) ? x : 0;
-    };
-    return { l: n('l'), t: n('t'), r: n('r'), b: n('b') };
-  };
   const stretch = v.child(bf, NS.A, 'stretch');
   return {
     imagePart: target !== null && deck.pkg.hasPart(target) ? target : null,
-    srcRect: rectOf(v.child(bf, NS.A, 'srcRect')),
-    fillRect: rectOf(stretch ? v.child(stretch, NS.A, 'fillRect') : undefined),
-    mode: v.child(bf, NS.A, 'stretch') ? 'stretch' : v.child(bf, NS.A, 'tile') ? 'tile' : 'none',
+    srcRect: rectOf(v, v.child(bf, NS.A, 'srcRect')),
+    fillRect: rectOf(v, stretch ? v.child(stretch, NS.A, 'fillRect') : undefined),
+    mode: blipMode(v, bf),
   };
 }

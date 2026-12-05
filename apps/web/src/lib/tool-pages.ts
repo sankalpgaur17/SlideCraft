@@ -431,7 +431,7 @@ export const FIX_PAGES = {
       { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
       {
         q: 'Will my pictures get stretched?',
-        a: 'No. Pictures, charts, tables and logos keep their proportions and are re-centred. Only title and text placeholders and full-width bars stretch to the new shape.',
+        a: 'No. Pictures, charts, tables and logos keep their proportions and are re-centred. Title and text placeholders and full-width bars stretch to the new shape; when one is filled with a picture, or the slide background is a picture, the picture is trimmed evenly at the edges instead of being stretched.',
       },
       {
         q: 'What happens to my layouts and master slides?',
@@ -439,7 +439,7 @@ export const FIX_PAGES = {
       },
       {
         q: 'What if something ends up off the slide?',
-        a: 'Going from 16:9 to 4:3 can push wide content past the edges. Those shapes are listed under “Left for review” so you can move them; a background picture that stretches is listed as well.',
+        a: 'Going from 16:9 to 4:3 can push wide content past the edges. Those shapes are listed under “Left for review” so you can move them; a background picture that comes from the theme (and so cannot be trimmed) is listed as well.',
       },
       FREE('4:3 → 16:9'),
     ],

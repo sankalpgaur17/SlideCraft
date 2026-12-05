@@ -1,5 +1,12 @@
-import { beginEdit, loadDeck, openPackage, resizedBounds } from '@slidecraft/pptx-core';
-import type { Bounds, Deck, Operation, Shape, SlideSize } from '@slidecraft/pptx-core';
+import {
+  aspectChange,
+  beginEdit,
+  cropForAspect,
+  loadDeck,
+  openPackage,
+  resizedBounds,
+} from '@slidecraft/pptx-core';
+import type { Bounds, Deck, Operation, Shape, SlideSize, SrcRect } from '@slidecraft/pptx-core';
 import { ToolError, ToolErrorCode } from '../errors.js';
 import { emptyReport, finish, flatShapes, inches, partSet, shapeLabel } from './common.js';
 import type { FixResult } from './common.js';
@@ -21,7 +28,9 @@ export interface SlideSizeOptions {
  * One top-level slide shape: `stretch` (a full-width/-height bar), `scale` (a placeholder with
  * its own position, stretched like its layout), `follow` (a placeholder inheriting its layout's
  * new position: nothing written), `fit` (a picture placeholder fitted inside its stretched box at
- * its own proportions), `shift` (re-centred at its size); `kept`: position unknown.
+ * its own proportions), `shift` (re-centred at its size); `kept`: position unknown. A shape
+ * filled with a stretched picture that changes shape gets a `crop` that keeps the picture
+ * undistorted.
  */
 export interface SizeMove {
   shapeId: string;
@@ -32,6 +41,11 @@ export interface SizeMove {
   to: Bounds | null;
   /** Inside the old slide but (partly) outside the new one. */
   offSlide: boolean;
+  /**
+   * A stretched picture fill whose box changes shape: its new crop (it is cut evenly so the
+   * picture is not distorted); `own` when the fill is the shape's own (else its layout's).
+   */
+  crop: { rect: SrcRect; own: boolean } | null;
 }
 
 export interface SlideSizeAnalysis {
@@ -40,7 +54,9 @@ export interface SlideSizeAnalysis {
   /** The deck already has the target size: nothing to do. */
   unchanged: boolean;
   moves: SizeMove[];
-  /** Slides whose background is a picture (it stretches to the new shape). */
+  /** Slides whose background picture is cropped to the new shape → its new crop. */
+  backgroundCrops: Map<number, SrcRect>;
+  /** Slides whose background picture comes from the theme (it stretches; left for review). */
   pictureBackgrounds: number[];
 }
 
@@ -81,6 +97,7 @@ function planShape(deck: Deck, s: Shape, from: SlideSize, to: SlideSize): SizeMo
     from: b,
     to: null,
     offSlide: false,
+    crop: null,
   };
   if (!b) return move;
   const own = r.bounds.source === 'shape';
@@ -101,6 +118,15 @@ function planShape(deck: Deck, s: Shape, from: SlideSize, to: SlideSize): SizeMo
     move.to = nb;
   }
   move.offSlide = inside(b, from) && !inside(move.to, to);
+  const fill = r.fill.value;
+  const k = aspectChange(b, move.to);
+  if (
+    s.kind === 'shape' &&
+    fill?.type === 'picture' &&
+    fill.mode !== 'tile' &&
+    Math.abs(k - 1) > 1e-6
+  )
+    move.crop = { rect: cropForAspect(fill.crop, k), own: deck.pictureInfo(s.id) !== null };
   return move;
 }
 
@@ -111,27 +137,39 @@ export function analyseSlideSize(deck: Deck, options: SlideSizeOptions): SlideSi
       to: options?.to,
     });
   const from = deck.slideSize;
-  const to = SLIDE_SIZES[options.to];
-  const unchanged = from.cx === to.cx && from.cy === to.cy;
+  // a deck already of that shape (e.g. the old 16:9 size 10 × 5.63 in) is left as it is:
+  // rescaling it would make its text look smaller than the rest of the layout
+  const unchanged = aspectOf(from) === options.to;
+  const to = unchanged ? from : SLIDE_SIZES[options.to];
   const moves: SizeMove[] = [];
+  const backgroundCrops = new Map<number, SrcRect>();
   const pictureBackgrounds: number[] = [];
+  const k = aspectChange({ x: 0, y: 0, ...from }, { x: 0, y: 0, ...to });
   if (!unchanged)
     for (const slide of deck.slides) {
       for (const s of slide.shapes) moves.push(planShape(deck, s, from, to));
-      if (deck.resolveBackground(slide.index).value?.type === 'picture')
-        pictureBackgrounds.push(slide.index);
+      const bg = deck.resolveBackground(slide.index).value;
+      if (bg?.type !== 'picture' || bg.mode === 'tile') continue;
+      if (deck.backgroundSource(slide.index)?.kind === 'fill')
+        backgroundCrops.set(slide.index, cropForAspect(bg.crop, k));
+      else pictureBackgrounds.push(slide.index);
     }
-  return { from, to, unchanged, moves, pictureBackgrounds };
+  return { from, to, unchanged, moves, backgroundCrops, pictureBackgrounds };
 }
 
 export function planSlideSize(
   deck: Deck,
   analysis: SlideSizeAnalysis,
-): { ops: Operation[]; expectedBounds: Map<string, Partial<Bounds>> } {
+): {
+  ops: Operation[];
+  expectedBounds: Map<string, Partial<Bounds>>;
+  expectedCrops: Map<string, SrcRect>;
+} {
   const ops: Operation[] = [];
   const last: Operation[] = [];
   const expectedBounds = new Map<string, Partial<Bounds>>();
-  if (analysis.unchanged) return { ops, expectedBounds };
+  const expectedCrops = new Map<string, SrcRect>();
+  if (analysis.unchanged) return { ops, expectedBounds, expectedCrops };
   ops.push({ op: 'setSlideSize', cx: analysis.to.cx, cy: analysis.to.cy });
   for (const m of analysis.moves) {
     if (m.how === 'kept' || !m.to || !m.from) continue;
@@ -144,15 +182,19 @@ export function planSlideSize(
       const cb = deck.resolveShape(c.id).bounds.value;
       if (cb) expectedBounds.set(c.id, { x: cb.x + dx, y: cb.y + dy });
     }
-    if (m.how === 'follow') continue;
+    if (m.crop) expectedCrops.set(m.shapeId, m.crop.rect);
+    // an inherited picture fill is cropped on its layout by setSlideSize
+    if (m.how === 'follow' && !m.crop?.own) continue;
     const op: Operation =
       m.how === 'fit'
         ? { op: 'setPictureFit', id: m.shapeId, bounds: { ...m.to } }
-        : { op: 'setShapeBounds', id: m.shapeId, ...m.to };
+        : m.crop?.own
+          ? { op: 'setPictureFit', id: m.shapeId, bounds: { ...m.to }, srcRect: m.crop.rect }
+          : { op: 'setShapeBounds', id: m.shapeId, ...m.to };
     // connectors last, so that shapes they follow do not move them again
     (shape.kind === 'connector' ? last : ops).push(op);
   }
-  return { ops: [...ops, ...last], expectedBounds };
+  return { ops: [...ops, ...last], expectedBounds, expectedCrops };
 }
 
 const HOW: Record<string, string> = {
@@ -166,8 +208,10 @@ const HOW: Record<string, string> = {
 /**
  * 4:3 → 16:9 (and back): changes the slide size; layouts and masters are fitted to it, slide
  * placeholders take the new layout positions, full-width bars stretch, everything else keeps
- * its size and is re-centred. Pictures are never distorted; shapes that would fall off the
- * slide and stretched background pictures are listed for review. Never mutates `input`.
+ * its size and is re-centred. Pictures are never distorted: picture fills and background
+ * pictures that change shape are trimmed evenly at the edges (theme background pictures, which
+ * cannot be, are listed for review, as are shapes that would fall off the slide). A deck that
+ * already has the target shape (any size) is left unchanged. Never mutates `input`.
  */
 export function convertSlideSize(input: Uint8Array, options: SlideSizeOptions): FixResult {
   const deck = loadDeck(openPackage(input));
@@ -179,7 +223,7 @@ export function convertSlideSize(input: Uint8Array, options: SlideSizeOptions): 
   const size = (s: SlideSize) => `${inches(s.cx).replace(' in', '')} × ${inches(s.cy)}`;
   if (analysis.unchanged)
     report.notes.push(
-      `The slides are already ${options.to} (${size(analysis.to)}); nothing changed.`,
+      `The slides are already ${options.to} (${size(analysis.from)}); nothing changed.`,
     );
   else {
     report.fixed.push({
@@ -221,13 +265,23 @@ export function convertSlideSize(input: Uint8Array, options: SlideSizeOptions): 
         signals: { x: m.to!.x, y: m.to!.y, cx: m.to!.cx, cy: m.to!.cy },
       });
   }
+  const cropped = analysis.moves.filter((m) => m.crop).length;
+  if (cropped)
+    report.notes.push(
+      `${cropped} ${cropped === 1 ? 'shape filled with a picture was' : 'shapes filled with pictures were'} resized; ${cropped === 1 ? 'its picture was' : 'their pictures were'} trimmed evenly at the edges so ${cropped === 1 ? 'it is' : 'they are'} not stretched.`,
+    );
+  if (analysis.backgroundCrops.size)
+    report.notes.push(
+      'Background pictures were trimmed evenly at the edges to fit the new slide shape, so they are not stretched.',
+    );
   for (const n of analysis.pictureBackgrounds)
     report.unsure.push({
       id: `slide:${n}`,
       slide: n,
       text: `Slide ${n}`,
       reason: 'backgroundStretched',
-      detail: 'The background picture stretches to the new slide shape; check it still looks right',
+      detail:
+        'The background picture comes from the theme and stretches to the new slide shape; check it still looks right',
     });
   const parts = [...deck.slides.map((s) => s.partName), ...deck.layoutParts, ...deck.masterParts];
   const listed = partSet(parts);
@@ -235,6 +289,8 @@ export function convertSlideSize(input: Uint8Array, options: SlideSizeOptions): 
     // the slide size lives in the main part (presentation.xml)
     allowedParts: (p) => listed(p) || /\/presentation\.xml$/i.test(p),
     expectedBounds: plan.expectedBounds,
+    expectedCrops: plan.expectedCrops,
+    expectedBackgroundCrops: analysis.backgroundCrops,
     ...(analysis.unchanged ? {} : { expectedSlideSize: analysis.to }),
   });
   return { ...done, report };

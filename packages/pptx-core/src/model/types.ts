@@ -303,7 +303,14 @@ export type Fill =
       stops: readonly { pos: number; colour: ResolvedColour }[];
       angle: number | null;
     }
-  | { type: 'picture'; relId: string | null }
+  | {
+      type: 'picture';
+      relId: string | null;
+      /** `stretch` fills the box (a crop keeps it undistorted), `tile` repeats it. */
+      mode: 'stretch' | 'tile' | 'none';
+      /** `a:srcRect` in 1/1000 % (zeros when uncropped). */
+      crop: { l: number; t: number; r: number; b: number };
+    }
   | { type: 'pattern'; preset: string; fg: ResolvedColour | null; bg: ResolvedColour | null }
   | { type: 'group' };
 

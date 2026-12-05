@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  aspectChange,
   beginEdit,
+  cropForAspect,
   ErrorCode,
   FULL_EXTENT,
   loadDeck,
@@ -225,6 +227,124 @@ describe('setSlideSize', () => {
       () => beginEdit(deck).apply([{ op: 'setSlideSize', cx: 12192000, cy: 6858000 }]),
       ErrorCode.OP_INVALID,
       /no slide size/,
+    );
+  });
+});
+
+describe('picture fills and backgrounds when the slide size changes', () => {
+  const BLIP = (extra = '<a:stretch><a:fillRect/></a:stretch>') =>
+    `<a:blipFill><a:blip r:embed="rIdX"/>${extra}</a:blipFill>`;
+  const banner = (id: number, fill: string) =>
+    `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Banner"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="9144000" cy="2000000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fill}</p:spPr></p:sp>`;
+  const bg = (fill: string) => `<p:bg><p:bgPr>${fill}<a:effectLst/></p:bgPr></p:bg>`;
+  const withBg = (xml: string, fill: string) =>
+    xml.replace(/<p:cSld([^>]*)>/, `<p:cSld$1>${bg(fill)}`);
+
+  it('cropForAspect cuts evenly on top of an existing crop', () => {
+    const none = { l: 0, t: 0, r: 0, b: 0 };
+    expect(cropForAspect(none, 4 / 3)).toEqual({ l: 0, t: 12500, r: 0, b: 12500 });
+    expect(cropForAspect(none, 3 / 4)).toEqual({ l: 12500, t: 0, r: 12500, b: 0 });
+    expect(cropForAspect({ ...none, t: 10000 }, 2)).toEqual({ l: 0, t: 32500, r: 0, b: 22500 });
+    expect(cropForAspect(none, 1)).toEqual(none);
+    expect(aspectChange({ x: 0, y: 0, cx: 4, cy: 3 }, { x: 0, y: 0, cx: 16, cy: 9 })).toBeCloseTo(
+      4 / 3,
+    );
+  });
+
+  it('crops stretched picture fills of master shapes and every background; tiles stay', () => {
+    const master = withBg(
+      MASTER_43.replace(
+        '</p:spTree>',
+        `${banner(30, BLIP())}${banner(31, BLIP('<a:tile/>'))}</p:spTree>`,
+      ),
+      BLIP(),
+    );
+    const layout = withBg(LAYOUT_43, BLIP('<a:srcRect l="1000"/><a:stretch/>'));
+    const bytes = buildDeck({
+      master,
+      layouts: [layout],
+      presentation: PRES_43,
+      slides: [{ xml: withBg(slideXml(textBox(4, 2000000, 'Hello')), BLIP('<a:tile/>')) }],
+    });
+    const { out, records } = roundTrip(bytes, [{ op: 'setSlideSize', cx: 12192000, cy: 6858000 }]);
+    expect(records.map((r) => r.summary)).toEqual([
+      'Slide size 10 × 7.5 in → 13.33 × 7.5 in',
+      `${MASTER}: 11 shapes fitted to the new slide size, 2 picture fills cropped`,
+      `${LAYOUT}: 1 shape fitted to the new slide size, 1 picture fill cropped`,
+    ]);
+    const m = xmlOf(reopen(out), MASTER);
+    // the banner stretched to 16:9 width; its picture loses 12.5 % at top and bottom
+    expect(m).toContain('<a:blip r:embed="rIdX"/><a:srcRect t="12500" b="12500"/><a:stretch>');
+    expect(m.match(/srcRect/g)).toHaveLength(2); // banner + background, not the tile
+    expect(xmlOf(reopen(out), LAYOUT)).toContain('<a:srcRect l="1000" t="12500" b="12500"/>');
+    // the slide's own tiled background is left as it is
+    expect(xmlOf(reopen(out), SLIDE1)).not.toContain('srcRect');
+  });
+
+  it('crops a slide background picture; verified with the expected crop', () => {
+    const input = buildDeck({
+      master: MASTER_43,
+      layouts: [LAYOUT_43],
+      presentation: PRES_43,
+      slides: [{ xml: withBg(slideXml(textBox(4, 2000000, 'Hello')), BLIP()) }],
+    });
+    const { out, records } = roundTrip(input, [{ op: 'setSlideSize', cx: 12192000, cy: 6858000 }]);
+    expect(records.at(-1)!.summary).toBe(
+      'Slide 1: background picture cropped to the new slide shape',
+    );
+    expect(reopen(out).resolveBackground(1).value).toMatchObject({
+      type: 'picture',
+      crop: { t: 12500, b: 12500 },
+    });
+    const base: EditExpectations = {
+      allowedParts: () => true,
+      expectedSlideSize: { cx: 12192000, cy: 6858000 },
+    };
+    expect(verifyEdit(input, out, base).differences.map((d) => d.kind)).toEqual(['background']);
+    expect(
+      verifyEdit(input, out, {
+        ...base,
+        expectedBackgroundCrops: new Map([[1, { l: 0, t: 12500, r: 0, b: 12500 }]]),
+      }).differences,
+    ).toEqual([]);
+  });
+
+  it('setPictureFit moves and crops a shape filled with a picture; verified', () => {
+    const input = deck43(banner(5, BLIP()));
+    const { out, records } = roundTrip(input, [
+      {
+        op: 'setPictureFit',
+        id: 's1-5',
+        bounds: { x: 0, y: 0, cx: 12192000, cy: 2000000 },
+        srcRect: { l: 0, t: 12500, r: 0, b: 12500 },
+      },
+    ]);
+    expect(records[0]!.summary).toMatch(/^Slide 1 shape s1-5: .*; crop l=0 t=12500 r=0 b=12500$/);
+    expect(reopen(out).pictureInfo('s1-5')).toMatchObject({
+      srcRect: { l: 0, t: 12500, r: 0, b: 12500 },
+      mode: 'stretch',
+    });
+    const want: EditExpectations = {
+      allowedParts: slidesOnly,
+      expectedBounds: new Map([['s1-5', { cx: 12192000 }]]),
+    };
+    expect(verifyEdit(input, out, want).differences.map((d) => d.detail)).toEqual([
+      'crop {"l":0,"t":0,"r":0,"b":0} → {"l":0,"t":12500,"r":0,"b":12500}',
+    ]);
+    expect(
+      verifyEdit(input, out, {
+        ...want,
+        expectedCrops: new Map([['s1-5', { l: 0, t: 12500, r: 0, b: 12500 }]]),
+      }).ok,
+    ).toBe(true);
+    // a shape without a picture fill is refused
+    expectCode(
+      () =>
+        beginEdit(reopen(deck43())).apply([
+          { op: 'setPictureFit', id: 's1-4', bounds: { x: 0, y: 0, cx: 1, cy: 1 } },
+        ]),
+      ErrorCode.OP_INVALID,
+      /not a picture or a shape filled with one/,
     );
   });
 });

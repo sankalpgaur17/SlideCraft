@@ -1,6 +1,7 @@
 import type { XmlElement } from '../xml/tree.js';
 import { isColourElement, resolveColour } from './colour.js';
 import { NS } from './ns.js';
+import type { SrcRect } from '../ops/types.js';
 import type { NsView } from './ns.js';
 import { ok, unknown } from './text.js';
 import type {
@@ -50,6 +51,20 @@ function colourIn(
 export const fillChild = (ns: NsView, parent: XmlElement | undefined): XmlElement | undefined =>
   parent && ns.children(parent).find((c) => FILLS.has(ns.local(c)));
 
+/** `stretch` (the image fills the box), `tile` (texture) or `none` (neither given) of a blip fill. */
+export function blipMode(ns: NsView, bf: XmlElement): 'stretch' | 'tile' | 'none' {
+  return ns.child(bf, NS.A, 'stretch') ? 'stretch' : ns.child(bf, NS.A, 'tile') ? 'tile' : 'none';
+}
+
+/** An `a:srcRect`/`a:fillRect` as numbers (1/1000 %, zeros when absent). */
+export function rectOf(ns: NsView, el: XmlElement | undefined): SrcRect {
+  const n = (k: string): number => {
+    const x = Number(el && ns.attr(el, k));
+    return Number.isFinite(x) ? x : 0;
+  };
+  return { l: n('l'), t: n('t'), r: n('r'), b: n('b') };
+}
+
 /** Reads one fill element; undefined when its colour cannot be resolved. */
 export function readFill(
   ns: NsView,
@@ -81,7 +96,12 @@ export function readFill(
     }
     case 'blipFill': {
       const blip = ns.child(el, NS.A, 'blip');
-      return { type: 'picture', relId: (blip && ns.attr(blip, 'embed', NS.R)) ?? null };
+      return {
+        type: 'picture',
+        relId: (blip && ns.attr(blip, 'embed', NS.R)) ?? null,
+        mode: blipMode(ns, el),
+        crop: rectOf(ns, ns.child(el, NS.A, 'srcRect')),
+      };
     }
     default: {
       // pattFill

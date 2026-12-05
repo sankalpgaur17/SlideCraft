@@ -10,12 +10,16 @@ import {
 import {
   buildDeck,
   DEFAULT_LAYOUT,
+  DEFAULT_MASTER,
+  DEFAULT_THEME,
   sp,
   txBody,
 } from '../../pptx-core/test/helpers/deck-builder.js';
+import { patch } from '../../pptx-core/test/helpers/opc-patch.js';
+import { PNG, REL } from '../../pptx-core/test/helpers/structure-decks.js';
 import { slideXml } from '../../pptx-core/test/helpers/shape-deck.js';
 import { para, reopen, run } from './helpers.js';
-import { deck43, rect } from './helpers/slide-size-deck.js';
+import { deck43, presentation, rect } from './helpers/slide-size-deck.js';
 
 describe('aspectOf and options', () => {
   it('names the two slide shapes and refuses other targets', () => {
@@ -59,13 +63,20 @@ describe('convertSlideSize 4:3 → 16:9', () => {
     expect(Math.abs(pic.x + pic.cx / 2 - (7000000 * 4) / 3)).toBeLessThan(2);
   });
 
-  it('reports the slides, the stretched background and no shape off the slide', () => {
+  it('reports the slides, crops the background picture and no shape off the slide', () => {
     const r = result.report;
     expect(r.fixed.map((f) => f.text)).toEqual(['10.00 × 7.50 in → 13.33 × 7.50 in', 'Slide 1']);
     expect(r.fixed[1]!.detail).toBe(
       '2 shapes stretched with the layout, 6 shapes re-centred, 1 shape stretched, 1 shape fitted at its proportions',
     );
-    expect(r.unsure.map((u) => u.reason)).toEqual(['backgroundStretched']);
+    expect(r.unsure).toEqual([]);
+    expect(r.notes).toEqual([
+      'Background pictures were trimmed evenly at the edges to fit the new slide shape, so they are not stretched.',
+    ]);
+    expect(out.resolveBackground(2).value).toMatchObject({
+      type: 'picture',
+      crop: { l: 0, t: 12500, r: 0, b: 12500 },
+    });
     expect(r.kept).toEqual([]);
   });
 });
@@ -92,6 +103,20 @@ describe('convertSlideSize 16:9 → 4:3', () => {
     expect(r.report.kept.map((k) => [k.id, k.reason])).toEqual([['s1-6', 'unknownPosition']]);
   });
 
+  it('leaves an old 16:9 deck (10 × 5.63 in) unchanged when asked for 16:9', () => {
+    const input = buildDeck({
+      presentation: presentation(9144000, 5143500),
+      slides: [{ xml: slideXml(rect(4, 0, 0, 8229600, 1000000)) }],
+    });
+    const r = convertSlideSize(input, { to: '16:9' });
+    expect(r.changes).toEqual([]);
+    expect(Buffer.from(r.bytes).equals(Buffer.from(input))).toBe(true);
+    expect(r.report.notes).toEqual([
+      'The slides are already 16:9 (10.00 × 5.63 in); nothing changed.',
+    ]);
+    expect(analyseSlideSize(reopen(input), { to: '16:9' }).unchanged).toBe(true);
+  });
+
   it('leaves a deck that already has the size unchanged', () => {
     const input = buildDeck({
       layouts: [DEFAULT_LAYOUT],
@@ -103,5 +128,134 @@ describe('convertSlideSize 16:9 → 4:3', () => {
       'The slides are already 16:9 (13.33 × 7.50 in); nothing changed.',
     ]);
     expect(r.report.fixed).toEqual([]);
+  });
+});
+
+describe('convertSlideSize never distorts picture fills', () => {
+  const STRETCH =
+    '<a:blipFill><a:blip r:embed="rIdImg"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>';
+  const TILE = '<a:blipFill><a:blip r:embed="rIdImg"/><a:tile/></a:blipFill>';
+  const filled = (id: number, x: number, y: number, cx: number, cy: number, fill = STRETCH) =>
+    rect(id, x, y, cx, cy).replace('</a:prstGeom></p:spPr>', `</a:prstGeom>${fill}</p:spPr>`);
+  const withImage = (bytes: Uint8Array, parts: string[]) => {
+    let p = patch(bytes).add('ppt/media/image1.png', PNG).defaultType('png', 'image/png');
+    for (const part of parts) p = p.rel(part, 'rIdImg', REL.image, '../media/image1.png');
+    return p.bytes();
+  };
+  const T = { l: 0, t: 12500, r: 0, b: 12500 };
+
+  it('stretches a picture-filled banner and trims its picture evenly; verified', () => {
+    const input = withImage(
+      buildDeck({
+        presentation: presentation(9144000, 6858000),
+        slides: [
+          {
+            xml: slideXml(
+              filled(4, 0, 0, 9144000, 2000000) +
+                filled(5, 0, 4000000, 9144000, 500000, TILE) +
+                filled(6, 1000000, 3000000, 2000000, 500000),
+            ),
+          },
+        ],
+      }),
+      ['ppt/slides/slide1.xml'],
+    );
+    const r = convertSlideSize(input, { to: '16:9' });
+    expect(r.verify.ok).toBe(true);
+    const out = reopen(r.bytes);
+    expect(out.resolveShape('s1-4').bounds.value).toEqual({
+      x: 0,
+      y: 0,
+      cx: 12192000,
+      cy: 2000000,
+    });
+    expect(out.pictureInfo('s1-4')!.srcRect).toEqual(T);
+    // a tiled fill repeats, so it stretches as it is; a small box only moves
+    expect(out.resolveShape('s1-5').bounds.value!.cx).toBe(12192000);
+    expect(out.pictureInfo('s1-5')!.srcRect).toEqual({ l: 0, t: 0, r: 0, b: 0 });
+    expect(out.pictureInfo('s1-6')!.srcRect).toEqual({ l: 0, t: 0, r: 0, b: 0 });
+    expect(r.report.unsure).toEqual([]);
+    expect(r.report.notes[0]).toBe(
+      '1 shape filled with a picture was resized; its picture was trimmed evenly at the edges so it is not stretched.',
+    );
+    // 16:9 → 4:3 trims left and right
+    const back = convertSlideSize(r.bytes, { to: '4:3' });
+    expect(back.verify.ok).toBe(true);
+    const crop = reopen(back.bytes).pictureInfo('s1-4')!.srcRect;
+    expect(crop.t).toBe(12500);
+    expect(crop.l).toBe(crop.r);
+    expect(crop.l).toBeGreaterThan(0);
+  });
+
+  it('crops placeholders filled with a picture: their own fill, or the layout’s', () => {
+    const layout = DEFAULT_LAYOUT.replace(
+      '<p:ph idx="1"/></p:nvPr></p:nvSpPr><p:spPr/>',
+      `<p:ph idx="1"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="1600200"/><a:ext cx="8229600" cy="4525963"/></a:xfrm>${STRETCH}</p:spPr>`,
+    );
+    const master = DEFAULT_MASTER.replace(
+      '</p:spTree>',
+      `${filled(40, 0, 0, 9144000, 1000000)}</p:spTree>`,
+    );
+    const input = withImage(
+      buildDeck({
+        presentation: presentation(9144000, 6858000),
+        master,
+        layouts: [layout],
+        slides: [
+          {
+            xml: slideXml(
+              `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title 1"/><p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="274638"/><a:ext cx="8229600" cy="1143000"/></a:xfrm>${STRETCH}</p:spPr>${txBody(para(run('Plan')))}</p:sp>` +
+                sp({ id: 3, name: 'Content 2', ph: { idx: 1 }, inner: txBody(para(run('Point'))) }),
+            ),
+          },
+        ],
+      }),
+      [
+        'ppt/slides/slide1.xml',
+        'ppt/slideLayouts/slideLayout1.xml',
+        'ppt/slideMasters/slideMaster1.xml',
+      ],
+    );
+    const before = reopen(input);
+    expect(before.resolveShape('s1-2').fill.value).toMatchObject({ type: 'picture' });
+    expect(before.resolveShape('s1-3').fill.value).toMatchObject({ type: 'picture' });
+    const r = convertSlideSize(input, { to: '16:9' });
+    expect(r.verify.ok).toBe(true);
+    const out = reopen(r.bytes);
+    for (const id of ['s1-2', 's1-3'])
+      expect(out.resolveShape(id).fill.value).toMatchObject({ type: 'picture', crop: T });
+    expect(r.expectations.expectedCrops).toEqual(
+      new Map([
+        ['s1-2', T],
+        ['s1-3', T],
+      ]),
+    );
+    // the master's picture-filled bar is cropped as it stretches
+    const m = out.pkg.getXml('/ppt/slideMasters/slideMaster1.xml');
+    expect(JSON.stringify(m)).toContain('12500');
+  });
+
+  it('lists a theme background picture for review (it cannot be trimmed)', () => {
+    const input = buildDeck({
+      presentation: presentation(9144000, 6858000),
+      theme: DEFAULT_THEME.replace(
+        /<a:bgFillStyleLst>[^]*?<\/a:bgFillStyleLst>/,
+        '<a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:blipFill><a:blip/><a:stretch/></a:blipFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst>',
+      ),
+      slides: [
+        {
+          xml: slideXml(
+            rect(4, 0, 0, 10, 10),
+            '<p:bg><p:bgRef idx="1002"><a:schemeClr val="bg1"/></p:bgRef></p:bg>',
+          ),
+        },
+      ],
+    });
+    expect(reopen(input).resolveBackground(1).value).toMatchObject({ type: 'picture' });
+    const r = convertSlideSize(input, { to: '16:9' });
+    expect(r.verify.ok).toBe(true);
+    expect(r.report.unsure.map((u) => [u.id, u.reason])).toEqual([
+      ['slide:1', 'backgroundStretched'],
+    ]);
   });
 });

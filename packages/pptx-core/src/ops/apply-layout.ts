@@ -7,10 +7,11 @@ import { elementOf } from '../model/shapes.js';
 import type { Bounds, Resolved, ResolvedColour, Shape, SlideSize } from '../model/types.js';
 import { serializeElement } from '../xml/serialize.js';
 import type { XmlElement } from '../xml/tree.js';
-import { removeShapes, shapeAt } from './apply-shape.js';
+import { blipFillOf, removeShapes, shapeAt, writeCrop } from './apply-shape.js';
+import { blipMode, rectOf } from '../model/fill.js';
 import { aEl, cloneElement, fail, named, qname, Rec, RPR_ORDER } from './kit.js';
 import type { Applied } from './kit.js';
-import type { Operation } from './types.js';
+import type { Operation, SrcRect } from './types.js';
 
 /** A shape at least this share of the slide's width (height) is a full-width (-height) bar. */
 export const FULL_EXTENT = 0.9;
@@ -37,6 +38,42 @@ export function resizedBounds(b: Bounds, from: SlideSize, to: SlideSize, how: Re
   return { x: Math.round(x), y: Math.round(y), cx: Math.round(cx), cy: Math.round(cy) };
 }
 
+/**
+ * The crop (`a:srcRect`, 1/1000 %) that keeps a stretched picture looking the same when the
+ * aspect ratio (width / height) of its box is multiplied by `k`: the extra is cut evenly from
+ * top and bottom (`k` > 1) or left and right (`k` < 1), on top of the existing crop.
+ */
+export function cropForAspect(crop: SrcRect, k: number): SrcRect {
+  if (!(k > 0) || Math.abs(k - 1) < 1e-6) return { ...crop };
+  if (k > 1) {
+    const h = 1 - (crop.t + crop.b) / 100000;
+    const cut = ((h - h / k) / 2) * 100000;
+    return { ...crop, t: Math.round(crop.t + cut), b: Math.round(crop.b + cut) };
+  }
+  const w = 1 - (crop.l + crop.r) / 100000;
+  const cut = ((w - w * k) / 2) * 100000;
+  return { ...crop, l: Math.round(crop.l + cut), r: Math.round(crop.r + cut) };
+}
+
+/** Aspect change (new width/height over old) of a box; 1 when unknown. */
+export const aspectChange = (from: Bounds, to: Bounds): number =>
+  from.cx > 0 && from.cy > 0 && to.cx > 0 && to.cy > 0 ? to.cx / to.cy / (from.cx / from.cy) : 1;
+
+/** Crops a stretched (not tiled) picture fill for an aspect change `k` (recorded); false when nothing changed. */
+function cropFill(rec: Rec, ns: NsView, bf: XmlElement | undefined, k: number): boolean {
+  if (!bf || blipMode(ns, bf) === 'tile' || Math.abs(k - 1) < 1e-6) return false;
+  writeCrop(rec, ns, bf, cropForAspect(rectOf(ns, ns.child(bf, NS.A, 'srcRect')), k));
+  return true;
+}
+
+/** The picture fill of a part's own background (`p:cSld/p:bg/p:bgPr/a:blipFill`). */
+function backgroundBlip(ns: NsView, root: XmlElement): XmlElement | undefined {
+  const cSld = ns.child(root, NS.P, 'cSld');
+  const bg = cSld && ns.child(cSld, NS.P, 'bg');
+  const pr = bg && ns.child(bg, NS.P, 'bgPr');
+  return pr && ns.child(pr, NS.A, 'blipFill');
+}
+
 /** `p:sldSz@type` of PowerPoint's preset sizes (widescreen 13.33 × 7.5 in has none). */
 const SIZE_TYPES: Array<[number, number, string]> = [
   [9144000, 6858000, 'screen4x3'],
@@ -58,7 +95,10 @@ function writeXfrm(rec: Rec, ns: NsView, x: XmlElement, b: Bounds, ext: boolean)
   return true;
 }
 
-/** How a layout or master shape resizes (pictures and groups never stretch). */
+/**
+ * How a layout or master shape resizes (pictures and groups never stretch; a shape filled with
+ * a stretched picture does, and its picture is cropped to keep its proportions).
+ */
 function howFor(s: Shape, rot: number): ResizeHow {
   const frame = s.kind === 'shape' || s.kind === 'connector';
   return {
@@ -81,6 +121,7 @@ export function applySlideSize(
     cy: Number(ns.attr(sz, 'cy')) || deck.slideSize.cy,
   };
   const to: SlideSize = { cx: op.cx, cy: op.cy };
+  const slideK = aspectChange({ x: 0, y: 0, ...from }, { x: 0, y: 0, ...to });
   const out: Applied[] = [];
   const before = cloneElement(sz);
   const rec = new Rec();
@@ -103,10 +144,21 @@ export function applySlideSize(
     const pv = nsView(pdoc);
     const prec = new Rec();
     let moved = 0;
+    let cropped = 0;
     for (const s of deck.partShapes(part)) {
       const e = elementOf.get(s);
       const x = e && xfrmElementOf(pv, e);
-      if (!x) continue;
+      if (!x) {
+        // a placeholder inheriting its position still stretches with the slide
+        if (
+          e &&
+          s.placeholder &&
+          s.kind === 'shape' &&
+          cropFill(prec, pv, blipFillOf(pv, e), slideK)
+        )
+          cropped++;
+        continue;
+      }
       const info = readXfrm(pv, x);
       const b: Bounds = {
         x: info.local.off[0],
@@ -116,7 +168,11 @@ export function applySlideSize(
       };
       const nb = resizedBounds(b, from, to, howFor(s, info.rot));
       if (writeXfrm(prec, pv, x, nb, s.kind !== 'group')) moved++;
+      // a stretched picture fill is cropped so that it is not distorted
+      if (s.kind === 'shape' && cropFill(prec, pv, blipFillOf(pv, e), aspectChange(b, nb)))
+        cropped++;
     }
+    if (cropFill(prec, pv, backgroundBlip(pv, pdoc.root), slideK)) cropped++;
     if (prec.steps.length === 0) continue;
     const tree =
       pv.child(pv.child(pdoc.root, NS.P, 'cSld') ?? pdoc.root, NS.P, 'spTree') ?? pdoc.root;
@@ -128,8 +184,27 @@ export function applySlideSize(
       before: cloneElement(tree),
       beforeXml: '',
       afterXml: '',
-      summary: `${part}: ${moved} shape${moved === 1 ? '' : 's'} fitted to the new slide size`,
+      summary: `${part}: ${moved} shape${moved === 1 ? '' : 's'} fitted to the new slide size${cropped ? `, ${cropped} picture fill${cropped === 1 ? '' : 's'} cropped` : ''}`,
       undo: prec.done(),
+      targets: [],
+    });
+  }
+  // slides' own background pictures (their shapes are moved by the tools)
+  for (const slide of deck.slides) {
+    const sdoc = deck.pkg.getXml(slide.partName);
+    const sv = nsView(sdoc);
+    const bf = backgroundBlip(sv, sdoc.root);
+    if (!bf) continue;
+    const before = cloneElement(bf);
+    const srec = new Rec();
+    if (!cropFill(srec, sv, bf, slideK)) continue;
+    out.push({
+      part: slide.partName,
+      doc: sdoc,
+      el: bf,
+      before,
+      summary: `Slide ${slide.index}: background picture cropped to the new slide shape`,
+      undo: srec.done(),
       targets: [],
     });
   }

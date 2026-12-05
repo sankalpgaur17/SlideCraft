@@ -64,8 +64,13 @@ export interface EditExpectations {
   expectedPartText?: ReadonlyMap<string, string>;
   /** Shape id → alt text (`descr`) after the edit; every other shape keeps its alt text. */
   expectedAltText?: ReadonlyMap<string, string | null>;
-  /** Picture id → crop after the edit (`null`: uncropped). */
+  /**
+   * Picture id, or id of a shape filled with a picture (its own or inherited), → crop after
+   * the edit (`null`: uncropped).
+   */
   expectedCrops?: ReadonlyMap<string, SrcRect | null>;
+  /** Slide (1-based) → crop of its background picture after the edit (its own or inherited). */
+  expectedBackgroundCrops?: ReadonlyMap<number, SrcRect>;
   /** Shapes that must be gone (with their children). */
   deletedShapes?: ReadonlySet<string>;
   /** Slides (1-based) whose slide-number, footer and date placeholders may be added, removed or changed. */
@@ -267,6 +272,8 @@ export interface SlideCompareOptions {
   expectedLineColours?: ReadonlyMap<string, string>;
   expectedBounds?: ReadonlyMap<string, Partial<Bounds>>;
   expectedCrops?: ReadonlyMap<string, SrcRect | null>;
+  /** Crop of this slide's background picture after the edit (when it is a picture). */
+  expectedBackgroundCrop?: SrcRect;
   /** Shapes whose bounds and flips may change (connectors following moved shapes). */
   boundsMayChange?: (shapeId: string) => boolean;
   expectedText?: ReadonlyMap<string, string>;
@@ -437,7 +444,21 @@ function fillKey(
 ): unknown {
   const f = r.value;
   if (f?.type !== 'picture') return f;
-  return { type: 'picture', image: imageKey(pkg, r.part, f.relId, mayChange) };
+  return {
+    type: 'picture',
+    image: imageKey(pkg, r.part, f.relId, mayChange),
+    mode: f.mode,
+    crop: f.crop,
+  };
+}
+
+/** A picture fill's key without its crop (compared on its own, see `expectedCrops`). */
+function withoutCrop(key: unknown): unknown {
+  const k = key as { type?: string; crop?: unknown } | undefined;
+  if (k?.type !== 'picture') return key;
+  const rest: Record<string, unknown> = { ...k };
+  delete rest.crop;
+  return rest;
 }
 
 /** Images of every `r:embed` / `r:link` inside a picture's `p:blipFill` (e.g. SVG blips). */
@@ -471,14 +492,17 @@ function visualKey(
 ): Record<string, unknown> {
   const r = deck.resolveShape(s.id);
   const part = deck.slides[s.slideIndex - 1]!.partName;
+  const fill = r.fill.value;
   return {
     bounds: r.bounds.value,
     rotation: r.rotation.value,
     flip: [r.flipH, r.flipV],
-    fill: fillKey(deck.pkg, r.fill, mayChange),
+    fill: withoutCrop(fillKey(deck.pkg, r.fill, mayChange)),
     outline: r.outline.value,
     images: blipKeys(deck, s, part, mayChange),
-    crop: cropOf(deck, s, part),
+    // a picture's crop, or the crop of a shape's (own or inherited) picture fill
+    crop:
+      s.kind === 'picture' ? cropOf(deck, s, part) : fill?.type === 'picture' ? fill.crop : null,
   };
 }
 
@@ -738,8 +762,11 @@ export function compareSlidePair(
     });
     return;
   }
-  const bgA = fillKey(a.pkg, a.resolveBackground(ia), opts.imageMayChange);
+  let bgA = fillKey(a.pkg, a.resolveBackground(ia), opts.imageMayChange);
   const bgB = fillKey(b.pkg, b.resolveBackground(ib), undefined);
+  const wantCrop = opts.expectedBackgroundCrop;
+  if (wantCrop && (bgA as { type?: string } | undefined)?.type === 'picture')
+    bgA = { ...(bgA as object), crop: wantCrop };
   if (!matches(norm(bgA), norm(bgB)))
     diffs.push({ kind: 'background', where, detail: `background ${show(bgA)} → ${show(bgB)}` });
   for (const s of fa.shapes) {
@@ -968,6 +995,9 @@ export function verifyEdit(
         ...(e.expectedLineColours ? { expectedLineColours: e.expectedLineColours } : {}),
         ...(e.expectedBounds ? { expectedBounds: e.expectedBounds } : {}),
         ...(e.expectedCrops ? { expectedCrops: e.expectedCrops } : {}),
+        ...(e.expectedBackgroundCrops?.has(slide.index)
+          ? { expectedBackgroundCrop: e.expectedBackgroundCrops.get(slide.index)! }
+          : {}),
         ...(e.expectedText ? { expectedText: e.expectedText } : {}),
         ...(e.expectedAltText ? { expectedAltText: e.expectedAltText } : {}),
         ...(deleted ? { shapeMayGo: (s: Shape) => deleted.has(s.id) } : {}),

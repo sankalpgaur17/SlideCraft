@@ -110,6 +110,7 @@ export type Operation =
       cy?: number;
     }
   | {
+      /** Moves a picture, or a shape filled with a picture of its own, and sets its crop. */
       op: 'setPictureFit';
       id: string;
       /** Slide coordinates in EMU. */
@@ -163,6 +164,9 @@ export type Operation =
        * Changes the slide size (`p:sldSz`) and rescales every slide layout and master to it:
        * placeholders stretch to the new proportions, full-width (or full-height) bars stretch
        * along that axis, everything else keeps its size and is re-centred (see `resizedBounds`).
+       * Stretched picture fills of layout and master shapes, and background pictures of slides,
+       * layouts and masters, are cropped evenly so they keep their proportions (`cropForAspect`;
+       * tiled fills and theme backgrounds are left as they are).
        * Shapes on slides are not moved; tools move them with `setShapeBounds`/`setPictureFit`.
        */
       op: 'setSlideSize';

@@ -180,7 +180,7 @@ test.describe('fix & polish tools', () => {
     await expect(page.getByLabel('Standard 4:3')).toBeChecked();
     await page.getByLabel('Widescreen 16:9').check();
     await expect(page.getByTestId('slide-size-hint')).toHaveText(
-      'Your slides already have this size, so nothing will change.',
+      'Your slides already have this shape, so nothing will change.',
     );
     await page.getByLabel('Standard 4:3').check();
     await page.getByRole('button', { name: 'Change to 4:3' }).click();

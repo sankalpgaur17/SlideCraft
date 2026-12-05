@@ -356,7 +356,10 @@ export class Deck {
     );
   }
 
-  /** Image part, crop and fill mode of a picture; null for other shapes or without a blip fill. */
+  /**
+   * Image part, crop and fill mode of a picture, or of a shape filled with a picture of its own
+   * (`p:spPr/a:blipFill`); null for other shapes or without a blip fill.
+   */
   pictureInfo(id: string): PictureInfo | null {
     return pictureInfoOf(this, id);
   }
@@ -379,6 +382,26 @@ export class Deck {
   /** Fonts of the theme used by a slide master (frozen), or null when it has no usable theme. */
   themeFonts(masterPart: string): ThemeFontScheme | null {
     return themeFontsOf(this, masterPart);
+  }
+
+  /**
+   * Where a slide's background comes from: the part (slide, layout or master) whose `p:bg`
+   * applies, and whether it is a fill of its own (`p:bgPr`) or a theme reference (`p:bgRef`).
+   */
+  backgroundSource(slideIndex: number): { part: string; kind: 'fill' | 'reference' } | null {
+    const slide = this.slides[slideIndex - 1];
+    if (!slide) return null;
+    for (const part of [slide.partName, slide.layoutPart, slide.masterPart]) {
+      const doc = part ? this.softXml(part) : null;
+      if (!part || !doc) continue;
+      const v = nsView(doc);
+      const cSld = v.child(doc.root, NS.P, 'cSld');
+      const bg = cSld && v.child(cSld, NS.P, 'bg');
+      if (!bg) continue;
+      if (v.child(bg, NS.P, 'bgPr')) return { part, kind: 'fill' };
+      if (v.child(bg, NS.P, 'bgRef')) return { part, kind: 'reference' };
+    }
+    return null;
   }
 
   /** Typefaces of the fonts embedded in the file (`p:embeddedFontLst`), in file order. */

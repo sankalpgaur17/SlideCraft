@@ -75,8 +75,8 @@ function SizeOptions(p: OptionsProps<SlideSizeChoices>) {
       </fieldset>
       <p className="text-sm text-muted" data-testid="slide-size-hint">
         {same
-          ? 'Your slides already have this size, so nothing will change.'
-          : 'Layouts and placeholders stretch to the new shape; pictures, charts and tables keep their proportions and are re-centred. Anything that would end up off the slide is listed for you.'}
+          ? 'Your slides already have this shape, so nothing will change.'
+          : 'Layouts and placeholders stretch to the new shape; pictures, charts and tables keep their proportions and are re-centred, and background pictures are trimmed, never stretched. Anything that would end up off the slide is listed for you.'}
       </p>
     </OptionsCard>
   );
@@ -97,7 +97,7 @@ export function SlideSizeTool() {
         <FixResultView
           {...p}
           title={() => 'Slide size changed'}
-          none="Your slides already had this size"
+          none="Your slides already had this shape"
         />
       )}
     />
