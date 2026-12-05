@@ -103,6 +103,7 @@ function targetsOf(deck: Deck, ops: readonly Operation[]): string[][] {
     if (op.op === 'setFontSize')
       return op.target.kind === 'run' ? [op.target.id] : deck.sizeInheritors(op.target);
     if (op.op === 'setColour') return [op.target.id];
+    if (op.op === 'setLang' || op.op === 'setRunStyle') return [op.runId];
     if (op.op !== 'setThemeFont' && op.op !== 'setThemeScriptFont') return [];
     if (op.op === 'setThemeFont')
       return resolved()

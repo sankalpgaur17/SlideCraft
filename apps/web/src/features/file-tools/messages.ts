@@ -53,6 +53,11 @@ export function problemFor(code: string | null, message = ''): Problem {
         detail:
           'A change didn’t come out as asked, so nothing was changed. Your original file is untouched.',
       };
+    case 'BRAND_KIT_MISSING':
+      return {
+        title: 'Choose your brand rules',
+        detail: 'Add a reference deck, or fill in at least one rule of the brand kit.',
+      };
     case 'PDF_PASSWORD':
       return {
         title: 'This PDF is password-protected',

@@ -159,6 +159,38 @@ function stylePartsFor(
  * Text levels the table style contributes to a cell run: one `tcTxStyle` per applicable
  * style part, highest precedence first (`b`/`i` attributes, theme font, colour).
  */
+/**
+ * Whether the table style draws borders on header-row cells (`firstRow/tcStyle/tcBdr` with a
+ * visible line, or a line reference): `none`, `visible`, or `unknown` when the table names a
+ * style the deck does not define; null for other shapes.
+ */
+export function headerStyleBordersOf(
+  deck: Deck,
+  shape: Shape,
+): 'none' | 'visible' | 'unknown' | null {
+  const t = tableOf(deck, shape);
+  if (!t) return null;
+  if (t.missingStyle) return 'unknown';
+  const part = t.style?.parts.get('firstRow');
+  if (!t.style || !part) return 'none';
+  const ns = t.style.ns;
+  const tcStyle = ns.child(part, NS.A, 'tcStyle');
+  const bdr = tcStyle && ns.child(tcStyle, NS.A, 'tcBdr');
+  for (const side of bdr ? ns.children(bdr, NS.A) : []) {
+    const ref = ns.child(side, NS.A, 'lnRef');
+    if (ref && ns.attr(ref, 'idx') !== '0') return 'visible';
+    const ln = ns.child(side, NS.A, 'ln');
+    const fill = ln && fillChild(ns, ln);
+    if (ln && (!fill || ns.local(fill) !== 'noFill')) return 'visible';
+  }
+  return 'none';
+}
+
+/** Header-row flag (`a:tblPr@firstRow`) of a table shape; null for other shapes. */
+export function tableHeaderRowOf(deck: Deck, shape: Shape): boolean | null {
+  return tableOf(deck, shape)?.flags.firstRow ?? null;
+}
+
 export function cellTextLevels(deck: Deck, shape: Shape, row: number, col: number): TextLevel[] {
   const t = tableOf(deck, shape);
   if (t?.missingStyle) {

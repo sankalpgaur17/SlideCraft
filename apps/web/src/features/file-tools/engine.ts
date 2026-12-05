@@ -1,7 +1,15 @@
 import { createPictureDeck, loadDeck, openPackage } from '@slidecraft/pptx-core';
 import {
+  applySpellingFix,
+  brandKitFromDeck,
+  checkAccessibility,
+  checkBrand,
+  checkSpelling,
   analyseFooter,
+  aspectOf,
   cleanFile,
+  convertSlideSize,
+  fixCanvaExport,
   compressDeck,
   extractContent,
   fixAlignment,
@@ -16,13 +24,15 @@ import {
   scanReportMarkdown,
   splitDeck,
 } from '@slidecraft/tools';
-import type { FixResult, FooterOptions, ImageCodec } from '@slidecraft/tools';
+import type { FixResult, FooterOptions, ImageCodec, Speller } from '@slidecraft/tools';
+import { brandReportMarkdown } from '../check-tools/reports';
 import { summariseAnalysis } from '../fix-fonts/engine';
 import { mimeFor } from '../fix-fonts/messages';
 import { PDF_MAX_PAGES_LOW_MEMORY } from './device';
 import type {
   ColourChoices,
   DeckInfo,
+  FixerName,
   FooterChoices,
   InFile,
   OutFile,
@@ -76,6 +86,8 @@ export type PdfRenderer = (
 export interface EngineDeps {
   codec: () => ImageCodec;
   renderPdf: PdfRenderer;
+  /** Loads a spelling dictionary (from `/dict/` on the site); absent: consistency only. */
+  speller?: (dictionary: 'en-US' | 'en-GB') => Promise<Speller>;
 }
 
 type Progress = (done: number, total: number, label: string) => void;
@@ -184,10 +196,23 @@ const colourOptions = (c: ColourChoices) => ({
   ...(c.palette === 'keep' ? {} : { palette: c.palette }),
 });
 
-type Fixer = 'fontSizes' | 'colours' | 'alignment' | 'stretched' | 'footer';
-const fixed = (fixer: Fixer, file: InFile, r: FixResult): ToolResult => ({
-  summary: { tool: 'fix', fixer, report: r.report },
-  ...single({ name: outName(file.name, 'fixed'), mime: PPTX_MIME, bytes: r.bytes }),
+const fixed = (
+  fixer: FixerName,
+  file: InFile,
+  r: FixResult,
+  extra: { suffix?: string; offThemeFonts?: string[] } = {},
+): ToolResult => ({
+  summary: {
+    tool: 'fix',
+    fixer,
+    report: r.report,
+    ...(extra.offThemeFonts ? { offThemeFonts: extra.offThemeFonts } : {}),
+  },
+  ...single({
+    name: outName(file.name, extra.suffix ?? 'fixed'),
+    mime: PPTX_MIME,
+    bytes: r.bytes,
+  }),
 });
 
 const single = (out: OutFile): Pick<ToolResult, 'download' | 'files'> => ({
@@ -238,6 +263,8 @@ export async function runJob(
           footerText: f.slides.find((x) => x.footer)?.footer ?? null,
         };
       }
+      if (job.extras?.includes('slideSize'))
+        info.slideSize = { ...deck.slideSize, aspect: aspectOf(deck.slideSize) };
       return { summary: { tool: 'inspect', info }, download: null, files: [] };
     }
     case 'fontSizes': {
@@ -274,6 +301,14 @@ export async function runJob(
       );
     case 'footer':
       return fixed('footer', job.file, fixFooter(job.file.bytes, footerOptions(job.options)));
+    case 'slideSize':
+      return fixed('slideSize', job.file, convertSlideSize(job.file.bytes, job.options), {
+        suffix: job.options.to === '16:9' ? '16x9' : '4x3',
+      });
+    case 'canva': {
+      const r = fixCanvaExport(job.file.bytes, job.options);
+      return fixed('canva', job.file, r, { offThemeFonts: r.offThemeFonts });
+    }
     case 'pro': {
       const { steps, heading, body } = job.options;
       const fonts = { ...(heading ? { heading } : {}), ...(body ? { body } : {}) };
@@ -296,6 +331,69 @@ export async function runJob(
           mime: PPTX_MIME,
           bytes: r.bytes,
         }),
+      };
+    }
+    case 'a11y': {
+      const r = checkAccessibility(job.file.bytes, job.options);
+      return {
+        summary: { tool: 'a11y', report: r.report, issues: r.issues },
+        ...(r.report.fixed.length
+          ? single({ name: outName(job.file.name, 'accessible'), mime: PPTX_MIME, bytes: r.bytes })
+          : { download: null, files: [] }),
+      };
+    }
+    case 'brand': {
+      const from = job.reference ? 'reference' : 'kit';
+      if (!job.reference && !job.kit)
+        throw new WebToolError(
+          'BRAND_KIT_MISSING',
+          'Choose a reference deck or fill in a brand kit',
+        );
+      const kit = job.reference ? brandKitFromDeck(job.reference.bytes) : job.kit!;
+      progress(1, 2, 'Checking slides…');
+      const result = checkBrand(job.file.bytes, kit);
+      const md = new TextEncoder().encode(brandReportMarkdown(result, kit, job.file.name));
+      return {
+        summary: { tool: 'brand', result, kit, from },
+        ...single({
+          name: `${stem(job.file.name)}-brand-check.md`,
+          mime: 'text/markdown',
+          bytes: md,
+        }),
+      };
+    }
+    case 'spelling': {
+      const dictionary = job.options.variant === 'en-US' ? 'en-US' : 'en-GB';
+      let speller: Speller | null = null;
+      let dictionaryNote: string | undefined;
+      if (job.options.dictionary) {
+        progress(0, 2, 'Loading the dictionary…');
+        try {
+          if (!deps.speller) throw new Error('no dictionary loader');
+          speller = await deps.speller(dictionary);
+        } catch {
+          dictionaryNote =
+            'The dictionary could not be loaded, so only consistency was checked. Try again when you are online.';
+        }
+        progress(1, 2, 'Checking spelling…');
+      }
+      const result = checkSpelling(job.file.bytes, { speller, variant: job.options.variant });
+      return {
+        summary: {
+          tool: 'spelling',
+          result,
+          dictionary: speller ? dictionary : null,
+          ...(dictionaryNote ? { dictionaryNote } : {}),
+        },
+        download: null,
+        files: [],
+      };
+    }
+    case 'spellFix': {
+      const r = applySpellingFix(job.file.bytes, job.fix, job.replacement);
+      return {
+        summary: { tool: 'spellFix', report: r.report, replaced: r.replaced },
+        ...single({ name: outName(job.file.name, 'checked'), mime: PPTX_MIME, bytes: r.bytes }),
       };
     }
     case 'clean': {

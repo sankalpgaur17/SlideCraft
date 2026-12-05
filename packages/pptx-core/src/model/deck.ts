@@ -5,7 +5,9 @@ import { parseId } from './ids.js';
 import { parseSlideModel } from './shapes.js';
 import type { SlideModel } from './shapes.js';
 import { buildSections, readPresentation, REL_TYPE } from './presentation.js';
-import { forgetNsView, nsView } from './ns.js';
+import { forgetNsView, NS, nsView } from './ns.js';
+import { elementOf } from './shapes.js';
+import { serializeElement } from '../xml/serialize.js';
 import { DeckCache, freezeTheme, frozenMap } from './cache.js';
 import { buildColourMap, colourMapKey } from './colour-map.js';
 import type { ColourMapTarget } from './colour-map.js';
@@ -16,7 +18,7 @@ import type { PlaceholderChain } from './placeholders.js';
 import { paragraphContext, runInput } from './text-chain.js';
 import type { ParagraphContext } from './text-chain.js';
 import { resolveShapeModel, resolveSlideBackground } from './shape-resolve.js';
-import { resolveCellFillOf } from './tables.js';
+import { headerStyleBordersOf, resolveCellFillOf, tableHeaderRowOf } from './tables.js';
 import { fontInheritorsOf, fontOriginOf } from './font-origin.js';
 import { sizeInheritorsOf, sizeOriginOf } from './size-origin.js';
 import { chartTitleParagraphsOf, notesParagraphsOf } from './part-text.js';
@@ -26,7 +28,7 @@ import type { PictureInfo } from './picture-info.js';
 import { masterBodySizeOf, styledTextOf, themeFontsOf } from './text-info.js';
 import type { StyledTextReason, ThemeFontScheme } from './text-info.js';
 import type { FontSlot, FontTarget } from '../ops/types.js';
-import { resolveParagraphProps, resolveRunProps } from './text.js';
+import { chainSize, resolveParagraphProps, resolveRunProps } from './text.js';
 import type {
   ColourMap,
   DeckWarning,
@@ -241,6 +243,20 @@ export class Deck {
   }
 
   /**
+   * Size (pt) of a paragraph's end mark (`a:endParaRPr`, else its style chain): the height of
+   * an empty paragraph.
+   */
+  endParagraphSize(paragraphId: string): Resolved<number> {
+    const para = this.getParagraph(paragraphId);
+    const ctx = this.paragraphCtx(para);
+    const end = ctx.ns.child(elementOf.get(para)!, NS.A, 'endParaRPr');
+    return chainSize([
+      { source: 'run', part: ctx.slide.partName, ns: ctx.ns, rPr: end },
+      ...ctx.levels.slice(1),
+    ]);
+  }
+
+  /**
    * The style level (or run) that defines the typeface of a run slot, or null when the font
    * comes only from the theme (or is unknown behind a missing table style).
    */
@@ -340,9 +356,25 @@ export class Deck {
     );
   }
 
-  /** Image part, crop and fill mode of a picture; null for other shapes or without a blip fill. */
+  /**
+   * Image part, crop and fill mode of a picture, or of a shape filled with a picture of its own
+   * (`p:spPr/a:blipFill`); null for other shapes or without a blip fill.
+   */
   pictureInfo(id: string): PictureInfo | null {
     return pictureInfoOf(this, id);
+  }
+
+  /**
+   * Whether a table's style draws borders on its header row (`none`, `visible`, or `unknown`
+   * for a style the deck does not define); null for other shapes.
+   */
+  tableHeaderBorders(shapeId: string): 'none' | 'visible' | 'unknown' | null {
+    return headerStyleBordersOf(this, this.getShape(shapeId));
+  }
+
+  /** Header-row flag of a table (`a:tblPr@firstRow`); null for shapes that are not tables. */
+  tableHeaderRow(id: string): boolean | null {
+    return tableHeaderRowOf(this, this.getShape(id));
   }
 
   /** Paragraphs of a slide's (1-based) notes body, read from the current XML (not cached). */
@@ -360,6 +392,52 @@ export class Deck {
     return themeFontsOf(this, masterPart);
   }
 
+  /**
+   * Where a slide's background comes from: the part (slide, layout or master) whose `p:bg`
+   * applies, and whether it is a fill of its own (`p:bgPr`) or a theme reference (`p:bgRef`).
+   */
+  backgroundSource(slideIndex: number): { part: string; kind: 'fill' | 'reference' } | null {
+    const slide = this.slides[slideIndex - 1];
+    if (!slide) return null;
+    for (const part of [slide.partName, slide.layoutPart, slide.masterPart]) {
+      const doc = part ? this.softXml(part) : null;
+      if (!part || !doc) continue;
+      const v = nsView(doc);
+      const cSld = v.child(doc.root, NS.P, 'cSld');
+      const bg = cSld && v.child(cSld, NS.P, 'bg');
+      if (!bg) continue;
+      if (v.child(bg, NS.P, 'bgPr')) return { part, kind: 'fill' };
+      if (v.child(bg, NS.P, 'bgRef')) return { part, kind: 'reference' };
+    }
+    return null;
+  }
+
+  /**
+   * Whether a slide or layout part shows the shapes of its layout and master (`showMasterSp`,
+   * default true).
+   */
+  showsMasterShapes(part: string): boolean {
+    const doc = this.softXml(part);
+    if (!doc) return true;
+    const v = nsView(doc);
+    const raw = v.attr(doc.root, 'showMasterSp');
+    return !(raw === '0' || raw === 'false' || raw === 'off');
+  }
+
+  /** Typefaces of the fonts embedded in the file (`p:embeddedFontLst`), in file order. */
+  embeddedFonts(): string[] {
+    const doc = this.pkg.getXml(this.pkg.mainPart);
+    const v = nsView(doc);
+    const lst = v.child(doc.root, NS.P, 'embeddedFontLst');
+    const out: string[] = [];
+    for (const e of lst ? v.children(lst, NS.P, 'embeddedFont') : []) {
+      const f = v.child(e, NS.P, 'font');
+      const face = f && v.attr(f, 'typeface');
+      if (face) out.push(face);
+    }
+    return out;
+  }
+
   /** Points of the master's body text level 1 (`p:txStyles/p:bodyStyle`), when defined. */
   masterBodySize(masterPart: string): number | undefined {
     return masterBodySizeOf(this, masterPart);
@@ -371,6 +449,68 @@ export class Deck {
    */
   styledText(runId: string): StyledTextReason | null {
     return styledTextOf(this, runId);
+  }
+
+  /**
+   * The text-body settings of a slide shape (its `a:bodyPr` and `a:lstStyle`, serialised), or
+   * null without a text body: two text boxes with the same key lay their text out alike.
+   */
+  textBodyKey(shapeId: string): string | null {
+    const shape = this.getShape(shapeId);
+    const el = elementOf.get(shape);
+    const slide = this.slides[shape.slideIndex - 1]!;
+    const v = nsView(this.pkg.getXml(slide.partName));
+    const body = el && v.child(el, NS.P, 'txBody');
+    if (!body) return null;
+    return ['bodyPr', 'lstStyle']
+      .map((local) => {
+        const c = v.child(body, NS.A, local);
+        return c ? serializeElement(c) : '';
+      })
+      .join('');
+  }
+
+  /**
+   * How a slide shape itself is drawn apart from its position and text: its resolved fill and
+   * outline, its geometry when either is visible, and its effects (`a:effectLst`, 3-D, the
+   * style's effect reference). Two shapes with the same key look alike at the same size; a
+   * shape without fill, outline or effects has the same key whatever its geometry.
+   */
+  shapeStyleKey(shapeId: string): string {
+    const shape = this.getShape(shapeId);
+    const el = elementOf.get(shape);
+    const slide = this.slides[shape.slideIndex - 1]!;
+    const v = nsView(this.pkg.getXml(slide.partName));
+    const r = this.resolveShape(shapeId);
+    const fill = r.fill.value;
+    const line = r.outline.value;
+    const visible = fill?.type !== 'none' || (line !== undefined && line.fill.type !== 'none');
+    const spPr = el && v.child(el, NS.P, 'spPr');
+    const kids = spPr ? v.children(spPr) : [];
+    const geometry = visible
+      ? kids
+          .filter((c) => v.is(c, NS.A, 'prstGeom') || v.is(c, NS.A, 'custGeom'))
+          .map((c) => serializeElement(c))
+      : [];
+    const effects = kids
+      .filter(
+        (c) =>
+          (v.is(c, NS.A, 'effectLst') && v.children(c).length > 0) ||
+          v.is(c, NS.A, 'effectDag') ||
+          v.is(c, NS.A, 'scene3d') ||
+          v.is(c, NS.A, 'sp3d'),
+      )
+      .map((c) => serializeElement(c));
+    const style = el && v.child(el, NS.P, 'style');
+    const effectRef = style && v.child(style, NS.A, 'effectRef');
+    const ref = effectRef ? (v.attr(effectRef, 'idx') ?? '0') : '0';
+    return JSON.stringify([
+      fill ?? null,
+      line ?? null,
+      geometry,
+      effects,
+      ref === '0' ? null : ref,
+    ]);
   }
 
   /** Resolved paragraph properties (cached, frozen). */

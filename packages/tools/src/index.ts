@@ -156,3 +156,77 @@ export type {
   ProStep,
   ProStepReport,
 } from './fixers/make-professional.js';
+export {
+  analyseSlideSize,
+  aspectOf,
+  convertSlideSize,
+  planSlideSize,
+  SLIDE_SIZES,
+} from './fixers/slide-size.js';
+export type {
+  SizeMove,
+  SlideAspect,
+  SlideSizeAnalysis,
+  SlideSizeOptions,
+} from './fixers/slide-size.js';
+export {
+  analyseCanvaExport,
+  fixCanvaExport,
+  LEFT_EDGE_TOLERANCE,
+  splitStyledName,
+  TILE_TOLERANCE,
+} from './fixers/canva.js';
+export type {
+  CanvaAnalysis,
+  CanvaOptions,
+  CanvaResult,
+  FontNameFix,
+  MergeChain,
+  TitleCandidate,
+} from './fixers/canva.js';
+export {
+  A11Y_RULES,
+  checkAccessibility,
+  MIN_TEXT_PT,
+  SCRIPT_LANG,
+} from './checks/accessibility.js';
+export type {
+  A11yIssue,
+  A11yRule,
+  A11yRuleInfo,
+  AccessibilityOptions,
+  AccessibilityResult,
+} from './checks/accessibility.js';
+export {
+  BRAND_RULES,
+  brandKitFromDeck,
+  checkBrand,
+  DEFAULT_BRAND_TOLERANCE,
+  imageHash,
+  parseBrandKit,
+} from './checks/brand.js';
+export type {
+  BrandDeviation,
+  BrandKit,
+  BrandOptions,
+  BrandResult,
+  BrandRule,
+} from './checks/brand.js';
+export {
+  applySpellingFix,
+  checkSpelling,
+  MAX_SPELLING_ITEMS,
+  rankSuggestions,
+  SPELL_RULES,
+  spellingVariants,
+} from './checks/spelling.js';
+export type {
+  EnglishVariant,
+  SpellFix,
+  SpellingOptions,
+  SpellingResult,
+  SpellItem,
+  Speller,
+  SpellRule,
+  SpellSuggestion,
+} from './checks/spelling.js';

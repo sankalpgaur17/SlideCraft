@@ -1,4 +1,11 @@
 import type {
+  A11yIssue,
+  BrandKit,
+  BrandResult,
+  EnglishVariant,
+  SpellFix,
+  SpellingResult,
+  SlideAspect,
   FindMatch,
   FindQuery,
   FixReport,
@@ -101,6 +108,16 @@ export interface FooterChoices {
   skipTitleSlides: boolean;
 }
 
+export interface SlideSizeChoices {
+  to: SlideAspect;
+}
+
+export interface CanvaChoices {
+  fontNames: boolean;
+  mergeLines: boolean;
+  titles: boolean;
+}
+
 export interface ProChoices {
   steps: Record<ProStep, boolean>;
   /** Heading/body fonts; empty strings use the suggestion. */
@@ -108,8 +125,19 @@ export interface ProChoices {
   body: string;
 }
 
+export interface A11yChoices {
+  fixLanguage: boolean;
+  fixTableHeaders: boolean;
+}
+
+export interface SpellingChoices {
+  variant: EnglishVariant;
+  /** Check spelling with a dictionary (loaded from the site); off: consistency only. */
+  dictionary: boolean;
+}
+
 /** Extra facts the options of some tools show. */
-export type InspectExtra = 'fonts' | 'footer';
+export type InspectExtra = 'fonts' | 'footer' | 'slideSize';
 
 export type ToolJob =
   | { tool: 'inspect'; file: InFile; extras?: InspectExtra[] }
@@ -118,7 +146,13 @@ export type ToolJob =
   | { tool: 'alignment'; file: InFile; options: AlignmentChoices }
   | { tool: 'stretched'; file: InFile; options: StretchChoices }
   | { tool: 'footer'; file: InFile; options: FooterChoices }
+  | { tool: 'slideSize'; file: InFile; options: SlideSizeChoices }
+  | { tool: 'canva'; file: InFile; options: CanvaChoices }
   | { tool: 'pro'; file: InFile; options: ProChoices }
+  | { tool: 'a11y'; file: InFile; options: A11yChoices }
+  | { tool: 'brand'; file: InFile; kit: BrandKit | null; reference?: InFile }
+  | { tool: 'spelling'; file: InFile; options: SpellingChoices }
+  | { tool: 'spellFix'; file: InFile; fix: SpellFix; replacement: string }
   | { tool: 'clean'; file: InFile; options: CleanChoices }
   | { tool: 'split'; file: InFile; mode: SplitMode }
   | { tool: 'extract'; file: InFile; options: ExtractChoices }
@@ -140,6 +174,8 @@ export interface DeckInfo {
   fonts?: { suggested: FontChoice; options: string[] };
   /** With the `footer` extra: slides showing each element, and the first footer text. */
   footer?: { slideNumber: number; footer: number; date: number; footerText: string | null };
+  /** With the `slideSize` extra: the slide size (EMU) and its shape. */
+  slideSize?: { cx: number; cy: number; aspect: SlideAspect | 'other' };
 }
 
 export interface PdfSummary {
@@ -149,14 +185,36 @@ export interface PdfSummary {
   ppi: number;
 }
 
+export type FixerName =
+  'fontSizes' | 'colours' | 'alignment' | 'stretched' | 'footer' | 'slideSize' | 'canva';
+
 export type Summary =
   | { tool: 'inspect'; info: DeckInfo }
   | {
       tool: 'fix';
-      fixer: 'fontSizes' | 'colours' | 'alignment' | 'stretched' | 'footer';
+      fixer: FixerName;
       report: FixReport;
+      /** Fix Canva/Google exports: fonts outside the theme (handed to Fix fonts). */
+      offThemeFonts?: string[];
     }
   | { tool: 'pro'; report: MakeProfessionalReport }
+  | { tool: 'a11y'; report: FixReport; issues: A11yIssue[] }
+  | {
+      tool: 'brand';
+      result: BrandResult;
+      /** The rules used (read from the reference deck, or the kit given). */
+      kit: BrandKit;
+      from: 'reference' | 'kit';
+    }
+  | {
+      tool: 'spelling';
+      result: SpellingResult;
+      /** Dictionary file used (en-IN uses the British one), or null. */
+      dictionary: 'en-US' | 'en-GB' | null;
+      /** Why no dictionary was used although one was asked for. */
+      dictionaryNote?: string;
+    }
+  | { tool: 'spellFix'; report: FixReport; replaced: number }
   | { tool: 'clean'; report: CleanReport }
   | { tool: 'split'; slideCount: number; parts: SplitPart[] }
   | { tool: 'extract'; report: ExtractReport }

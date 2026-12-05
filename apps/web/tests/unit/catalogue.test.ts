@@ -8,7 +8,7 @@ import {
   softwareAppJsonLd,
 } from '@/lib/seo';
 import type { ToolPageContent } from '@/components/ToolPage';
-import { FIX_PAGES, TOOL_PAGES } from '@/lib/tool-pages';
+import { CHECK_PAGES, FIX_PAGES, TOOL_PAGES } from '@/lib/tool-pages';
 import { CATEGORIES, LIVE_TOOLS, TOOLS, TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
 
 describe('tool catalogue', () => {
@@ -67,7 +67,12 @@ describe('tool catalogue', () => {
       'stretched-images',
       'slide-numbers-and-footer',
       'find-and-replace',
+      '4-3-to-16-9',
+      'fix-canva-google-exports',
       'quality-scan',
+      'accessibility',
+      'spelling-and-consistency',
+      'brand-compliance',
       'compress',
       'merge',
       'split',
@@ -79,7 +84,7 @@ describe('tool catalogue', () => {
   });
 
   it('has a page with copy for every live file tool', () => {
-    const pages: Record<string, ToolPageContent> = { ...TOOL_PAGES, ...FIX_PAGES };
+    const pages: Record<string, ToolPageContent> = { ...TOOL_PAGES, ...FIX_PAGES, ...CHECK_PAGES };
     for (const t of LIVE_TOOLS.filter((x) => x.slug !== 'fix-fonts')) {
       const c = pages[t.slug]!;
       expect(c.path).toBe(toolHref(t));

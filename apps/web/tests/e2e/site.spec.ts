@@ -14,9 +14,9 @@ test.describe('site', () => {
     await expect(page.getByRole('button', { name: 'Choose PowerPoint file' })).toBeVisible();
     const list = page.getByTestId('tool-list');
     await expect(list.getByRole('listitem')).toHaveCount(29);
-    await expect(list.getByText('Soon', { exact: true })).toHaveCount(14);
-    await expect(list.getByRole('link')).toHaveCount(15);
-    await expect(page.getByText('15 tools are live and free.')).toBeVisible();
+    await expect(list.getByText('Soon', { exact: true })).toHaveCount(9);
+    await expect(list.getByRole('link')).toHaveCount(20);
+    await expect(page.getByText('20 tools are live and free.')).toBeVisible();
     // secondary link to Fix fonts under the drop zone
     await expect(page.getByRole('main').getByRole('link', { name: 'Fix fonts' })).toHaveCount(2);
     await list.getByRole('link', { name: 'Fix fonts' }).click();

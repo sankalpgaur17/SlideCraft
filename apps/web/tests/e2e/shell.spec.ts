@@ -19,7 +19,12 @@ const LIVE = [
   'Stretched images',
   'Slide numbers & footer',
   'Find & replace',
+  '4:3 → 16:9',
+  'Fix Canva/Google exports',
   'Quality scan',
+  'Accessibility',
+  'Spelling & consistency',
+  'Brand compliance',
   'Compress',
   'Merge',
   'Split',
@@ -55,7 +60,7 @@ test.describe('app shell', () => {
     await expect(nav.locator('[aria-current]')).toHaveCount(1);
     // the live tools are links; tools that are not built yet are plain text
     await expect(nav.getByRole('link')).toHaveText(LIVE);
-    await expect(nav.getByText('Soon', { exact: true })).toHaveCount(14);
+    await expect(nav.getByText('Soon', { exact: true })).toHaveCount(9);
     await expect(nav.getByText('Translate')).toBeVisible();
     await nav.getByRole('link', { name: 'Merge' }).click();
     await expect(page).toHaveURL(/\/tools\/merge$/);

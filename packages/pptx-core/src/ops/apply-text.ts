@@ -385,3 +385,83 @@ export function applyAltText(deck: Deck, op: Extract<Operation, { op: 'setAltTex
 }
 
 export { slideOf, lookup };
+
+function textRun(deck: Deck, id: string) {
+  const at = runAt(deck, id);
+  if (at.run.kind === 'break') fail(ErrorCode.OP_INVALID, `Run ${id} is a line break`, { id });
+  return at;
+}
+
+export function applyLang(deck: Deck, op: Extract<Operation, { op: 'setLang' }>): Applied {
+  const { part, doc, ns, r, slideIndex } = textRun(deck, op.runId);
+  const from = deck.resolveRun(op.runId).lang.value;
+  const before = cloneElement(r);
+  const rec = new Rec();
+  rec.attr(ensureRPr(rec, ns, r), 'lang', op.lang);
+  return {
+    part,
+    doc,
+    el: r,
+    before,
+    summary: `Slide ${slideIndex} run ${op.runId}: language ${from ?? 'not set'} → ${op.lang}`,
+    undo: rec.done(),
+  };
+}
+
+export function applyRunStyle(deck: Deck, op: Extract<Operation, { op: 'setRunStyle' }>): Applied {
+  const { part, doc, ns, r, slideIndex } = textRun(deck, op.runId);
+  const before = cloneElement(r);
+  const rec = new Rec();
+  const rPr = ensureRPr(rec, ns, r);
+  const said: string[] = [];
+  if (op.bold !== undefined) {
+    rec.attr(rPr, 'b', op.bold ? '1' : '0');
+    said.push(op.bold ? 'bold' : 'not bold');
+  }
+  if (op.italic !== undefined) {
+    rec.attr(rPr, 'i', op.italic ? '1' : '0');
+    said.push(op.italic ? 'italic' : 'not italic');
+  }
+  return {
+    part,
+    doc,
+    el: r,
+    before,
+    summary: `Slide ${slideIndex} run ${op.runId}: ${said.join(', ')}`,
+    undo: rec.done(),
+  };
+}
+
+/** `a:tbl` of a table graphic frame. */
+export function tableElementOf(ns: NsView, frame: XmlElement): XmlElement | undefined {
+  const graphic = ns.child(frame, NS.A, 'graphic');
+  const data = graphic && ns.child(graphic, NS.A, 'graphicData');
+  return data && ns.child(data, NS.A, 'tbl');
+}
+
+export function applyTableHeader(
+  deck: Deck,
+  op: Extract<Operation, { op: 'setTableHeader' }>,
+): Applied {
+  const shape = lookup(() => deck.getShape(op.id), op.id, 'shape');
+  const { part, doc, ns, slideIndex } = slideOf(deck, op.id);
+  const tbl = shape.kind === 'table' ? tableElementOf(ns, elementOf.get(shape)!) : undefined;
+  if (!tbl) return fail(ErrorCode.OP_INVALID, `Shape ${op.id} is not a table`, { id: op.id });
+  const rec = new Rec();
+  let tblPr = ns.child(tbl, NS.A, 'tblPr');
+  if (!tblPr) {
+    tblPr = aEl(ns, tbl, 'tblPr');
+    rec.insert(tbl, tblPr, 0);
+  }
+  const before = cloneElement(tblPr);
+  rec.attr(tblPr, 'firstRow', op.firstRow ? '1' : undefined);
+  return {
+    part,
+    doc,
+    el: tblPr,
+    before,
+    summary: `Slide ${slideIndex} table ${op.id}: header row ${op.firstRow ? 'on' : 'off'}`,
+    undo: rec.done(),
+    targets: [op.id],
+  };
+}

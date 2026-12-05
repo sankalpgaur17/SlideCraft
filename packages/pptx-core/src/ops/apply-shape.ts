@@ -342,15 +342,45 @@ export function applyShapeBounds(
 
 const CROP_KEYS = ['l', 't', 'r', 'b'] as const;
 
+/** Sets (or with `null` removes) the `a:srcRect` crop of a blip fill (recorded). */
+export function writeCrop(rec: Rec, ns: NsView, bf: XmlElement, rect: SrcRect | null): void {
+  const existing = ns.child(bf, NS.A, 'srcRect');
+  if (rect === null) {
+    if (existing) rec.remove(bf, existing);
+    return;
+  }
+  let target = existing;
+  if (!target) {
+    target = named(qname(ns, bf, NS.A, 'srcRect', 'a'));
+    const blip = ns.child(bf, NS.A, 'blip');
+    rec.insert(bf, target, blip ? bf.children.indexOf(blip) + 1 : 0);
+  }
+  for (const k of CROP_KEYS) rec.attr(target, k, rect[k] === 0 ? undefined : String(rect[k]));
+}
+
+/** The blip fill of a picture (`p:blipFill`) or of a shape's own picture fill (`p:spPr/a:blipFill`). */
+export function blipFillOf(ns: NsView, el: XmlElement): XmlElement | undefined {
+  const own = ns.child(el, NS.P, 'blipFill');
+  if (own) return own;
+  const spPr = ns.child(el, NS.P, 'spPr');
+  return spPr && ns.child(spPr, NS.A, 'blipFill');
+}
+
 export function applyPictureFit(
   deck: Deck,
   op: Extract<Operation, { op: 'setPictureFit' }>,
 ): Applied {
   const at = shapeAt(deck, op.id);
-  if (at.shape.kind !== 'picture')
-    fail(ErrorCode.OP_INVALID, `Shape ${op.id} is a ${at.shape.kind}, not a picture`, {
-      id: op.id,
-    });
+  const bf =
+    at.shape.kind === 'picture' || at.shape.kind === 'shape'
+      ? blipFillOf(at.ns, at.sEl)
+      : undefined;
+  if (at.shape.kind !== 'picture' && !(at.shape.kind === 'shape' && bf))
+    fail(
+      ErrorCode.OP_INVALID,
+      `Shape ${op.id} is a ${at.shape.kind}, not a picture or a shape filled with one`,
+      { id: op.id },
+    );
   const before = cloneElement(at.sEl);
   const rec = new Rec();
   const notes: string[] = [];
@@ -358,31 +388,17 @@ export function applyPictureFit(
   const { from, to } = moveShape(deck, rec, at, op.bounds, notes, touched);
   let crop = '';
   if (op.srcRect !== undefined) {
-    const { ns, sEl } = at;
-    const bf = ns.child(sEl, NS.P, 'blipFill');
     if (!bf) fail(ErrorCode.OP_INVALID, `Picture ${op.id} has no image fill`, { id: op.id });
-    const existing = ns.child(bf!, NS.A, 'srcRect');
-    if (op.srcRect === null) {
-      if (existing) rec.remove(bf!, existing);
-      crop = '; crop removed';
-    } else {
-      const rect: SrcRect = op.srcRect;
-      let target = existing;
-      if (!target) {
-        target = named(qname(ns, bf!, NS.A, 'srcRect', 'a'));
-        const blip = ns.child(bf!, NS.A, 'blip');
-        rec.insert(bf!, target, blip ? bf!.children.indexOf(blip) + 1 : 0);
-      }
-      for (const k of CROP_KEYS) rec.attr(target, k, rect[k] === 0 ? undefined : String(rect[k]));
-      crop = `; crop l=${rect.l} t=${rect.t} r=${rect.r} b=${rect.b}`;
-    }
+    writeCrop(rec, at.ns, bf!, op.srcRect);
+    const rect = op.srcRect;
+    crop = rect ? `; crop l=${rect.l} t=${rect.t} r=${rect.r} b=${rect.b}` : '; crop removed';
   }
   return {
     part: at.part,
     doc: at.doc,
     el: at.sEl,
     before,
-    summary: `Slide ${at.slideIndex} picture ${op.id}: ${fmtB(from)} → ${fmtB(to)}${crop}`,
+    summary: `Slide ${at.slideIndex} ${at.shape.kind === 'picture' ? 'picture' : 'shape'} ${op.id}: ${fmtB(from)} → ${fmtB(to)}${crop}`,
     undo: rec.done(),
     targets: touched,
     notes,

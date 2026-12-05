@@ -22,9 +22,13 @@ import {
 import type { Applied, UndoStep } from './kit.js';
 import { applyFooterElements } from './apply-footer.js';
 import { applyColour, applyDeleteShape, applyPictureFit, applyShapeBounds } from './apply-shape.js';
+import { applyMergeTextBoxes, applySetPlaceholder, applySlideSize } from './apply-layout.js';
 import {
   applyAltText,
   applyFontSize,
+  applyLang,
+  applyRunStyle,
+  applyTableHeader,
   applyReplaceInParagraph,
   applyReplaceInPartParagraph,
   applyReplaceText,
@@ -247,6 +251,18 @@ function dispatch(deck: Deck, op: Operation): Applied[] {
       return [applyDeleteShape(deck, op)];
     case 'setFooterElements':
       return applyFooterElements(deck, op);
+    case 'setSlideSize':
+      return applySlideSize(deck, op);
+    case 'setPlaceholder':
+      return [applySetPlaceholder(deck, op)];
+    case 'mergeTextBoxes':
+      return [applyMergeTextBoxes(deck, op)];
+    case 'setLang':
+      return [applyLang(deck, op)];
+    case 'setRunStyle':
+      return [applyRunStyle(deck, op)];
+    case 'setTableHeader':
+      return [applyTableHeader(deck, op)];
   }
 }
 

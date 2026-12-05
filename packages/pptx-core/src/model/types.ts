@@ -242,6 +242,12 @@ export interface ResolvedRun {
   readonly lang: Resolved<string>;
   /** Hyperlink target (External targets verbatim, internal ones as part names). */
   readonly hyperlink: string | null;
+  /** Character spacing in points (`spc`; negative condenses). */
+  readonly charSpacing: Resolved<number>;
+  /** Kerning threshold in points (`kern`; 0: off). */
+  readonly kern: Resolved<number>;
+  /** Outline and effects on the text (`a:ln`, `a:effectLst`, `a:effectDag`, serialised), or null. */
+  readonly textEffects: Resolved<string | null>;
 }
 
 export type Spacing = { unit: 'pct' | 'pt'; value: number };
@@ -297,7 +303,14 @@ export type Fill =
       stops: readonly { pos: number; colour: ResolvedColour }[];
       angle: number | null;
     }
-  | { type: 'picture'; relId: string | null }
+  | {
+      type: 'picture';
+      relId: string | null;
+      /** `stretch` fills the box (a crop keeps it undistorted), `tile` repeats it. */
+      mode: 'stretch' | 'tile' | 'none';
+      /** `a:srcRect` in 1/1000 % (zeros when uncropped). */
+      crop: { l: number; t: number; r: number; b: number };
+    }
   | { type: 'pattern'; preset: string; fg: ResolvedColour | null; bg: ResolvedColour | null }
   | { type: 'group' };
 

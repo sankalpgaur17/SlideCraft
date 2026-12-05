@@ -110,6 +110,7 @@ export type Operation =
       cy?: number;
     }
   | {
+      /** Moves a picture, or a shape filled with a picture of its own, and sets its crop. */
       op: 'setPictureFit';
       id: string;
       /** Slide coordinates in EMU. */
@@ -157,7 +158,57 @@ export type Operation =
       date?: boolean;
       /** Do not add elements to title slides (removals still apply). Default false. */
       skipTitleSlides?: boolean;
+    }
+  | {
+      /**
+       * Changes the slide size (`p:sldSz`) and rescales every slide layout and master to it:
+       * placeholders stretch to the new proportions, full-width (or full-height) bars stretch
+       * along that axis, everything else keeps its size and is re-centred (see `resizedBounds`).
+       * Stretched picture fills of layout and master shapes, and background pictures of slides,
+       * layouts and masters, are cropped evenly so they keep their proportions (`cropForAspect`;
+       * tiled fills and theme backgrounds are left as they are).
+       * Shapes on slides are not moved; tools move them with `setShapeBounds`/`setPictureFit`.
+       */
+      op: 'setSlideSize';
+      /** EMU, 1 in to 56 in. */
+      cx: number;
+      cy: number;
+    }
+  | {
+      /**
+       * Turns a text box (non-placeholder `p:sp` on a slide) into a placeholder of its slide's
+       * layout, keeping its own position and its text-box insets, anchoring and autofit.
+       */
+      op: 'setPlaceholder';
+      id: string;
+      type: PlaceholderBinding;
+    }
+  | {
+      /**
+       * Appends the paragraphs of the other text boxes to the first, in order, removes the
+       * others and gives the first box the union of their bounds.
+       */
+      op: 'mergeTextBoxes';
+      /** Shape ids on one slide; the first one is kept. */
+      ids: string[];
+    }
+  | { op: 'setLang'; runId: string; /** BCP 47 tag, e.g. `en-US`. */ lang: string }
+  | {
+      op: 'setRunStyle';
+      runId: string;
+      /** Omitted values stay. */
+      bold?: boolean;
+      italic?: boolean;
+    }
+  | {
+      /** Sets or clears the table's header-row flag (`a:tblPr@firstRow`). */
+      op: 'setTableHeader';
+      id: string;
+      firstRow: boolean;
     };
+
+/** Placeholder types `setPlaceholder` can bind a text box to. */
+export type PlaceholderBinding = 'title' | 'ctrTitle' | 'subTitle' | 'body';
 
 /** One applied operation, as returned by `EditSession.apply`. */
 export interface ChangeRecord {

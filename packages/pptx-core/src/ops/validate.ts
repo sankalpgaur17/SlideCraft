@@ -234,6 +234,27 @@ const slideList: Check = (v, path, errs, deck) => {
   });
 };
 
+/** Slide sizes PowerPoint accepts: 1 in to 56 in. */
+const SLIDE_EXTENT = integer(914400, 51206400);
+
+const LANG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/;
+const lang: Check = (v, path, errs) => {
+  if (typeof v !== 'string' || v.length > 35 || !LANG.test(v))
+    errs.push({ path, message: 'must be a language tag such as en-US' });
+};
+
+const MAX_MERGE = 200;
+const shapeIds: Check = (v, path, errs) => {
+  if (!Array.isArray(v) || v.length < 2 || v.length > MAX_MERGE) {
+    errs.push({ path, message: `must be an array of 2 to ${MAX_MERGE} shape ids` });
+    return;
+  }
+  v.forEach((id, i) => nonEmpty(id, `${path}[${i}]`, errs));
+  if (new Set(v).size !== v.length) errs.push({ path, message: 'must not repeat a shape id' });
+};
+
+export const PLACEHOLDER_BINDINGS = ['title', 'ctrTitle', 'subTitle', 'body'];
+
 const SPECS: Record<Operation['op'], Record<string, Check>> = {
   setFontRef: { op: () => {}, target, slot: oneOf(SLOTS), typeface },
   setThemeFont: {
@@ -310,6 +331,12 @@ const SPECS: Record<Operation['op'], Record<string, Check>> = {
     date: opt(bool),
     skipTitleSlides: opt(bool),
   },
+  setSlideSize: { op: () => {}, cx: SLIDE_EXTENT, cy: SLIDE_EXTENT },
+  setPlaceholder: { op: () => {}, id: nonEmpty, type: oneOf(PLACEHOLDER_BINDINGS) },
+  mergeTextBoxes: { op: () => {}, ids: shapeIds },
+  setLang: { op: () => {}, runId: nonEmpty, lang },
+  setRunStyle: { op: () => {}, runId: nonEmpty, bold: opt(bool), italic: opt(bool) },
+  setTableHeader: { op: () => {}, id: nonEmpty, firstRow: bool },
 };
 
 /** Cross-field rules checked once every field is valid. */
@@ -327,6 +354,8 @@ function crossCheck(op: Operation, errs: OpError[]): void {
     op.date === undefined
   )
     errs.push({ path: '', message: 'must set at least one of slideNumber, footerText, date' });
+  if (op.op === 'setRunStyle' && op.bold === undefined && op.italic === undefined)
+    errs.push({ path: '', message: 'must set at least one of bold, italic' });
   if (op.op === 'setFontSize' && Math.round(op.size * 100) < 100)
     errs.push({ path: 'size', message: 'must be at least 1 point' });
 }

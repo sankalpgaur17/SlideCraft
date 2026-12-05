@@ -13,6 +13,8 @@ const deps: EngineDeps = {
   codec: createBrowserCodec,
   // pdf.js is loaded only when a PDF is converted
   renderPdf: async (...args) => (await import('./pdf-render')).renderPdf(...args),
+  // the dictionary (about 0.5 MB) is loaded only when spelling is checked
+  speller: async (dictionary) => (await import('../check-tools/speller')).loadSpeller(dictionary),
 };
 
 scope.onmessage = (e) => {

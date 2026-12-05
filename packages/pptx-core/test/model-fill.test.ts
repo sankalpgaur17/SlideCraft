@@ -62,11 +62,27 @@ describe('fill', () => {
     const f = (x: string) => deckOf(shape(x)).resolveShape('s1-5').fill.value;
     expect(f('<a:noFill/>')).toEqual({ type: 'none' });
     expect(f('<a:grpFill/>')).toEqual({ type: 'group' });
+    const none = { l: 0, t: 0, r: 0, b: 0 };
     expect(f('<a:blipFill><a:blip r:embed="rId9"/></a:blipFill>')).toEqual({
       type: 'picture',
       relId: 'rId9',
+      mode: 'none',
+      crop: none,
     });
-    expect(f('<a:blipFill><a:blip/></a:blipFill>')).toEqual({ type: 'picture', relId: null });
+    expect(f('<a:blipFill><a:blip/><a:tile/></a:blipFill>')).toEqual({
+      type: 'picture',
+      relId: null,
+      mode: 'tile',
+      crop: none,
+    });
+    expect(
+      f('<a:blipFill><a:blip/><a:srcRect t="5000" b="-200"/><a:stretch/></a:blipFill>'),
+    ).toEqual({
+      type: 'picture',
+      relId: null,
+      mode: 'stretch',
+      crop: { ...none, t: 5000, b: -200 },
+    });
     expect(
       f(
         '<a:pattFill prst="pct5"><a:fgClr><a:srgbClr val="112233"/></a:fgClr><a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr></a:pattFill>',
