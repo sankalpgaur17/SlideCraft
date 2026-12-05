@@ -57,7 +57,7 @@ export type {
   SrcRect,
   ThemeColourName,
 } from './ops/types.js';
-export { FULL_EXTENT, resizedBounds } from './ops/apply-layout.js';
+export { FULL_EXTENT, mergeTextBoxesProblem, resizedBounds } from './ops/apply-layout.js';
 export type { ResizeHow } from './ops/apply-layout.js';
 export { validateOperation } from './ops/validate.js';
 export type { OpError, ValidationResult } from './ops/validate.js';

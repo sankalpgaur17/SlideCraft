@@ -28,7 +28,7 @@ import type { PictureInfo } from './picture-info.js';
 import { masterBodySizeOf, styledTextOf, themeFontsOf } from './text-info.js';
 import type { StyledTextReason, ThemeFontScheme } from './text-info.js';
 import type { FontSlot, FontTarget } from '../ops/types.js';
-import { resolveParagraphProps, resolveRunProps } from './text.js';
+import { chainSize, resolveParagraphProps, resolveRunProps } from './text.js';
 import type {
   ColourMap,
   DeckWarning,
@@ -243,6 +243,20 @@ export class Deck {
   }
 
   /**
+   * Size (pt) of a paragraph's end mark (`a:endParaRPr`, else its style chain): the height of
+   * an empty paragraph.
+   */
+  endParagraphSize(paragraphId: string): Resolved<number> {
+    const para = this.getParagraph(paragraphId);
+    const ctx = this.paragraphCtx(para);
+    const end = ctx.ns.child(elementOf.get(para)!, NS.A, 'endParaRPr');
+    return chainSize([
+      { source: 'run', part: ctx.slide.partName, ns: ctx.ns, rPr: end },
+      ...ctx.levels.slice(1),
+    ]);
+  }
+
+  /**
    * The style level (or run) that defines the typeface of a run slot, or null when the font
    * comes only from the theme (or is unknown behind a missing table style).
    */
@@ -367,6 +381,20 @@ export class Deck {
     return themeFontsOf(this, masterPart);
   }
 
+  /** Typefaces of the fonts embedded in the file (`p:embeddedFontLst`), in file order. */
+  embeddedFonts(): string[] {
+    const doc = this.pkg.getXml(this.pkg.mainPart);
+    const v = nsView(doc);
+    const lst = v.child(doc.root, NS.P, 'embeddedFontLst');
+    const out: string[] = [];
+    for (const e of lst ? v.children(lst, NS.P, 'embeddedFont') : []) {
+      const f = v.child(e, NS.P, 'font');
+      const face = f && v.attr(f, 'typeface');
+      if (face) out.push(face);
+    }
+    return out;
+  }
+
   /** Points of the master's body text level 1 (`p:txStyles/p:bodyStyle`), when defined. */
   masterBodySize(masterPart: string): number | undefined {
     return masterBodySizeOf(this, masterPart);
@@ -397,6 +425,49 @@ export class Deck {
         return c ? serializeElement(c) : '';
       })
       .join('');
+  }
+
+  /**
+   * How a slide shape itself is drawn apart from its position and text: its resolved fill and
+   * outline, its geometry when either is visible, and its effects (`a:effectLst`, 3-D, the
+   * style's effect reference). Two shapes with the same key look alike at the same size; a
+   * shape without fill, outline or effects has the same key whatever its geometry.
+   */
+  shapeStyleKey(shapeId: string): string {
+    const shape = this.getShape(shapeId);
+    const el = elementOf.get(shape);
+    const slide = this.slides[shape.slideIndex - 1]!;
+    const v = nsView(this.pkg.getXml(slide.partName));
+    const r = this.resolveShape(shapeId);
+    const fill = r.fill.value;
+    const line = r.outline.value;
+    const visible = fill?.type !== 'none' || (line !== undefined && line.fill.type !== 'none');
+    const spPr = el && v.child(el, NS.P, 'spPr');
+    const kids = spPr ? v.children(spPr) : [];
+    const geometry = visible
+      ? kids
+          .filter((c) => v.is(c, NS.A, 'prstGeom') || v.is(c, NS.A, 'custGeom'))
+          .map((c) => serializeElement(c))
+      : [];
+    const effects = kids
+      .filter(
+        (c) =>
+          (v.is(c, NS.A, 'effectLst') && v.children(c).length > 0) ||
+          v.is(c, NS.A, 'effectDag') ||
+          v.is(c, NS.A, 'scene3d') ||
+          v.is(c, NS.A, 'sp3d'),
+      )
+      .map((c) => serializeElement(c));
+    const style = el && v.child(el, NS.P, 'style');
+    const effectRef = style && v.child(style, NS.A, 'effectRef');
+    const ref = effectRef ? (v.attr(effectRef, 'idx') ?? '0') : '0';
+    return JSON.stringify([
+      fill ?? null,
+      line ?? null,
+      geometry,
+      effects,
+      ref === '0' ? null : ref,
+    ]);
   }
 
   /** Resolved paragraph properties (cached, frozen). */

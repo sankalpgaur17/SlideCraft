@@ -1,3 +1,4 @@
+import { serializeElement } from '../xml/serialize.js';
 import type { XmlDocument, XmlElement } from '../xml/tree.js';
 import { isColourElement, resolveColour } from './colour.js';
 import { NS, nsView } from './ns.js';
@@ -297,7 +298,28 @@ export function resolveRunProps(input: RunInput, env: TextEnv): ResolvedRun {
     highlight: highlightOf(levels, env),
     lang,
     hyperlink: input.hyperlink,
+    charSpacing: first(levels, rPrOf, (ns, e) => num(ns, e, 'spc', 100), ok(0, 'builtInDefault')),
+    kern: first(levels, rPrOf, (ns, e) => num(ns, e, 'kern', 100), ok(0, 'builtInDefault')),
+    textEffects: textEffectsOf(levels),
   });
+}
+
+const TEXT_EFFECTS = new Set(['ln', 'effectLst', 'effectDag']);
+
+/** Outline and effects on the text (`a:ln`, `a:effectLst`, `a:effectDag`) of the first level with any. */
+function textEffectsOf(levels: readonly TextLevel[]): Resolved<string | null> {
+  for (const lv of levels) {
+    const kids = lv.rPr
+      ? lv.ns.children(lv.rPr, NS.A).filter((c) => TEXT_EFFECTS.has(lv.ns.local(c)))
+      : [];
+    if (kids.length) return ok(kids.map((c) => serializeElement(c)).join(''), lv.source, lv.part);
+  }
+  return ok(null, 'builtInDefault');
+}
+
+/** Size (pt) of a run level `rPr` (e.g. `a:endParaRPr`) on top of a paragraph's chain. */
+export function chainSize(levels: readonly TextLevel[]): Resolved<number> {
+  return first(levels, rPrOf, (ns, e) => num(ns, e, 'sz', 100), ok(18, 'builtInDefault'));
 }
 
 /** Hyperlinked runs without an explicit run colour take the theme hyperlink colour. */

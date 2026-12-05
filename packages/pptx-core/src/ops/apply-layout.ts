@@ -1,4 +1,4 @@
-import { ErrorCode } from '../errors.js';
+import { ErrorCode, PptxError } from '../errors.js';
 import type { Deck } from '../model/deck.js';
 import { readXfrm, xfrmElementOf } from '../model/geometry.js';
 import { NS, nsView } from '../model/ns.js';
@@ -124,7 +124,8 @@ export function applySlideSize(
       part,
       doc: pdoc,
       el: tree,
-      before: tree,
+      // a snapshot, so the change record never reads the edited tree as its "before"
+      before: cloneElement(tree),
       beforeXml: '',
       afterXml: '',
       summary: `${part}: ${moved} shape${moved === 1 ? '' : 's'} fitted to the new slide size`,
@@ -211,7 +212,8 @@ function colourEl(ns: NsView, at: XmlElement, c: ResolvedColour): XmlElement | n
 
 /**
  * Writes the paragraph and run properties a text box inherits (alignment, margins, spacing,
- * no bullet; size, bold, italic, underline, strike, caps, baseline, language, colour, fonts)
+ * no bullet; size, bold, italic, underline, strike, caps, baseline, language, character
+ * spacing, kerning, colour, fonts; the end mark's size)
  * onto its paragraphs and runs, so binding it to a placeholder does not change its look.
  */
 function pinLook(deck: Deck, rec: Rec, ns: NsView, shape: Shape): void {
@@ -246,6 +248,14 @@ function pinLook(deck: Deck, rec: Rec, ns: NsView, shape: Shape): void {
     const hasBullet = ns.children(at).some((c) => ns.uri(c) === NS.A && BULLETS.has(ns.local(c)));
     if (inherited(rp.bullet, 'paragraph') && rp.bullet.value.type === 'none' && !hasBullet)
       rec.insertOrdered(ns, at, aEl(ns, at, 'buNone'), PPR_ORDER);
+    // the end mark sets the height of an empty paragraph (and can raise the last line)
+    const endSize = deck.endParagraphSize(para.id);
+    const end = ns.child(p, NS.A, 'endParaRPr');
+    if (inherited(endSize, 'run')) {
+      const sz = String(Math.round(endSize.value * 100));
+      if (end) rec.attr(end, 'sz', sz);
+      else rec.insert(p, aEl(ns, p, 'endParaRPr', [['sz', sz]]));
+    }
     for (const run of para.runs) {
       if (run.kind === 'break') continue;
       const rr = deck.resolveRun(run.id);
@@ -265,6 +275,9 @@ function pinLook(deck: Deck, rec: Rec, ns: NsView, shape: Shape): void {
       if (inherited(rr.baseline, 'run'))
         rec.attr(e, 'baseline', String(Math.round(rr.baseline.value * 100000)));
       if (inherited(rr.lang, 'run')) rec.attr(e, 'lang', rr.lang.value);
+      if (inherited(rr.charSpacing, 'run'))
+        rec.attr(e, 'spc', String(Math.round(rr.charSpacing.value * 100)));
+      if (inherited(rr.kern, 'run')) rec.attr(e, 'kern', String(Math.round(rr.kern.value * 100)));
       const hasFill = ns.children(e).some((c) => ns.uri(c) === NS.A && FILLS.has(ns.local(c)));
       if (inherited(rr.colour, 'run') && !hasFill) {
         const c = colourEl(ns, e, rr.colour.value);
@@ -357,30 +370,66 @@ function animatedIds(ns: NsView, root: XmlElement): Set<string> {
   return out;
 }
 
-export function applyMergeTextBoxes(
-  deck: Deck,
-  op: Extract<Operation, { op: 'mergeTextBoxes' }>,
-): Applied {
-  const boxes = op.ids.map((id) => textBox(deck, id));
+/**
+ * Why `mergeTextBoxes` would refuse these boxes (or would lose something), or null when they
+ * can be merged: they must be plain text boxes on one slide with a position of their own, not
+ * rotated, not animated, drawn alike (same `p:spPr` apart from the position, same `p:style`:
+ * a fill or outline must not spread over the other lines or vanish), and the boxes that go
+ * must have no alt text and no click or hover action of their own.
+ */
+export function mergeTextBoxesProblem(deck: Deck, ids: readonly string[]): string | null {
+  try {
+    mergeBoxes(deck, ids);
+    return null;
+  } catch (e) {
+    if (e instanceof PptxError) return e.message;
+    throw e;
+  }
+}
+
+function mergeBoxes(deck: Deck, ids: readonly string[]) {
+  if (ids.length < 2) fail(ErrorCode.OP_INVALID, 'At least two text boxes are needed', { ids });
+  const boxes = ids.map((id) => textBox(deck, id));
   const first = boxes[0]!;
-  const { ns, doc, part, slideIndex } = first;
+  const { ns, doc, slideIndex } = first;
   if (boxes.some((b) => b.slideIndex !== slideIndex))
-    fail(ErrorCode.OP_INVALID, 'Text boxes to merge must be on one slide', { ids: op.ids });
+    fail(ErrorCode.OP_INVALID, 'Text boxes to merge must be on one slide', { ids });
   const animated = animatedIds(ns, doc.root);
+  const look = deck.shapeStyleKey(first.shape.id);
   const bounds: Bounds[] = [];
   for (const b of boxes) {
     const r = deck.resolveShape(b.shape.id);
+    const nv = ns.child(b.sEl, NS.P, 'nvSpPr');
+    const cNvPr = nv && ns.child(nv, NS.P, 'cNvPr');
+    const later = b !== first;
     const why =
       !r.bounds.value || !xfrmElementOf(ns, b.sEl)
         ? 'has no position of its own'
         : r.rotation.value !== 0
           ? 'is rotated'
-          : b !== first && animated.has(String(b.shape.nvId))
+          : animated.has(String(b.shape.nvId))
             ? 'is animated'
-            : null;
+            : deck.shapeStyleKey(b.shape.id) !== look
+              ? 'is drawn differently (fill, outline, effects or shape style)'
+              : later && b.shape.altText
+                ? 'has alt text of its own'
+                : later &&
+                    cNvPr &&
+                    (ns.child(cNvPr, NS.A, 'hlinkClick') || ns.child(cNvPr, NS.A, 'hlinkHover'))
+                  ? 'has a click or hover action of its own'
+                  : null;
     if (why) fail(ErrorCode.OP_INVALID, `Shape ${b.shape.id} ${why}`, { id: b.shape.id });
     bounds.push(r.bounds.value!);
   }
+  return { boxes, first, bounds };
+}
+
+export function applyMergeTextBoxes(
+  deck: Deck,
+  op: Extract<Operation, { op: 'mergeTextBoxes' }>,
+): Applied {
+  const { boxes, first, bounds } = mergeBoxes(deck, op.ids);
+  const { ns, doc, part, slideIndex } = first;
   const union = {
     x: Math.min(...bounds.map((b) => b.x)),
     y: Math.min(...bounds.map((b) => b.y)),

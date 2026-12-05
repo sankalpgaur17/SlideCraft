@@ -4,6 +4,7 @@ import {
   ErrorCode,
   FULL_EXTENT,
   loadDeck,
+  mergeTextBoxesProblem,
   openPackage,
   PptxError,
   resizedBounds,
@@ -258,6 +259,32 @@ describe('setPlaceholder', () => {
     expect(strict.differences.map((d) => d.detail)).toEqual(['placeholder null → "title:null"']);
   });
 
+  it('pins character spacing, kerning and the size of empty paragraphs', () => {
+    const layout = DEFAULT_LAYOUT.replace(
+      '<p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>',
+      '<p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle><a:lvl1pPr><a:defRPr spc="-100" kern="0"/></a:lvl1pPr></a:lstStyle>',
+    );
+    const input = titled(
+      textBox(4, 300000, 'Quarterly results').replace(
+        '</a:p></p:txBody>',
+        '</a:p><a:p></a:p><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody>',
+      ),
+      layout,
+    );
+    const before = reopen(input);
+    const look = (d: Deck) => [
+      d.resolveRun('s1-4/p0/r0').charSpacing.value,
+      d.resolveRun('s1-4/p0/r0').kern.value,
+      d.endParagraphSize('s1-4/p1').value,
+      d.endParagraphSize('s1-4/p2').value,
+    ];
+    expect(look(before)).toEqual([0, 12, 18, 18]);
+    const { deck } = roundTrip(input, [{ op: 'setPlaceholder', id: 's1-4', type: 'title' }]);
+    expect(look(deck)).toEqual([0, 12, 18, 18]);
+    expect(xmlOf(deck, SLIDE1)).toContain('<a:p><a:pPr');
+    expect(xmlOf(deck, SLIDE1)).toContain('<a:endParaRPr sz="1800"/></a:p>');
+  });
+
   it('copies the layout idx, keeps an autofit setting and inserts after a text warp', () => {
     const input = titled(
       textBox(4, 3000000, 'Body', {
@@ -417,10 +444,77 @@ describe('mergeTextBoxes', () => {
     tryOp(['s1-4', 's1-5'], /s1-5 is animated/);
     tryOp(['s1-4', 's1-7'], /is rotated/);
     tryOp(['s1-4', 's1-8'], /already a placeholder/);
-    // the kept box may be animated
-    const edit = beginEdit(deck);
-    edit.apply([{ op: 'mergeTextBoxes', ids: ['s1-5', 's1-4'] }]);
+    // the kept box may not be animated either: its effect would play for every line
+    tryOp(['s1-5', 's1-4'], /s1-5 is animated/);
+    expect(mergeTextBoxesProblem(deck, ['s1-5', 's1-4'])).toMatch(/s1-5 is animated/);
+    expect(mergeTextBoxesProblem(deck, ['s1-4', 's2-4'])).toMatch(/on one slide/);
     expect(xmlOf(deck, SLIDE1)).toContain('spid="5"');
+  });
+
+  const yellow = '<a:solidFill><a:srgbClr val="FFFF00"/></a:solidFill>';
+  const styled = (fill4: string, fill5: string, extra5 = '/>') =>
+    titled(
+      textBox(4, 1000000, 'A').replace('<a:noFill/>', fill4) +
+        textBox(5, 1400000, 'B')
+          .replace('<a:noFill/>', fill5)
+          .replace('name="TextBox 5"/>', `name="TextBox 5"${extra5}`),
+    );
+
+  it('refuses boxes drawn differently, and boxes that would lose alt text or a link', () => {
+    for (const [f4, f5] of [
+      ['<a:noFill/>', yellow],
+      [yellow, '<a:noFill/>'],
+      [
+        '<a:noFill/><a:ln w="12700"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>',
+        '<a:noFill/>',
+      ],
+    ]) {
+      const deck = reopen(styled(f4!, f5!));
+      expect(mergeTextBoxesProblem(deck, ['s1-4', 's1-5'])).toMatch(/drawn differently/);
+      expectCode(
+        () => beginEdit(deck).apply([{ op: 'mergeTextBoxes', ids: ['s1-4', 's1-5'] }]),
+        ErrorCode.OP_INVALID,
+        /drawn differently/,
+      );
+    }
+    // same fill on both, or none on either (with or without a geometry): fine
+    expect(mergeTextBoxesProblem(reopen(styled(yellow, yellow)), ['s1-4', 's1-5'])).toBeNull();
+    const bare = reopen(
+      titled(
+        textBox(4, 1000000, 'A') +
+          textBox(5, 1400000, 'B').replace('<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>', ''),
+      ),
+    );
+    expect(mergeTextBoxesProblem(bare, ['s1-4', 's1-5'])).toBeNull();
+    const alt = reopen(styled('<a:noFill/>', '<a:noFill/>', ' descr="Logo text"/>'));
+    expect(mergeTextBoxesProblem(alt, ['s1-4', 's1-5'])).toMatch(/s1-5 has alt text/);
+    const link = reopen(
+      styled(
+        '<a:noFill/>',
+        '<a:noFill/>',
+        '><a:hlinkClick r:id="" action="ppaction://hlinkshowjump?jump=nextslide"/></p:cNvPr>',
+      ),
+    );
+    expect(mergeTextBoxesProblem(link, ['s1-4', 's1-5'])).toMatch(/click or hover action/);
+  });
+
+  it('verifyEdit blocks a merge whose boxes were drawn differently', () => {
+    const plain = styled('<a:noFill/>', '<a:noFill/>');
+    const deck = reopen(plain);
+    const edit = beginEdit(deck);
+    edit.apply([{ op: 'mergeTextBoxes', ids: ['s1-4', 's1-5'] }]);
+    const out = edit.write();
+    const want: EditExpectations = {
+      allowedParts: slidesOnly,
+      expectedMerges: new Map([['s1-4', ['s1-5']]]),
+      expectedBounds: new Map([['s1-4', { cy: 800000 }]]),
+    };
+    expect(verifyEdit(plain, out, want).differences).toEqual([]);
+    // the same output against an original whose second box had a yellow strip
+    const r = verifyEdit(styled('<a:noFill/>', yellow), out, want);
+    expect(r.differences.map((d) => `${d.where} ${d.detail}`)).toEqual([
+      's1-5 merged into s1-4 but drawn differently (fill, outline, effects or style)',
+    ]);
   });
 });
 

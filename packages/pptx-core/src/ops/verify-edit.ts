@@ -791,6 +791,15 @@ export function compareSlidePair(
     }
     if (opts.compareBindings) compareBindings(diffs, a, b, s, sb, opts);
     const merged = opts.expectedMerges?.get(s.id);
+    // a merged box must have been drawn like the kept one: its fill or outline would otherwise
+    // vanish, or the kept box's would spread over its lines
+    for (const id of merged ?? [])
+      if (a.shapeStyleKey(id) !== a.shapeStyleKey(s.id))
+        diffs.push({
+          kind: 'geometry',
+          where: id,
+          detail: `merged into ${s.id} but drawn differently (fill, outline, effects or style)`,
+        });
     const pa = [
       ...fa.paragraphs.get(s.id)!,
       ...(merged ?? []).flatMap((id) => fa.paragraphs.get(id) ?? []),

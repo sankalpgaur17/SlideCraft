@@ -1,4 +1,10 @@
-import { beginEdit, fontView, loadDeck, openPackage } from '@slidecraft/pptx-core';
+import {
+  beginEdit,
+  fontView,
+  loadDeck,
+  mergeTextBoxesProblem,
+  openPackage,
+} from '@slidecraft/pptx-core';
 import type {
   Bounds,
   Deck,
@@ -41,6 +47,7 @@ export const LEFT_EDGE_TOLERANCE = 45720; // 0.05 in
 /** Pictures whose edges are this close (EMU) touch. */
 export const TILE_TOLERANCE = 9144; // 0.01 in
 
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const SLOTS: FontSlot[] = ['latin', 'eastAsian', 'complexScript'];
 /** `Family Bold Italic`, `Family-BoldItalic`, `Family Regular` …: a style written into the name. */
 const STYLED = /^(.*?\S)[ -](Bold ?Italic|Bold|Italic|Regular)$/i;
@@ -58,6 +65,11 @@ export interface FontNameFix {
   runs: Array<{ id: string; slots: FontSlot[] }>;
   /** Runs whose name comes from a style level (left for review). */
   inherited: string[];
+  /**
+   * The file embeds a font of this very name: renaming would break the link to it, so the
+   * name is left for review.
+   */
+  embedded: boolean;
 }
 
 /** Splits `Montserrat Bold` → { family: Montserrat, bold }; null for other names. */
@@ -78,12 +90,24 @@ interface TextBox {
   size: number;
   text: string;
   animated: boolean;
+  /** Position in the slide's z-order (top-level shapes). */
+  z: number;
+  /** The text does not wrap (`wrap="none"`), so the box width does not matter. */
+  noWrap: boolean;
+  /** Expected distance (EMU) from this box's first line to the next box's: its lines' height. */
+  pitch: { min: number; max: number };
 }
+
+/** Why a chain of line boxes is left for review instead of merged. */
+export type MergeBlock =
+  'mergeBoxesDiffer' | 'mergeAnimated' | 'mergeWidths' | 'mergeLineSpacing' | 'mergeCovered';
 
 export interface MergeChain {
   slide: number;
   ids: string[];
   text: string;
+  /** Set when merging would change the slide: the chain is left for review. */
+  blocked: { reason: MergeBlock; detail: string } | null;
 }
 
 export interface TitleCandidate {
@@ -137,18 +161,48 @@ function styleKey(deck: Deck, s: Shape): { key: string; size: number } | null {
   return { key, size };
 }
 
+/**
+ * Single line spacing is 1.05–1.5 × the font size, depending on the font (no font metrics
+ * here): a next box further away than that means a gap that merging would close.
+ */
+const LINE_MIN = 1.05;
+const LINE_MAX = 1.5;
+
+/** Range of the distance its paragraphs take when set one after another (EMU). */
+function pitchOf(deck: Deck, s: Shape, size: number): { min: number; max: number } {
+  let min = 0;
+  let max = 0;
+  for (const p of s.paragraphs) {
+    const rp = deck.resolveParagraph(p.id);
+    const ls = rp.lineSpacing.value;
+    const extra = (sp: { unit: 'pct' | 'pt'; value: number } | undefined, lo: boolean) =>
+      !sp ? 0 : sp.unit === 'pt' ? sp.value : sp.value * size * (lo ? LINE_MIN : LINE_MAX);
+    if (ls?.unit === 'pt') {
+      min += ls.value;
+      max += ls.value;
+    } else {
+      const f = ls?.value ?? 1;
+      min += f * size * LINE_MIN;
+      max += f * size * LINE_MAX;
+    }
+    min += extra(rp.spaceBefore.value, true) + extra(rp.spaceAfter.value, true);
+    max += extra(rp.spaceBefore.value, false) + extra(rp.spaceAfter.value, false);
+  }
+  return { min: min * EMU_PER_PT, max: max * EMU_PER_PT };
+}
+
 /** Plain text boxes of a slide: top-level, not placeholders, with text and a position. */
 function textBoxes(deck: Deck, slideIndex: number): TextBox[] {
   const slide = deck.slides[slideIndex - 1]!;
   const animated = animatedShapeIds(deck, slide.partName);
   const out: TextBox[] = [];
-  for (const s of slide.shapes) {
-    if (s.kind !== 'shape' || s.placeholder) continue;
+  slide.shapes.forEach((s, z) => {
+    if (s.kind !== 'shape' || s.placeholder) return;
     const r = deck.resolveShape(s.id);
     const b = r.bounds.value;
-    if (!b || r.bounds.source !== 'shape' || r.rotation.value !== 0) continue;
+    if (!b || r.bounds.source !== 'shape' || r.rotation.value !== 0) return;
     const style = styleKey(deck, s);
-    if (!style) continue;
+    if (!style) return;
     out.push({
       shape: s,
       bounds: b,
@@ -156,13 +210,17 @@ function textBoxes(deck: Deck, slideIndex: number): TextBox[] {
       size: style.size,
       text: textOf(s),
       animated: animated.has(s.nvId),
+      z,
+      noWrap: /<[^>]*bodyPr\b[^>]*\swrap="none"/.test(deck.textBodyKey(s.id) ?? ''),
+      pitch: pitchOf(deck, s, style.size),
     });
-  }
+  });
   return out;
 }
 
 function analyseFontNames(deck: Deck): FontNameFix[] {
   const byName = new Map<string, FontNameFix>();
+  const embedded = new Set(deck.embeddedFonts().map((f) => f.toLowerCase()));
   for (const slide of deck.slides)
     for (const s of flatShapes(slide.shapes))
       for (const { para } of shapeParagraphs(s))
@@ -175,7 +233,17 @@ function analyseFontNames(deck: Deck): FontNameFix[] {
             const split = name ? splitStyledName(name) : null;
             if (!name || !split) continue;
             let fix = byName.get(name);
-            if (!fix) byName.set(name, (fix = { name, ...split, runs: [], inherited: [] }));
+            if (!fix)
+              byName.set(
+                name,
+                (fix = {
+                  name,
+                  ...split,
+                  runs: [],
+                  inherited: [],
+                  embedded: embedded.has(name.toLowerCase()),
+                }),
+              );
             if (deck.fontOrigin(run.id, slot)?.kind === 'run') slots.push(slot);
             else if (!fix.inherited.includes(run.id)) fix.inherited.push(run.id);
           }
@@ -191,7 +259,7 @@ function analyseFontNames(deck: Deck): FontNameFix[] {
 }
 
 /** Chains of boxes, top to bottom, with the same left edge and style and no line gap. */
-function findMerges(slideIndex: number, boxes: TextBox[]): MergeChain[] {
+function findMerges(deck: Deck, slideIndex: number, boxes: TextBox[]): MergeChain[] {
   const sorted = [...boxes].sort((a, b) => a.bounds.y - b.bounds.y || a.bounds.x - b.bounds.x);
   const chains: TextBox[][] = [];
   for (const b of sorted) {
@@ -208,13 +276,85 @@ function findMerges(slideIndex: number, boxes: TextBox[]): MergeChain[] {
     if (chain && !b.animated) chain.push(b);
     else chains.push([b]);
   }
+  const shapes = deck.slides[slideIndex - 1]!.shapes;
   return chains
     .filter((c) => c.length >= 2)
     .map((c) => ({
       slide: slideIndex,
       ids: c.map((b) => b.shape.id),
       text: c.map((b) => b.text).join(' '),
+      blocked: mergeBlock(deck, c, shapes),
     }));
+}
+
+const overlaps = (a: Bounds, b: Bounds): boolean =>
+  a.x < b.x + b.cx && b.x < a.x + a.cx && a.y < b.y + b.cy && b.y < a.y + a.cy;
+
+/** Why merging a chain would change how the slide looks or behaves, or null. */
+function mergeBlock(deck: Deck, chain: TextBox[], shapes: readonly Shape[]): MergeChain['blocked'] {
+  const n = chain.length;
+  const boxes = plural(n, 'text box', 'text boxes');
+  if (chain[0]!.animated)
+    return {
+      reason: 'mergeAnimated',
+      detail: `${boxes} look like one text split into lines, but the first is animated; merged, every line would play its animation`,
+    };
+  const problem = mergeTextBoxesProblem(
+    deck,
+    chain.map((b) => b.shape.id),
+  );
+  if (problem)
+    return {
+      reason: 'mergeBoxesDiffer',
+      detail: /alt text|action/.test(problem)
+        ? `${boxes} look like one text split into lines, but merging them would lose a box’s alt text or link`
+        : `${boxes} look like one text split into lines, but the boxes are drawn differently (fill, outline or effects)`,
+    };
+  const first = chain[0]!.bounds;
+  const right = first.x + first.cx;
+  if (
+    !chain[0]!.noWrap &&
+    chain.some(
+      (b) =>
+        Math.abs(b.bounds.cx - first.cx) > LEFT_EDGE_TOLERANCE &&
+        Math.abs(b.bounds.x + b.bounds.cx - right) > LEFT_EDGE_TOLERANCE,
+    )
+  )
+    return {
+      reason: 'mergeWidths',
+      detail: `${boxes} look like one text split into lines, but they have different widths; merged, the lines would wrap differently`,
+    };
+  for (let i = 1; i < n; i++) {
+    const prev = chain[i - 1]!;
+    const pitch = chain[i]!.bounds.y - prev.bounds.y;
+    if (pitch < prev.pitch.min || pitch > prev.pitch.max)
+      return {
+        reason: 'mergeLineSpacing',
+        detail: `${boxes} look like one text split into lines, but the lines are spaced differently from normal line spacing; merged, they would move`,
+      };
+  }
+  const ids = new Set(chain.map((b) => b.shape.id));
+  const lo = Math.min(...chain.map((b) => b.z));
+  const hi = Math.max(...chain.map((b) => b.z));
+  const union: Bounds = {
+    x: Math.min(...chain.map((b) => b.bounds.x)),
+    y: Math.min(...chain.map((b) => b.bounds.y)),
+    cx: 0,
+    cy: 0,
+  };
+  union.cx = Math.max(...chain.map((b) => b.bounds.x + b.bounds.cx)) - union.x;
+  union.cy = Math.max(...chain.map((b) => b.bounds.y + b.bounds.cy)) - union.y;
+  for (let z = lo + 1; z < hi; z++) {
+    const s = shapes[z]!;
+    if (ids.has(s.id)) continue;
+    const b = deck.resolveShape(s.id).bounds.value;
+    if (!b || overlaps(b, union))
+      return {
+        reason: 'mergeCovered',
+        detail: `${boxes} look like one text split into lines, but another shape sits between them; merged, it would cover or uncover lines`,
+      };
+  }
+  return null;
 }
 
 /** Boxes on one line (same top, same style) a word or two apart: text split into words. */
@@ -289,12 +429,12 @@ export function analyseCanvaExport(deck: Deck, options: CanvaOptions = {}): Canv
   const noTitleLayout: number[] = [];
   for (const slide of deck.slides) {
     const boxes = textBoxes(deck, slide.index);
-    if (options.mergeLines !== false) merges.push(...findMerges(slide.index, boxes));
+    if (options.mergeLines !== false) merges.push(...findMerges(deck, slide.index, boxes));
     splitWords.push(...findSplitWords(slide.index, boxes));
     if (options.titles !== false) {
       // a merged chain counts as one box (its first) for the title
       const gone = new Set(
-        merges.filter((m) => m.slide === slide.index).flatMap((m) => m.ids.slice(1)),
+        merges.filter((m) => m.slide === slide.index && !m.blocked).flatMap((m) => m.ids.slice(1)),
       );
       const t = findTitle(
         deck,
@@ -307,7 +447,9 @@ export function analyseCanvaExport(deck: Deck, options: CanvaOptions = {}): Canv
     tiles.push(...findTiles(deck, slide.index));
   }
   // fonts after the name fixes, against the theme fonts of each slide's master
-  const renamed = new Map(fontNames.filter((f) => f.runs.length).map((f) => [f.name, f.family]));
+  const renamed = new Map(
+    fontNames.filter((f) => f.runs.length && !f.embedded).map((f) => [f.name, f.family]),
+  );
   const off = new Set<string>();
   for (const slide of deck.slides) {
     const theme = slide.masterPart ? deck.themeFonts(slide.masterPart) : null;
@@ -394,6 +536,9 @@ function lookOf(deck: Deck, ids: readonly string[]): string[] {
           r.highlight.value,
           r.lang.value,
           r.hyperlink,
+          r.charSpacing.value,
+          r.kern.value,
+          r.textEffects.value,
         ];
       });
       out.push(
@@ -406,6 +551,7 @@ function lookOf(deck: Deck, ids: readonly string[]): string[] {
           rp.spaceAfter.value,
           rp.bullet.value,
           rp.rtl.value,
+          deck.endParagraphSize(p.id).value,
           runs,
         ]),
       );
@@ -427,8 +573,6 @@ function tryApply(edit: EditSession, op: Operation, check: () => boolean): boole
   return false;
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
 /**
  * Fix Canva/Google exports: font names with a style in them become family + bold/italic,
  * per-line text boxes with the same left edge and style are merged into one box, and the
@@ -446,6 +590,18 @@ export function fixCanvaExport(input: Uint8Array, options: CanvaOptions = {}): C
   // 1. font names
   const fontOps: Operation[] = [];
   for (const f of a.fontNames) {
+    if (f.embedded) {
+      const all = [...f.runs.map((r) => r.id), ...f.inherited];
+      report.unsure.push({
+        id: all[0]!,
+        slide: Number(/^s(\d+)-/.exec(all[0]!)?.[1] ?? 0),
+        text: f.name,
+        reason: 'fontNameEmbedded',
+        detail: `${f.name} is embedded in the file under this name; renaming it would stop the embedded font being used, so ${plural(all.length, 'text run')} were left as they are`,
+        signals: { runs: all.length },
+      });
+      continue;
+    }
     for (const r of f.runs) {
       const rr = deck.resolveRun(r.id);
       for (const slot of r.slots) {
@@ -489,6 +645,16 @@ export function fixCanvaExport(input: Uint8Array, options: CanvaOptions = {}): C
   const expectedMerges = new Map<string, string[]>();
   const expectedBounds = new Map<string, Partial<Bounds>>();
   for (const m of a.merges) {
+    if (m.blocked) {
+      report.unsure.push({
+        id: m.ids[0]!,
+        slide: m.slide,
+        text: clip(m.text),
+        reason: m.blocked.reason,
+        detail: m.blocked.detail,
+      });
+      continue;
+    }
     const before = lookOf(deck, m.ids);
     const ok = tryApply(
       edit,
