@@ -30,7 +30,7 @@ Final whole-branch review found 12 items (2 blockers); all fixed on `claude/laug
 - Colours: text on an unknown backdrop is left for review; a fill mapping is skipped if any text
   over it would drop below AA.
 
-# Step 7 — follow-ups and gaps (chunks A and B)
+# Step 7 — follow-ups and gaps (chunks A and B, final review fixes)
 
 ## Chunk A (4:3 ↔ 16:9, Fix Canva/Google exports)
 
@@ -39,7 +39,9 @@ Final whole-branch review found 12 items (2 blockers); all fixed on `claude/laug
 - Layout/master shapes are still not compared by the verifier; the master/layout refit is covered
   by unit tests only.
 - Connectors attached to stretched shapes may keep stale flips (bounds explicit, flips not re-derived).
-- Background pictures stretch with the slide (reported, not fixed).
+- ~~Background pictures stretch with the slide~~ fixed in the review wave: stretched picture fills
+  (slides, layouts, masters) and background pictures get an even centred crop (`cropForAspect`);
+  only theme background pictures (`p:bgRef`) still stretch and are listed for review.
 - Box merge and title promotion only for top-level, unrotated text boxes; word boxes on one line
   are only reported. `moveShapeToPlaceholder` not built (template tool held back).
 - Decisions: PowerPoint default target sizes; "re-centred" = moved by half the size change; shapes
@@ -70,3 +72,34 @@ Final whole-branch review found 12 items (2 blockers); all fixed on `claude/laug
 - Decisions I made: brand report downloads as Markdown; accessibility downloads a deck only when a
   safe fix was made; spelling applies one item per click and re-checks the whole deck after each;
   default English is Indian English.
+
+## Final whole-branch review (16 findings: 3 blockers, 7 should-fix, 6 nits) — all fixed
+
+- Canva merge: only boxes drawn alike (`Deck.shapeStyleKey`: resolved fill/outline, visible
+  geometry, effects) with no alt text/links on the boxes that go (`mergeTextBoxesProblem`, also
+  enforced by the op); verifier refuses a merge of differently drawn boxes. Chains are left for
+  review (`mergeBoxesDiffer`, `mergeAnimated`, `mergeWidths`, `mergeLineSpacing`, `mergeCovered`)
+  when the first box is animated, widths differ (unless `wrap="none"`), the line pitch is outside
+  1.05–1.5 × size × line spacing (estimate, no font metrics), or another shape between them in
+  z-order overlaps.
+- Spelling: one-click fixes carry only the match ids of the reported tokens (paragraph + offset),
+  re-found at the same position before replacing. Repeated words: English paragraphs only; valid
+  doubles (that, had, is, …) and capitalised names ("Bora Bora") are report only.
+- 4:3 ↔ 16:9: picture-filled shapes stretch with a crop (`setPictureFit` now also takes a shape
+  with its own picture fill); inherited fills are cropped on their layout/master by
+  `setSlideSize`; the verifier compares fill crops (`expectedCrops`) and background crops
+  (`expectedBackgroundCrops`). A deck already of the target shape (e.g. 10 × 5.63 in 16:9) is
+  returned unchanged.
+- Accessibility: header flag only when the table style draws no header borders
+  (`Deck.tableHeaderBorders`; unknown styles left alone) and fonts/underline/highlight stay;
+  kanji-only text in a Japanese deck takes the deck's ja-* language (left for review when the deck
+  also has Chinese); a language that would switch the theme script font is left for review.
+- Canva: styled font names that are embedded under that name are left for review
+  (`fontNameEmbedded`); title promotion pins character spacing, kerning and end-mark sizes and
+  compares text effects (a title style adding an outline is refused).
+- Nits: is-buffer licence row; brand logo honours `showMasterSp`; spelling buttons have an
+  aria-label with the word and slide; `setSlideSize` change records snapshot the tree.
+- Still open: line pitch is an estimate (no font metrics); header borders are not modelled, so any
+  style header border blocks the flag; a slide placeholder with its own position inheriting a
+  picture fill relies on the layout crop matching its own aspect change (true for uniform
+  4:3 ↔ 16:9 at the same height).

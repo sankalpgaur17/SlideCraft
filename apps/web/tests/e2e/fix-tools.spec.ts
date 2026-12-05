@@ -161,12 +161,16 @@ test.describe('fix & polish tools', () => {
     const offending = watchRequests(page);
     await FLOWS['4-3-to-16-9']!(page);
     await expect(page.getByTestId('group-fixed')).toContainText('Slide size changed to 16:9');
-    await page.getByTestId('group-unsure').locator('summary').click();
-    await expect(page.getByTestId('group-unsure')).toContainText('background picture stretches');
+    await expect(page.getByTestId('group-unsure')).toContainText('Nothing needs your review');
     const out = await download(page);
     expect(out.name).toBe('Old deck-16x9.pptx');
     const deck = loadDeck(checkDeck(out.bytes));
     expect(deck.slideSize).toEqual({ cx: 12192000, cy: 6858000 });
+    // the background picture is trimmed top and bottom, not stretched
+    const bgs = deck.slides.map((s) => deck.resolveBackground(s.index).value);
+    expect(bgs.filter((b) => b?.type === 'picture')).toEqual([
+      expect.objectContaining({ crop: { l: 0, t: 12500, r: 0, b: 12500 } }),
+    ]);
     expect(deck.resolveShape('s1-4').bounds.value!.x).toBe(500000 + 1524000);
     expect(deck.resolveShape('s1-5').bounds.value!.cx).toBe(12192000);
     expect(offending()).toEqual([]);
