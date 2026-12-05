@@ -10,7 +10,8 @@ import {
 import type { SpellItem } from '../src/index.js';
 import { enGB, enUS } from './helpers/speller.js';
 import { buildSpellingDeck } from './helpers/spelling-deck.js';
-import { reopen } from './helpers.js';
+import { sp, txBody } from '../../pptx-core/test/helpers/deck-builder.js';
+import { bytesOf, para, reopen, run } from './helpers.js';
 import { loadDeck, openPackage } from '@slidecraft/pptx-core';
 
 const input = buildSpellingDeck();
@@ -145,5 +146,95 @@ describe('helpers', () => {
     expect(Object.keys(SPELL_RULES)).toHaveLength(9);
     const deck = loadDeck(openPackage(input));
     expect(deck.slides).toHaveLength(4);
+  });
+});
+
+describe('one-click fixes change only the occurrences the check reported', () => {
+  const tbox = (id: number, lines: string[], lang = 'en-US') =>
+    sp({
+      id,
+      name: 'Text',
+      xfrm: { x: 600000, y: 1500000 + id * 100000, cx: 6000000, cy: 900000 },
+      inner: txBody(
+        lines.map((l) => para(run(l).replace('lang="en-US"', `lang="${lang}"`))).join(''),
+      ),
+    });
+  const titleSp = (id: number, t: string) =>
+    sp({ id, name: 'Title', ph: { type: 'title' }, inner: txBody(para(run(t))) });
+  const texts = (bytes: Uint8Array) =>
+    reopen(bytes).slides.flatMap((s) =>
+      s.shapes.flatMap((x) => x.paragraphs.map((p) => p.runs.map((r) => r.text).join(''))),
+    );
+
+  it('capitals: never the title or a sentence start', () => {
+    const input = bytesOf([
+      titleSp(2, 'Revenue') +
+        tbox(3, [
+          'Revenue grew this year.',
+          'We track revenue weekly and revenue monthly.',
+          'The Revenue team met.',
+        ]),
+    ]);
+    const item = find(checkSpelling(input).items, 'capitalisation', 'Revenue')!;
+    expect(item.occurrences).toBe(1);
+    expect(item.fix!.ids).toEqual(['s1-3/p2@4-11']);
+    const res = applySpellingFix(input, item.fix!, item.suggestions[0]!.replacement);
+    expect(res.verify.ok).toBe(true);
+    expect(texts(res.bytes)).toEqual([
+      'Revenue',
+      'Revenue grew this year.',
+      'We track revenue weekly and revenue monthly.',
+      'The revenue team met.',
+    ]);
+  });
+
+  it('mixed spellings: never text in another language', () => {
+    const input = bytesOf([
+      tbox(2, ['Our colour is blue.', 'The colour is fixed.', 'The color varies.']) +
+        tbox(3, ['El color es rojo'], 'es-ES'),
+    ]);
+    const item = find(checkSpelling(input).items, 'mixed-spelling', 'color')!;
+    expect(item.occurrences).toBe(1);
+    const res = applySpellingFix(input, item.fix!, 'colour');
+    expect(texts(res.bytes)).toEqual([
+      'Our colour is blue.',
+      'The colour is fixed.',
+      'The colour varies.',
+      'El color es rojo',
+    ]);
+  });
+
+  it('spelling: a word flagged at a sentence start leaves its mid-sentence names alone', () => {
+    const input = bytesOf([tbox(2, ['Kanpurr is far.', 'We visit Kanpurr often.'])]);
+    const speller = {
+      correct: (w: string) => w.toLowerCase() !== 'kanpurr',
+      suggest: () => ['Kanpur'],
+    };
+    const item = find(checkSpelling(input, { speller }).items, 'spelling', 'Kanpurr')!;
+    expect(item.occurrences).toBe(1);
+    const res = applySpellingFix(input, item.fix!, 'Kanpur');
+    expect(texts(res.bytes)).toEqual(['Kanpur is far.', 'We visit Kanpurr often.']);
+  });
+
+  it('a stale fix whose text moved changes nothing', () => {
+    const input = bytesOf([tbox(2, ['The color varies.', 'Our colour is blue.', 'colour'])]);
+    const item = find(checkSpelling(input).items, 'mixed-spelling', 'color')!;
+    const other = bytesOf([tbox(2, ['A color varies.', 'Our colour is blue.', 'colour'])]);
+    const res = applySpellingFix(other, item.fix!, 'colour');
+    expect(res.replaced).toBe(0);
+    expect(texts(res.bytes)[0]).toBe('A color varies.');
+  });
+
+  it('repeated words: English only, and valid doubles or names are report only', () => {
+    const input = bytesOf([
+      tbox(2, ['We know that that works.', 'They visited Bora Bora.', 'Send the the file.']) +
+        tbox(3, ['nous nous sommes vus'], 'fr-FR'),
+    ]);
+    const items = checkSpelling(input).items.filter((i) => i.rule === 'repeated-word');
+    expect(items.map((i) => [i.text, i.fix ? i.occurrences : 'report'])).toEqual([
+      ['that that', 'report'],
+      ['Bora Bora', 'report'],
+      ['the the', 1],
+    ]);
   });
 });

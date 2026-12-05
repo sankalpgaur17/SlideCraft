@@ -96,6 +96,8 @@ const WORD = /[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*/gu;
 const URLISH =
   /(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:\/\S*)?/giu;
 const LATIN = /^[\p{Script=Latin}\p{M}'’]+$/u;
+/** Words that are often right twice in a row ("that that", "had had"). */
+const VALID_DOUBLES = new Set(['that', 'had', 'is', 'do', 'can', 'will', 'bye', 'so', 'very']);
 
 // British ↔ American pairs: [British pattern, American replacement, American pattern, British replacement]
 const VARIANT_RULES: Array<[RegExp, string, RegExp, string]> = [
@@ -230,7 +232,7 @@ class SpellChecker {
     this.locs = locations(deck, SCOPE_SET);
   }
 
-  private english(loc: Location): boolean {
+  english(loc: Location): boolean {
     if (loc.scope === 'notes' || loc.scope === 'chartTitles') return true;
     const para = this.deck.getParagraph(loc.id);
     const r = para.runs.find((x) => x.kind === 'text' && x.text.trim() !== '');
@@ -274,11 +276,14 @@ class SpellChecker {
     detail: string,
     suggestions: SpellSuggestion[] = [],
     query: FindQuery | null = null,
+    at: ReadonlyArray<{ loc: Location; start: number }> | null = null,
   ): void {
     let fix: SpellFix | null = null;
     if (query && suggestions.length) {
+      // only the occurrences this item was built from (not every match in the deck)
+      const keep = at && new Set(at.map((t) => `${t.loc.id}@${t.start}`));
       const ids = findInDeck(this.deck, query)
-        .matches.filter((m) => !m.protected)
+        .matches.filter((m) => !m.protected && (!keep || keep.has(`${m.location}@${m.start}`)))
         .map((m) => m.id);
       if (ids.length) fix = { query, ids };
     }
@@ -335,6 +340,7 @@ class SpellChecker {
             `Spelled “${major}” ${times(majorList.length)} and “${minor}” ${times(minorList.length)} in this deck`,
             [{ label: to, replacement: to }],
             this.wordQuery(form),
+            ts,
           );
         }
       }
@@ -365,6 +371,7 @@ class SpellChecker {
           `Written “${major}” ${times(majorList.length)} and “${form}” ${times(ts.length)}`,
           [{ label: major, replacement: major }],
           this.wordQuery(form),
+          ts,
         );
     }
   }
@@ -407,32 +414,61 @@ class SpellChecker {
         `Not in the dictionary${notes ? ' (in the speaker notes)' : ''}${suggestions.length ? '' : '; no suggestions'}`,
         suggestions,
         this.wordQuery(w),
+        ts,
       );
     }
   }
 
   repeatedWords(): void {
-    const groups = new Map<string, { text: string; slides: number[] }>();
+    const groups = new Map<
+      string,
+      {
+        word: string;
+        text: string;
+        slides: number[];
+        at: Array<{ loc: Location; start: number }>;
+        fix: boolean;
+      }
+    >();
     const re = new RegExp(`(?<!${W})([\\p{L}\\p{M}]+)\\s+\\1(?!${W})`, 'giu');
-    for (const loc of this.locs)
+    for (const loc of this.locs) {
+      if (!this.english(loc)) continue;
       for (const m of loc.text.matchAll(re)) {
-        const key = m[1]!.toLowerCase();
-        const g = groups.get(key) ?? { text: m[0], slides: [] };
+        const [first, second] = m[0].split(/\s+/) as [string, string];
+        // "that that", "had had" can be right; "Bora Bora" is a name: report only
+        const fix =
+          !VALID_DOUBLES.has(m[1]!.toLowerCase()) &&
+          !(first === second && first[0] !== first[0]!.toLowerCase());
+        const key = `${m[1]!.toLowerCase()}|${fix}`;
+        const g = groups.get(key) ?? {
+          word: m[1]!.toLowerCase(),
+          text: m[0],
+          slides: [],
+          at: [],
+          fix,
+        };
         g.slides.push(loc.slide);
+        g.at.push({ loc, start: m.index });
         groups.set(key, g);
       }
-    for (const [word, g] of groups)
+    }
+    for (const g of groups.values())
       this.add(
         'repeated-word',
         g.text,
         g.slides,
-        `“${word}” twice in a row`,
-        [{ label: word, replacement: '$1' }],
-        {
-          text: `(?<!${W})(${escapeRe(word)})\\s+\\1(?!${W})`,
-          regex: true,
-          scopes: SCOPES,
-        },
+        g.fix
+          ? `“${g.word}” twice in a row`
+          : `“${g.word}” twice in a row; this can be right, so check it`,
+        g.fix ? [{ label: g.word, replacement: '$1' }] : [],
+        g.fix
+          ? {
+              text: `(?<!${W})(${escapeRe(g.word)})\\s+\\1(?!${W})`,
+              regex: true,
+              scopes: SCOPES,
+            }
+          : null,
+        g.at,
       );
   }
 
