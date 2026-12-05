@@ -3,6 +3,7 @@ import { A11Y_RULES, checkAccessibility, SCRIPT_LANG } from '../src/index.js';
 import type { A11yIssue } from '../src/index.js';
 import { buildDeck, sp, txBody } from '../../pptx-core/test/helpers/deck-builder.js';
 import { slideXml } from '../../pptx-core/test/helpers/shape-deck.js';
+import { patch } from '../../pptx-core/test/helpers/opc-patch.js';
 import { a11yTable, a11yTitle, buildA11yDeck } from './helpers/a11y-deck.js';
 import { reopen } from './helpers.js';
 
@@ -105,6 +106,109 @@ describe('checkAccessibility', () => {
     expect(r.report.fixed.filter((f) => f.reason === 'tableHeader')).toEqual([]);
     expect(r.issues.find((i) => i.rule === 'table-header')!.detail).toContain('change the table');
     expect(reopen(r.bytes).tableHeaderRow('s1-3')).toBe(false);
+  });
+
+  const styled = (firstRow: string, id = '{00000000-0000-0000-0000-000000000002}') =>
+    buildDeck({
+      tableStyles:
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+        `<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="${id}"><a:tblStyle styleId="${id}" styleName="S">` +
+        `<a:firstRow>${firstRow}</a:firstRow></a:tblStyle></a:tblStyleLst>`,
+      slides: [
+        {
+          xml: slideXml(
+            a11yTitle(2, 'Styled') +
+              a11yTable(
+                3,
+                ' b="1"',
+                '<a:tblPr><a:tableStyleId>{00000000-0000-0000-0000-000000000002}</a:tableStyleId></a:tblPr>',
+              ),
+          ),
+        },
+      ],
+    });
+  const headerFixed = (bytes: Uint8Array) => {
+    const r = checkAccessibility(bytes);
+    expect(r.verify.ok).toBe(true);
+    return r.report.fixed.some((f) => f.reason === 'tableHeader');
+  };
+
+  it('leaves the header flag off when the style draws header borders or fonts', () => {
+    const line = (fill: string) =>
+      `<a:tcStyle><a:tcBdr><a:bottom><a:ln w="38100">${fill}</a:ln></a:bottom></a:tcBdr></a:tcStyle>`;
+    const bordered = styled(line('<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>'));
+    expect(reopen(bordered).tableHeaderBorders('s1-3')).toBe('visible');
+    expect(headerFixed(bordered)).toBe(false);
+    expect(
+      checkAccessibility(bordered).issues.find((i) => i.rule === 'table-header')!.detail,
+    ).toContain('change the table');
+    expect(
+      headerFixed(
+        styled('<a:tcStyle><a:tcBdr><a:top><a:lnRef idx="1"/></a:top></a:tcBdr></a:tcStyle>'),
+      ),
+    ).toBe(false);
+    // a header font from the style changes the look too (and must not crash the run)
+    expect(headerFixed(styled('<a:tcTxStyle><a:fontRef idx="major"/></a:tcTxStyle>'))).toBe(false);
+    // borders with no line, or no header formatting at all: safe
+    const none = styled(line('<a:noFill/>'));
+    expect(reopen(none).tableHeaderBorders('s1-3')).toBe('none');
+    expect(headerFixed(none)).toBe(true);
+    // a style the deck does not define: its look cannot be checked
+    const missing = styled('', '{00000000-0000-0000-0000-000000000009}');
+    expect(reopen(missing).tableHeaderBorders('s1-3')).toBe('unknown');
+    expect(headerFixed(missing)).toBe(false);
+  });
+
+  it('tags kanji-only text in a Japanese deck as Japanese, and leaves it when Chinese is used too', () => {
+    const textSp = (id: number, rPr: string, t: string) =>
+      sp({
+        id,
+        name: `Text ${id}`,
+        xfrm: { x: 600000, y: id * 500000, cx: 6000000, cy: 400000 },
+        inner: txBody(`<a:p><a:r>${rPr}<a:t>${t}</a:t></a:r></a:p>`),
+      });
+    const noLang = (bytes: Uint8Array) =>
+      patch(bytes)
+        .replace('ppt/presentation.xml', / lang="en-US"/g, '')
+        .replace('ppt/slideMasters/slideMaster1.xml', / lang="en-US"/g, '')
+        .bytes();
+    const deckWith = (extra = '') =>
+      noLang(
+        buildDeck({
+          slides: [
+            {
+              xml: slideXml(
+                textSp(2, '<a:rPr lang="ja-JP"/>', 'こんにちは、会社概要です') +
+                  textSp(3, '<a:rPr/>', '会社概要') +
+                  extra,
+              ),
+            },
+          ],
+        }),
+      );
+    const ja = checkAccessibility(deckWith());
+    expect(ja.verify.ok).toBe(true);
+    // ja-JP is the language; here the theme's Japanese font differs, so it is listed instead
+    expect(reopen(ja.bytes).resolveRun('s1-3/p0/r0').lang.value).toBeUndefined();
+    expect(ja.issues.find((i) => i.rule === 'missing-language')!.detail).toBe(
+      '1 piece of text without a language where setting it would change the font',
+    );
+    // without theme fonts per script the font stays, so the language is set
+    const plain = checkAccessibility(
+      patch(deckWith())
+        .replace('ppt/theme/theme1.xml', /<a:font script="(Jpan|Hans)"[^>]*\/>/g, '')
+        .bytes(),
+    );
+    expect(plain.verify.ok).toBe(true);
+    expect(reopen(plain.bytes).resolveRun('s1-3/p0/r0').lang.value).toBe('ja-JP');
+    const both = checkAccessibility(deckWith(textSp(4, '<a:rPr lang="zh-CN"/>', '公司概况')));
+    expect(reopen(both.bytes).resolveRun('s1-3/p0/r0').lang.value).toBeUndefined();
+    expect(both.issues.map((i) => i.rule)).toContain('missing-language');
+    // a Chinese-only deck still gets zh-CN
+    const zh = checkAccessibility(
+      noLang(buildDeck({ slides: [{ xml: slideXml(textSp(3, '<a:rPr/>', '公司概况')) }] })),
+    );
+    expect(reopen(zh.bytes).resolveRun('s1-3/p0/r0').lang.value).toBe('zh-CN');
   });
 
   it('flags an object read before one that sits above it, and mixed-script text', () => {

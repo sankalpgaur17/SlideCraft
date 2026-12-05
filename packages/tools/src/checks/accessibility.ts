@@ -1,4 +1,4 @@
-import { beginEdit, loadDeck, openPackage } from '@slidecraft/pptx-core';
+import { beginEdit, fontView, loadDeck, openPackage } from '@slidecraft/pptx-core';
 import type {
   Deck,
   EditSession,
@@ -148,7 +148,7 @@ function links(deck: Deck, para: Paragraph): Array<{ target: string; text: strin
   return out;
 }
 
-/** Everything a table's look depends on: cell fills and the first row's run formatting. */
+/** What a table's look depends on that the header flag can change: cell fills and run formatting. */
 function tableLook(deck: Deck, s: Shape): string {
   const cells = s.table?.cells ?? [];
   return JSON.stringify(
@@ -157,7 +157,15 @@ function tableLook(deck: Deck, s: Shape): string {
       c.paragraphs.map((p) =>
         p.runs.map((r) => {
           const rr = deck.resolveRun(r.id);
-          return [rr.colour.value?.rgb, rr.bold.value, rr.italic.value, rr.size.value];
+          return [
+            fontView(rr),
+            rr.colour.value?.rgb,
+            rr.bold.value,
+            rr.italic.value,
+            rr.underline.value,
+            rr.highlight.value?.rgb,
+            rr.size.value,
+          ];
         }),
       ),
     ]),
@@ -370,10 +378,15 @@ export function checkAccessibility(
   const expectedRunProps = new Map<string, RunPropsExpect>();
   const expectedTableHeaders = new Map<string, boolean>();
   const languages = deckLanguages(deck);
-  const langFor = (script: Script): string | undefined =>
-    script === 'Latn' && options.latinLang
-      ? options.latinLang
-      : (languages.get(script) ?? SCRIPT_LANG[script]);
+  const used = [...languages.values()];
+  const japanese = used.find((l) => /^ja\b/i.test(l));
+  const chinese = used.some((l) => /^zh\b/i.test(l));
+  const langFor = (script: Script): string | undefined => {
+    if (script === 'Latn' && options.latinLang) return options.latinLang;
+    // Han-only text reads as Chinese, but in a Japanese deck it is kanji
+    if ((script === 'Hans' || script === 'Hant') && japanese) return chinese ? undefined : japanese;
+    return languages.get(script) ?? SCRIPT_LANG[script];
+  };
 
   for (const slide of deck.slides) {
     const all = flatShapes(slide.shapes);
@@ -381,7 +394,8 @@ export function checkAccessibility(
     const set = new Map<string, number>();
     let unknown = 0;
     let unknownId = '';
-    const ops: Operation[] = [];
+    let fontChange = 0;
+    const wanted: Array<{ runId: string; lang: string; font: string }> = [];
     for (const s of all)
       for (const { para } of shapeParagraphs(s))
         for (const r of para.runs) {
@@ -394,11 +408,29 @@ export function checkAccessibility(
             unknownId ||= r.id;
             continue;
           }
-          ops.push({ op: 'setLang', runId: r.id, lang });
-          expectedRunProps.set(r.id, { lang });
-          set.set(lang, (set.get(lang) ?? 0) + 1);
+          wanted.push({ runId: r.id, lang, font: JSON.stringify(fontView(rr)) });
         }
-    if (ops.length) edit.apply(ops);
+    // a language can pick another theme font for the text (e.g. Japanese): those stay as they are
+    let safe = wanted;
+    if (wanted.length) {
+      const records = edit.apply(
+        wanted.map((w) => ({ op: 'setLang', runId: w.runId, lang: w.lang })),
+      );
+      safe = wanted.filter((w) => JSON.stringify(fontView(deck.resolveRun(w.runId))) === w.font);
+      if (safe.length < wanted.length) {
+        for (const rec of [...records].reverse()) edit.undo(rec.id);
+        if (safe.length)
+          edit.apply(safe.map((w) => ({ op: 'setLang', runId: w.runId, lang: w.lang })));
+      }
+    }
+    for (const w of wanted)
+      if (safe.includes(w)) {
+        expectedRunProps.set(w.runId, { lang: w.lang });
+        set.set(w.lang, (set.get(w.lang) ?? 0) + 1);
+      } else {
+        fontChange++;
+        unknownId ||= w.runId;
+      }
     for (const [lang, n] of set)
       report.fixed.push({
         id: `slide:${slide.index}`,
@@ -407,15 +439,24 @@ export function checkAccessibility(
         reason: 'language',
         detail: `Language set to ${lang} on ${plural(n, 'piece')} of text`,
       });
-    if (unknown)
+    if (unknown || fontChange)
       checker.add(
         'missing-language',
         slide.index,
         unknownId,
         '',
-        options.fixLanguage === false
-          ? `${plural(unknown, 'piece')} of text without a language`
-          : `${plural(unknown, 'piece')} of text without a language, in mixed or unknown scripts`,
+        [
+          unknown
+            ? options.fixLanguage === false
+              ? `${plural(unknown, 'piece')} of text without a language`
+              : `${plural(unknown, 'piece')} of text without a language, in mixed or unknown scripts`
+            : '',
+          fontChange
+            ? `${plural(fontChange, 'piece')} of text without a language where setting it would change the font`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('; '),
       );
 
     // tables
@@ -424,7 +465,9 @@ export function checkAccessibility(
       const label = shapeLabel(s);
       if (options.fixTableHeaders !== false && firstRowBold(deck, s)) {
         const look = tableLook(deck, s);
+        // header borders of the style are not modelled: only switch the flag without any
         if (
+          deck.tableHeaderBorders(s.id) === 'none' &&
           tryApply(
             edit,
             { op: 'setTableHeader', id: s.id, firstRow: true },

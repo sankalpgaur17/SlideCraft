@@ -18,7 +18,7 @@ import type { PlaceholderChain } from './placeholders.js';
 import { paragraphContext, runInput } from './text-chain.js';
 import type { ParagraphContext } from './text-chain.js';
 import { resolveShapeModel, resolveSlideBackground } from './shape-resolve.js';
-import { resolveCellFillOf, tableHeaderRowOf } from './tables.js';
+import { headerStyleBordersOf, resolveCellFillOf, tableHeaderRowOf } from './tables.js';
 import { fontInheritorsOf, fontOriginOf } from './font-origin.js';
 import { sizeInheritorsOf, sizeOriginOf } from './size-origin.js';
 import { chartTitleParagraphsOf, notesParagraphsOf } from './part-text.js';
@@ -362,6 +362,14 @@ export class Deck {
    */
   pictureInfo(id: string): PictureInfo | null {
     return pictureInfoOf(this, id);
+  }
+
+  /**
+   * Whether a table's style draws borders on its header row (`none`, `visible`, or `unknown`
+   * for a style the deck does not define); null for other shapes.
+   */
+  tableHeaderBorders(shapeId: string): 'none' | 'visible' | 'unknown' | null {
+    return headerStyleBordersOf(this, this.getShape(shapeId));
   }
 
   /** Header-row flag of a table (`a:tblPr@firstRow`); null for shapes that are not tables. */
