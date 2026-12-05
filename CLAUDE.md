@@ -70,6 +70,6 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 
 ## Next step
 
-Step 7 PR to main (merge when the user says) → render service brainstorm / deploy / AI vendor.
+Step 7 merged via PR #7 on 2026-12-05 — all browser-only tools done. Next: render service brainstorm / deploy / AI vendor.
 
 Still open: deploy the site (proposed: Cloudflare Pages now; Cloud Run + R2 later for AI/rendering — not yet confirmed by user); AI plan proposed, not decided: provider chain via `AiProvider` (cheap paid model default, stronger model on validation failure; candidates Groq/DeepInfra/OpenRouter/Claude Haiku 5.5) chosen by a test on real-style slides. Render service (PPT → PDF/images, slide previews, AI sees slides) — brainstorm briefly first.
