@@ -412,6 +412,18 @@ export class Deck {
     return null;
   }
 
+  /**
+   * Whether a slide or layout part shows the shapes of its layout and master (`showMasterSp`,
+   * default true).
+   */
+  showsMasterShapes(part: string): boolean {
+    const doc = this.softXml(part);
+    if (!doc) return true;
+    const v = nsView(doc);
+    const raw = v.attr(doc.root, 'showMasterSp');
+    return !(raw === '0' || raw === 'false' || raw === 'off');
+  }
+
   /** Typefaces of the fonts embedded in the file (`p:embeddedFontLst`), in file order. */
   embeddedFonts(): string[] {
     const doc = this.pkg.getXml(this.pkg.mainPart);

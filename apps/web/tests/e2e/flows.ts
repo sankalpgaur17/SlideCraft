@@ -114,7 +114,7 @@ export const FLOWS: Record<string, (page: Page) => Promise<void>> = {
     await upload(page, DECKS.spelling());
     await page.getByRole('button', { name: 'Check spelling' }).click();
     await expect(page.getByTestId('result-title')).toHaveText('10 things to check');
-    await page.getByRole('button', { name: 'Change to “The”', exact: true }).click();
+    await page.getByRole('button', { name: /^Change to “The” \(for “Teh”, slide \d+\)$/ }).click();
     await expect(page.getByTestId('result-title')).toHaveText('9 things to check');
   },
   'find-and-replace': async (page) => {

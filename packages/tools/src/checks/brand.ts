@@ -121,7 +121,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const solidOf = (f: Fill | undefined): ResolvedColour | null =>
   f?.type === 'solid' && f.colour.alpha > 0 ? f.colour : null;
 
-/** Image hashes each slide shows (on the slide, its layout or its master). */
+/** Image hashes each slide shows (on the slide, its layout or its master, unless hidden). */
 function slideImages(pkg: PptxPackage, deck: Deck): Map<number, Set<string>> {
   const byPart = new Map<string, Set<string>>();
   for (const [image, uses] of imageUsage(pkg)) {
@@ -136,8 +136,13 @@ function slideImages(pkg: PptxPackage, deck: Deck): Map<number, Set<string>> {
   const out = new Map<number, Set<string>>();
   for (const s of deck.slides) {
     const set = new Set<string>();
-    for (const part of [s.partName, s.layoutPart, s.masterPart])
-      for (const h of part ? (byPart.get(part.toLowerCase()) ?? []) : []) set.add(h);
+    // a slide (or layout) that hides master shapes does not show the logo they carry
+    const parts = [s.partName];
+    if (s.layoutPart && deck.showsMasterShapes(s.partName)) {
+      parts.push(s.layoutPart);
+      if (s.masterPart && deck.showsMasterShapes(s.layoutPart)) parts.push(s.masterPart);
+    }
+    for (const part of parts) for (const h of byPart.get(part.toLowerCase()) ?? []) set.add(h);
     out.set(s.index, set);
   }
   return out;

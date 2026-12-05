@@ -96,7 +96,9 @@ test.describe('check tools', () => {
     await FLOWS['spelling-and-consistency']!(page);
     expect(dict.sort()).toEqual(['/dict/en-GB.aff', '/dict/en-GB.dic']);
     await expect(page.getByTestId('result-title')).toHaveText('9 things to check');
-    await page.getByRole('button', { name: 'Change to “colour”', exact: true }).click();
+    await page
+      .getByRole('button', { name: /^Change to “colour” \(for “color”, slide \d+\)$/ })
+      .click();
     await expect(page.getByTestId('result-title')).toHaveText('8 things to check');
     await page.getByRole('button', { name: 'Make it one space' }).click();
     await expect(page.getByTestId('result-title')).toHaveText('7 things to check');

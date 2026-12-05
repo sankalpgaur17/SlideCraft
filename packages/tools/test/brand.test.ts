@@ -14,6 +14,10 @@ import {
   LOGO,
   OTHER_PICTURE,
 } from './helpers/brand-deck.js';
+import { buildDeck, DEFAULT_MASTER } from '../../pptx-core/test/helpers/deck-builder.js';
+import { patch } from '../../pptx-core/test/helpers/opc-patch.js';
+import { slideXml } from '../../pptx-core/test/helpers/shape-deck.js';
+import { REL } from '../../pptx-core/test/helpers/structure-decks.js';
 
 const lines = (d: BrandDeviation[]) => d.map((x) => `${x.slide} ${x.rule}: ${x.detail}`);
 
@@ -91,6 +95,32 @@ describe('checkBrand', () => {
   it('colours within the tolerance count as brand colours', () => {
     const near = checkBrand(input, { ...kit, colours: [...kit.colours, 'FE0101', '00B151'] });
     expect(near.deviations.filter((d) => d.rule === 'colour')).toEqual([]);
+  });
+});
+
+describe('checkBrand logo on the master', () => {
+  it('a slide that hides master shapes does not show the master logo', () => {
+    const pic =
+      '<p:pic><p:nvPicPr><p:cNvPr id="30" name="Logo"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr></p:pic>';
+    const bytes = patch(
+      buildDeck({
+        master: DEFAULT_MASTER.replace('</p:spTree>', `${pic}</p:spTree>`),
+        slides: [
+          { xml: slideXml('') },
+          { xml: slideXml('').replace('<p:sld ', '<p:sld showMasterSp="0" ') },
+        ],
+      }),
+    )
+      .defaultType('png', 'image/png')
+      .add('ppt/media/logo.png', LOGO)
+      .rel('ppt/slideMasters/slideMaster1.xml', 'rIdLogo', REL.image, '../media/logo.png')
+      .bytes();
+    const r = checkBrand(bytes, {
+      fonts: [],
+      colours: [],
+      logo: { hash: imageHash(LOGO), name: 'logo.png' },
+    });
+    expect(lines(r.deviations)).toEqual(['2 logo: The logo is not on this slide']);
   });
 });
 

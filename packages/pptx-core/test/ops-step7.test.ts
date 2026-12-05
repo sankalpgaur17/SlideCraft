@@ -745,3 +745,113 @@ describe('Deck.textBodyKey', () => {
     expect(deck.textBodyKey('s1-7')).toBeNull();
   });
 });
+
+describe('step 7 review: deck facts', () => {
+  it('embedded fonts, background sources and master-shape visibility', () => {
+    const bytes = buildDeck({
+      presentation: (ids: string) =>
+        PRES_43(ids).replace(
+          '<p:sldSz',
+          '<p:embeddedFontLst><p:embeddedFont><p:font typeface="Lato Bold"/></p:embeddedFont><p:embeddedFont><p:font/></p:embeddedFont></p:embeddedFontLst><p:sldSz',
+        ),
+      slides: [
+        {
+          xml: slideXml('', '<p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg>'),
+        },
+        { xml: slideXml('').replace('<p:sld ', '<p:sld showMasterSp="0" ') },
+        { xml: slideXml('', '<p:bg><p:bgPr><a:noFill/></p:bgPr></p:bg>') },
+      ],
+    });
+    const deck = reopen(bytes);
+    expect(deck.embeddedFonts()).toEqual(['Lato Bold']);
+    expect(deck.backgroundSource(1)).toEqual({ part: SLIDE1, kind: 'reference' });
+    expect(deck.backgroundSource(2)).toEqual({ part: MASTER, kind: 'reference' });
+    expect(deck.backgroundSource(3)!.kind).toBe('fill');
+    expect(deck.backgroundSource(9)).toBeNull();
+    expect(deck.showsMasterShapes(SLIDE1)).toBe(true);
+    expect(deck.showsMasterShapes('/ppt/slides/slide2.xml')).toBe(false);
+    expect(deck.showsMasterShapes('/ppt/nothing.xml')).toBe(true);
+    expect(reopen(deck43()).embeddedFonts()).toEqual([]);
+  });
+
+  it('shape style keys see effects, 3-D and the style effect reference', () => {
+    const box = (id: number, y: number, extra: string, style = '') =>
+      textBox(id, y, 'T').replace('<a:noFill/></p:spPr>', `<a:noFill/>${extra}</p:spPr>${style}`);
+    const deck = reopen(
+      titled(
+        box(4, 0, '') +
+          box(5, 500000, '<a:effectLst/>') +
+          box(6, 1000000, '<a:effectLst><a:outerShdw blurRad="1"/></a:effectLst>') +
+          box(
+            7,
+            1500000,
+            '<a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="flat" dir="t"/></a:scene3d>',
+          ) +
+          box(
+            8,
+            2000000,
+            '',
+            '<p:style><a:lnRef idx="0"><a:srgbClr val="000000"/></a:lnRef><a:fillRef idx="0"><a:srgbClr val="000000"/></a:fillRef><a:effectRef idx="2"><a:srgbClr val="000000"/></a:effectRef><a:fontRef idx="minor"/></p:style>',
+          ),
+      ),
+    );
+    const k = (id: string) => deck.shapeStyleKey(id);
+    expect(k('s1-5')).toBe(k('s1-4'));
+    for (const id of ['s1-6', 's1-7', 's1-8']) expect(k(id)).not.toBe(k('s1-4'));
+  });
+
+  it('tables: header borders of the style', () => {
+    const table = (tblPr: string) =>
+      `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="T"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>${tblPr}<a:tblGrid><a:gridCol w="100"/></a:tblGrid><a:tr h="100"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p/></a:txBody><a:tcPr/></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
+    const style = (firstRow: string) =>
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{1}"><a:tblStyle styleId="{1}" styleName="S">' +
+      `${firstRow}</a:tblStyle></a:tblStyleLst>`;
+    const id = '<a:tblPr><a:tableStyleId>{1}</a:tableStyleId></a:tblPr>';
+    const of = (tblPr: string, styles?: string) =>
+      reopen(
+        buildDeck({
+          ...(styles ? { tableStyles: styles } : {}),
+          slides: [{ xml: slideXml(table(tblPr) + textBox(5, 0, 'x')) }],
+        }),
+      );
+    expect(of('').tableHeaderBorders('s1-4')).toBe('none');
+    expect(of('').tableHeaderBorders('s1-5')).toBeNull();
+    expect(of(id, style('')).tableHeaderBorders('s1-4')).toBe('none');
+    expect(
+      of(
+        id,
+        style(
+          '<a:firstRow><a:tcStyle><a:tcBdr><a:left><a:ln/></a:left></a:tcBdr></a:tcStyle></a:firstRow>',
+        ),
+      ).tableHeaderBorders('s1-4'),
+    ).toBe('visible');
+    expect(
+      of(
+        id,
+        style(
+          '<a:firstRow><a:tcStyle><a:tcBdr><a:left><a:lnRef idx="0"/></a:left></a:tcBdr></a:tcStyle></a:firstRow>',
+        ),
+      ).tableHeaderBorders('s1-4'),
+    ).toBe('none');
+    expect(
+      of('<a:tblPr><a:tableStyleId>{9}</a:tableStyleId></a:tblPr>', style('')).tableHeaderBorders(
+        's1-4',
+      ),
+    ).toBe('unknown');
+  });
+
+  it('crops the picture fill of a layout placeholder that inherits its position', () => {
+    const layout = LAYOUT_43.replace(
+      '<p:ph idx="1"/></p:nvPr></p:nvSpPr><p:spPr/>',
+      '<p:ph idx="1"/></p:nvPr></p:nvSpPr><p:spPr><a:blipFill><a:blip r:embed="rIdX"/><a:stretch/></a:blipFill></p:spPr>',
+    );
+    const bytes = buildDeck({
+      master: MASTER_43,
+      layouts: [layout],
+      presentation: PRES_43,
+      slides: [{ xml: slideXml(textBox(4, 2000000, 'Hello')) }],
+    });
+    const { deck } = roundTrip(bytes, [{ op: 'setSlideSize', cx: 12192000, cy: 6858000 }]);
+    expect(xmlOf(deck, LAYOUT)).toContain('<a:srcRect t="12500" b="12500"/>');
+  });
+});

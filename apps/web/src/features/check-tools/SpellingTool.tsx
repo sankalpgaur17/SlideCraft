@@ -105,6 +105,7 @@ function ItemActions({
           className={btnSmall}
           disabled={disabled}
           data-testid="apply"
+          aria-label={`${applyLabel(item, s.label)} (for “${item.text}”, slide ${item.slide})`}
           onClick={() => onApply(s.replacement)}
         >
           {applyLabel(item, s.label)}
