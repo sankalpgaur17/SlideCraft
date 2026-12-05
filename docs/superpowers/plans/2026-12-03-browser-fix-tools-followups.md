@@ -103,3 +103,12 @@ Final whole-branch review found 12 items (2 blockers); all fixed on `claude/laug
   style header border blocks the flag; a slide placeholder with its own position inheriting a
   picture fill relies on the layout crop matching its own aspect change (true for uniform
   4:3 ↔ 16:9 at the same height).
+
+## Step 7 scoped re-review notes (non-blocking)
+
+- Verifier checks picture crops on slide shapes and slide backgrounds only; layout/master crops are
+  checked through the slides that inherit them (a cropped layout shape no slide uses is unverified).
+- A picture-filled placeholder that follows its layout gets an explicit (identical) `a:xfrm` from
+  `setPictureFit`, detaching it from the layout position.
+- Picture-filled shapes inside groups are shifted, never cropped (groups are never stretched).
+- Line-box merge pitch check is a 1.05–1.5 × size estimate (no font metrics); errs towards review.
