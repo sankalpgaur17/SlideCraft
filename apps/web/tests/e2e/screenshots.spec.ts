@@ -1,5 +1,5 @@
 import { mkdir } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { deckFile, upload } from './helpers';
 
 const DIR = 'test-results/screens';

@@ -1,8 +1,11 @@
 import nspell from 'nspell';
 import type { Speller } from '@slidecraft/tools';
 
-/** Dictionary files served from the site itself (copied from npm at build time). */
-export const DICT_BASE = '/dict';
+/**
+ * Dictionary files served from the site itself (copied from npm at build time into a versioned
+ * folder, see scripts/asset-paths.mjs; `/dict` only where the build did not set it, e.g. unit tests).
+ */
+export const DICT_BASE = process.env.NEXT_PUBLIC_DICT_BASE ?? '/dict';
 
 const loaded = new Map<string, Promise<Speller>>();
 

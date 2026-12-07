@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test.describe('site', () => {
   test('home: heading, drop zone, tool list and SEO', async ({ page }) => {

@@ -1,8 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { loadDeck } from '@slidecraft/pptx-core';
 import { checkDeck, DECKS, download } from './files';
 import { FLOWS } from './flows';
 import { upload, watchRequests } from './helpers';
+import { DICT_DIR } from '../../scripts/asset-paths.mjs';
 
 test.describe('check tools', () => {
   test('Accessibility: findings by rule with fix links, safe fixes verified in the download', async ({
@@ -94,7 +95,8 @@ test.describe('check tools', () => {
       if (r.url().includes('/dict/')) dict.push(new URL(r.url()).pathname);
     });
     await FLOWS['spelling-and-consistency']!(page);
-    expect(dict.sort()).toEqual(['/dict/en-GB.aff', '/dict/en-GB.dic']);
+    // from the versioned folder (cached as immutable by the host)
+    expect(dict.sort()).toEqual([`/${DICT_DIR}/en-GB.aff`, `/${DICT_DIR}/en-GB.dic`]);
     await expect(page.getByTestId('result-title')).toHaveText('9 things to check');
     await page
       .getByRole('button', { name: /^Change to “colour” \(for “color”, slide \d+\)$/ })

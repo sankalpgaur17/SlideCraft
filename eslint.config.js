@@ -11,6 +11,8 @@ export default tseslint.config(
       'corpus/',
       '**/.next/',
       'apps/web/public/pdfjs/',
+      'apps/web/out/',
+      '**/.wrangler/',
       '**/next-env.d.ts',
       '**/test-results/',
       '**/playwright-report/',

@@ -1,0 +1,100 @@
+/* global process, console */
+// Runs after `next build` with STATIC_EXPORT=1 (`pnpm build:static`):
+// 1. adds a strict Content-Security-Policy <meta> to every page of `out/`, allowing scripts only
+//    from the site itself plus the exact inline scripts of that page (by SHA-256 hash: Next's
+//    bootstrap/flight data and the no-flash theme script) — no 'unsafe-inline', no 'unsafe-eval';
+//    the parts a <meta> cannot carry (frame-ancestors) are sent as a header from public/_headers;
+// 2. checks the export is complete (every page, 404, sitemap, robots, _headers, data files) so a
+//    broken export can never reach the deploy step.
+// Usage: node scripts/finalize-static.mjs [dir=out]
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { DICT_DIR, PDFJS_DIR } from './asset-paths.mjs';
+
+const root = resolve(process.argv[2] ?? 'out');
+
+/** Every page's policy; `{hashes}` is replaced by the page's inline script hashes. */
+const PAGE_CSP = [
+  "default-src 'self'",
+  "script-src 'self' {hashes}",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "media-src 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
+const files = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)],
+  );
+
+const problems = [];
+const pages = files(root).filter((f) => f.endsWith('.html'));
+for (const file of pages) {
+  let html = readFileSync(file, 'utf8');
+  if (html.includes('http-equiv="Content-Security-Policy"')) continue; // already done
+  const hashes = new Set();
+  // inline scripts only (no src); JSON-LD and other data blocks are not executed, so not hashed
+  for (const m of html.matchAll(/<script(?![^>]*\ssrc=)([^>]*)>([\s\S]*?)<\/script>/g)) {
+    const type = /\stype="([^"]*)"/.exec(m[1])?.[1];
+    if (type && !/^(text\/javascript|module)$/i.test(type)) continue;
+    hashes.add(`'sha256-${createHash('sha256').update(m[2], 'utf8').digest('base64')}'`);
+  }
+  const csp = PAGE_CSP.replace('{hashes}', [...hashes].sort().join(' '));
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${csp}"/>`;
+  // right after the charset, before any script or stylesheet
+  if (!html.includes('<meta charSet="utf-8"/>')) {
+    problems.push(`${relative(root, file)}: no <meta charSet> to put the CSP after`);
+    continue;
+  }
+  html = html.replace('<meta charSet="utf-8"/>', `<meta charSet="utf-8"/>${meta}`);
+  writeFileSync(file, html);
+}
+
+const toolSlugs = readdirSync(join(root, '..', 'src', 'app', 'tools'), { withFileTypes: true })
+  .filter((e) => e.isDirectory())
+  .map((e) => e.name);
+const required = [
+  'index.html',
+  '404.html',
+  'sitemap.xml',
+  'robots.txt',
+  '_headers',
+  'favicon.svg',
+  'social-1200x630.png',
+  ...toolSlugs.map((s) => `tools/${s}.html`),
+  `${DICT_DIR}/en-US.aff`,
+  `${DICT_DIR}/en-US.dic`,
+  `${DICT_DIR}/en-GB.aff`,
+  `${DICT_DIR}/en-GB.dic`,
+  `${PDFJS_DIR}/cmaps`,
+  `${PDFJS_DIR}/standard_fonts`,
+  `${PDFJS_DIR}/wasm`,
+  `${PDFJS_DIR}/iccs`,
+];
+for (const r of required) if (!existsSync(join(root, r))) problems.push(`missing ${r}`);
+const sitemap = existsSync(join(root, 'sitemap.xml'))
+  ? readFileSync(join(root, 'sitemap.xml'), 'utf8')
+  : '';
+if (!sitemap.includes('<loc>https://slidedeck.in')) problems.push('sitemap.xml has no site URLs');
+for (const p of ['index.html', 'tools/fix-fonts.html'])
+  if (
+    existsSync(join(root, p)) &&
+    !readFileSync(join(root, p), 'utf8').includes('application/ld+json')
+  )
+    problems.push(`${p}: no JSON-LD`);
+
+if (problems.length) {
+  console.error(`static export is not ready:\n- ${problems.join('\n- ')}`);
+  process.exit(1);
+}
+console.log(
+  `static export ready: ${pages.length} pages with a CSP, ${required.length} files checked`,
+);

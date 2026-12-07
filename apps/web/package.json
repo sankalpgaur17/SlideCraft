@@ -9,7 +9,11 @@
     "start": "next start",
     "typecheck": "next typegen && tsc -p tsconfig.typecheck.json --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test --trace off"
+    "test:e2e": "playwright test --trace off",
+    "build:static": "node scripts/copy-pdfjs-assets.mjs && node scripts/copy-dict-assets.mjs && STATIC_EXPORT=1 next build && node scripts/finalize-static.mjs out",
+    "serve:static": "node scripts/serve-static.mjs out 3100",
+    "test:e2e:static": "E2E_STATIC=1 playwright test --trace off",
+    "smoke": "node scripts/smoke-check.mjs"
   },
   "dependencies": {
     "@slidecraft/pptx-core": "workspace:*",
