@@ -1,8 +1,8 @@
 name: Cloudflare check
 
 # Manual diagnostic: is the API token valid, which accounts can it see, and is the account ID
-# secret one of them? Prints no secret values (GitHub masks any value equal to a secret, so a
-# matching account ID shows as ***).
+# secret one of them? Prints no secret values and no account names or IDs (the repository is
+# public, so logs are public).
 
 on:
   workflow_dispatch:
@@ -29,7 +29,7 @@ jobs:
           curl -sS https://api.cloudflare.com/client/v4/user/tokens/verify -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" | jq '{success, status: .result.status, errors}'
       - name: Accounts the token can see
         run: |
-          curl -sS https://api.cloudflare.com/client/v4/accounts -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" | jq '{success, accounts: [.result[]? | {name, id}], errors}'
+          curl -sS https://api.cloudflare.com/client/v4/accounts -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" | jq '{success, accounts_found: (.result | length), secret_id_among_them: ([.result[]? | .id] | index(env.CLOUDFLARE_ACCOUNT_ID) != null), errors}'
       - name: Workers subdomain of the secret's account
         run: |
           curl -sS "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" | jq '{success, subdomain: .result.subdomain, errors}'
