@@ -74,6 +74,25 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 
 - 2026-12-07: Site polish (user): no long dashes (em/en) anywhere on the website (titles use `|`, text uses `-`); tab icon = the logo mark (svg, ico, png); `/help` page with the support email (gaursankalp08@gmail.com), linked in sidebar and footer. No on-site analytics (user: views are read in the Cloudflare dashboard).
 
+## Monetization (decided with the user, 2026-12-07; growth first, not profit)
+
+No login, guest checkout (see 2026-12-01). Prices in INR incl. GST; international prices in USD to be set with the payment provider (toolkit about $1.49 weekly, $2.49 monthly, $8.99 yearly). Launch prices are locked for early subscribers. A fair-use cap applies to every plan (about 100 decks a day, 150 MB a file). Review AI cost per deck at about 100 paying users and adjust per tool.
+
+| Category                                              | Day               | Weekly | Monthly | Yearly |
+| ----------------------------------------------------- | ----------------- | ------ | ------- | ------ |
+| Free tools                                            | 0                 | 0      | 0       | 0      |
+| Standard (single tool)                                | 39                | 79     | 149     | 499    |
+| Premium / Heavy AI (single tool)                      | 59                | 99     | 199     | 699    |
+| Brand kit builder                                     | -                 | -      | 99      | 549    |
+| Complete toolkit (all paid tools, AI review included) | -                 | 99     | 169     | 749    |
+| Premium template pack (one-time)                      | 79                |        |         |        |
+| Credit pack (Translate or Speaker notes)              | 20 credits for 99 |        |         |        |
+
+- **Free:** Find & replace, Compress, Merge, Split, Clean file, PDF to PPT, Extract, Quality scan, basic template library, PPT to PDF/images (daily limit, unlimited in the toolkit).
+- **Standard:** Make it professional, Fix fonts, Font sizes, Colours & theme, Alignment & spacing, Stretched images, Slide numbers & footer, 4:3 to 16:9, Fix Canva/Google exports, Accessibility, Spelling & consistency, Brand compliance, Tighten text, Tone, Better titles, Alt text, Apply to my deck.
+- **Premium (Heavy AI):** Translate, Speaker notes, Data to chart, Watermark remover.
+- **Open points:** the fix and check tools stay free and rules-only until the AI layer ships, then move behind the pass (free preview shape to decide); Number Truth not priced; USD prices and payment gateway (Razorpay or Cashfree for India, Paddle or Lemon Squeezy abroad) to decide; GST invoicing to check with an accountant.
+
 ## Pending features (to build, in the order agreed)
 
 User-approved on 2026-12-07; each needs a short design + plan before building.
