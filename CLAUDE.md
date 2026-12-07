@@ -72,7 +72,7 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 
 - Hosting + CI/CD (on branch `claude/laughing-gauss-lr6lbc`, not merged yet): CI split into `checks` ‖ `build + e2e (server)` ‖ `build + e2e (static)` behind the required `ci` gate job (pnpm/Next/Playwright caches); static leg runs the whole e2e suite against `out/` served like Cloudflare (`scripts/serve-static.mjs`, applies `_headers`; also checked once against `wrangler dev`), with a CSP-violation guard on every test, plus a smoke check, and uploads `web-static`; non-blocking Lighthouse on PRs/main; `deploy.yml` (reusable + manual), `security.yml` (CodeQL, pnpm audit report, dependency review), Dependabot (weekly, grouped), PR template, CODEOWNERS. Config `apps/web/wrangler.jsonc` (custom-domain routes commented until DNS is on Cloudflare).
 
-- 2026-12-07: Site polish (user): no long dashes (em/en) anywhere on the website (titles use `|`, text uses `-`); tab icon = the logo mark (svg, ico, png); `/help` page with the support email (gaursankalp08@gmail.com), linked in sidebar and footer; Cloudflare Web Analytics hook ready: put the token in `apps/web/analytics.json` (empty = off; CSP then allows `static.cloudflareinsights.com`).
+- 2026-12-07: Site polish (user): no long dashes (em/en) anywhere on the website (titles use `|`, text uses `-`); tab icon = the logo mark (svg, ico, png); `/help` page with the support email (gaursankalp08@gmail.com), linked in sidebar and footer. No on-site analytics (user: views are read in the Cloudflare dashboard).
 
 ## Next step
 

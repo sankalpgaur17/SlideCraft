@@ -61,8 +61,7 @@ export default function HelpPage() {
 
       <h2 className="mt-10 text-xl font-semibold tracking-tight text-ink">Privacy</h2>
       <p className="mt-2 text-muted">
-        Your files stay on your device. We count visits (page, country and device type) with a
-        cookie-free analytics service. It records no personal data and never sees your files.
+        Your files stay on your device. Every tool runs in your browser and nothing is uploaded.
       </p>
 
       <p className="mt-10">
