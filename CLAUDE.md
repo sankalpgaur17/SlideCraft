@@ -84,7 +84,7 @@ No login, guest checkout (see 2026-12-01). Prices in INR incl. GST; internationa
 | Standard (single tool)                                | 39                | 79     | 149     | 499    |
 | Premium / Heavy AI (single tool)                      | 59                | 99     | 199     | 699    |
 | Brand kit builder                                     | -                 | -      | 99      | 549    |
-| Complete toolkit (all paid tools, AI review included) | -                 | 99     | 169     | 749    |
+| Complete toolkit (all paid tools, AI review included) | -                 | 99     | 169     | 899    |
 | Premium template pack (one-time)                      | 79                |        |         |        |
 | Credit pack (Translate or Speaker notes)              | 20 credits for 99 |        |         |        |
 
