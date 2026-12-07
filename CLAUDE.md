@@ -89,8 +89,8 @@ No login, guest checkout (see 2026-12-01). Prices in INR incl. GST; internationa
 | Credit pack (Translate or Speaker notes)              | 20 credits for 99 |        |         |        |
 
 - **Free:** Find & replace, Compress, Merge, Split, Clean file, PDF to PPT, Extract, Quality scan, basic template library, PPT to PDF/images (daily limit, unlimited in the toolkit).
-- **Standard:** Make it professional, Fix fonts, Font sizes, Colours & theme, Alignment & spacing, Stretched images, Slide numbers & footer, 4:3 to 16:9, Fix Canva/Google exports, Accessibility, Spelling & consistency, Brand compliance, Tighten text, Tone, Better titles, Alt text, Apply to my deck.
-- **Premium (Heavy AI):** Translate, Speaker notes, Data to chart, Watermark remover.
+- **Standard:** Make it professional, Fix fonts, Font sizes, Colours & theme, Alignment & spacing, Stretched images, Slide numbers & footer, 4:3 to 16:9, Fix Canva/Google exports, Accessibility, Spelling & consistency, Tighten text, Tone, Better titles, Alt text.
+- **Premium (Heavy AI):** Translate, Speaker notes, Data to chart, Watermark remover, Brand compliance, Apply to my deck.
 - **Open points:** the fix and check tools stay free and rules-only until the AI layer ships, then move behind the pass (free preview shape to decide); Number Truth not priced; USD prices and payment gateway (Razorpay or Cashfree for India, Paddle or Lemon Squeezy abroad) to decide; GST invoicing to check with an accountant.
 
 ## Pending features (to build, in the order agreed)
