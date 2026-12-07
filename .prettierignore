@@ -12,3 +12,4 @@ apps/web/public/pdfjs
 apps/web/out
 apps/web/public/dict
 .wrangler
+apps/web/.lighthouseci

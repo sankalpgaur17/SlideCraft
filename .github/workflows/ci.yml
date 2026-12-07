@@ -4,30 +4,157 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+# One run per branch/PR at a time: a newer push cancels the older run (never on main, where
+# every commit is deployed).
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
 jobs:
-  ci:
-    name: ci
+  checks:
+    name: checks (format, lint, typecheck, unit)
     runs-on: ubuntu-latest
-    env:
-      NEXT_TELEMETRY_DISABLED: '1'
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
       - run: pnpm format
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm build
+
+  e2e:
+    # server: `next build` + `next start`; static: the export that is deployed, served like
+    # Cloudflare serves it (headers, CSP, clean URLs, 404). Both run the whole e2e suite.
+    name: build + e2e (${{ matrix.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [server, static]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Cache Next build cache
+        uses: actions/cache@v6
+        with:
+          path: apps/web/.next/cache
+          key: next-${{ matrix.mode }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/src/**', 'packages/*/src/**') }}
+          restore-keys: next-${{ matrix.mode }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      - name: Build (server)
+        if: matrix.mode == 'server'
+        run: pnpm build
+      - name: Build (static export)
+        if: matrix.mode == 'static'
+        run: |
+          pnpm -r --filter '!@slidecraft/web' build
+          pnpm --filter @slidecraft/web build:static
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm --filter @slidecraft/web exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - name: E2E (server)
+        if: matrix.mode == 'server'
+        run: pnpm test:e2e
+      - name: E2E (static)
+        if: matrix.mode == 'static'
+        run: pnpm --filter @slidecraft/web test:e2e:static
+      - name: Smoke check (static, local)
+        if: matrix.mode == 'static'
+        working-directory: apps/web
+        run: |
+          node scripts/serve-static.mjs out 3300 &
+          node scripts/smoke-check.mjs http://localhost:3300
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.mode == 'server'
         with:
           name: web-screenshots
           path: apps/web/test-results/screens/
           if-no-files-found: ignore
+      # The exact files e2e tested: deploy.yml publishes these, never a different build.
+      - uses: actions/upload-artifact@v7
+        if: matrix.mode == 'static'
+        with:
+          name: web-static
+          path: apps/web/out/
+          if-no-files-found: error
+          retention-days: 30
+
+  # The required status check (branch protection on main): green only when every job above is.
+  ci:
+    name: ci
+    if: always()
+    needs: [checks, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All checks passed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: |
+          echo "::error::a required job did not succeed: ${{ join(needs.*.result, ', ') }}"
+          exit 1
+      - run: echo "checks and both e2e modes passed"
+
+  # Non-blocking: Lighthouse scores for the static export, as a report artifact.
+  lighthouse:
+    name: lighthouse (report only)
+    needs: e2e
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-static
+          path: apps/web/out
+      - name: Lighthouse CI
+        working-directory: apps/web
+        run: npx --yes @lhci/cli@0.16.1 autorun
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lighthouse
+          path: apps/web/.lighthouseci/
+          if-no-files-found: ignore
+
+  deploy-preview:
+    name: deploy preview
+    needs: ci
+    # same-repo PRs only: a fork's code never gets the Cloudflare token
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      target: preview
+      pr-number: ${{ github.event.pull_request.number }}
+    secrets: inherit
+
+  deploy-production:
+    name: deploy production
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      target: production
+    secrets: inherit

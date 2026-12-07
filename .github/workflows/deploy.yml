@@ -1,0 +1,191 @@
+name: Deploy
+
+# Publishes the static export to Cloudflare (Workers static assets; config: apps/web/wrangler.jsonc).
+# - Called by CI after the `ci` check passes, with the `web-static` artifact of that same run (the
+#   exact files the e2e suite tested): PRs → a preview URL commented on the PR, main → production.
+# - Run by hand (Actions → Deploy → Run workflow): with no commit, publishes the latest tested build
+#   of main (first deploy); with an older commit of main, rolls production back to that commit's
+#   tested `web-static` artifact (kept 30 days).
+# Without the CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID secrets every deploy is skipped with a
+# notice and the run stays green. Setup: docs/deployment.md.
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: preview or production
+        type: string
+        required: true
+      pr-number:
+        description: PR number (previews)
+        type: number
+        required: false
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: false
+      CLOUDFLARE_ACCOUNT_ID:
+        required: false
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit SHA on main to (re)deploy to production — empty = latest main (first deploy); an older one = rollback
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_VERSION: 4.171.0
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  gate:
+    name: check Cloudflare secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+      target: ${{ steps.check.outputs.target }}
+    steps:
+      - id: check
+        env:
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+          TARGET: ${{ github.event_name == 'workflow_dispatch' && 'production' || inputs.target }}
+        run: |
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_TOKEN" = true ] && [ "$HAS_ACCOUNT" = true ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Deploy skipped::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are not set in this repository's secrets, so nothing was deployed ($TARGET). See docs/deployment.md."
+          fi
+
+  deploy:
+    name: deploy (${{ needs.gate.outputs.target }})
+    needs: gate
+    if: needs.gate.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read # download a tested artifact from an earlier CI run (rollback)
+    environment:
+      name: ${{ needs.gate.outputs.target }}
+      url: ${{ steps.publish.outputs.url }}
+    # production deploys queue (never cancelled half-way); a newer preview of the same PR wins
+    concurrency:
+      group: deploy-${{ needs.gate.outputs.target }}-${{ inputs.pr-number || 'main' }}
+      cancel-in-progress: ${{ needs.gate.outputs.target == 'preview' }}
+    outputs:
+      url: ${{ steps.publish.outputs.url }}
+      sha: ${{ steps.source.outputs.sha || github.sha }}
+    steps:
+      - name: Find the tested build to deploy
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            echo "run-id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          RUNS="repos/$GITHUB_REPOSITORY/actions/runs?event=push&status=success&per_page=100"
+          if [ -z "$COMMIT" ]; then
+            RUNS="$RUNS&branch=main"
+          else
+            if ! echo "$COMMIT" | grep -qE '^[0-9a-f]{40}$'; then
+              echo "::error::commit must be a full 40-character SHA"; exit 1
+            fi
+            # the commit must be on main: main is identical to it or ahead of it
+            STATUS=$(gh api "repos/$GITHUB_REPOSITORY/compare/$COMMIT...main" --jq .status || true)
+            case "$STATUS" in identical|ahead) ;; *) echo "::error::$COMMIT is not on main"; exit 1 ;; esac
+            RUNS="$RUNS&head_sha=$COMMIT"
+          fi
+          read -r RUN SHA < <(gh api "$RUNS" --jq \
+            '[.workflow_runs[] | select(.name == "CI" and .head_branch == "main")][0] | "\(.id) \(.head_sha)"' || true) || true
+          if [ -z "$RUN" ] || [ "$RUN" = null ]; then
+            echo "::error::no successful CI run on main for ${COMMIT:-main}; roll back in Cloudflare's dashboard instead (docs/deployment.md)"; exit 1
+          fi
+          echo "Deploying the tested build of $SHA (CI run $RUN)"
+          echo "run-id=$RUN" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          # the deployed commit's wrangler.jsonc
+          ref: ${{ steps.source.outputs.sha || github.sha }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-static
+          path: apps/web/out
+          run-id: ${{ steps.source.outputs.run-id }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Publish to Cloudflare
+        id: publish
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TARGET: ${{ needs.gate.outputs.target }}
+          PR: ${{ inputs.pr-number }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          SHA: ${{ steps.source.outputs.sha || github.sha }}
+        run: |
+          set -o pipefail
+          MSG="${GITHUB_EVENT_NAME} ${SHA:0:12}"
+          if [ "$TARGET" = preview ]; then
+            npx --yes "wrangler@$WRANGLER_VERSION" versions upload --preview-alias "pr-$PR" --message "PR #$PR $MSG" | tee wrangler.log
+            URL=$(grep -oE "https://pr-$PR-[a-z0-9.-]+\.workers\.dev" wrangler.log | head -1)
+            [ -n "$URL" ] || URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' wrangler.log | head -1)
+          else
+            npx --yes "wrangler@$WRANGLER_VERSION" deploy --message "$MSG" | tee wrangler.log
+            URL=${SITE_URL:-$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' wrangler.log | head -1)}
+          fi
+          if [ -z "$URL" ]; then echo "::error::no URL in the wrangler output"; exit 1; fi
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "### Deployed ($TARGET): $URL" >> "$GITHUB_STEP_SUMMARY"
+
+  smoke:
+    name: smoke check (${{ needs.gate.outputs.target }})
+    needs: [gate, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: apps/web/scripts
+          ref: ${{ needs.deploy.outputs.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node apps/web/scripts/smoke-check.mjs "${{ needs.deploy.outputs.url }}"
+
+  comment:
+    name: comment preview URL
+    needs: [gate, deploy, smoke]
+    if: always() && needs.deploy.result == 'success' && needs.gate.outputs.target == 'preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@v9
+        env:
+          URL: ${{ needs.deploy.outputs.url }}
+          PR: ${{ inputs.pr-number }}
+          SMOKE: ${{ needs.smoke.result }}
+        with:
+          script: |
+            const marker = '<!-- slidedeck-preview -->';
+            const smoke = process.env.SMOKE === 'success' ? 'passed' : `**${process.env.SMOKE}**`;
+            const body = `${marker}\n**Preview:** ${process.env.URL}\n\nCommit ${context.sha.slice(0, 12)} · smoke check ${smoke}`;
+            const issue_number = Number(process.env.PR);
+            const { owner, repo } = context.repo;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const mine = comments.find((c) => c.body?.includes(marker));
+            if (mine) await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });
