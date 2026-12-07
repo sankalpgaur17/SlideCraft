@@ -74,6 +74,6 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 
 ## Next step
 
-Step 7 merged via PR #7 on 2026-12-05 — all browser-only tools done. Hosting/CI-CD built (see status); user to test + merge, then follow `docs/deployment.md` (Cloudflare account, API token, 2 GitHub secrets, nameservers at Hostinger, then enable the custom domain in `wrangler.jsonc` and set default branch to `main`). Next after that: render service brainstorm / AI vendor.
+Step 7 merged via PR #7 on 2026-12-05 — all browser-only tools done. Hosting/CI-CD merged via PR #12 and first production deploy done 2026-12-07 at https://slidedeck.slidedeck.workers.dev (Cloudflare account + secrets + nameservers done by the user; workers.dev subdomain `slidedeck`). Custom domain routes enabled in `wrangler.jsonc` (PR pending) → then www→apex Redirect Rule, SSL Full (strict), `SITE_URL` repo variable, default branch → `main`, dependency graph on. Earlier plan: `docs/deployment.md` (Cloudflare account, API token, 2 GitHub secrets, nameservers at Hostinger, then enable the custom domain in `wrangler.jsonc` and set default branch to `main`). Next after that: render service brainstorm / AI vendor.
 
 Still open: AI plan proposed, not decided: provider chain via `AiProvider` (cheap paid model default, stronger model on validation failure; candidates Groq/DeepInfra/OpenRouter/Claude Haiku 5.5) chosen by a test on real-style slides. Render service (PPT → PDF/images, slide previews, AI sees slides) — brainstorm briefly first.
