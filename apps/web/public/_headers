@@ -1,0 +1,31 @@
+# Response headers for Cloudflare (Workers static assets / Pages read this file from the
+# deployed folder; scripts/serve-static.mjs applies it the same way in e2e and smoke checks).
+# HTML gets Cloudflare's default `Cache-Control: public, max-age=0, must-revalidate` (always
+# revalidated, so a deploy is live at once). Headers set by several matching rules are joined
+# with ", " (for CSP that means several policies, all enforced).
+# Each page also carries a strict script/style policy in a <meta> CSP with the hashes of its own
+# inline scripts (added by scripts/finalize-static.mjs); a <meta> cannot carry frame-ancestors.
+
+/*
+  Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: accelerometer=(), autoplay=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+
+# Content-hashed build output: a changed file is a new URL, so cache for a year.
+# The tools' Web Workers run under this CSP (a worker gets the policy of its own script):
+# only the site itself, plus WebAssembly for the PDF decoders.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data: blob:
+
+# Versioned data folders (scripts/asset-paths.mjs): a new package version is a new folder.
+/pdfjs/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/dict/*
+  Cache-Control: public, max-age=31536000, immutable
+

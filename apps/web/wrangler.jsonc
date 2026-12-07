@@ -1,0 +1,24 @@
+// Cloudflare Workers static assets: the site is the files in `out/` (`pnpm build:static`), served
+// from Cloudflare's edge with no server code at all (no `main`), so every request is a free static
+// asset request. Deployed by .github/workflows/deploy.yml; setup steps in docs/deployment.md.
+{
+  "name": "slidedeck",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./out",
+    // `/tools/fix-fonts` serves `tools/fix-fonts.html`; `/tools/fix-fonts.html` redirects to it
+    "html_handling": "auto-trailing-slash",
+    // unknown paths get `404.html` with a real 404 status
+    "not_found_handling": "404-page",
+  },
+  // `<name>.<account>.workers.dev` stays on (smoke checks, fallback) and every PR gets a preview URL
+  "workers_dev": true,
+  "preview_urls": true,
+  // After slidedeck.in is on Cloudflare (docs/deployment.md, step 4), uncomment to serve the site
+  // on the domain; `wrangler deploy` then creates the DNS records and certificates itself.
+  // "routes": [
+  //   { "pattern": "slidedeck.in", "custom_domain": true },
+  //   { "pattern": "www.slidedeck.in", "custom_domain": true },
+  // ],
+  "observability": { "enabled": false },
+}

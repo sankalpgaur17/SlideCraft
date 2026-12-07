@@ -1,2 +1,5 @@
 public/pdfjs/
 public/dict/
+out/
+.wrangler/
+.lighthouseci/

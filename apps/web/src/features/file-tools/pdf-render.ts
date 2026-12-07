@@ -93,7 +93,8 @@ function pageText(items: readonly unknown[]): string {
 
 export const renderPdf: PdfRenderer = async (bytes, options, progress) => {
   const pdfjs = await loadPdfJs();
-  const base = `${self.location.origin}/pdfjs/`;
+  // versioned folder set at build time (scripts/asset-paths.mjs)
+  const base = `${self.location.origin}${process.env.NEXT_PUBLIC_PDFJS_BASE ?? '/pdfjs/'}`;
   const task = pdfjs.getDocument({
     data: bytes,
     CanvasFactory: OffscreenCanvasFactory,

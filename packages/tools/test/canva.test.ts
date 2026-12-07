@@ -74,6 +74,8 @@ describe('analyseCanvaExport', () => {
 
 describe('fixCanvaExport', () => {
   const input = buildCanvaDeck();
+  // a copy taken before the fix (rebuilding the deck later is not byte-equal: zip timestamps)
+  const before = input.slice();
   const r = fixCanvaExport(input);
   const out = reopen(r.bytes);
 
@@ -122,8 +124,7 @@ describe('fixCanvaExport', () => {
   });
 
   it('never changes the input and does nothing when everything is switched off', () => {
-    const copy = buildCanvaDeck();
-    expect(Buffer.from(input).equals(Buffer.from(copy))).toBe(true);
+    expect(Buffer.from(input).equals(Buffer.from(before))).toBe(true);
     const none = fixCanvaExport(input, { fontNames: false, mergeLines: false, titles: false });
     expect(none.changes).toEqual([]);
   });

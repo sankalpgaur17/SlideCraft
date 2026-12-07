@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { setTheme, theme } from './helpers';
 
 const bg = (page: import('@playwright/test').Page) =>
