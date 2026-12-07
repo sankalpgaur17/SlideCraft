@@ -74,6 +74,37 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 
 - 2026-12-07: Site polish (user): no long dashes (em/en) anywhere on the website (titles use `|`, text uses `-`); tab icon = the logo mark (svg, ico, png); `/help` page with the support email (gaursankalp08@gmail.com), linked in sidebar and footer. No on-site analytics (user: views are read in the Cloudflare dashboard).
 
+## Monetization (decided with the user, 2026-12-07; growth first, not profit)
+
+No login, guest checkout (see 2026-12-01). Prices in INR incl. GST; international prices in USD to be set with the payment provider (toolkit about $1.49 weekly, $2.49 monthly, $8.99 yearly). Launch prices are locked for early subscribers. A fair-use cap applies to every plan (about 100 decks a day, 150 MB a file). Review AI cost per deck at about 100 paying users and adjust per tool.
+
+| Category                                              | Day               | Weekly | Monthly | Yearly |
+| ----------------------------------------------------- | ----------------- | ------ | ------- | ------ |
+| Free tools                                            | 0                 | 0      | 0       | 0      |
+| Standard (single tool)                                | 39                | 79     | 149     | 499    |
+| Premium / Heavy AI (single tool)                      | 59                | 99     | 199     | 699    |
+| Brand kit builder                                     | -                 | -      | 99      | 549    |
+| Complete toolkit (all paid tools, AI review included) | -                 | 99     | 169     | 899    |
+| Premium template pack (one-time)                      | 79                |        |         |        |
+| Credit pack (Translate or Speaker notes)              | 20 credits for 99 |        |         |        |
+
+- **Free:** Find & replace, Compress, Merge, Split, Clean file, PDF to PPT, Extract, Quality scan, basic template library, PPT to PDF/images (daily limit, unlimited in the toolkit).
+- **Standard:** Make it professional, Fix fonts, Font sizes, Colours & theme, Alignment & spacing, Stretched images, Slide numbers & footer, 4:3 to 16:9, Fix Canva/Google exports, Accessibility, Spelling & consistency, Tighten text, Tone, Better titles, Alt text.
+- **Premium (Heavy AI):** Translate, Speaker notes, Data to chart, Watermark remover, Brand compliance, Apply to my deck.
+- **Open points:** the fix and check tools stay free and rules-only until the AI layer ships, then move behind the pass (free preview shape to decide); Number Truth not priced; USD prices and payment gateway (Razorpay or Cashfree for India, Paddle or Lemon Squeezy abroad) to decide; GST invoicing to check with an accountant.
+
+## Pending features (to build, in the order agreed)
+
+User-approved on 2026-12-07; each needs a short design + plan before building.
+
+1. **Template library**: our own original templates (generated with our engine, real masters/layouts/theme, never copied from Microsoft/Canva); a page per template with slide previews and download, for search traffic. Start with 12-20 in a few categories (business, education, startup pitch, report, minimal). Basic templates free.
+2. **Apply to my deck**: move a user's deck onto a library template (the "Apply company template" tool held back until now); rules decide where safe, AI later for judgement calls; verified, original never changed.
+3. **Brand kit builder**: from logo + colours + fonts produce a matching template (AI assist later); builds on the existing brand kit in Brand compliance.
+
+4. **Watermark remover** (user, 2026-12-07): remove watermarks that sit in the deck as objects (DRAFT/CONFIDENTIAL text, logos or "created with" badges on slides, layouts and masters, found by rules: faint, rotated, repeated on every slide), verified and reported, original never changed. Watermarks baked into a picture's pixels need AI inpainting: later, paid, and only for the user's own files (no stripping of stock-photo or copyright marks). Fully paid (user decision): both the object-based and the AI inpainting versions, day pass or subscription.
+
+Parked ideas (not approved yet): Number Truth (cross-check every number in a deck, optionally against a source Excel), template builder from a messy deck, bulk brand fix, redaction, deck diff. Earlier next-step options still open: render service, AI vendor choice, SEO/launch content.
+
 ## Next step
 
 **Live:** https://slidedeck.in (Cloudflare Workers static assets; www redirects to the apex; SSL Full (strict); `SITE_URL` variable set; default branch `main`; PRs #12 and #13 merged 2026-12-07; first deploys and live smoke check passed). Google Search Console verified (domain property), sitemap submitted, indexing requested; the domain had an earlier site in 2022–2023 (old `sitemap_index.xml` removed; manual actions/security issues to be checked by the user). Bing Webmaster Tools: optional. The user's own PC cached an NXDOMAIN for www at first (local DNS cache; works on phone).
