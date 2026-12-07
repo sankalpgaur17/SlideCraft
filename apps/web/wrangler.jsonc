@@ -14,11 +14,12 @@
   // `<name>.<account>.workers.dev` stays on (smoke checks, fallback) and every PR gets a preview URL
   "workers_dev": true,
   "preview_urls": true,
-  // After slidedeck.in is on Cloudflare (docs/deployment.md, step 4), uncomment to serve the site
-  // on the domain; `wrangler deploy` then creates the DNS records and certificates itself.
-  // "routes": [
-  //   { "pattern": "slidedeck.in", "custom_domain": true },
-  //   { "pattern": "www.slidedeck.in", "custom_domain": true },
-  // ],
+  // slidedeck.in is on Cloudflare (nameservers changed 2026-12-07): `wrangler deploy` creates the DNS
+  // records and certificates for these two hostnames itself. www redirects to the apex with a
+  // Redirect Rule (docs/deployment.md, step 5).
+  "routes": [
+    { "pattern": "slidedeck.in", "custom_domain": true },
+    { "pattern": "www.slidedeck.in", "custom_domain": true },
+  ],
   "observability": { "enabled": false },
 }
