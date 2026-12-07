@@ -74,6 +74,16 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 
 - 2026-12-07: Site polish (user): no long dashes (em/en) anywhere on the website (titles use `|`, text uses `-`); tab icon = the logo mark (svg, ico, png); `/help` page with the support email (gaursankalp08@gmail.com), linked in sidebar and footer. No on-site analytics (user: views are read in the Cloudflare dashboard).
 
+## Pending features (to build, in the order agreed)
+
+User-approved on 2026-12-07; each needs a short design + plan before building.
+
+1. **Template library**: our own original templates (generated with our engine, real masters/layouts/theme, never copied from Microsoft/Canva); a page per template with slide previews and download, for search traffic. Start with 12-20 in a few categories (business, education, startup pitch, report, minimal). Basic templates free.
+2. **Apply to my deck**: move a user's deck onto a library template (the "Apply company template" tool held back until now); rules decide where safe, AI later for judgement calls; verified, original never changed.
+3. **Brand kit builder**: from logo + colours + fonts produce a matching template (AI assist later); builds on the existing brand kit in Brand compliance.
+
+Parked ideas (not approved yet): Number Truth (cross-check every number in a deck, optionally against a source Excel), template builder from a messy deck, bulk brand fix, redaction, deck diff. Earlier next-step options still open: render service, AI vendor choice, SEO/launch content.
+
 ## Next step
 
 **Live:** https://slidedeck.in (Cloudflare Workers static assets; www redirects to the apex; SSL Full (strict); `SITE_URL` variable set; default branch `main`; PRs #12 and #13 merged 2026-12-07; first deploys and live smoke check passed). Google Search Console verified (domain property), sitemap submitted, indexing requested; the domain had an earlier site in 2022–2023 (old `sitemap_index.xml` removed; manual actions/security issues to be checked by the user). Bing Webmaster Tools: optional. The user's own PC cached an NXDOMAIN for www at first (local DNS cache; works on phone).
