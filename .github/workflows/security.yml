@@ -63,6 +63,9 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Needs the repository's "Dependency graph" setting (Settings → Advanced Security). Until it is
+    # on, the action gets "Forbidden"; do not let that block merges.
+    continue-on-error: true
     permissions:
       contents: read
       pull-requests: write
