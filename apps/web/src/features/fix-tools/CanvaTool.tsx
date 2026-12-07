@@ -50,7 +50,7 @@ export function CanvaTool() {
       toJob={(file, options) => ({ tool: 'canva', file, options })}
       busyLabel="Fixing export problems…"
       doneStatus="Export problems fixed. Your file is ready to download."
-      privacy="Your file never leaves your device — it is fixed right here in your browser."
+      privacy="Your file never leaves your device - it is fixed right here in your browser."
       renderOptions={({ file, info, options, setOptions, start, reset }) => (
         <OptionsCard
           file={file}

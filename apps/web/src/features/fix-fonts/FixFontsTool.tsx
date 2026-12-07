@@ -152,7 +152,7 @@ function Idle({ onFile }: { onFile: (f: File) => void }) {
     <>
       <DropZone onFile={onFile} />
       <p className="mt-2 text-sm text-muted">
-        Your file never leaves your device — fonts are fixed right here in your browser.
+        Your file never leaves your device - fonts are fixed right here in your browser.
       </p>
     </>
   );
@@ -273,7 +273,7 @@ function Report({
       <Card>
         <h2 className="text-lg font-semibold text-ink">Suggested fonts</h2>
         <p className="mt-1 text-sm text-muted">
-          We picked these from your deck. Change them if you like — code and symbol fonts are kept.
+          We picked these from your deck. Change them if you like - code and symbol fonts are kept.
         </p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <FontSelect

@@ -29,7 +29,7 @@ export function FontSizesTool() {
       toJob={(file, options) => ({ tool: 'fontSizes', file, options })}
       busyLabel="Fixing font sizes…"
       doneStatus="Font sizes fixed. Your file is ready to download."
-      privacy="Your file never leaves your device — it is fixed right here in your browser."
+      privacy="Your file never leaves your device - it is fixed right here in your browser."
       renderOptions={({ file, info, options, setOptions, start, reset }) => (
         <OptionsCard
           file={file}

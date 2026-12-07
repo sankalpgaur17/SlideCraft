@@ -162,7 +162,7 @@ function styleKey(deck: Deck, s: Shape): { key: string; size: number } | null {
 }
 
 /**
- * Single line spacing is 1.05–1.5 × the font size, depending on the font (no font metrics
+ * Single line spacing is 1.05-1.5 × the font size, depending on the font (no font metrics
  * here): a next box further away than that means a gap that merging would close.
  */
 const LINE_MIN = 1.05;
@@ -576,7 +576,7 @@ function tryApply(edit: EditSession, op: Operation, check: () => boolean): boole
 /**
  * Fix Canva/Google exports: font names with a style in them become family + bold/italic,
  * per-line text boxes with the same left edge and style are merged into one box, and the
- * largest top-most text becomes the slide title when the layout has a title placeholder —
+ * largest top-most text becomes the slide title when the layout has a title placeholder -
  * each only when the text looks exactly as before. Pictures split into tiles and text split
  * into word boxes are listed for review; fonts outside the theme are handed to Fix fonts.
  */
@@ -728,7 +728,7 @@ export function fixCanvaExport(input: Uint8Array, options: CanvaOptions = {}): C
       slide: t.slide,
       text: shapeLabel(deck.getShape(t.ids[0]!)),
       reason: 'tiledImage',
-      detail: `${plural(t.ids.length, 'picture')} touch edge to edge — probably one image split into tiles; replace them with the whole image if you have it`,
+      detail: `${plural(t.ids.length, 'picture')} touch edge to edge - probably one image split into tiles; replace them with the whole image if you have it`,
       signals: { pictures: t.ids.length },
     });
   for (const w of a.splitWords)

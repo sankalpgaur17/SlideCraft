@@ -90,7 +90,7 @@ export function messageFor(code: string | null): Problem {
       return {
         title: 'This file took too long',
         detail:
-          'Try a smaller deck — for example, compress images in PowerPoint or split the deck.',
+          'Try a smaller deck - for example, compress images in PowerPoint or split the deck.',
       };
     case 'WORKER_CRASHED':
     case 'WORKER_MESSAGE_ERROR':
@@ -107,7 +107,7 @@ export function messageFor(code: string | null): Problem {
     default:
       return {
         title: 'Something went wrong',
-        detail: 'We couldn’t fix this file. Your original is untouched — please try again.',
+        detail: 'We couldn’t fix this file. Your original is untouched - please try again.',
       };
   }
 }
@@ -142,7 +142,7 @@ const KEPT_REASONS: Record<string, string> = {
 };
 const UNSURE_REASONS: Record<string, string> = {
   role: 'Not clearly a heading or body text',
-  rareShortFont: 'Rare font on short text — maybe a deliberate accent',
+  rareShortFont: 'Rare font on short text - maybe a deliberate accent',
   notAtTarget: 'Couldn’t be changed safely',
 };
 

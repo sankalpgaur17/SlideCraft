@@ -45,7 +45,7 @@ interface ClassifyOutput {
 
 /**
  * AI call 1 (spec §5.5): asks the provider for the role of the unsure runs, as JSON data
- * (id, text, current font, size, slide, signals — never XML). Invalid output → one retry with the
+ * (id, text, current font, size, slide, signals - never XML). Invalid output → one retry with the
  * errors; still invalid or a provider error → no roles and a note (those runs stay unchanged).
  */
 export async function classifyUnsure(

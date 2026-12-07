@@ -36,7 +36,7 @@ const span = (slides: number[]): string =>
   slides.length === 1
     ? `slide ${slides[0]}`
     : slides.every((s, i) => i === 0 || s === slides[i - 1]! + 1)
-      ? `slides ${slides[0]}–${slides[slides.length - 1]}`
+      ? `slides ${slides[0]}-${slides[slides.length - 1]}`
       : `slides ${slides.join(', ')}`;
 
 function Field({
@@ -68,7 +68,7 @@ export function SplitTool() {
       toJob={(file, o) => ({ tool: 'split', file, mode: toMode(o) })}
       busyLabel="Splitting your deck…"
       doneStatus="Deck split. Your files are ready to download."
-      privacy="Your file never leaves your device — it is split right here in your browser."
+      privacy="Your file never leaves your device - it is split right here in your browser."
       renderOptions={({ file, info, options, setOptions, start, reset }) => {
         const slides = info?.slides ?? 0;
         const sections = info?.sections.filter((s) => s.slides > 0) ?? [];
@@ -126,7 +126,7 @@ export function SplitTool() {
                 </Field>
               )}
               {options.by === 'ranges' && (
-                <Field label="Ranges" hint={`Slides 1–${slides}. Separate ranges with commas.`}>
+                <Field label="Ranges" hint={`Slides 1-${slides}. Separate ranges with commas.`}>
                   {(id) => (
                     <input
                       id={id}

@@ -60,7 +60,7 @@ export function CleanTool() {
       toJob={(file, options) => ({ tool: 'clean', file, options })}
       busyLabel="Cleaning your deck…"
       doneStatus="Deck cleaned. Your file is ready to download."
-      privacy="Your file never leaves your device — it is cleaned right here in your browser."
+      privacy="Your file never leaves your device - it is cleaned right here in your browser."
       renderOptions={({ file, info, options, setOptions, start, reset }) => (
         <Card>
           <FileLine
@@ -135,7 +135,7 @@ export function CleanTool() {
             `${plural(r.prunedParts.length, 'unused part')} (layouts, pictures and leftovers)`,
           );
         const kept: ReactNode[] = r.externalLinks.map(
-          (l) => `Slide ${l.slide}: linked file ${l.target} (kept — check it before sharing)`,
+          (l) => `Slide ${l.slide}: linked file ${l.target} (kept - check it before sharing)`,
         );
         if (r.keptSlideJumps) kept.push(`${plural(r.keptSlideJumps, 'link')} between slides`);
         if (r.convertedToPptx) kept.push('Saved as .pptx, because the macros are gone');

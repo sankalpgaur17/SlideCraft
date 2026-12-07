@@ -68,7 +68,7 @@ export function ScanTool() {
       toJob={(file) => ({ tool: 'scan', file })}
       busyLabel="Scanning your deck…"
       doneStatus="Scan finished. Your report is ready."
-      privacy="Your file never leaves your device — it is scanned right here in your browser and never changed."
+      privacy="Your file never leaves your device - it is scanned right here in your browser and never changed."
       renderResult={({ name, result, download, reset }) => {
         if (result.summary.tool !== 'scan') return null;
         const r = result.summary.result;

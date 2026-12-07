@@ -33,15 +33,15 @@ describe('extractContent', () => {
     expect([...new OpcPatch(r.zip!).files.keys()]).toEqual(r.files.map((f) => f.name));
     const md = fileText(r, 'rich-text.md');
     expect(md).toContain('# rich\n');
-    expect(md).toContain('## Slide 1 — Welcome\n');
+    expect(md).toContain('## Slide 1 - Welcome\n');
     expect(md).toContain(
       '\n- First point\n- Visit example.com\n  - Sub point\n- See numbers\n- Next\n',
     );
-    expect(md).toContain('## Slide 2 — Hidden slide (hidden)');
+    expect(md).toContain('## Slide 2 - Hidden slide (hidden)');
     expect(md).toContain('| Region | Sales |\n| --- | --- |\n| North | ₹1,200 |');
     expect(md).toContain('- Revenue 12.5% in 2026');
     expect(md).toContain('### Notes\n\nIntro notes TODO\n\nSecond line\n');
-    expect(md).toContain('## Slide 3 — Numbers\n');
+    expect(md).toContain('## Slide 3 - Numbers\n');
     expect(md.indexOf('Welcome')).toBeLessThan(md.indexOf('First point'));
     expect(r.report.slidesWithoutNotes).toEqual([3, 4]);
   });
@@ -95,7 +95,7 @@ describe('extractContent', () => {
   it('writes plain text', () => {
     const r = extractContent(buildRichDeck(), { images: false, notes: false, textFormat: 'text' });
     const t = fileText(r, 'presentation-text.txt');
-    expect(t).toContain('Slide 1 — Welcome\n');
+    expect(t).toContain('Slide 1 - Welcome\n');
     expect(t).toContain('  Sub point\n');
     expect(t).toContain('Region\tSales\nNorth\t₹1,200');
     expect(t).not.toContain('Intro notes');
@@ -105,7 +105,7 @@ describe('extractContent', () => {
     const notes = extractContent(buildRichDeck(), { images: false, text: false });
     expect(notes.files.map((f) => f.name)).toEqual(['presentation-notes.md']);
     const md = text(notes.files[0]!.bytes);
-    expect(md).toContain('## Slide 3 — Numbers\n\n_No notes._');
+    expect(md).toContain('## Slide 3 - Numbers\n\n_No notes._');
     expect(md).not.toContain('First point');
     const imgs = extractContent(buildNumberedDeck(2), { text: false, notes: false });
     expect(imgs.files).toEqual([]);

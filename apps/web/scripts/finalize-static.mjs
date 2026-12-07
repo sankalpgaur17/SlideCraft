@@ -1,4 +1,4 @@
-/* global process, console */
+/* global process, console, URL */
 // Runs after `next build` with STATIC_EXPORT=1 (`pnpm build:static`):
 // 1. adds a strict Content-Security-Policy <meta> to every page of `out/`, allowing scripts only
 //    from the site itself plus the exact inline scripts of that page (by SHA-256 hash: Next's
@@ -15,13 +15,18 @@ import { DICT_DIR, PDFJS_DIR } from './asset-paths.mjs';
 const root = resolve(process.argv[2] ?? 'out');
 
 /** Every page's policy; `{hashes}` is replaced by the page's inline script hashes. */
+const BEACON = JSON.parse(readFileSync(new URL('../analytics.json', import.meta.url), 'utf8')).token
+  ? ' https://static.cloudflareinsights.com'
+  : '';
+const BEACON_CONNECT = BEACON ? ' https://cloudflareinsights.com' : '';
+
 const PAGE_CSP = [
   "default-src 'self'",
-  "script-src 'self' {hashes}",
+  `script-src 'self'${BEACON} {hashes}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  "connect-src 'self'",
+  `connect-src 'self'${BEACON_CONNECT}`,
   "worker-src 'self'",
   "manifest-src 'self'",
   "media-src 'none'",
@@ -68,6 +73,8 @@ const required = [
   'robots.txt',
   '_headers',
   'favicon.svg',
+  'favicon.ico',
+  'help.html',
   'social-1200x630.png',
   ...toolSlugs.map((s) => `tools/${s}.html`),
   `${DICT_DIR}/en-US.aff`,

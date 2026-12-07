@@ -43,7 +43,7 @@ export async function dropFile(
 
 /**
  * Records every request after this call. Returns the requests that are not same-origin GETs of
- * static assets (pages, scripts, styles, fonts, images, the worker) — i.e. anything that could
+ * static assets (pages, scripts, styles, fonts, images, the worker) - i.e. anything that could
  * carry deck data off the device.
  */
 export function watchRequests(page: Page) {

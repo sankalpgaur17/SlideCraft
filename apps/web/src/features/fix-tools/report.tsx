@@ -20,7 +20,7 @@ export function itemLine(item: FixItem): ReactNode {
           <span className="font-medium">“{item.text}”</span>
         </>
       ) : null}
-      {' — '}
+      {' - '}
       {item.detail}
     </>
   );

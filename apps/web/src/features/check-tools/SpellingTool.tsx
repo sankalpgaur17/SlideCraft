@@ -235,7 +235,7 @@ export function SpellingTool() {
         <>
           <DropZone onFile={(f) => void choose(f)} />
           <p className="mt-2 text-sm text-muted">
-            Your file never leaves your device — it is checked right here in your browser. The
+            Your file never leaves your device - it is checked right here in your browser. The
             dictionary is loaded from this site.
           </p>
         </>
@@ -260,7 +260,7 @@ export function SpellingTool() {
           />
           <Checkbox
             label="Check spelling with a dictionary"
-            hint="Off: only consistency — mixed spellings, capitals, number and date formats, punctuation, double spaces and repeated words."
+            hint="Off: only consistency - mixed spellings, capitals, number and date formats, punctuation, double spaces and repeated words."
             checked={options.dictionary}
             onChange={(dictionary) => setOptions({ ...options, dictionary })}
           />

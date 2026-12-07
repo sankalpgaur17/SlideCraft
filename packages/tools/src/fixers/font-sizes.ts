@@ -365,7 +365,7 @@ function reportOf(deck: Deck, analysis: FontSizeAnalysis): FixReport {
 }
 
 /**
- * Font sizes: one type scale per role (title / subtitle / body levels 1–3 / caption) with a
+ * Font sizes: one type scale per role (title / subtitle / body levels 1-3 / caption) with a
  * floor; tables only get the floor. Applies at the defining style level where every inheritor
  * is planned the same, else per run; normAutofit stays in place. Warns about likely overflow
  * (characters × size × 0.5 against the box) under "Left for review" (`mayOverflow`). Never

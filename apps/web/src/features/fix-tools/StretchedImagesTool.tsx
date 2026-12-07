@@ -15,7 +15,7 @@ export function StretchedImagesTool() {
       toJob={(file, options) => ({ tool: 'stretched', file, options })}
       busyLabel="Fixing stretched images…"
       doneStatus="Images fixed. Your file is ready to download."
-      privacy="Your file never leaves your device — it is fixed right here in your browser."
+      privacy="Your file never leaves your device - it is fixed right here in your browser."
       renderOptions={({ file, info, options, setOptions, start, reset }) => (
         <OptionsCard
           file={file}
@@ -28,7 +28,7 @@ export function StretchedImagesTool() {
         >
           <p className="text-sm text-muted">
             Pictures squashed or stretched by more than 3% get their real proportions back, centred
-            inside the same box — nothing is cropped.
+            inside the same box - nothing is cropped.
           </p>
           <Checkbox
             label="Flag blurry pictures"

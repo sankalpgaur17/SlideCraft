@@ -53,7 +53,7 @@ export default function FixFontsPage() {
           {TITLE}
         </h1>
         <p className="mt-2 text-muted">
-          One heading font, one body font, every slide — code and symbols kept.
+          One heading font, one body font, every slide - code and symbols kept.
         </p>
         <div className="mt-6">
           <FixFontsTool />

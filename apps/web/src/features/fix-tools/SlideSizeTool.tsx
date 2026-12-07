@@ -13,9 +13,9 @@ const CHOICES: { value: SlideAspect; label: string; hint: string }[] = [
   {
     value: '16:9',
     label: 'Widescreen 16:9',
-    hint: '13.33 × 7.5 in — today’s screens and projectors',
+    hint: '13.33 × 7.5 in - today’s screens and projectors',
   },
-  { value: '4:3', label: 'Standard 4:3', hint: '10 × 7.5 in — older projectors and print' },
+  { value: '4:3', label: 'Standard 4:3', hint: '10 × 7.5 in - older projectors and print' },
 ];
 
 /** What the deck is now, in words. */
@@ -91,7 +91,7 @@ export function SlideSizeTool() {
       toJob={(file, options) => ({ tool: 'slideSize', file, options })}
       busyLabel="Changing the slide size…"
       doneStatus="Slide size changed. Your file is ready to download."
-      privacy="Your file never leaves your device — it is changed right here in your browser."
+      privacy="Your file never leaves your device - it is changed right here in your browser."
       renderOptions={(p) => <SizeOptions {...p} />}
       renderResult={(p) => (
         <FixResultView

@@ -41,7 +41,7 @@ export function IssueLine({
     >
       <span className="min-w-0 flex-1 text-sm">
         <span className="text-muted">{slide > 0 ? `Slide ${slide}` : 'Whole deck'} · </span>
-        {text ? <span className="font-medium break-words text-ink">“{text}” — </span> : null}
+        {text ? <span className="font-medium break-words text-ink">“{text}” - </span> : null}
         <span className="break-words text-ink">{detail}</span>
       </span>
       {fix}

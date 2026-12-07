@@ -37,7 +37,7 @@ export function ExtractTool() {
       toJob={(file, options) => ({ tool: 'extract', file, options })}
       busyLabel="Extracting…"
       doneStatus="Content extracted. Your files are ready to download."
-      privacy="Your file never leaves your device — everything is extracted right here in your browser."
+      privacy="Your file never leaves your device - everything is extracted right here in your browser."
       renderOptions={({ file, info, options, setOptions, start, reset }) => (
         <Card>
           <FileLine

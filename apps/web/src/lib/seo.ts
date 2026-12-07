@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 
 export const SITE_URL = 'https://slidedeck.in';
 export const SITE_NAME = 'SlideDeck';
-export const SITE_TITLE = 'SlideDeck — the all-in-one PowerPoint toolkit';
+export const SITE_TITLE = 'SlideDeck | the all-in-one PowerPoint toolkit';
 export const SITE_DESCRIPTION =
-  'Make any PowerPoint look professional in one click. Fix fonts, sizes, colours and alignment; compress, merge, split, clean and check decks — free, no sign-up, right in your browser.';
+  'Make any PowerPoint look professional in one click. Fix fonts, sizes, colours and alignment; compress, merge, split, clean and check decks - free, no sign-up, right in your browser.';
 export const OG_IMAGE = '/social-1200x630.png';
 
 /** Canonical absolute URL for a site path (`/` → the bare domain). */
@@ -31,7 +31,7 @@ export const websiteJsonLd = () => ({
 export const softwareAppJsonLd = (o: { name: string; description: string; path: string }) => ({
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
-  name: `${o.name} — ${SITE_NAME}`,
+  name: `${o.name} | ${SITE_NAME}`,
   description: o.description,
   url: absoluteUrl(o.path),
   applicationCategory: 'BusinessApplication',
@@ -80,5 +80,5 @@ export function pageMetadata(o: { title: string; description: string; path: stri
   };
 }
 
-/** Page title with the brand: `Fix fonts in PowerPoint — SlideDeck`. */
-export const pageTitle = (t: string): string => `${t} — ${SITE_NAME}`;
+/** Page title with the brand: `Fix fonts in PowerPoint | SlideDeck`. */
+export const pageTitle = (t: string): string => `${t} | ${SITE_NAME}`;

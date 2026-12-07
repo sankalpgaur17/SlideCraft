@@ -85,7 +85,7 @@ export function AccessibilityTool() {
       toJob={(file, options) => ({ tool: 'a11y', file, options })}
       busyLabel="Checking accessibility…"
       doneStatus="Check finished. Your report is ready."
-      privacy="Your file never leaves your device — it is checked right here in your browser."
+      privacy="Your file never leaves your device - it is checked right here in your browser."
       renderOptions={({ file, info, options, setOptions, start, reset }) => (
         <OptionsCard
           file={file}

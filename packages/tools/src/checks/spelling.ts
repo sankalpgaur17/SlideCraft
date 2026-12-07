@@ -135,7 +135,7 @@ function variantsOf(word: string): Array<{ word: string; british: boolean }> {
 export const spellingVariants = (word: string): string[] =>
   variantsOf(word.toLowerCase()).map((v) => v.word);
 
-/** Optimal string alignment distance (Damerau–Levenshtein with adjacent transpositions). */
+/** Optimal string alignment distance (Damerau-Levenshtein with adjacent transpositions). */
 function distance(a: string, b: string): number {
   const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) =>
     Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)),
@@ -602,7 +602,7 @@ class SpellChecker {
 /**
  * Spelling & consistency: mixed British/American spellings, inconsistent capitals of
  * repeated words, number, currency and date formats, bullet punctuation, double spaces and
- * repeated words — plus spelling when a dictionary is given. Looks at slide text, tables and
+ * repeated words - plus spelling when a dictionary is given. Looks at slide text, tables and
  * speaker notes in English (or without a language). Read-only; each item that can be fixed
  * carries Find & replace matches for `applySpellingFix`.
  */

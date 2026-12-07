@@ -8,9 +8,9 @@ import { FixResultView, OptionsCard } from './common';
 export const ALIGNMENT_DEFAULTS: AlignmentChoices = { tolerance: 0.05 };
 
 const TOLERANCES = [
-  { value: '0.02', label: 'Tight — 0.02 in', hint: 'Only edges that are almost the same.' },
-  { value: '0.05', label: 'Normal — 0.05 in', hint: 'Recommended.' },
-  { value: '0.1', label: 'Loose — 0.1 in', hint: 'Also snaps edges a little further apart.' },
+  { value: '0.02', label: 'Tight - 0.02 in', hint: 'Only edges that are almost the same.' },
+  { value: '0.05', label: 'Normal - 0.05 in', hint: 'Recommended.' },
+  { value: '0.1', label: 'Loose - 0.1 in', hint: 'Also snaps edges a little further apart.' },
 ] as const;
 
 export function AlignmentTool() {
@@ -21,7 +21,7 @@ export function AlignmentTool() {
       toJob={(file, options) => ({ tool: 'alignment', file, options })}
       busyLabel="Lining things up…"
       doneStatus="Alignment fixed. Your file is ready to download."
-      privacy="Your file never leaves your device — it is fixed right here in your browser."
+      privacy="Your file never leaves your device - it is fixed right here in your browser."
       renderOptions={({ file, info, options, setOptions, start, reset }) => (
         <OptionsCard
           file={file}

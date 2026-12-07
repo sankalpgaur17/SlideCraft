@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 test.describe('site', () => {
   test('home: heading, drop zone, tool list and SEO', async ({ page }) => {
     await page.goto('/');
-    await expect(page).toHaveTitle('SlideDeck — the all-in-one PowerPoint toolkit');
+    await expect(page).toHaveTitle('SlideDeck | the all-in-one PowerPoint toolkit');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       'Fix any PowerPoint in seconds',
     );
@@ -21,7 +21,7 @@ test.describe('site', () => {
     await expect(page.getByRole('main').getByRole('link', { name: 'Fix fonts' })).toHaveCount(2);
     await list.getByRole('link', { name: 'Fix fonts' }).click();
     await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
-    await expect(page).toHaveTitle('Fix fonts in PowerPoint — SlideDeck');
+    await expect(page).toHaveTitle('Fix fonts in PowerPoint | SlideDeck');
   });
 
   test('metadata, canonical URLs and JSON-LD', async ({ page }) => {
@@ -50,13 +50,28 @@ test.describe('site', () => {
     );
     expect(await types()).toEqual(expect.arrayContaining(['SoftwareApplication', 'FAQPage']));
     const meta = (sel: string) => page.locator(sel).getAttribute('content');
-    expect(await meta('meta[name="twitter:title"]')).toBe('Fix fonts in PowerPoint — SlideDeck');
+    expect(await meta('meta[name="twitter:title"]')).toBe('Fix fonts in PowerPoint | SlideDeck');
     expect(await meta('meta[name="twitter:description"]')).toMatch(/one heading font/);
     expect(await meta('meta[property="og:site_name"]')).toBe(
-      'SlideDeck — the all-in-one PowerPoint toolkit',
+      'SlideDeck | the all-in-one PowerPoint toolkit',
     );
     expect(await meta('meta[property="og:type"]')).toBe('website');
     expect(await meta('meta[property="og:url"]')).toBe('https://slidedeck.in/tools/fix-fonts');
+  });
+
+  test('help page, favicon and no long dashes', async ({ page, request }) => {
+    await page.goto('/help');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Help and contact');
+    await expect(page.getByRole('link', { name: 'gaursankalp08@gmail.com' })).toHaveAttribute(
+      'href',
+      'mailto:gaursankalp08@gmail.com',
+    );
+    await expect(page.locator('link[rel="icon"][href="/favicon.svg"]')).toHaveCount(1);
+    expect((await request.get('/favicon.ico')).status()).toBe(200);
+    expect(await page.locator('body').innerText()).not.toMatch(/[\u2013\u2014]/);
+    await page.goto('/');
+    expect(await page.locator('body').innerText()).not.toMatch(/[\u2013\u2014]/);
+    await expect(page.getByRole('link', { name: 'Help and contact' }).first()).toBeVisible();
   });
 
   test('sitemap and robots', async ({ request }) => {
