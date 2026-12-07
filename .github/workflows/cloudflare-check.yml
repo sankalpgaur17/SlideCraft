@@ -25,8 +25,11 @@ jobs:
           echo "account id length: ${#CLOUDFLARE_ACCOUNT_ID} (should be 32)"
           echo "account id is hex: $([[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-f]{32}$ ]] && echo yes || echo no)"
       - name: Token status
-        run: curl -sS https://api.cloudflare.com/client/v4/user/tokens/verify -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" | jq '{success, status: .result.status, errors}'
+        run: |
+          curl -sS https://api.cloudflare.com/client/v4/user/tokens/verify -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" | jq '{success, status: .result.status, errors}'
       - name: Accounts the token can see
-        run: curl -sS https://api.cloudflare.com/client/v4/accounts -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" | jq '{success, accounts: [.result[]? | {name, id}], errors}'
+        run: |
+          curl -sS https://api.cloudflare.com/client/v4/accounts -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" | jq '{success, accounts: [.result[]? | {name, id}], errors}'
       - name: Workers subdomain of the secret's account
-        run: curl -sS "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" | jq '{success, subdomain: .result.subdomain, errors}'
+        run: |
+          curl -sS "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" | jq '{success, subdomain: .result.subdomain, errors}'
