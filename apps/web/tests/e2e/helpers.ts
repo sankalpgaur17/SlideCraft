@@ -56,7 +56,7 @@ export function watchRequests(page: Page) {
       const sameOrigin = u.origin === 'http://localhost:3100';
       // the static export prefetches pages as `<page>/__next.*.txt` (GET) and probes them (HEAD)
       const asset =
-        /^\/(_next\/static\/|pdfjs\/|dict\/|tools\/[a-z0-9-]+(\/__next[\w.-]*\.txt)?$|$|[\w.-]+\.(svg|png|ico|txt|xml)$)/.test(
+        /^\/(_next\/static\/|pdfjs\/|dict\/|(tools\/[a-z0-9-]+|help)(\/__next[\w.-]*\.txt)?$|$|[\w.-]+\.(svg|png|ico|txt|xml)$)/.test(
           u.pathname,
         );
       return !(sameOrigin && (method === 'GET' || method === 'HEAD') && asset);
