@@ -205,7 +205,7 @@ export interface ScanResult {
   score: number;
   issues: ScanIssue[];
   counts: ScanCounts;
-  /** One plain sentence, e.g. "Score 82/100 — 5 issues (1 high, 2 medium, 2 low)." */
+  /** One plain sentence, e.g. "Score 82/100 - 5 issues (1 high, 2 medium, 2 low)." */
   summary: string;
   slides: number;
   fileSize: number;
@@ -571,7 +571,7 @@ export function scanDeck(bytes: Uint8Array): ScanResult {
   const score = scoreOf(issues);
   const summary =
     issues.length === 0
-      ? `Score ${score}/100 — no issues found.`
-      : `Score ${score}/100 — ${issues.length} issue${issues.length === 1 ? '' : 's'} (${counts.high} high, ${counts.medium} medium, ${counts.low} low).`;
+      ? `Score ${score}/100 - no issues found.`
+      : `Score ${score}/100 - ${issues.length} issue${issues.length === 1 ? '' : 's'} (${counts.high} high, ${counts.medium} medium, ${counts.low} low).`;
   return { score, issues, counts, summary, slides: deck.slides.length, fileSize: bytes.length };
 }

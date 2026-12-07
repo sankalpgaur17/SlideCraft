@@ -71,7 +71,7 @@ export function FooterTool() {
       toJob={(file, options) => ({ tool: 'footer', file, options })}
       busyLabel="Updating slide numbers and footers…"
       doneStatus="Slide numbers and footers updated. Your file is ready to download."
-      privacy="Your file never leaves your device — it is fixed right here in your browser."
+      privacy="Your file never leaves your device - it is fixed right here in your browser."
       renderOptions={({ file, info, options, setOptions, start, reset }) => {
         const n = info?.slides ?? 0;
         const f = info?.footer;

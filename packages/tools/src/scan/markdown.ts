@@ -27,7 +27,7 @@ export function scanReportMarkdown(result: ScanResult, fileName = 'presentation'
     lines.push('', `## ${CATEGORY_LABEL[cat]} (${list.length})`, '');
     for (const i of list) {
       const where = i.slide === null ? 'Whole deck' : `Slide ${i.slide}`;
-      const fix = i.fixTool ? ` — fix with *${i.fixTool}*` : '';
+      const fix = i.fixTool ? ` - fix with *${i.fixTool}*` : '';
       lines.push(
         `- **${where}** · ${i.severity} · ${escapeMd(SCAN_RULES[i.rule].title)}: ${escapeMd(i.message)}${fix}`,
       );

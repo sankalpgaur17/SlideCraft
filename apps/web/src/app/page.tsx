@@ -35,7 +35,7 @@ export default function HomePage() {
           <HomeDropZone />
         </div>
         <p className="mt-2 text-sm text-muted">
-          Drop a deck to <span className="font-medium text-ink">make it professional</span> — fonts,
+          Drop a deck to <span className="font-medium text-ink">make it professional</span> - fonts,
           sizes, colours, alignment and pictures in one go. Only want the fonts?{' '}
           <Link
             href="/tools/fix-fonts"

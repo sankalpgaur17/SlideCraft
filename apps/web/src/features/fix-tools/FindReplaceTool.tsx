@@ -71,8 +71,8 @@ type State =
   | { step: 'error'; problem: Problem };
 
 const PROTECTED = {
-  number: 'Part of a number — never changed',
-  url: 'Part of a web address — never changed',
+  number: 'Part of a number - never changed',
+  url: 'Part of a web address - never changed',
 };
 
 function MatchRow({
@@ -204,7 +204,7 @@ export function FindReplaceTool() {
         <>
           <DropZone onFile={(f) => void choose(f)} />
           <p className="mt-2 text-sm text-muted">
-            Your file never leaves your device — it is searched right here in your browser.
+            Your file never leaves your device - it is searched right here in your browser.
           </p>
         </>
       )}

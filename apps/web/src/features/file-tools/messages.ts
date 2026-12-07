@@ -92,7 +92,7 @@ export function problemFor(code: string | null, message = ''): Problem {
       return p.title === 'Something went wrong'
         ? {
             title: 'Something went wrong',
-            detail: 'We couldn’t process this file. Your original is untouched — please try again.',
+            detail: 'We couldn’t process this file. Your original is untouched - please try again.',
           }
         : p;
     }

@@ -43,7 +43,7 @@ export const TOOLS: readonly ToolInfo[] = [
     'fix',
     'fix-fonts',
     'Fix fonts',
-    'One heading font, one body font — code and symbols kept.',
+    'One heading font, one body font - code and symbols kept.',
     true,
   ),
   t('fix', 'font-sizes', 'Font sizes', 'Consistent text sizes across slides.', true),

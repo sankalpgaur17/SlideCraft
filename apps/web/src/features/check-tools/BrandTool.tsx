@@ -261,7 +261,7 @@ function BrandResult({ result, download, reset }: ResultProps) {
       <DoneCard
         title={
           r.deviations.length === 0
-            ? 'On brand — no deviations found'
+            ? 'On brand - no deviations found'
             : `${plural(r.deviations.length, 'deviation')} found`
         }
         download={download}
@@ -331,7 +331,7 @@ export function BrandTool() {
       }
       busyLabel="Checking your deck against the brand…"
       doneStatus="Check finished. Your report is ready."
-      privacy="Your files never leave your device — they are checked right here in your browser. A brand kit is kept in this browser only."
+      privacy="Your files never leave your device - they are checked right here in your browser. A brand kit is kept in this browser only."
       renderOptions={({ file, info, options, setOptions, start, reset }) => (
         <OptionsCard
           file={file}

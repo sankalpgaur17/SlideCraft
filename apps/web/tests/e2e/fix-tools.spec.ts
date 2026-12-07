@@ -262,7 +262,7 @@ test.describe('fix & polish tools', () => {
     await upload(page, DECKS.catastrophic());
     await page.getByLabel('Find', { exact: true }).fill('5');
     await page.getByRole('button', { name: 'Find matches' }).click();
-    await expect(page.getByTestId('match')).toContainText('Part of a number — never changed');
+    await expect(page.getByTestId('match')).toContainText('Part of a number - never changed');
     await expect(page.getByTestId('match').getByRole('checkbox')).toBeDisabled();
     expect(offending()).toEqual([]);
   });

@@ -33,7 +33,7 @@ export function PdfTool() {
       })}
       busyLabel="Converting pages…"
       doneStatus="PDF converted. Your deck is ready to download."
-      privacy="Your file never leaves your device — pages are converted right here in your browser."
+      privacy="Your file never leaves your device - pages are converted right here in your browser."
       renderOptions={({ file, options, setOptions, start, reset }) => (
         <Card>
           <FileLine name={file.name} facts={formatSize(file.size)} />
@@ -54,8 +54,8 @@ export function PdfTool() {
               value={options.quality}
               onChange={(quality) => setOptions({ ...options, quality })}
               options={[
-                { value: 'balanced', label: 'Balanced', hint: '150 ppi — smaller file' },
-                { value: 'high', label: 'High', hint: '220 ppi — sharper' },
+                { value: 'balanced', label: 'Balanced', hint: '150 ppi - smaller file' },
+                { value: 'high', label: 'High', hint: '220 ppi - sharper' },
               ]}
             />
           </div>

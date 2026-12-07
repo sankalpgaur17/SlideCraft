@@ -18,7 +18,7 @@ export const TOOL_PAGES = {
     howTitle: 'How to clean a PowerPoint file',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Tick what to remove — comments, author details, custom properties, the preview picture and macros are ticked for you.',
+      'Tick what to remove - comments, author details, custom properties, the preview picture and macros are ticked for you.',
       'Press Clean file, check what was removed, and download your clean deck.',
     ],
     faq: [
@@ -43,12 +43,12 @@ export const TOOL_PAGES = {
     description:
       'Split a PowerPoint deck every few slides, by slide ranges, by sections or into one file per slide. Free, no sign-up, and your file never leaves your device.',
     path: '/tools/split',
-    lead: 'Every few slides, by ranges, by sections or one file per slide — design and notes kept.',
+    lead: 'Every few slides, by ranges, by sections or one file per slide - design and notes kept.',
     howTitle: 'How to split a PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
       'Choose how to split: every few slides (10 by default), slide ranges such as 1-5, 6-12, sections, or one file per slide.',
-      'Press Split deck and download the files — several files come in one ZIP.',
+      'Press Split deck and download the files - several files come in one ZIP.',
     ],
     faq: [
       { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
@@ -76,7 +76,7 @@ export const TOOL_PAGES = {
     howTitle: 'How to extract content from PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Choose what to extract — images, slide text, speaker notes — and the text format.',
+      'Choose what to extract - images, slide text, speaker notes - and the text format.',
       'Press Extract and download the files (several files come in one ZIP).',
     ],
     faq: [
@@ -99,7 +99,7 @@ export const TOOL_PAGES = {
   compress: {
     title: 'Compress a PowerPoint file',
     description:
-      'Make a PowerPoint file smaller by resizing pictures to the size they are shown at — no visible loss. Free, no sign-up, and your file never leaves your device.',
+      'Make a PowerPoint file smaller by resizing pictures to the size they are shown at - no visible loss. Free, no sign-up, and your file never leaves your device.',
     path: '/tools/compress',
     lead: 'Shrink big decks by resizing pictures to the size they are shown at.',
     howTitle: 'How to compress a PowerPoint',
@@ -130,7 +130,7 @@ export const TOOL_PAGES = {
     description:
       'Combine 2 to 20 PowerPoint decks into one, in the order you choose, each keeping its own design. Free, no sign-up, and your files never leave your device.',
     path: '/tools/merge',
-    lead: 'Combine decks in the order you choose — each keeps its own design and becomes a section.',
+    lead: 'Combine decks in the order you choose - each keeps its own design and becomes a section.',
     howTitle: 'How to merge PowerPoint files',
     steps: [
       'Drop 2 to 20 .pptx files above, or choose them with the button.',
@@ -157,7 +157,7 @@ export const TOOL_PAGES = {
   'quality-scan': {
     title: 'PowerPoint quality check',
     description:
-      'Scan a PowerPoint for fonts, small text, low contrast, crowded slides, missing titles and alt text, and file problems — with a score and fixes. Free, no sign-up, and your file never leaves your device.',
+      'Scan a PowerPoint for fonts, small text, low contrast, crowded slides, missing titles and alt text, and file problems - with a score and fixes. Free, no sign-up, and your file never leaves your device.',
     path: '/tools/quality-scan',
     lead: 'A score out of 100 and a list of what to fix, slide by slide.',
     howTitle: 'How to check a PowerPoint',
@@ -174,7 +174,7 @@ export const TOOL_PAGES = {
       },
       {
         q: 'How is the score worked out?',
-        a: 'Every deck starts at 100. Each issue takes off points by severity — high 6, medium 3, low 1 — and each kind of issue counts at most three times.',
+        a: 'Every deck starts at 100. Each issue takes off points by severity - high 6, medium 3, low 1 - and each kind of issue counts at most three times.',
       },
       {
         q: 'What does it check?',
@@ -226,7 +226,7 @@ export const FIX_PAGES = {
     description:
       'One click fixes fonts, text sizes, colours, alignment, stretched pictures, empty placeholders and slide numbers in your PowerPoint. Free, no sign-up, and your file never leaves your device.',
     path: '/tools/make-it-professional',
-    lead: 'Fonts, sizes, colours, alignment and pictures fixed in one go — with a report of every change.',
+    lead: 'Fonts, sizes, colours, alignment and pictures fixed in one go - with a report of every change.',
     howTitle: 'How to make a PowerPoint look professional',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
@@ -237,12 +237,12 @@ export const FIX_PAGES = {
       { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
       {
         q: 'What does it fix?',
-        a: 'In order: fonts, font sizes, colours (moved to your theme), alignment and spacing, stretched pictures, empty placeholders, and slide numbers (only if some slides already have them). Shapes lying outside the slide and overlapping text boxes are listed for you to decide — they are never moved, because a shape parked off the slide is often there on purpose.',
+        a: 'In order: fonts, font sizes, colours (moved to your theme), alignment and spacing, stretched pictures, empty placeholders, and slide numbers (only if some slides already have them). Shapes lying outside the slide and overlapping text boxes are listed for you to decide - they are never moved, because a shape parked off the slide is often there on purpose.',
       },
       SAFE,
       {
         q: 'What is “Left for review”?',
-        a: 'Things the rules can’t decide safely — for example a colour that may be a deliberate accent, or two text boxes that overlap. They are left unchanged and listed so you can check them.',
+        a: 'Things the rules can’t decide safely - for example a colour that may be a deliberate accent, or two text boxes that overlap. They are left unchanged and listed so you can check them.',
       },
       FREE('Make it professional'),
     ],
@@ -250,7 +250,7 @@ export const FIX_PAGES = {
   'font-sizes': {
     title: 'Fix font sizes in PowerPoint',
     description:
-      'Give every slide the same text sizes — titles, subtitles, body text and captions — with nothing below 12 pt. Free, no sign-up, and your file never leaves your device.',
+      'Give every slide the same text sizes - titles, subtitles, body text and captions - with nothing below 12 pt. Free, no sign-up, and your file never leaves your device.',
     path: '/tools/font-sizes',
     lead: 'One size per role across every slide, and nothing too small to read.',
     howTitle: 'How to make font sizes consistent in PowerPoint',
@@ -279,7 +279,7 @@ export const FIX_PAGES = {
   'colours-and-theme': {
     title: 'Fix colours in PowerPoint',
     description:
-      'Move off-theme text and shape colours to your deck’s theme colours, or swap the theme for a new palette — contrast checked. Free, no sign-up, and your file never leaves your device.',
+      'Move off-theme text and shape colours to your deck’s theme colours, or swap the theme for a new palette - contrast checked. Free, no sign-up, and your file never leaves your device.',
     path: '/tools/colours-and-theme',
     lead: 'Near-miss colours moved to the theme, an optional new palette, and contrast kept readable.',
     howTitle: 'How to fix colours in PowerPoint',
@@ -336,7 +336,7 @@ export const FIX_PAGES = {
     description:
       'Restore the original proportions of squashed or stretched pictures in PowerPoint, without cropping, and find blurry ones. Free, no sign-up, and your file never leaves your device.',
     path: '/tools/stretched-images',
-    lead: 'Squashed and stretched pictures get their real proportions back — nothing cropped.',
+    lead: 'Squashed and stretched pictures get their real proportions back - nothing cropped.',
     howTitle: 'How to fix stretched pictures in PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
@@ -363,7 +363,7 @@ export const FIX_PAGES = {
   'slide-numbers-and-footer': {
     title: 'Add slide numbers and footers in PowerPoint',
     description:
-      'Add or remove slide numbers, footer text and the date on every slide, using your layouts — title slides skipped. Free, no sign-up, and your file never leaves your device.',
+      'Add or remove slide numbers, footer text and the date on every slide, using your layouts - title slides skipped. Free, no sign-up, and your file never leaves your device.',
     path: '/tools/slide-numbers-and-footer',
     lead: 'Slide numbers, footer text and date on every slide, placed where your layouts put them.',
     howTitle: 'How to add slide numbers in PowerPoint',
@@ -391,7 +391,7 @@ export const FIX_PAGES = {
     description:
       'Find and replace text across slides, tables, speaker notes, chart titles and alt text, with a preview of every match. Free, no sign-up, and your file never leaves your device.',
     path: '/tools/find-and-replace',
-    lead: 'Search every slide, table, note, chart title and alt text — preview, pick, replace.',
+    lead: 'Search every slide, table, note, chart title and alt text - preview, pick, replace.',
     howTitle: 'How to find and replace in PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
@@ -406,7 +406,7 @@ export const FIX_PAGES = {
       },
       {
         q: 'Can it change numbers by mistake?',
-        a: 'No. A match inside a number or web address — like “5” in “2025” — is shown but never replaced. Search for the whole number to change it.',
+        a: 'No. A match inside a number or web address - like “5” in “2025” - is shown but never replaced. Search for the whole number to change it.',
       },
       {
         q: 'Can I use regular expressions?',
@@ -420,11 +420,11 @@ export const FIX_PAGES = {
     description:
       'Turn an old 4:3 PowerPoint into widescreen 16:9 (or back) without stretched pictures: layouts are refitted and shapes re-centred. Free, no sign-up, and your file never leaves your device.',
     path: '/tools/4-3-to-16-9',
-    lead: 'Widescreen without squashed or stretched slides — and back to 4:3 when you need it.',
+    lead: 'Widescreen without squashed or stretched slides - and back to 4:3 when you need it.',
     howTitle: 'How to change a PowerPoint to 16:9',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Pick Widescreen 16:9 or Standard 4:3 — the other shape from your deck is chosen for you.',
+      'Pick Widescreen 16:9 or Standard 4:3 - the other shape from your deck is chosen for you.',
       'Press Change, check what moved, and download your deck.',
     ],
     faq: [
@@ -449,7 +449,7 @@ export const FIX_PAGES = {
     description:
       'Repair decks exported from Canva or Google Slides: text split into one box per line, font names like “Montserrat Bold” and missing slide titles. Free, no sign-up, and your file never leaves your device.',
     path: '/tools/fix-canva-google-exports',
-    lead: 'Editable text, working font names and real slide titles — without changing how the slides look.',
+    lead: 'Editable text, working font names and real slide titles - without changing how the slides look.',
     howTitle: 'How to fix a Canva or Google Slides export',
     steps: [
       'Drop the .pptx you exported from Canva or Google Slides above.',
@@ -468,7 +468,7 @@ export const FIX_PAGES = {
       },
       {
         q: 'Will my slides look different?',
-        a: 'No. Each repair is kept only when the text looks exactly as before; anything else is listed for you. Pictures split into tiles are listed too — they are never cut or joined.',
+        a: 'No. Each repair is kept only when the text looks exactly as before; anything else is listed for you. Pictures split into tiles are listed too - they are never cut or joined.',
       },
       FREE('Fix Canva/Google exports'),
     ],
@@ -480,9 +480,9 @@ export const CHECK_PAGES = {
   accessibility: {
     title: 'PowerPoint accessibility checker',
     description:
-      'Check a PowerPoint for alt text, slide titles, reading order, colour contrast, small text, table headers, text language and link text — with safe fixes. Free, no sign-up, and your file never leaves your device.',
+      'Check a PowerPoint for alt text, slide titles, reading order, colour contrast, small text, table headers, text language and link text - with safe fixes. Free, no sign-up, and your file never leaves your device.',
     path: '/tools/accessibility',
-    lead: 'Find what makes a deck hard to use with a screen reader or hard to read — and fix the safe parts in one go.',
+    lead: 'Find what makes a deck hard to use with a screen reader or hard to read - and fix the safe parts in one go.',
     howTitle: 'How to check a PowerPoint for accessibility',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
@@ -497,11 +497,11 @@ export const CHECK_PAGES = {
       },
       {
         q: 'What does it change?',
-        a: 'Only two safe things, both switchable: text without a language gets one from its script (for example en-GB for English text when the rest of the deck is en-GB, hi-IN for Devanagari), and tables whose first row is bold get their header row marked — only when the table looks exactly the same afterwards.',
+        a: 'Only two safe things, both switchable: text without a language gets one from its script (for example en-GB for English text when the rest of the deck is en-GB, hi-IN for Devanagari), and tables whose first row is bold get their header row marked - only when the table looks exactly the same afterwards.',
       },
       {
         q: 'How do I fix the rest?',
-        a: 'Each finding links to the tool that fixes it — Font sizes for small text, Colours & theme for contrast, Fix Canva/Google exports for missing titles, Find & replace for link text. Alt text and reading order are yours to decide.',
+        a: 'Each finding links to the tool that fixes it - Font sizes for small text, Colours & theme for contrast, Fix Canva/Google exports for missing titles, Find & replace for link text. Alt text and reading order are yours to decide.',
       },
       FREE('The accessibility checker'),
     ],
@@ -511,7 +511,7 @@ export const CHECK_PAGES = {
     description:
       'Check every slide against your brand: fonts, colour palette, logo, slide size and text sizes, from a reference deck or a simple brand kit. Free, no sign-up, and your file never leaves your device.',
     path: '/tools/brand-compliance',
-    lead: 'Every font, colour, missing logo and odd size that is off brand — slide by slide, with the tool that fixes it.',
+    lead: 'Every font, colour, missing logo and odd size that is off brand - slide by slide, with the tool that fixes it.',
     howTitle: 'How to check brand compliance in PowerPoint',
     steps: [
       'Drop the deck to check above, or choose it with the button.',
@@ -540,7 +540,7 @@ export const CHECK_PAGES = {
     description:
       'Find typos, mixed spellings (colour and color), inconsistent capitals, number, currency and date formats, bullet punctuation, double spaces and repeated words in PowerPoint. Free, no sign-up, and your file never leaves your device.',
     path: '/tools/spelling-and-consistency',
-    lead: 'Typos and the small inconsistencies that make a deck look careless — fixed one click at a time.',
+    lead: 'Typos and the small inconsistencies that make a deck look careless - fixed one click at a time.',
     howTitle: 'How to check spelling and consistency in PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',

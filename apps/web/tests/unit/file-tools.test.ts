@@ -350,9 +350,9 @@ describe('file-tools messages', () => {
   });
 
   it('explains every failure in plain words', () => {
-    expect(problemFor('INVALID_OPTION', 'Range 5-40 is outside slides 1–12')).toEqual({
+    expect(problemFor('INVALID_OPTION', 'Range 5-40 is outside slides 1-12')).toEqual({
       title: 'Check the options',
-      detail: 'Range 5-40 is outside slides 1–12',
+      detail: 'Range 5-40 is outside slides 1-12',
     });
     expect(problemFor('INVALID_OPTION').detail).toMatch(/can’t be used/);
     for (const code of [

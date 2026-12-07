@@ -102,7 +102,7 @@ describe('seo helpers', () => {
   });
 
   it('uses the descriptor as site title', () => {
-    expect(SITE_TITLE).toBe('SlideDeck — the all-in-one PowerPoint toolkit');
+    expect(SITE_TITLE).toBe('SlideDeck | the all-in-one PowerPoint toolkit');
   });
 
   it('escapes JSON-LD for inline HTML', () => {
@@ -117,19 +117,19 @@ describe('seo helpers', () => {
 
 describe('page metadata', () => {
   it('gives every page its own title, description, Open Graph and Twitter card', () => {
-    const m = pageMetadata({ title: 'T — SlideDeck', description: 'D', path: '/tools/x' });
-    expect(m.title).toEqual({ absolute: 'T — SlideDeck' });
+    const m = pageMetadata({ title: 'T | SlideDeck', description: 'D', path: '/tools/x' });
+    expect(m.title).toEqual({ absolute: 'T | SlideDeck' });
     expect(m.alternates?.canonical).toBe('/tools/x');
     expect(m.openGraph).toMatchObject({
       type: 'website',
       siteName: SITE_TITLE,
-      title: 'T — SlideDeck',
+      title: 'T | SlideDeck',
       description: 'D',
       url: '/tools/x',
     });
     expect(m.twitter).toMatchObject({
       card: 'summary_large_image',
-      title: 'T — SlideDeck',
+      title: 'T | SlideDeck',
       description: 'D',
     });
   });

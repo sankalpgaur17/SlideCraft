@@ -51,7 +51,7 @@ export function parseRanges(text: string, count: number): number[][] {
     const from = Number(m[1]);
     const to = m[2] === undefined ? from : Number(m[2]);
     if (from < 1 || to > count || from > to)
-      throw invalid(`Range ${raw.trim()} is outside slides 1–${count}`, { range: raw });
+      throw invalid(`Range ${raw.trim()} is outside slides 1-${count}`, { range: raw });
     return Array.from({ length: to - from + 1 }, (_, i) => from + i);
   });
 }

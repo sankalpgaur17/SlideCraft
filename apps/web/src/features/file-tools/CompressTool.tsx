@@ -48,7 +48,7 @@ export function CompressTool() {
       toJob={(file, options) => ({ tool: 'compress', file, options })}
       busyLabel="Compressing images…"
       doneStatus="Deck compressed. Your file is ready to download."
-      privacy="Your file never leaves your device — images are compressed right here in your browser."
+      privacy="Your file never leaves your device - images are compressed right here in your browser."
       renderOptions={({ file, info, options, setOptions, start, reset }) => (
         <Card>
           <FileLine

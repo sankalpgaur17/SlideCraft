@@ -86,7 +86,7 @@ test.describe('file tools', () => {
     await page.getByRole('textbox', { name: 'Ranges' }).fill('5-40');
     await page.getByRole('button', { name: 'Split deck' }).click();
     await expect(page.getByTestId('error')).toContainText('Check the options');
-    await expect(page.getByTestId('error')).toContainText('outside slides 1–12');
+    await expect(page.getByTestId('error')).toContainText('outside slides 1-12');
   });
 
   test('Extract: images, text and notes in one ZIP', async ({ page }) => {

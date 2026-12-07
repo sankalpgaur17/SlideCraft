@@ -105,7 +105,7 @@ function reportOf(a: OffSlideAnalysis): FixReport {
       text: m.name,
       reason: 'offSlide',
       detail:
-        'This shape lies outside the slide, so it doesn’t show in the slideshow. Move it back if it should be seen — it may be parked there on purpose.',
+        'This shape lies outside the slide, so it doesn’t show in the slideshow. Move it back if it should be seen - it may be parked there on purpose.',
       signals: { xEmu: m.bounds.x, yEmu: m.bounds.y },
     });
   for (const k of a.kept)

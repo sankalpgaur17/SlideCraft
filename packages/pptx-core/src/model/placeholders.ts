@@ -27,7 +27,7 @@ function placeholders(shapes: readonly Shape[], out: Shape[] = []): Shape[] {
 }
 
 /**
- * Spec §4.6: slide placeholder to layout placeholder — by `idx` when both have one, otherwise by
+ * Spec §4.6: slide placeholder to layout placeholder - by `idx` when both have one, otherwise by
  * type (exact type first, then with `obj` counted as body). Null when nothing matches.
  */
 export function matchLayoutPlaceholder(
@@ -48,7 +48,7 @@ export function matchLayoutPlaceholder(
 }
 
 /**
- * Spec §4.6: layout placeholder to master placeholder — by type, with `ctrTitle` as `title` and
+ * Spec §4.6: layout placeholder to master placeholder - by type, with `ctrTitle` as `title` and
  * every content type (`subTitle`, `obj`, `body`, `pic`, `tbl`, …) as `body`; `dt`, `ftr`, `sldNum`
  * and `hdr` only match their own type.
  */

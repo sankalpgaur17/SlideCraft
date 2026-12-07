@@ -74,7 +74,7 @@ const hasActiveX = (pkg: PptxPackage): boolean =>
   pkg.listParts().some((p) => pkg.relationships(p).some((r) => r.type === CONTROL_REL));
 
 /**
- * Merges 2–20 decks in the given order into one `.pptx` (Merge tool). Each deck keeps its own
+ * Merges 2-20 decks in the given order into one `.pptx` (Merge tool). Each deck keeps its own
  * design (layouts, masters, themes), media, charts, notes and comments; every deck becomes one
  * section named after its file. Macros are removed (reported). The output is verified slide by
  * slide against the inputs before it is returned.

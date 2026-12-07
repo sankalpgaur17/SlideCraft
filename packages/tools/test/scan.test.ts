@@ -57,7 +57,7 @@ describe('scanDeck baseline', () => {
     const r = scanDeck(deck());
     expect(r.issues).toEqual([]);
     expect(r.score).toBe(100);
-    expect(r.summary).toBe('Score 100/100 — no issues found.');
+    expect(r.summary).toBe('Score 100/100 - no issues found.');
     expect(r.slides).toBe(3);
     expect(r.counts.total).toBe(0);
   });
@@ -481,7 +481,7 @@ describe('scores and summary', () => {
     expect(r.counts.total).toBe(r.issues.length);
     expect(r.counts.high + r.counts.medium + r.counts.low).toBe(r.issues.length);
     expect(Object.values(r.counts.byCategory).reduce((a, b) => a + b, 0)).toBe(r.issues.length);
-    expect(r.summary).toMatch(/^Score \d+\/100 — \d+ issues \(\d+ high, \d+ medium, \d+ low\)\.$/);
+    expect(r.summary).toMatch(/^Score \d+\/100 - \d+ issues \(\d+ high, \d+ medium, \d+ low\)\.$/);
     const order = r.issues.map((i) => [
       i.slide ?? 0,
       ['high', 'medium', 'low'].indexOf(i.severity),
@@ -492,7 +492,7 @@ describe('scores and summary', () => {
 
   it('summarises a single issue in the singular', () => {
     const r = scanDeck(deck({ 2: box('Tiny', 1, 6.8, 4, 0.4, ' sz="900"') }));
-    expect(r.summary).toBe('Score 97/100 — 1 issue (0 high, 1 medium, 0 low).');
+    expect(r.summary).toBe('Score 97/100 - 1 issue (0 high, 1 medium, 0 low).');
   });
 });
 
@@ -517,7 +517,7 @@ describe('scanReportMarkdown', () => {
     expect(md).toContain(`**Score ${r.score}/100**`);
     expect(md).toContain('## File hygiene');
     expect(md).toContain(
-      '- **Whole deck** · high · Macros in the file: The file contains macros — fix with *clean-file*',
+      '- **Whole deck** · high · Macros in the file: The file contains macros - fix with *clean-file*',
     );
     expect(md).toContain('- **Slide 2** · low · Hidden slides');
   });

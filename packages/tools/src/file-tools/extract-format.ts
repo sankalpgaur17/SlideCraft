@@ -24,7 +24,7 @@ const mdCell = (s: string): string => oneLine(s).replace(/\\/g, '\\\\').replace(
 function markdown(title: string, slides: SlideText[], parts: Parts): string {
   const out: string[] = [`# ${oneLine(title)}`, ''];
   for (const s of slides) {
-    out.push(`## ${heading(s, ' — ')}`, '');
+    out.push(`## ${heading(s, ' - ')}`, '');
     if (parts.text) {
       const body = s.blocks.filter((b) => b.kind !== 'title');
       if (body.length === 0) out.push('_No text on this slide._', '');
@@ -66,7 +66,7 @@ function markdown(title: string, slides: SlideText[], parts: Parts): string {
 function plain(title: string, slides: SlideText[], parts: Parts): string {
   const out: string[] = [oneLine(title), ''];
   for (const s of slides) {
-    out.push(heading(s, ' — '), '');
+    out.push(heading(s, ' - '), '');
     if (parts.text) {
       for (const b of s.blocks.filter((x) => x.kind !== 'title')) {
         if (b.rows) for (const r of b.rows) out.push(r.map(oneLine).join('\t'));

@@ -5,7 +5,7 @@ import { WebToolError } from './engine';
  * Renders PDF pages to JPEG inside the tool's Web Worker with pdf.js. pdf.js runs its parser in
  * this same worker ("fake worker": its worker module is bundled and registered on `globalThis`),
  * draws on `OffscreenCanvas`, and loads its data files (standard fonts, CJK maps, decoders) from
- * the site's own `/pdfjs/` folder — no CDN and no third-party requests.
+ * the site's own `/pdfjs/` folder - no CDN and no third-party requests.
  */
 
 type PdfJs = typeof import('pdfjs-dist');

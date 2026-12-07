@@ -41,11 +41,11 @@ const NOTES: Record<MergeNoteCode, string> = {
   MACROS_REMOVED: 'macros and ActiveX controls removed (the merged deck is a .pptx)',
   ACTIVEX_REMOVED: 'ActiveX controls removed (they can run code)',
   SLIDE_SIZE_DIFFERS:
-    'different slide size — its slides keep their layout on the first deck’s size',
+    'different slide size - its slides keep their layout on the first deck’s size',
   CUSTOM_SHOWS_DROPPED: 'custom shows not copied',
   EMBEDDED_FONTS_DROPPED: 'embedded fonts not copied',
   TEXT_DEFAULTS_DIFFER:
-    'different default text settings — some text boxes may look slightly different',
+    'different default text settings - some text boxes may look slightly different',
   DANGLING_RELATIONSHIP: 'broken internal links kept as they were',
   NO_SLIDES: 'no slides',
 };
@@ -85,7 +85,7 @@ export function MergeTool() {
     const room = Math.max(0, MERGE_MAX_FILES - items.length);
     if (ok.length > room)
       bad.push(
-        `Only ${MERGE_MAX_FILES} files can be merged at a time — ${plural(ok.length - room, 'file')} not added.`,
+        `Only ${MERGE_MAX_FILES} files can be merged at a time - ${plural(ok.length - room, 'file')} not added.`,
       );
     setRejected(bad);
     setItems([...items, ...ok.slice(0, room)]);
@@ -168,11 +168,11 @@ export function MergeTool() {
             onFiles={add}
             multiple
             title="Drop your PowerPoint files here"
-            hint={`.pptx, ${MERGE_MIN_FILES}–${MERGE_MAX_FILES} files`}
+            hint={`.pptx, ${MERGE_MIN_FILES}-${MERGE_MAX_FILES} files`}
             button="Choose PowerPoint files"
           />
           <p className="mt-2 text-sm text-muted">
-            Your files never leave your device — they are merged right here in your browser.
+            Your files never leave your device - they are merged right here in your browser.
           </p>
         </>
       )}
@@ -371,7 +371,7 @@ function MergeResult({
                 {f.range
                   ? f.range[0] === f.range[1]
                     ? `slide ${f.range[0]}`
-                    : `slides ${f.range[0]}–${f.range[1]}`
+                    : `slides ${f.range[0]}-${f.range[1]}`
                   : 'no slides'}
               </span>
             </>

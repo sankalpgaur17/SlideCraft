@@ -23,13 +23,13 @@ const HINTS: Record<ProStep, string> = {
   stretchedImages: 'Squashed or stretched pictures get their proportions back.',
   emptyPlaceholders: 'Empty “Click to add text” boxes removed (titles kept).',
   offSlide: 'Shapes lying outside the slide and overlapping text listed for you to decide.',
-  slideNumbers: 'Slide numbers on every slide — only if some slides already have them.',
+  slideNumbers: 'Slide numbers on every slide - only if some slides already have them.',
 };
 
 function stepLine(s: ProStepReport) {
   const label = PRO_STEP_LABELS[s.tool];
   if (s.status === 'off') return `${label}: off`;
-  if (s.status === 'failed') return `${label}: skipped — this step couldn’t run on your deck`;
+  if (s.status === 'failed') return `${label}: skipped - this step couldn’t run on your deck`;
   const parts = [`${s.fixed.length} fixed`];
   if (s.kept.length) parts.push(`${s.kept.length} kept`);
   if (s.unsure.length) parts.push(`${s.unsure.length} for review`);
@@ -88,7 +88,7 @@ export function ProfessionalTool() {
       toJob={(file, options) => ({ tool: 'pro', file, options })}
       busyLabel="Making your deck professional…"
       doneStatus="Your deck is fixed. Your file is ready to download."
-      privacy="Your file never leaves your device — it is fixed right here in your browser."
+      privacy="Your file never leaves your device - it is fixed right here in your browser."
       renderOptions={({ file, info, options, setOptions, start, reset }) => {
         const fonts = info?.fonts;
         const fontOptions = (which: 'heading' | 'body') => [
