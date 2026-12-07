@@ -5,7 +5,6 @@ import { DropGuard } from '@/components/DropGuard';
 import { Footer } from '@/components/Footer';
 import { MobileBar } from '@/components/MobileBar';
 import { Sidebar } from '@/components/Sidebar';
-import { BEACON_TOKEN } from '@/lib/analytics';
 import { pageMetadata, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/seo';
 import { THEME_SCRIPT } from '@/lib/theme';
 import './globals.css';
@@ -53,13 +52,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
         <DropGuard />
-        {BEACON_TOKEN ? (
-          <script
-            defer
-            src="https://static.cloudflareinsights.com/beacon.min.js"
-            data-cf-beacon={JSON.stringify({ token: BEACON_TOKEN })}
-          />
-        ) : null}
       </body>
     </html>
   );
