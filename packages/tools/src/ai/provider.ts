@@ -45,6 +45,11 @@ export interface AiRequest {
   images?: AiImage[];
   /** Model tier; when absent the provider picks the task's default tier. */
   tier?: AiTier;
+  /**
+   * Whether the content must stay with providers that do not keep or train on it. Absent means
+   * true (paid users' decks); only `false` lets a chain use providers marked `may_log`.
+   */
+  sensitive?: boolean;
 }
 
 export interface AiResponse {

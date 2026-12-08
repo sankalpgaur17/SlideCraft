@@ -193,6 +193,14 @@ export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 
 export interface OpenRouterOptions extends Omit<OpenAiCompatibleOptions, 'baseUrl' | 'name'> {
   baseUrl?: string;
+  /** Default `openrouter` (`openrouter-free` for free models). */
+  name?: string;
+  /**
+   * Free (`:free`) models: tight daily limits and models that come and go, so 429 and 404 count
+   * as `quota` (cooldown until the daily reset, then try again) instead of rate limit or a
+   * broken configuration.
+   */
+  free?: boolean;
   /** Site shown to OpenRouter (`HTTP-Referer`); default https://slidedeck.in. */
   referer?: string;
   /** App name shown to OpenRouter (`X-Title`); default SlideDeck. */
@@ -207,11 +215,11 @@ export interface OpenRouterOptions extends Omit<OpenAiCompatibleOptions, 'baseUr
  */
 export class OpenRouterProvider extends OpenAiCompatibleProvider {
   constructor(opts: OpenRouterOptions) {
-    const { referer, title, ...rest } = opts;
+    const { referer, title, free, ...rest } = opts;
     super({
       jsonMode: 'json_schema',
       ...rest,
-      name: 'openrouter',
+      name: opts.name ?? (free ? 'openrouter-free' : 'openrouter'),
       baseUrl: opts.baseUrl ?? OPENROUTER_BASE_URL,
       headers: {
         'HTTP-Referer': referer ?? 'https://slidedeck.in',
@@ -220,7 +228,10 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
       },
       extraBody: { provider: { require_parameters: true }, ...opts.extraBody },
     });
+    this.free = free === true;
   }
+
+  private readonly free: boolean;
 
   protected override errorFor(
     status: number,
@@ -233,6 +244,8 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
     // 403 with moderation reasons: the input was flagged; another provider would see the same text
     if (status === 403 && isRecord(meta) && Array.isArray(meta.reasons))
       return new ProviderError('bad_request', err.message, { status });
+    if (this.free && (status === 429 || status === 404))
+      return new ProviderError('quota', err.message, { status, retryAfterMs: err.retryAfterMs });
     return err;
   }
 }

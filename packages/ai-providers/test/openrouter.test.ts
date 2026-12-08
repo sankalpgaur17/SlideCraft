@@ -106,6 +106,25 @@ describe('OpenRouterProvider', () => {
     ]);
   });
 
+  it('free models: 429 and 404 (model removed) count as quota; named openrouter-free', async () => {
+    const m = mockFetch([
+      {
+        status: 429,
+        headers: { 'retry-after': '5' },
+        json: { error: { code: 429, message: 'free-models-per-min' } },
+      },
+      { status: 404, json: { error: { code: 404, message: 'No endpoints found for x:free' } } },
+      { status: 503, json: { error: { code: 503, message: 'busy' } } },
+    ]);
+    const p = new OpenRouterProvider({ apiKey: 'k', models: MODELS, fetch: m.fetch, free: true });
+    expect(p.name).toBe('openrouter-free');
+    const a = await fail(p.complete(req()));
+    expect([a.kind, a.retryAfterMs]).toEqual(['quota', 5000]);
+    expect((await fail(p.complete(req()))).kind).toBe('quota');
+    expect((await fail(p.complete(req()))).kind).toBe('overloaded');
+    expect(new OpenRouterProvider({ apiKey: 'k', models: MODELS, name: 'x' }).name).toBe('x');
+  });
+
   it('errors inside a 200 body (top level or per choice) are mapped too', async () => {
     const m = mockFetch([
       { json: { error: { code: 429, message: 'upstream rate limited' } } },

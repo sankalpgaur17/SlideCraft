@@ -9,7 +9,19 @@ import {
 } from '@slidecraft/ai-providers';
 import { DEFAULT_CHAIN, DEFAULT_MODELS, type Env, intVar } from './config.js';
 
-export const KNOWN_PROVIDERS = ['groq', 'openrouter', 'gemini', 'anthropic'] as const;
+export const KNOWN_PROVIDERS = [
+  'groq',
+  'openrouter-free',
+  'openrouter',
+  'gemini',
+  'anthropic',
+] as const;
+
+/** Providers that may keep or train on prompts. */
+const MAY_LOG: readonly ProviderName[] = ['openrouter-free'];
+
+export const allowMayLog = (env: Env): boolean =>
+  env.ALLOW_MAY_LOG?.trim().toLowerCase() === 'true';
 export type ProviderName = (typeof KNOWN_PROVIDERS)[number];
 
 export interface ChainDeps {
@@ -31,13 +43,20 @@ const keyOf = (env: Env, name: ProviderName): string | undefined =>
   ({
     groq: env.GROQ_API_KEY,
     openrouter: env.OPENROUTER_API_KEY,
+    'openrouter-free': env.OPENROUTER_API_KEY,
     gemini: env.GEMINI_API_KEY,
     anthropic: env.ANTHROPIC_API_KEY,
   })[name]?.trim() || undefined;
 
-/** Which providers of the chain have a key (for health; never the keys). */
-export function configured(env: Env): { name: ProviderName; configured: boolean }[] {
-  return chainOrder(env).map((name) => ({ name, configured: keyOf(env, name) !== undefined }));
+/** Which providers of the chain have a key, and their privacy (for health; never the keys). */
+export function configured(
+  env: Env,
+): { name: ProviderName; configured: boolean; privacy: 'no_retention' | 'may_log' }[] {
+  return chainOrder(env).map((name) => ({
+    name,
+    configured: keyOf(env, name) !== undefined,
+    privacy: MAY_LOG.includes(name) ? 'may_log' : 'no_retention',
+  }));
 }
 
 /** Everything that changes the chain, without secret values (to cache one chain per config). */
@@ -50,6 +69,11 @@ export function chainSignature(env: Env): string {
     env.OPENROUTER_MODEL_STRONG,
     env.OPENROUTER_MODEL_VISION,
     env.OPENROUTER_MODEL_TRANSLATE,
+    env.OPENROUTER_FREE_MODEL_FAST,
+    env.OPENROUTER_FREE_MODEL_STRONG,
+    env.OPENROUTER_FREE_MODEL_VISION,
+    env.OPENROUTER_FREE_MODEL_TRANSLATE,
+    allowMayLog(env),
     env.GEMINI_MODEL_FAST,
     env.GEMINI_MODEL_STRONG,
     env.ANTHROPIC_MODEL_FAST,
@@ -76,6 +100,7 @@ export function buildChain(env: Env, deps: ChainDeps = {}): ChainProvider {
           },
         }),
         supportsImages: false,
+        privacy: 'no_retention',
       });
     else if (name === 'openrouter') {
       const d = DEFAULT_MODELS.openrouter;
@@ -91,6 +116,24 @@ export function buildChain(env: Env, deps: ChainDeps = {}): ChainProvider {
           },
         }),
         supportsImages: true,
+        privacy: 'no_retention',
+      });
+    } else if (name === 'openrouter-free') {
+      const d = DEFAULT_MODELS['openrouter-free'];
+      entries.push({
+        name,
+        provider: new OpenRouterProvider({
+          ...common,
+          free: true,
+          models: {
+            fast: env.OPENROUTER_FREE_MODEL_FAST || d.fast,
+            strong: env.OPENROUTER_FREE_MODEL_STRONG || d.strong,
+            vision: env.OPENROUTER_FREE_MODEL_VISION || d.vision,
+            tasks: { translate: env.OPENROUTER_FREE_MODEL_TRANSLATE || d.translate },
+          },
+        }),
+        supportsImages: true,
+        privacy: 'may_log',
       });
     } else if (name === 'gemini')
       entries.push({
@@ -119,5 +162,6 @@ export function buildChain(env: Env, deps: ChainDeps = {}): ChainProvider {
     now: deps.now,
     onFailure: deps.onFailure,
     quotaResetUtcHour: intVar(env.QUOTA_RESET_UTC_HOUR, 0, 0) % 24,
+    allowMayLog: allowMayLog(env),
   });
 }

@@ -30,8 +30,9 @@ export class ProviderError extends Error {
 export interface ProviderFailure {
   provider: string;
   /** A `ProviderErrorKind`, `cooldown` (skipped while cooling down), `disabled` (auth failed
-   * earlier), `unsupported` (cannot take this request, e.g. pictures) or `error` (unexpected). */
-  reason: ProviderErrorKind | 'cooldown' | 'disabled' | 'unsupported' | 'error';
+   * earlier), `unsupported` (cannot take this request, e.g. pictures), `privacy` (may keep
+   * prompts and the request is sensitive or such providers are not allowed) or `error`. */
+  reason: ProviderErrorKind | 'cooldown' | 'disabled' | 'unsupported' | 'privacy' | 'error';
   message: string;
 }
 

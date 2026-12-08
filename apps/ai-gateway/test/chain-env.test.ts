@@ -5,6 +5,7 @@ import {
   type Env,
   intVar,
   modeOf,
+  OPENROUTER_FREE_MODELS,
   OPENROUTER_GEMINI_FLASH,
 } from '../src/config.js';
 import { createHandler } from '../src/handler.js';
@@ -63,8 +64,8 @@ const ENV: Env = {
 };
 
 describe('chain built from the environment', () => {
-  it('default chain groq,openrouter; only providers with keys are configured', () => {
-    expect(chainOrder({})).toEqual(['groq', 'openrouter']);
+  it('default chain groq,openrouter-free,openrouter; only providers with keys are configured', () => {
+    expect(chainOrder({})).toEqual(['groq', 'openrouter-free', 'openrouter']);
     expect(chainOrder({ AI_CHAIN: ' Anthropic, groq ,nope,groq, gemini,openrouter' })).toEqual([
       'anthropic',
       'groq',
@@ -72,8 +73,9 @@ describe('chain built from the environment', () => {
       'openrouter',
     ]);
     expect(configured({ GROQ_API_KEY: ' ', OPENROUTER_API_KEY: 'k' })).toEqual([
-      { name: 'groq', configured: false },
-      { name: 'openrouter', configured: true },
+      { name: 'groq', configured: false, privacy: 'no_retention' },
+      { name: 'openrouter-free', configured: true, privacy: 'may_log' },
+      { name: 'openrouter', configured: true, privacy: 'no_retention' },
     ]);
     expect(buildChain({}).status()).toEqual([]);
     expect(
@@ -118,9 +120,11 @@ describe('chain built from the environment', () => {
     expect(health).toEqual({
       ok: true,
       mode: 'dev',
+      allowMayLog: false,
       providers: [
-        { name: 'groq', configured: true, state: 'cooldown' },
-        { name: 'openrouter', configured: true, state: 'ready' },
+        { name: 'groq', configured: true, privacy: 'no_retention', state: 'cooldown' },
+        { name: 'openrouter-free', configured: true, privacy: 'may_log', state: 'ready' },
+        { name: 'openrouter', configured: true, privacy: 'no_retention', state: 'ready' },
       ],
     });
     expect(JSON.stringify(health)).not.toContain('secret');
@@ -200,6 +204,62 @@ describe('chain built from the environment', () => {
     const res2 = await handle(request('judgeItems'), { ...env, AI_CHAIN: 'anthropic' });
     expect(await res2.json()).toMatchObject({ provider: 'anthropic' });
     expect(v.calls[1]!.body.model).toBe('claude-strong');
+  });
+
+  it('free models: only for sensitive:false requests and only with ALLOW_MAY_LOG=true', async () => {
+    const v = vendors((url, body) => {
+      if (url.includes('groq.com')) return new Response('{}', { status: 503 });
+      return chatOk(body.model as string);
+    });
+    const handle = createHandler({ fetch: v.fetch });
+    const models = () =>
+      v.calls.filter((c) => c.url.includes('openrouter')).map((c) => c.body.model);
+    // default: never, even for non-sensitive requests
+    await handle(request('tightenText', { sensitive: false }), ENV);
+    const allowed = { ...ENV, ALLOW_MAY_LOG: 'TRUE ' };
+    // allowed, but the request is sensitive (absent → sensitive)
+    await handle(request('tightenText'), allowed);
+    await handle(request('tightenText', { sensitive: true }), allowed);
+    // allowed and not sensitive: the free model answers before paid OpenRouter
+    const free = await handle(request('tightenText', { sensitive: false }), allowed);
+    expect(await free.json()).toMatchObject({ provider: 'openrouter-free' });
+    await handle(request('altText', { sensitive: false }), allowed);
+    await handle(request('judgeItems', { sensitive: false }), allowed);
+    expect(models()).toEqual([
+      DEFAULT_MODELS.openrouter.fast,
+      DEFAULT_MODELS.openrouter.fast,
+      DEFAULT_MODELS.openrouter.fast,
+      OPENROUTER_FREE_MODELS.general,
+      OPENROUTER_FREE_MODELS.vision,
+      OPENROUTER_FREE_MODELS.strong,
+    ]);
+  });
+
+  it('a removed or exhausted free model (404/429) falls through to paid OpenRouter', async () => {
+    let n = 0;
+    const v = vendors((_url, body) => {
+      if (String(body.model).endsWith(':free'))
+        return new Response(JSON.stringify({ error: { code: 404, message: 'No endpoints' } }), {
+          status: n++ === 0 ? 404 : 429,
+        });
+      return chatOk(body.model as string);
+    });
+    const handle = createHandler({ fetch: v.fetch, now: () => 0 });
+    const env: Env = {
+      ...ENV,
+      AI_CHAIN: 'openrouter-free,openrouter',
+      ALLOW_MAY_LOG: 'true',
+      OPENROUTER_FREE_MODEL_FAST: 'a/fast:free',
+      OPENROUTER_FREE_MODEL_STRONG: 'a/strong:free',
+      OPENROUTER_FREE_MODEL_VISION: 'a/vision:free',
+      OPENROUTER_FREE_MODEL_TRANSLATE: 'a/translate:free',
+    };
+    const res = await handle(request('translate', { sensitive: false }), env);
+    expect(await res.json()).toMatchObject({ provider: 'openrouter' });
+    expect(v.calls.map((c) => c.body.model)).toEqual(['a/translate:free', OPENROUTER_GEMINI_FLASH]);
+    // quota cooldown: the free step is not tried again today
+    await handle(request('translate', { sensitive: false }), env);
+    expect(v.calls).toHaveLength(3);
   });
 
   it('reads mode and numeric vars defensively', () => {

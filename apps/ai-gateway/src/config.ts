@@ -7,6 +7,20 @@
  */
 export const OPENROUTER_GEMINI_FLASH = 'google/gemini-2.5-flash';
 
+/**
+ * OpenRouter free (`:free`) models. UNVERIFIED slugs: check each on https://openrouter.ai/models
+ * (free models come and go; a removed one answers 404 and is skipped until the daily reset).
+ * Free models may keep or train on prompts, so `openrouter-free` is marked `may_log`.
+ */
+export const OPENROUTER_FREE_MODELS = {
+  // text, pictures and translation
+  general: 'google/gemma-4-31b-it:free',
+  // hard text cases
+  strong: 'nvidia/nemotron-3-ultra:free',
+  // slide screenshots and pictures
+  vision: 'nvidia/nemotron-3.5-super-vl:free',
+} as const;
+
 export const DEFAULT_MODELS = {
   // Groq: text only (never sent pictures or Alt text)
   groq: { fast: 'openai/gpt-oss-20b', strong: 'openai/gpt-oss-120b' },
@@ -18,12 +32,18 @@ export const DEFAULT_MODELS = {
     vision: OPENROUTER_GEMINI_FLASH,
     translate: OPENROUTER_GEMINI_FLASH,
   },
+  'openrouter-free': {
+    fast: OPENROUTER_FREE_MODELS.general,
+    strong: OPENROUTER_FREE_MODELS.strong,
+    vision: OPENROUTER_FREE_MODELS.vision,
+    translate: OPENROUTER_FREE_MODELS.general,
+  },
   // optional direct adapters (only when listed in AI_CHAIN and given a key)
   gemini: { fast: 'gemini-2.5-flash-lite', strong: 'gemini-2.5-flash-lite' },
   anthropic: { fast: 'claude-haiku-5-5', strong: 'claude-haiku-5-5' },
 } as const;
 
-export const DEFAULT_CHAIN = 'groq,openrouter';
+export const DEFAULT_CHAIN = 'groq,openrouter-free,openrouter';
 
 /** Production site plus its workers.dev host and PR previews (`pr-<n>-slidedeck.slidedeck.workers.dev`). */
 export const DEFAULT_ALLOWED_ORIGINS =
@@ -42,7 +62,10 @@ export interface Env {
   /** `closed` (default), `dev` or `pass`. */
   AI_MODE?: string;
   DEV_TOKEN?: string;
-  /** Provider order, comma separated (default `groq,openrouter`; `gemini`, `anthropic` optional). */
+  /**
+   * Provider order, comma separated (default `groq,openrouter-free,openrouter`; `gemini` and
+   * `anthropic` are optional direct adapters).
+   */
   AI_CHAIN?: string;
   ALLOWED_ORIGINS?: string;
   GROQ_API_KEY?: string;
@@ -56,6 +79,15 @@ export interface Env {
   /** Model for pictures and picture tasks (Alt text). */
   OPENROUTER_MODEL_VISION?: string;
   OPENROUTER_MODEL_TRANSLATE?: string;
+  OPENROUTER_FREE_MODEL_FAST?: string;
+  OPENROUTER_FREE_MODEL_STRONG?: string;
+  OPENROUTER_FREE_MODEL_VISION?: string;
+  OPENROUTER_FREE_MODEL_TRANSLATE?: string;
+  /**
+   * `true` lets providers that may keep prompts (`openrouter-free`) answer requests marked
+   * `sensitive: false`. Default false: they are never used.
+   */
+  ALLOW_MAY_LOG?: string;
   GEMINI_MODEL_FAST?: string;
   GEMINI_MODEL_STRONG?: string;
   ANTHROPIC_MODEL_FAST?: string;

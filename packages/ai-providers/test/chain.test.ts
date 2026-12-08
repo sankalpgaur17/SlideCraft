@@ -201,6 +201,31 @@ describe('ChainProvider', () => {
     expect(e.failures[0]!.reason).toBe('unsupported');
   });
 
+  it('may_log entries only take sensitive:false requests, and only when allowed', async () => {
+    const free = new FakeProvider(() => answer('free'));
+    const paid = new FakeProvider(() => answer('paid'));
+    const entries = [
+      { name: 'free', provider: free, privacy: 'may_log' as const },
+      { name: 'paid', provider: paid, privacy: 'no_retention' as const },
+    ];
+    const closed = new ChainProvider(entries);
+    expect((await closed.complete(req({ sensitive: false }))).provider).toBe('paid');
+    const open = new ChainProvider(entries, { allowMayLog: true });
+    expect((await open.complete(req())).provider).toBe('paid');
+    expect((await open.complete(req({ sensitive: true }))).provider).toBe('paid');
+    expect((await open.complete(req({ sensitive: false }))).provider).toBe('free');
+    expect(free.requests).toHaveLength(1);
+    const only = new ChainProvider([entries[0]!], { allowMayLog: true });
+    const e = await allFailed(only.complete(req()));
+    expect(e.failures).toEqual([
+      {
+        provider: 'free',
+        reason: 'privacy',
+        message: 'may keep prompts: not used for this request',
+      },
+    ]);
+  });
+
   it('an empty chain says no provider is configured', async () => {
     const e = await allFailed(new ChainProvider([]).complete(req()));
     expect(e.message).toBe('no AI provider is configured');

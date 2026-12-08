@@ -29,6 +29,7 @@ describe('AI entry point (@slidecraft/tools/ai)', () => {
       maxOutputTokens: 10,
       images: [{ mediaType: 'image/png', dataBase64: 'AA==' }],
       tier: 'fast',
+      sensitive: false,
     };
     const fake = new ai.FakeProvider([
       { output: { a: 1 }, usage: { inputTokens: 1, outputTokens: 1 }, model: 'm', provider: 'p' },

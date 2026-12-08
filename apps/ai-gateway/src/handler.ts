@@ -10,7 +10,7 @@ import {
 } from './config.js';
 import { denyAll, type Entitlements } from './entitlements.js';
 import { originMatcher } from './origins.js';
-import { buildChain, chainSignature, configured } from './providers.js';
+import { allowMayLog, buildChain, chainSignature, configured } from './providers.js';
 import { TokenBucketLimiter } from './rate-limit.js';
 import { parseAiRequest } from './validate-request.js';
 
@@ -147,6 +147,7 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
       return json(200, {
         ok: true,
         mode,
+        allowMayLog: allowMayLog(env),
         providers: configured(env).map((p) => ({
           ...p,
           ...(states.has(p.name) ? { state: states.get(p.name) } : {}),

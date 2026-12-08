@@ -13,6 +13,7 @@ const KEYS = new Set([
   'maxOutputTokens',
   'images',
   'tier',
+  'sensitive',
 ]);
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
@@ -33,6 +34,8 @@ export function parseAiRequest(body: unknown): { request: AiRequest } | { errors
     errors.push(`maxOutputTokens: expected an integer from 1 to ${MAX_OUTPUT_TOKENS}`);
   if (body.tier !== undefined && body.tier !== 'fast' && body.tier !== 'strong')
     errors.push('tier: expected "fast" or "strong"');
+  if (body.sensitive !== undefined && typeof body.sensitive !== 'boolean')
+    errors.push('sensitive: expected true or false');
   if (body.images !== undefined) {
     if (!Array.isArray(body.images) || body.images.length > MAX_IMAGES)
       errors.push(`images: expected at most ${MAX_IMAGES} pictures`);

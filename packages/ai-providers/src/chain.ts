@@ -12,6 +12,12 @@ export interface ChainEntry {
   provider: AiProvider & { supports?(req: AiRequest): boolean; readonly supportsImages?: boolean };
   tiers?: readonly AiTier[];
   supportsImages?: boolean;
+  /**
+   * `no_retention` (default): the vendor does not keep or train on prompts under our terms.
+   * `may_log`: it may (free OpenRouter models), so it only takes requests marked
+   * `sensitive: false`, and only when the chain has `allowMayLog`.
+   */
+  privacy?: 'no_retention' | 'may_log';
 }
 
 export interface ChainOptions {
@@ -23,6 +29,8 @@ export interface ChainOptions {
   rateLimitCooldownMs?: number | undefined;
   /** Cooldown after an overload; default 30 s (or the vendor's retry-after when longer). */
   overloadedCooldownMs?: number | undefined;
+  /** Lets `may_log` entries take requests marked `sensitive: false`; default false. */
+  allowMayLog?: boolean | undefined;
   /** Called on every provider failure (name and error only, never request content). */
   onFailure?: ((provider: string, error: unknown) => void) | undefined;
 }
@@ -77,7 +85,16 @@ export class ChainProvider implements AiProvider {
     const failures: ProviderFailure[] = [];
     const tier = tierOf(req);
     const pictures = needsImages(req);
-    for (const { name, provider, tiers, supportsImages } of this.entries) {
+    const mayLogOk = this.opts.allowMayLog === true && req.sensitive === false;
+    for (const { name, provider, tiers, supportsImages, privacy } of this.entries) {
+      if (privacy === 'may_log' && !mayLogOk) {
+        failures.push({
+          provider: name,
+          reason: 'privacy',
+          message: 'may keep prompts: not used for this request',
+        });
+        continue;
+      }
       if (this.disabled.has(name)) {
         failures.push({ provider: name, reason: 'disabled', message: 'key rejected earlier' });
         continue;

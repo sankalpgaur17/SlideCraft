@@ -282,6 +282,7 @@ describe('limits and validation', () => {
         'images[0]: expected { mediaType: image/png|image/jpeg|image/gif|image/webp, dataBase64 }',
       ],
       [{ ...aiReq(), maxOutputTokens: 1.5 }, 'maxOutputTokens: expected an integer from 1 to 8000'],
+      [{ ...aiReq(), sensitive: 'no' }, 'sensitive: expected true or false'],
     ] as const;
     for (const [b, detail] of more) {
       const r = await handle(post(b, devHeaders), DEV);
@@ -340,9 +341,11 @@ describe('worker entry', () => {
     expect(await body(health)).toEqual({
       ok: true,
       mode: 'closed',
+      allowMayLog: false,
       providers: [
-        { name: 'groq', configured: false },
-        { name: 'openrouter', configured: false },
+        { name: 'groq', configured: false, privacy: 'no_retention' },
+        { name: 'openrouter-free', configured: false, privacy: 'may_log' },
+        { name: 'openrouter', configured: false, privacy: 'no_retention' },
       ],
     });
   });

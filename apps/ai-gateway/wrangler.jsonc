@@ -15,15 +15,15 @@
   // request bodies are never logged; logs only name a provider and why it failed
   "observability": { "enabled": false },
   // `vars` are not inherited by environments, so each one lists its own
-  "vars": { "AI_MODE": "closed", "AI_CHAIN": "groq,openrouter" },
+  "vars": { "AI_MODE": "closed", "AI_CHAIN": "groq,openrouter-free,openrouter", "ALLOW_MAY_LOG": "false" },
   "env": {
     "staging": {
       "name": "slidedeck-ai-staging",
-      "vars": { "AI_MODE": "closed", "AI_CHAIN": "groq,openrouter" },
+      "vars": { "AI_MODE": "closed", "AI_CHAIN": "groq,openrouter-free,openrouter", "ALLOW_MAY_LOG": "false" },
     },
     "production": {
       "name": "slidedeck-ai-production",
-      "vars": { "AI_MODE": "closed", "AI_CHAIN": "groq,openrouter" },
+      "vars": { "AI_MODE": "closed", "AI_CHAIN": "groq,openrouter-free,openrouter", "ALLOW_MAY_LOG": "false" },
     },
   },
 }
