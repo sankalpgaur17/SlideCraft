@@ -7,8 +7,8 @@ export function Footer() {
       <div className="flex max-w-[820px] flex-col gap-1">
         <p className="text-ink">{SITE_TITLE}</p>
         <p>
-          Every tool runs in your browser and your files stay on your device. AI tools send only the
-          text (or pictures) they work on.
+          Every tool runs in your browser and your files stay on your device. AI tools and the AI
+          check send only the text (or pictures) they work on.
         </p>
         <p>
           © {new Date().getFullYear()} SlideDeck ·{' '}

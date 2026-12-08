@@ -105,13 +105,14 @@ export function PalettePicker({
 export function ColoursTool() {
   return (
     <SingleFileTool<ColourChoices>
+      aiCheck
       testId="colours-tool"
       initialOptions={COLOUR_DEFAULTS}
       toJob={(file, options) => ({ tool: 'colours', file, options })}
       busyLabel="Fixing colours…"
       doneStatus="Colours fixed. Your file is ready to download."
       privacy="Your file never leaves your device - it is fixed right here in your browser."
-      renderOptions={({ file, info, options, setOptions, start, reset }) => (
+      renderOptions={({ file, info, options, setOptions, start, reset, ai }) => (
         <OptionsCard
           file={file}
           info={info}
@@ -119,6 +120,7 @@ export function ColoursTool() {
           startLabel="Fix colours"
           start={start}
           reset={reset}
+          ai={ai}
           testId="colour-options"
         >
           <Checkbox

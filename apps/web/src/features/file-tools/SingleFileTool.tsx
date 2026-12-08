@@ -5,8 +5,12 @@ import type { ReactNode } from 'react';
 import { DropZone } from '@/components/DropZone';
 import { takePendingFile } from '@/lib/pending-file';
 import { useWindowFileDrop } from '@/lib/use-window-file-drop';
+import { AiCheckResult } from '../ai-check/AiCheck';
+import { useAiCheck } from '../ai-check/state';
+import type { AiCheckState } from '../ai-check/state';
 import { createToolClient, EngineError } from './client';
 import type { Progress, ToolClient } from './client';
+import { aiReportOf } from './ai-report';
 import { checkDeck, checkPdf, PDF_ACCEPT, problemFor } from './messages';
 import type { Problem } from './messages';
 import type { DeckInfo, InFile, InspectExtra, OutFile, ToolJob, ToolResult } from './protocol';
@@ -81,6 +85,8 @@ export interface OptionsProps<O> {
   setOptions: (o: O) => void;
   start: () => void;
   reset: () => void;
+  /** The AI check switch (null when the page has none); pass it to `OptionsCard`. */
+  ai: AiCheckState | null;
 }
 
 export interface ResultProps {
@@ -101,6 +107,8 @@ interface Props<O> {
   takePending?: boolean;
   /** Run as soon as a file is chosen (no options step). */
   autoStart?: boolean;
+  /** The page offers the AI check (shown only when a gateway is configured). */
+  aiCheck?: boolean;
   initialOptions: O;
   toJob: (file: InFile, options: O) => ToolJob;
   renderOptions?: (p: OptionsProps<O>) => ReactNode;
@@ -117,16 +125,22 @@ export function SingleFileTool<O>(props: Props<O>) {
   const [state, setState] = useState<State<O>>({ step: 'idle' });
   const { run, urlFor, release } = useToolClient();
   const root = useStepFocus(state.step);
+  const aiState = useAiCheck();
+  const ai = props.aiCheck ? aiState : null;
   const latest = useRef(props);
+  const gateway = useRef(ai?.gateway ?? null);
   useEffect(() => {
     latest.current = props;
+    gateway.current = ai?.gateway ?? null;
   });
 
   const execute = useCallback(
     async (file: InFile, options: O) => {
       setState({ step: 'running', name: file.name, progress: null });
       try {
-        const result = await run(latest.current.toJob(file, options), (progress) =>
+        const job = latest.current.toJob(file, options);
+        const g = gateway.current;
+        const result = await run(g ? { ...job, gateway: g } : job, (progress) =>
           setState((s) => (s.step === 'running' ? { ...s, progress } : s)),
         );
         setState({ step: 'result', name: file.name, result, download: urlFor(result.download) });
@@ -224,14 +238,19 @@ export function SingleFileTool<O>(props: Props<O>) {
           setOptions: (options) => setState((s) => (s.step === 'ready' ? { ...s, options } : s)),
           start: () => void execute(state.file, state.options),
           reset,
+          ai,
         })}
-      {state.step === 'result' &&
-        props.renderResult({
-          name: state.name,
-          result: state.result,
-          download: state.download,
-          reset,
-        })}
+      {state.step === 'result' && (
+        <div className="flex flex-col gap-4">
+          {props.renderResult({
+            name: state.name,
+            result: state.result,
+            download: state.download,
+            reset,
+          })}
+          <AiCheckResult outcome={state.result.aiCheck} report={aiReportOf(state.result.summary)} />
+        </div>
+      )}
       {state.step === 'error' && <ErrorView problem={state.problem} onReset={reset} />}
     </div>
   );

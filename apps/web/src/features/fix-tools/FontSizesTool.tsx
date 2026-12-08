@@ -24,13 +24,14 @@ const FIELDS: { key: keyof FontSizeChoices; label: string; min: number; max: num
 export function FontSizesTool() {
   return (
     <SingleFileTool<FontSizeChoices>
+      aiCheck
       testId="font-sizes-tool"
       initialOptions={FONT_SIZE_DEFAULTS}
       toJob={(file, options) => ({ tool: 'fontSizes', file, options })}
       busyLabel="Fixing font sizes…"
       doneStatus="Font sizes fixed. Your file is ready to download."
       privacy="Your file never leaves your device - it is fixed right here in your browser."
-      renderOptions={({ file, info, options, setOptions, start, reset }) => (
+      renderOptions={({ file, info, options, setOptions, start, reset, ai }) => (
         <OptionsCard
           file={file}
           info={info}
@@ -38,6 +39,7 @@ export function FontSizesTool() {
           startLabel="Fix font sizes"
           start={start}
           reset={reset}
+          ai={ai}
           testId="font-size-options"
         >
           <p className="text-sm text-muted">

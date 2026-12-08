@@ -1,4 +1,5 @@
 import type { FontChoice } from '@slidecraft/tools';
+import type { GatewayConfig } from '../ai-tools/gateway';
 import type { AnalysisSummary, FixSummary, WorkerRequest, WorkerResponse } from './protocol';
 
 /** A failure reported by the engine, with its typed code (`PptxError` / `ToolError`) if any. */
@@ -28,6 +29,8 @@ export const ClientErrorCode = {
 } as const;
 
 export const DEFAULT_TIMEOUT_MS = 120_000;
+/** With the AI check a fix waits for up to two AI calls (60 s each) on top of the work. */
+export const AI_TIMEOUT_MS = 300_000;
 
 type Pending = {
   resolve: (r: WorkerResponse) => void;
@@ -83,14 +86,15 @@ export class FixFontsClient {
     if (restart) this.worker = this.start();
   }
 
-  private send(req: WorkerRequest, transfer: Transferable[]): Promise<WorkerResponse> {
+  private send(
+    req: WorkerRequest,
+    transfer: Transferable[],
+    timeoutMs = this.timeoutMs,
+  ): Promise<WorkerResponse> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(
-        () =>
-          this.fail(
-            new EngineError(ClientErrorCode.TIMEOUT, `No reply after ${this.timeoutMs} ms`),
-          ),
-        this.timeoutMs,
+        () => this.fail(new EngineError(ClientErrorCode.TIMEOUT, `No reply after ${timeoutMs} ms`)),
+        timeoutMs,
       );
       this.pending.set(req.id, { resolve, reject, timer });
       this.worker.postMessage(req, transfer);
@@ -105,14 +109,18 @@ export class FixFontsClient {
     throw toError(res);
   }
 
+  /** `gateway`: run with the AI check (a longer wait is allowed for its calls). */
   async fix(
     bytes: Uint8Array,
     choice: FontChoice,
+    gateway?: GatewayConfig | null,
   ): Promise<{ summary: FixSummary; bytes: Uint8Array }> {
     const copy = bytes.slice();
-    const res = await this.send({ id: this.nextId++, type: 'fix', bytes: copy, choice }, [
-      copy.buffer,
-    ]);
+    const res = await this.send(
+      { id: this.nextId++, type: 'fix', bytes: copy, choice, ...(gateway ? { gateway } : {}) },
+      [copy.buffer],
+      gateway ? Math.max(this.timeoutMs, AI_TIMEOUT_MS) : this.timeoutMs,
+    );
     if (res.type === 'fixed') return { summary: res.summary, bytes: res.bytes };
     throw toError(res);
   }

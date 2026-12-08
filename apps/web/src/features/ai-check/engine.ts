@@ -1,0 +1,67 @@
+import type { AiProvider, AiReport, AiRequest, AiResponse } from '@slidecraft/tools';
+import { GatewayError, GatewayProvider } from '../ai-tools/gateway';
+import type { GatewayConfig, GatewayErrorCode } from '../ai-tools/gateway';
+
+/** How the AI check of one run went (on `ToolResult.aiCheck` when it was switched on). */
+export interface AiCheckOutcome {
+  /** `used`: the AI decided the unclear items; `fallback`: it was not available, rules only. */
+  status: 'used' | 'fallback';
+  /** Why the AI was not available (`fallback` only; null when no gateway answer explains it). */
+  code: GatewayErrorCode | null;
+}
+
+/** Gateway answers that will not change within one run: later calls fail at once. */
+const STICKY: ReadonlySet<GatewayErrorCode> = new Set([
+  'AI_NOT_SWITCHED_ON',
+  'AI_BUSY',
+  'AI_NETWORK',
+]);
+
+/**
+ * The gateway provider for the AI check: every request is marked sensitive (only no-log
+ * providers), and once the gateway is closed (402), busy (429) or unreachable, the remaining
+ * calls of the run fail at once instead of asking again.
+ */
+export class AiCheckProvider implements AiProvider {
+  private readonly inner: GatewayProvider;
+
+  constructor(
+    config: GatewayConfig,
+    fetchFn?: (input: string, init: RequestInit) => Promise<Response>,
+  ) {
+    this.inner = new GatewayProvider(config, fetchFn);
+  }
+
+  get lastError(): GatewayError | null {
+    return this.inner.lastError;
+  }
+
+  complete(req: AiRequest): Promise<AiResponse> {
+    const last = this.inner.lastError;
+    if (last && STICKY.has(last.code)) return Promise.reject(last);
+    return this.inner.complete({ ...req, sensitive: true });
+  }
+}
+
+/**
+ * Runs a tool with the AI check: first with the provider; when the AI layer failed (or reported
+ * nothing at all), runs it again rules-only, so the page shows exactly the rules-only result and a
+ * calm note instead of an error.
+ */
+export async function withAiCheck<R>(
+  provider: AiCheckProvider,
+  run: (provider: AiProvider | undefined) => Promise<R>,
+  aiOf: (result: R) => AiReport | undefined,
+): Promise<{ result: R; aiCheck: AiCheckOutcome }> {
+  const first = await run(provider);
+  const ai = aiOf(first);
+  if (ai && !ai.failed) return { result: first, aiCheck: { status: 'used', code: null } };
+  const code = provider.lastError?.code ?? null;
+  return { result: await run(undefined), aiCheck: { status: 'fallback', code } };
+}
+
+/** "AI looked at N items, kept M" counts of a report (decisions the AI actually made). */
+export function aiCounts(ai: AiReport | undefined): { looked: number; kept: number } {
+  const made = (ai?.decisions ?? []).filter((d) => d.source === 'ai');
+  return { looked: made.length, kept: made.filter((d) => d.outcome === 'kept').length };
+}

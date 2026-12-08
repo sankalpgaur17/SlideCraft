@@ -10,13 +10,14 @@ export const STRETCH_DEFAULTS: StretchChoices = { flagLowResolution: true };
 export function StretchedImagesTool() {
   return (
     <SingleFileTool<StretchChoices>
+      aiCheck
       testId="stretched-images-tool"
       initialOptions={STRETCH_DEFAULTS}
       toJob={(file, options) => ({ tool: 'stretched', file, options })}
       busyLabel="Fixing stretched images…"
       doneStatus="Images fixed. Your file is ready to download."
       privacy="Your file never leaves your device - it is fixed right here in your browser."
-      renderOptions={({ file, info, options, setOptions, start, reset }) => (
+      renderOptions={({ file, info, options, setOptions, start, reset, ai }) => (
         <OptionsCard
           file={file}
           info={info}
@@ -24,6 +25,7 @@ export function StretchedImagesTool() {
           startLabel="Fix stretched images"
           start={start}
           reset={reset}
+          ai={ai}
           testId="stretch-options"
         >
           <p className="text-sm text-muted">

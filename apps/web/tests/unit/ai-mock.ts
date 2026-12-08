@@ -84,8 +84,76 @@ function answer(task: string, item: Item): Record<string, unknown> | undefined {
   }
 }
 
+/** The AI check's scripted reasons (the e2e tests look for them). */
+export const KEEP_REASON = 'Looks deliberate, so it stays';
+export const APPLY_REASON = 'Looks like a slip, so it is fixed';
+export const NAME_REASON = 'Looks like a name, so it stays';
+export const REVIEW_SUMMARY = 'Fonts, sizes and spacing are now consistent across the deck.';
+export const REVERT_REASON = 'The snapped edges change the look the author chose';
+
+type JudgedItem = Item & { kind: string; choices?: string[]; facts?: Record<string, unknown> };
+
+/**
+ * `judgeItems` (the AI check): colour accents and words like "SlideDeck" are kept, the other
+ * items alternate apply / keep in the order sent (apply picks `body` when offered, else the
+ * first choice).
+ */
+function judge(items: JudgedItem[]) {
+  return items.map((it, n) => {
+    const word = typeof it.facts?.word === 'string' ? it.facts.word : '';
+    if (it.kind === 'offPalette' || it.kind === 'inGroup')
+      return { id: it.id, decision: 'keep', reason: KEEP_REASON };
+    if (it.kind === 'spelling' && /[a-z][A-Z]/.test(word))
+      return { id: it.id, decision: 'keep', reason: NAME_REASON };
+    if (n % 2 === 1) return { id: it.id, decision: 'keep', reason: KEEP_REASON };
+    const choice = it.choices?.length
+      ? it.choices.includes('body')
+        ? 'body'
+        : it.choices[0]
+      : undefined;
+    return { id: it.id, decision: 'apply', reason: APPLY_REASON, ...(choice ? { choice } : {}) };
+  });
+}
+
+/** Answers of the AI check's tasks (judgements, Fix fonts' roles and review, the final review). */
+function checkOutput(req: AiRequest): unknown {
+  const input = req.input as {
+    items?: Item[];
+    steps?: { step: string; status: string; changes: number }[];
+  };
+  switch (req.task) {
+    case 'judgeItems':
+      return { items: judge((input.items ?? []) as JudgedItem[]) };
+    case 'classifyFontRoles':
+      return {
+        items: (input.items ?? []).map((it) => ({ id: it.id, role: 'keep', reason: KEEP_REASON })),
+      };
+    case 'reviewFontFix':
+      return { findings: [] };
+    case 'reviewFix': {
+      const align = (input.steps ?? []).find(
+        (s) => s.step === 'alignment' && s.status === 'done' && s.changes > 0,
+      );
+      return {
+        summary: REVIEW_SUMMARY,
+        revert: align ? [{ step: 'alignment', reason: REVERT_REASON }] : [],
+      };
+    }
+    default:
+      return undefined;
+  }
+}
+
 /** The gateway's answer body for one request (as `POST /v1/complete` returns it). */
 export function mockAnswer(req: AiRequest) {
+  const check = checkOutput(req);
+  if (check !== undefined)
+    return {
+      output: check,
+      usage: { inputTokens: 80, outputTokens: 20 },
+      model: 'mock-model',
+      provider: 'mock',
+    };
   const items = ((req.input as { items?: Item[] }).items ?? []).flatMap((item) => {
     const a = answer(req.task, item);
     return a === undefined ? [] : [{ id: item.id, ...a }];

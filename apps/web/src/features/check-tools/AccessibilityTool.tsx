@@ -80,13 +80,14 @@ function A11yResult({ result, download, reset }: ResultProps) {
 export function AccessibilityTool() {
   return (
     <SingleFileTool<A11yChoices>
+      aiCheck
       testId="accessibility-tool"
       initialOptions={A11Y_DEFAULTS}
       toJob={(file, options) => ({ tool: 'a11y', file, options })}
       busyLabel="Checking accessibility…"
       doneStatus="Check finished. Your report is ready."
       privacy="Your file never leaves your device - it is checked right here in your browser."
-      renderOptions={({ file, info, options, setOptions, start, reset }) => (
+      renderOptions={({ file, info, options, setOptions, start, reset, ai }) => (
         <OptionsCard
           file={file}
           info={info}
@@ -94,6 +95,7 @@ export function AccessibilityTool() {
           startLabel="Check accessibility"
           start={start}
           reset={reset}
+          ai={ai}
           testId="a11y-options"
         >
           <p className="text-sm text-muted">

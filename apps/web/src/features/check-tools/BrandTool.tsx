@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import { imageHash } from '@slidecraft/tools';
 import type { BrandDeviation, BrandKit } from '@slidecraft/tools';
 import { DropZone } from '@/components/DropZone';
+import { aiItemNote } from '../ai-check/messages';
 import { checkDeck, plural } from '../file-tools/messages';
 import type { InFile } from '../file-tools/protocol';
 import { SingleFileTool } from '../file-tools/SingleFileTool';
@@ -285,7 +286,7 @@ function BrandResult({ result, download, reset }: ResultProps) {
                 key={j}
                 slide={d.slide}
                 text=""
-                detail={d.detail}
+                detail={`${d.detail}${aiItemNote(d.ai)}`}
                 fix={<FixLink slug={d.fixTool} />}
               />
             ))}
@@ -322,6 +323,7 @@ export function BrandTool() {
   useEffect(() => setSaved(loadBrandKit()), []);
   return (
     <SingleFileTool<BrandChoices>
+      aiCheck
       testId="brand-tool"
       initialOptions={brandDefaults(saved)}
       toJob={(file, o) =>
@@ -332,7 +334,7 @@ export function BrandTool() {
       busyLabel="Checking your deck against the brand…"
       doneStatus="Check finished. Your report is ready."
       privacy="Your files never leave your device - they are checked right here in your browser. A brand kit is kept in this browser only."
-      renderOptions={({ file, info, options, setOptions, start, reset }) => (
+      renderOptions={({ file, info, options, setOptions, start, reset, ai }) => (
         <OptionsCard
           file={file}
           info={info}
@@ -347,6 +349,7 @@ export function BrandTool() {
             start();
           }}
           reset={reset}
+          ai={ai}
           testId="brand-options"
           disabled={!brandReady(options)}
         >
