@@ -52,6 +52,8 @@ export interface AskConfig<A> {
   check: (item: AskItem, answer: A) => Rejection | null;
   /** Longest wait for one call (ms). */
   timeoutMs: number;
+  /** Passed on as `AiRequest.sensitive` when set (absent: sensitive). */
+  sensitive?: boolean;
   onProgress?: (done: number, total: number) => void;
 }
 
@@ -161,6 +163,7 @@ export async function askItems<A extends { id: string }>(
           outputSchema,
           maxOutputTokens: cfg.outputTokens(todo),
           ...(images.length ? { images } : {}),
+          ...(cfg.sensitive !== undefined ? { sensitive: cfg.sensitive } : {}),
         },
         info,
       );
