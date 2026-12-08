@@ -36,6 +36,7 @@ import {
 import { applyThemeColours } from './apply-theme.js';
 import { applyParagraphRtl, applyReplaceParagraphText, applyTextFit } from './apply-ai.js';
 import { applyNotes } from './apply-notes.js';
+import { applyCreateChart } from './apply-chart.js';
 import type { FontCollection, FontSlot, FontTarget, Operation } from './types.js';
 
 const SLOT_LOCAL: Record<FontSlot, string> = {
@@ -273,6 +274,8 @@ function dispatch(deck: Deck, op: Operation): Applied[] {
       return [applyTextFit(deck, op)];
     case 'setParagraphRtl':
       return [applyParagraphRtl(deck, op)];
+    case 'createChart':
+      return [applyCreateChart(deck, op)];
   }
 }
 

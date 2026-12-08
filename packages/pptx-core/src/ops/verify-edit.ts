@@ -32,6 +32,8 @@ import { notesPartOf } from '../model/part-text.js';
 import { REL_TYPE } from '../model/presentation.js';
 import { relsPartFor } from '../opc/names.js';
 import type { Autofit } from '../model/types.js';
+import { checkAddedCharts, newChartFrames } from './verify-chart.js';
+import type { ChartExpect } from './verify-chart.js';
 
 /**
  * What an edit was allowed to change. Ids are the original deck's model ids. Everything not
@@ -128,6 +130,12 @@ export interface EditExpectations {
   expectedFit?: ReadonlyMap<string, TextFit | null>;
   /** Slide paragraph id → its reading direction (`rtl`) after the edit; every other paragraph keeps it. */
   expectedRtl?: ReadonlyMap<string, boolean>;
+  /**
+   * Slide (1-based) → charts added on top of it (`createChart`), in order. Their frames, chart
+   * parts and workbooks are checked against the data exactly; the slide part and its
+   * relationships may change; everything else on the slide stays.
+   */
+  expectedCharts?: ReadonlyMap<number, readonly ChartExpect[]>;
 }
 
 /** Run properties `expectedRunProps` may set. */
@@ -320,6 +328,8 @@ export interface SlideCompareOptions {
   expectedDecorative?: ReadonlyMap<string, boolean>;
   expectedFit?: ReadonlyMap<string, TextFit | null>;
   expectedRtl?: ReadonlyMap<string, boolean>;
+  /** Charts were added to this slide: new chart frames of the output are left out of the comparison. */
+  addedCharts?: boolean;
 }
 
 /** Header-row flag of a table shape; null for other shapes. */
@@ -939,6 +949,10 @@ export function compareSlidePair(
 ): void {
   const fb = flatten(b, ib);
   const fa = flatten(a, ia);
+  if (opts.addedCharts) {
+    const added = new Set(newChartFrames(a, b, ia).map((s) => s.id));
+    fb.shapes = fb.shapes.filter((s) => !added.has(s.id));
+  }
   const norm = opts.themeColoursChanged ? schemeOnly : (v: unknown): unknown => v;
   if (opts.footerMayChange)
     for (const f of [fa, fb])
@@ -1176,7 +1190,9 @@ export function verifyEdit(
     // problems the original already had are not caused by the edit
     // with parts allowed to go, fewer parts and relationships are checked part by part below
     const counted = (x: { code: string; detail: string }): boolean =>
-      (!!expectations.partMayGo || (expectations.expectedNotes?.size ?? 0) > 0) &&
+      (!!expectations.partMayGo ||
+        (expectations.expectedNotes?.size ?? 0) > 0 ||
+        (expectations.expectedCharts?.size ?? 0) > 0) &&
       x.code === 'COUNT_CHANGED' &&
       /^(partCount|relationshipCount) /.test(x.detail);
     for (const p of integrity.problems.filter(
@@ -1194,8 +1210,15 @@ export function verifyEdit(
   const notesPart = expectations.expectedNotes?.size
     ? notesChanges(diffs, a, b, expectations.expectedNotes)
     : () => false;
+  const chartParts = new Set<string>();
+  for (const [slide, list] of expectations.expectedCharts ?? []) {
+    for (const x of checkAddedCharts(diffs, a, b, slide, list)) chartParts.add(x);
+    const sp = a.slides[slide - 1]?.partName;
+    if (sp) chartParts.add(sp.toLowerCase()).add(relsPartFor(sp).toLowerCase());
+  }
   for (const part of changedParts)
     if (!pb.hasPart(part) && pa.hasPart(part) && expectations.partMayGo?.(part)) continue;
+    else if (chartParts.has(part.toLowerCase()) && pb.hasPart(part)) continue;
     else if (notesPart(part)) continue;
     else if (pa.hasPart(part) && pb.hasPart(part) && textParts.has(part.toLowerCase()))
       comparePartText(diffs, pa, pb, part, textParts.get(part.toLowerCase())!);
@@ -1259,6 +1282,7 @@ export function verifyEdit(
         ...(e.expectedDecorative ? { expectedDecorative: e.expectedDecorative } : {}),
         ...(e.expectedFit ? { expectedFit: e.expectedFit } : {}),
         ...(e.expectedRtl ? { expectedRtl: e.expectedRtl } : {}),
+        ...(e.expectedCharts?.has(slide.index) ? { addedCharts: true } : {}),
         compareBindings: true,
         ...(e.footerTypes ? { footerTypes: e.footerTypes } : {}),
         themeColoursChanged: e.themeColoursChanged ?? false,
