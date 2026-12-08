@@ -8,6 +8,16 @@ User request: build all the AI tools today; the payment model is embedded later.
 - A provider-neutral AI path that works with any vendor; first adapter Claude (Anthropic API). The vendor can change without touching any tool.
 - Everything testable today with `FakeProvider`; going live needs only an API key as a Worker secret.
 
+## Provider chain (user decision 2026-12-08: Groq first, then fall back)
+
+The gateway runs a `ChainProvider`: try providers in order; on quota/rate-limit/overload (HTTP 429, 402, 503, "quota", daily-limit errors) or an invalid JSON answer twice, move to the next provider and remember the exhausted one for a cooldown. Each tool/task has a model tier (`fast` for rewrite/notes/alt, `strong` for Translate/Data to chart/judgement). Order and models are configuration (Worker env), not code:
+
+1. **Groq** (OpenAI-compatible API): free-tier open models (GPT-OSS 120B / 20B, Qwen); fastest and cheapest, tiny daily limits, so it is exhausted first.
+2. **Gemini Flash-Lite** class: cheap, large free allowance, JSON schema output.
+3. **Claude Haiku 5.5**: most reliable structured output; last resort and quality floor.
+
+Vendor facts and prices change and sources disagree: verify limits in each vendor's console before relying on them.
+
 ## Non-goals / anti-goals
 
 - No payments, accounts or pass checks today (an `Entitlements` interface is built and stubbed).
