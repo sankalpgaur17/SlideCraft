@@ -219,7 +219,7 @@ export function fixStretchedImages(
         boxHeightShare: p.bounds!.cy / H,
         imagePixels: `${p.pixels!.width}x${p.pixels!.height}`,
       },
-      match: (item: FixItem, group: 'fixed' | 'unsure') =>
+      match: (item: FixItem, group: 'fixed' | 'unsure' | 'kept') =>
         item.id === p.shapeId && (group === 'fixed' || item.reason === 'heavyStretch'),
     }));
   return runJudged(options as StretchOptions & WithProvider, candidates, (approved) =>

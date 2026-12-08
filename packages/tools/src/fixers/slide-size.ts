@@ -139,7 +139,8 @@ function planShape(
   }
   move.offSlide = inside(b, from) && !inside(move.to, to);
   // AI-approved: moved back fully inside the new slide at the same size
-  const back = move.offSlide && moveInside && move.how !== 'follow' ? movedInside(move.to, to) : null;
+  const back =
+    move.offSlide && moveInside && move.how !== 'follow' ? movedInside(move.to, to) : null;
   if (back) {
     move.to = back;
     move.offSlide = false;
@@ -284,7 +285,7 @@ export function convertSlideSize(
         newY: back.y / 914400,
         slideWidthIn: a.to.cx / 914400,
       },
-      match: (item: FixItem, group: 'fixed' | 'unsure') =>
+      match: (item: FixItem, group: 'fixed' | 'unsure' | 'kept') =>
         group === 'unsure'
           ? item.id === m.shapeId && item.reason === 'offSlide'
           : item.id === m.shapeId && item.reason === 'movedInside',
@@ -347,7 +348,8 @@ function slideSizeCore(
       report.fixed.push({
         ...base,
         reason: 'movedInside',
-        detail: 'The new slide size pushed it partly off the slide; moved back inside at the same size',
+        detail:
+          'The new slide size pushed it partly off the slide; moved back inside at the same size',
       });
     if (m.offSlide)
       report.unsure.push({

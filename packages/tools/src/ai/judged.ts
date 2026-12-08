@@ -90,8 +90,11 @@ export function addAiReport(a: AiReport, b: AiReport): void {
 export interface JudgeCandidate extends JudgeItem {
   /** What the user recognises (shown with the decision). */
   text: string;
-  /** Whether a report item (in the fixed or unsure group) is this candidate's. */
-  match: (item: FixItem, group: 'fixed' | 'unsure') => boolean;
+  /**
+   * Whether a report item is this candidate's (`kept` is asked only for an applied action that
+   * ends up kept on purpose, e.g. a slide treated as a title slide).
+   */
+  match: (item: FixItem, group: 'fixed' | 'unsure' | 'kept') => boolean;
   /** `fix` (default): apply runs the rule-planned action; `note`: apply only explains. */
   onApply?: 'fix' | 'note';
   /** `kept` (default): keep moves the item to Kept on purpose; `note`: keep only explains. */
@@ -175,9 +178,19 @@ export async function runJudged<R extends { report: FixReport }>(
     } else if (d.decision === 'apply' && c.onApply !== 'note' && !refused && inFixed.length) {
       note(inFixed);
       rec.outcome = 'fixed';
+    } else if (
+      d.decision === 'apply' &&
+      c.onApply !== 'note' &&
+      !refused &&
+      !inUnsure.length &&
+      rep.kept.some((k) => c.match(k, 'kept'))
+    ) {
+      note(rep.kept.filter((k) => c.match(k, 'kept')));
+      rec.outcome = 'kept';
     } else {
       note(inUnsure);
-      rec.outcome = inUnsure.length || !inFixed.length ? 'unsure' : 'fixed';
+      // an applied action the rules then refused (e.g. contrast) ends up kept
+      rec.outcome = inUnsure.length ? 'unsure' : inFixed.length ? 'fixed' : 'kept';
     }
     report.decisions.push(rec);
   }

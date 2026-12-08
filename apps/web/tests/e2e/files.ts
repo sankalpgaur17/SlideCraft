@@ -19,6 +19,7 @@ import {
 } from '../../../../packages/tools/test/helpers/brand-deck';
 import { buildSpellingDeck } from '../../../../packages/tools/test/helpers/spelling-deck';
 import { box, bytesOf as deckBytes, para, run } from '../../../../packages/tools/test/helpers';
+import { buildAiDeck, buildChartDeck } from '../unit/ai-mock';
 import { mixedDeck, pptxgenDeck } from '../unit/decks';
 import { PPTX_MIME } from './helpers';
 import { makePdf } from './pdf';
@@ -37,6 +38,8 @@ const pptx = (name: string, bytes: Uint8Array): UploadFile => ({
 
 export const DECKS = {
   rich: () => pptx('Board pack.pptx', buildRichDeck()),
+  ai: () => pptx('Results.pptx', buildAiDeck()),
+  tables: () => pptx('Figures.pptx', buildChartDeck()),
   macros: () => ({
     ...pptx('Board pack.pptm', buildRichDeck({ macros: true })),
     mimeType: 'application/vnd.ms-powerpoint.presentation.macroEnabled.12',

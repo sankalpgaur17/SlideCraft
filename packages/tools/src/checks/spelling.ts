@@ -634,7 +634,11 @@ export function checkSpelling(
   options: SpellingOptions = {},
 ): SpellingResult | Promise<SpellingResult> {
   if (!options.provider) return spellingCore(input, options);
-  return judgeSpelling(input, spellingCore(input, options), options as SpellingOptions & WithProvider);
+  return judgeSpelling(
+    input,
+    spellingCore(input, options),
+    options as SpellingOptions & WithProvider,
+  );
 }
 
 /** Asks the AI whether each possible misspelling is a name or term to keep, or which fix fits. */

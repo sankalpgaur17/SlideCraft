@@ -627,7 +627,7 @@ export function fixCanvaExport(
         lines: m.ids.map((id) => clip(textOf(deck.getShape(id)), 60)).join(' | '),
         why: m.blocked.reason === 'mergeWidths' ? 'differentWidths' : 'unusualLineSpacing',
       },
-      match: (item: FixItem, group: 'fixed' | 'unsure') =>
+      match: (item: FixItem, group: 'fixed' | 'unsure' | 'kept') =>
         item.id === first &&
         (group === 'fixed'
           ? item.reason === 'linesMerged'
@@ -636,8 +636,7 @@ export function fixCanvaExport(
   }
   for (const t of a.titles) {
     if (t.status === 'promote') continue;
-    const others = deck.slides[t.slide - 1]!.shapes
-      .filter((s) => s.id !== t.shapeId)
+    const others = deck.slides[t.slide - 1]!.shapes.filter((s) => s.id !== t.shapeId)
       .map((s) => textOf(s).trim())
       .filter(Boolean);
     candidates.push({
@@ -650,7 +649,7 @@ export function fixCanvaExport(
         why: t.status,
         otherText: clip(others.join(' / '), 160),
       },
-      match: (item: FixItem, group: 'fixed' | 'unsure') =>
+      match: (item: FixItem, group: 'fixed' | 'unsure' | 'kept') =>
         item.id === t.shapeId &&
         (group === 'fixed'
           ? item.reason === 'titleSet'

@@ -232,8 +232,7 @@ function decide(
     const pick = judged?.choice;
     if (!pick) return out('unsure', null, null, 'role');
     role = pick === 'body' ? level : (pick as SizeRole);
-  }
-  else if (font?.role === 'heading') {
+  } else if (font?.role === 'heading') {
     if (biggest > scale.title) return out('kept', null, null, 'display');
     role = font.signals.top && claimTitle() ? 'title' : 'subtitle';
   } else role = level;
@@ -429,7 +428,7 @@ function sizeCandidates(analysis: FontSizeAnalysis): JudgeCandidate[] {
       sizesPt: p.sizes.join(', '),
       ...(p.signals ? { ...p.signals } : {}),
     };
-    const match = (item: FixItem, group: 'fixed' | 'unsure') =>
+    const match = (item: FixItem, group: 'fixed' | 'unsure' | 'kept') =>
       item.id === p.paragraphId && (group === 'fixed' || item.reason === p.reason);
     if (p.reason === 'role')
       out.push({

@@ -430,9 +430,15 @@ function reportOf(analysis: ColourAnalysis, plan: ColourPlan, mapping: boolean):
  * worse), then optionally swaps the theme accents for a palette. Never mutates `input`; the
  * output is verified (only the planned colours and, with a palette, theme colours change).
  */
-export function fixColours(input: Uint8Array, options: ColourOptions & WithProvider): Promise<FixResult>;
+export function fixColours(
+  input: Uint8Array,
+  options: ColourOptions & WithProvider,
+): Promise<FixResult>;
 export function fixColours(input: Uint8Array, options?: ColourOptions & NoProvider): FixResult;
-export function fixColours(input: Uint8Array, options?: ColourOptions): FixResult | Promise<FixResult>;
+export function fixColours(
+  input: Uint8Array,
+  options?: ColourOptions,
+): FixResult | Promise<FixResult>;
 export function fixColours(
   input: Uint8Array,
   options: ColourOptions = {},
@@ -442,11 +448,12 @@ export function fixColours(
   if (options.map ?? true)
     for (const c of analyseColours(loadDeck(openPackage(input)), options).candidates) {
       if (c.status !== 'unsure' || !c.nearest) continue;
-      const own = (item: FixItem, group: 'fixed' | 'unsure') =>
+      const own = (item: FixItem, group: 'fixed' | 'unsure' | 'kept') =>
         item.id === c.target.id &&
         (group === 'fixed'
           ? item.reason === c.target.kind
-          : item.reason === c.reason && (item as { signals?: { rgb?: string } }).signals?.rgb === c.rgb);
+          : item.reason === c.reason &&
+            (item as { signals?: { rgb?: string } }).signals?.rgb === c.rgb);
       candidates.push({
         id: colourKey(c.target),
         kind: 'colourAccent',

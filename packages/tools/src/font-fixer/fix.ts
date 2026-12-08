@@ -270,7 +270,8 @@ export async function fixFonts(
           text: u.text.slice(0, 60),
           decision: role && role !== 'keep' ? 'apply' : 'keep',
           ...(role && role !== 'keep' ? { choice: role } : {}),
-          reason: classified.reasons.get(u.id) ?? 'No usable AI answer, so the run was left as it is',
+          reason:
+            classified.reasons.get(u.id) ?? 'No usable AI answer, so the run was left as it is',
           source: role ? 'ai' : 'default',
           outcome: role === 'keep' ? 'kept' : role ? 'fixed' : 'unsure',
         });

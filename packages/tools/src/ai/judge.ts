@@ -118,7 +118,8 @@ function cleanFacts(facts: Record<string, JudgeFact>): Record<string, JudgeFact>
   const out: Record<string, JudgeFact> = {};
   for (const [k, v] of Object.entries(facts)) {
     if (typeof v === 'string') out[k] = v.length > MAX_FACT_TEXT ? v.slice(0, MAX_FACT_TEXT) : v;
-    else if (typeof v === 'number') out[k] = Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null;
+    else if (typeof v === 'number')
+      out[k] = Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null;
     else if (typeof v === 'boolean' || v === null) out[k] = v;
   }
   return out;
@@ -150,7 +151,8 @@ export async function judgeItems(
     if (ids.has(it.id)) throw new Error(`judgeItems: duplicate id ${it.id}`);
     ids.add(it.id);
     if (sent.length < MAX_JUDGE_ITEMS) sent.push(it);
-    else decisions.set(it.id, fallback('Over the AI limit for one run, so the rules’ choice stands'));
+    else
+      decisions.set(it.id, fallback('Over the AI limit for one run, so the rules’ choice stands'));
   }
   if (items.length > sent.length)
     info.notes.push(
@@ -210,7 +212,8 @@ export async function judgeItems(
     }
   } catch (e) {
     if (!(e instanceof ProviderFailed)) throw e;
-    for (const it of sent) decisions.set(it.id, fallback('The AI could not be reached, so the rules’ choice stands'));
+    for (const it of sent)
+      decisions.set(it.id, fallback('The AI could not be reached, so the rules’ choice stands'));
   }
   return { decisions, info };
 }

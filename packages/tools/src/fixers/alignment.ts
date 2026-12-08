@@ -370,7 +370,7 @@ export function fixAlignment(
   const candidates: JudgeCandidate[] = [];
   for (const u of analyseAlignment(loadDeck(openPackage(input)), options).unsure) {
     const sig = u.signals ?? {};
-    const match = (item: FixItem, group: 'fixed' | 'unsure') =>
+    const match = (item: FixItem, group: 'fixed' | 'unsure' | 'kept') =>
       group === 'unsure'
         ? item.id === u.id && item.reason === u.reason && item.text === u.text
         : item.reason === 'moved' &&

@@ -388,7 +388,7 @@ export function checkAccessibility(
   const deck = loadDeck(openPackage(input));
   const candidates: JudgeCandidate[] = [];
   for (const i of result.issues) {
-    const match = (item: FixItem, group: 'fixed' | 'unsure') =>
+    const match = (item: FixItem, group: 'fixed' | 'unsure' | 'kept') =>
       group === 'unsure' && item.id === i.id && item.reason === i.rule;
     if (i.rule === 'reading-order')
       candidates.push({
@@ -456,10 +456,7 @@ function linkContext(deck: Deck, runId: string): { target: string; paragraph: st
   return { target: '', paragraph: '' };
 }
 
-function accessibilityCore(
-  input: Uint8Array,
-  options: AccessibilityOptions,
-): AccessibilityResult {
+function accessibilityCore(input: Uint8Array, options: AccessibilityOptions): AccessibilityResult {
   const deck = loadDeck(openPackage(input));
   const report = emptyReport();
   const checker = new Checker(deck);

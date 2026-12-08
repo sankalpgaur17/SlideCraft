@@ -502,7 +502,9 @@ async function judgeBrand(
   );
   const ai = aiReportOf(info);
   if (result.deviations.length > sent.length)
-    ai.notes.push(`${result.deviations.length - sent.length} deviations were listed without the AI's view`);
+    ai.notes.push(
+      `${result.deviations.length - sent.length} deviations were listed without the AI's view`,
+    );
   sent.forEach((d, i) => {
     const j = decisions.get(`d${i}`)!;
     ai.decisions.push({

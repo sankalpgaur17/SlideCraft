@@ -18,7 +18,9 @@ const item = (id: string, extra: Partial<JudgeItem> = {}): JudgeItem => ({
 describe('judgeItems', () => {
   it('returns the AI decisions, reports usage and passes sensitive through', async () => {
     const p = judgeProvider((it) =>
-      it.id === 'a' ? { decision: 'apply', reason: 'Close to the theme red' } : { decision: 'keep' },
+      it.id === 'a'
+        ? { decision: 'apply', reason: 'Close to the theme red' }
+        : { decision: 'keep' },
     );
     const r = await judgeItems(p, [item('a'), item('b')], { sensitive: false });
     expect(r.decisions.get('a')).toEqual({
@@ -79,7 +81,11 @@ describe('judgeItems', () => {
       it.id === 'c' ? { decision: 'apply', choice: 'title' } : { decision: 'keep', reason: ' ' },
     );
     const r = await judgeItems(p, [item('c', { choices: ['title', 'body'] }), item('d')]);
-    expect(r.decisions.get('c')).toMatchObject({ decision: 'apply', choice: 'title', source: 'ai' });
+    expect(r.decisions.get('c')).toMatchObject({
+      decision: 'apply',
+      choice: 'title',
+      source: 'ai',
+    });
     expect(r.decisions.get('d')!.source).toBe('default');
   });
 
@@ -87,9 +93,9 @@ describe('judgeItems', () => {
     const p = new FakeProvider([new Error('boom')]);
     const r = await judgeItems(p, [item('a'), item('b')]);
     expect(r.info.failed).toBe(true);
-    expect([...r.decisions.values()].every((d) => d.decision === 'keep' && d.source === 'default')).toBe(
-      true,
-    );
+    expect(
+      [...r.decisions.values()].every((d) => d.decision === 'keep' && d.source === 'default'),
+    ).toBe(true);
   });
 
   it('falls back to keep when the output breaks the schema twice', async () => {
@@ -156,7 +162,13 @@ describe('runJudged', () => {
     );
     expect(r.report.fixed.map((f) => [f.id, f.detail])).toEqual([['a', 'd (AI: R)']]);
     expect(r.report.kept).toEqual([
-      { id: 'b', slide: 1, text: 'b', reason: 'aiKept', detail: 'Kept: looks like a deliberate accent' },
+      {
+        id: 'b',
+        slide: 1,
+        text: 'b',
+        reason: 'aiKept',
+        detail: 'Kept: looks like a deliberate accent',
+      },
     ]);
     expect(r.report.unsure.map((u) => [u.id, u.detail])).toEqual([
       ['n', 'd (AI: R)'],
@@ -211,6 +223,12 @@ describe('runJudged', () => {
       notes: ['n'],
     });
     addAiReport(a, { ...emptyAiReport(), providers: ['x'], models: ['m'], failed: true });
-    expect(a).toMatchObject({ used: true, calls: 2, providers: ['x'], models: ['m'], failed: true });
+    expect(a).toMatchObject({
+      used: true,
+      calls: 2,
+      providers: ['x'],
+      models: ['m'],
+      failed: true,
+    });
   });
 });
