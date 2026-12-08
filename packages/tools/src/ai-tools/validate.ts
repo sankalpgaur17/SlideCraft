@@ -56,10 +56,23 @@ const PHONE_RE = new RegExp(
   'gu',
 );
 
+/** A minus sign: hyphen, U+2212 or an en dash, when it is not joined to a word or number before it. */
+const SIGN = `(?<![\\p{N}\\p{Script=Latin}])[-\\u2212\\u2013]`;
+const MONEY = `(?:${CODES}\\s?|[${CURRENCY_SYMBOLS}]\\s?)`;
+
+/**
+ * A negative written in parentheses, as in accounts: `(1,234)`, `($5m)`, `(12.5)`. A bare
+ * integer such as `(2024)` or `(3)` is not taken as one.
+ */
+const PAREN_NEGATIVE = `\\((?:${MONEY}${D}+(?:[.,]${D}+)*|${D}+(?:[.,]${D}+)+)(?:\\s?${MAGNITUDE})?\\)`;
+
 const NUMBER_RE = new RegExp(
-  `(?:${CODES}\\s?|[${CURRENCY_SYMBOLS}]\\s?)?${D}+(?:[.,:/\\u2013-]${D}+)*(?:\\s?%|\\s?${MAGNITUDE}\\b|\\s?${CODES}\\b)?`,
+  `${PAREN_NEGATIVE}|(?:${SIGN})?${MONEY}?(?:${SIGN})?${D}+(?:[.,:/\\u2013-]${D}+)*(?:\\s?%|\\s?${MAGNITUDE}\\b|\\s?${CODES}\\b)?`,
   'gu',
 );
+
+/** Minus signs in front of numbers, and parentheses negatives (Translate counts them). */
+const NEGATIVE_RE = new RegExp(`${SIGN}${MONEY}?(?=${D})|${MONEY}${SIGN}(?=${D})|${PAREN_NEGATIVE}`, 'gu');
 
 export type TokenKind = 'url' | 'date' | 'phone' | 'number';
 
@@ -98,13 +111,30 @@ export function protectedTokens(text: string): Token[] {
   return found.sort((a, b) => a.at - b.at).map((f) => f.token);
 }
 
-const tokenSet = (text: string): Set<string> =>
-  new Set(protectedTokens(text).map((t) => t.text.toLowerCase()));
+/** Comparison key of a token: case and the kind of minus or dash do not matter. */
+const tokenKey = (t: Token): string => t.text.toLowerCase().replace(/[\u2212\u2013]/g, '-');
+
+const tokenKeys = (text: string): string[] => protectedTokens(text).map(tokenKey);
+
+/** Items of `a` not matched one for one in `b` (multiset difference). */
+function without(a: readonly string[], b: readonly string[]): string[] {
+  const left = new Map<string, number>();
+  for (const x of b) left.set(x, (left.get(x) ?? 0) + 1);
+  const out: string[] = [];
+  for (const x of a) {
+    const n = left.get(x) ?? 0;
+    if (n > 0) left.set(x, n - 1);
+    else out.push(x);
+  }
+  return out;
+}
 
 /**
- * Tighten, Tone: the protected tokens of `output` must be exactly those of `source`.
+ * Tighten, Tone: the protected tokens of `output` must be exactly those of `source`, as many
+ * times and in the same order.
  * Better titles, Speaker notes, chart alt text: `mustKeep` (default `source`) tokens must all
- * stay, and new ones are allowed only when they appear in `context`.
+ * stay (as many times), and new ones are allowed only when they appear in `context`; the order
+ * may change.
  */
 export function checkTokens(
   source: string,
@@ -112,12 +142,19 @@ export function checkTokens(
   context?: string,
   mustKeepSource = true,
 ): Rejection | null {
-  const a = tokenSet(source);
-  const b = tokenSet(output);
-  const ctx = context === undefined ? null : tokenSet(context);
-  const lost = mustKeepSource ? [...a].filter((t) => !b.has(t)) : [];
-  const added = [...b].filter((t) => !a.has(t) && !(ctx?.has(t) ?? false));
-  if (!lost.length && !added.length) return null;
+  const a = tokenKeys(source);
+  const b = tokenKeys(output);
+  const ctx = context === undefined ? null : new Set(tokenKeys(context));
+  const lost = mustKeepSource ? without(a, b) : [];
+  const added = without(b, a).filter((t) => !(ctx?.has(t) ?? false));
+  if (!lost.length && !added.length) {
+    if (ctx === null && mustKeepSource && a.join('\u0000') !== b.join('\u0000'))
+      return reject(
+        'numbersChanged',
+        `Numbers, dates, amounts and web addresses must stay in their original order: ${a.map((t) => `"${t}"`).join(', ')}`,
+      );
+    return null;
+  }
   const parts = [
     ...(lost.length ? [`dropped or changed ${lost.map((t) => `"${t}"`).join(', ')}`] : []),
     ...(added.length ? [`added ${added.map((t) => `"${t}"`).join(', ')}`] : []),
@@ -199,7 +236,8 @@ function sameRuns(a: string[], b: string[], namesA: number, namesB: number): boo
 
 /**
  * Translate: every number keeps its digits (in any order; separators may follow the target
- * language), web addresses and e-mails stay verbatim, currency symbols stay.
+ * language) and its minus sign (`-`, U+2212, an en dash or parentheses), web addresses and
+ * e-mails stay verbatim, currency symbols stay.
  */
 export function checkTranslatedTokens(
   source: string,
@@ -218,6 +256,13 @@ export function checkTranslatedTokens(
     return reject(
       'numbersChanged',
       `Web addresses and e-mails must stay verbatim: ${lostUrl.map((u) => `"${u}"`).join(', ')}`,
+    );
+  const na = (source.match(NEGATIVE_RE) ?? []).length;
+  const nb = (output.match(NEGATIVE_RE) ?? []).length;
+  if (na !== nb)
+    return reject(
+      'numbersChanged',
+      `Negative numbers must keep their minus sign: the source has ${na} minus signs, the translation ${nb}`,
     );
   const ca = currencyCount(source);
   const cb = currencyCount(output);
