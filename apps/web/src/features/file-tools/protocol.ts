@@ -22,6 +22,7 @@ import type {
   SplitPart,
   TextFormat,
 } from '@slidecraft/tools';
+import type { AiJob, AiSummary } from '../ai-tools/protocol';
 
 /** Messages between the file-tool pages and their Web Worker. Bytes are transferred, not copied. */
 export interface InFile {
@@ -159,7 +160,8 @@ export type ToolJob =
   | { tool: 'compress'; file: InFile; options: CompressChoices }
   | { tool: 'merge'; files: InFile[] }
   | { tool: 'scan'; file: InFile }
-  | { tool: 'pdf'; file: InFile; options: PdfChoices };
+  | { tool: 'pdf'; file: InFile; options: PdfChoices }
+  | AiJob;
 
 export type ToolName = ToolJob['tool'];
 
@@ -221,7 +223,8 @@ export type Summary =
   | { tool: 'compress'; report: CompressReport }
   | { tool: 'merge'; report: MergeDecksReport }
   | { tool: 'scan'; result: ScanResult }
-  | { tool: 'pdf'; summary: PdfSummary };
+  | { tool: 'pdf'; summary: PdfSummary }
+  | AiSummary;
 
 export interface ToolResult {
   summary: Summary;

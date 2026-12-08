@@ -10,8 +10,10 @@ import {
   shapeLabel,
 } from './common.js';
 import type { FixItem, FixResult, UnsureFixItem } from './common.js';
+import { runJudged } from '../ai/judged.js';
+import type { AiOptions, JudgeCandidate, NoProvider, WithProvider } from '../ai/judged.js';
 
-export interface AlignmentOptions {
+export interface AlignmentOptions extends AiOptions {
   /** Edges closer than this (EMU) are snapped together; default 0.05 in. */
   tolerance?: number;
 }
@@ -160,7 +162,12 @@ function snapEdges(items: Item[], tol: number, kept: Map<string, Item>): void {
 }
 
 /** Shapes in a row (same top, near-equal width) or column (same left, near-equal height). */
-function equaliseGaps(items: Item[], slide: number, unsure: UnsureFixItem[]): void {
+function equaliseGaps(
+  items: Item[],
+  slide: number,
+  unsure: UnsureFixItem[],
+  approved: ReadonlySet<string>,
+): void {
   for (const dir of ['row', 'column'] as const) {
     const row = dir === 'row';
     const keyOf = (it: Item) => (row ? it.y : it.x);
@@ -189,7 +196,10 @@ function equaliseGaps(items: Item[], slide: number, unsure: UnsureFixItem[]): vo
       const spread = Math.max(...gaps) - Math.min(...gaps);
       if (spread <= 2) continue;
       const middle = line.slice(1, -1);
-      if (spread > GAP_SPREAD || middle.some((it) => (row ? it.movedX : it.movedY))) {
+      const blocked = middle.some((it) => (row ? it.movedX : it.movedY));
+      // the AI may approve evening out a spread the rules leave for review
+      const ok = spread <= GAP_UNSURE && approved.has(gapsKey(line[0]!.shape.id, dir));
+      if (blocked || (spread > GAP_SPREAD && !ok)) {
         if (spread <= GAP_UNSURE)
           unsure.push({
             id: line[0]!.shape.id,
@@ -221,7 +231,13 @@ function equaliseGaps(items: Item[], slide: number, unsure: UnsureFixItem[]): vo
 }
 
 /** Edge pairs a little beyond the tolerance: maybe deliberate, maybe sloppy. */
-function nearMisses(items: Item[], tol: number, slide: number, unsure: UnsureFixItem[]): void {
+function nearMisses(
+  items: Item[],
+  tol: number,
+  slide: number,
+  unsure: UnsureFixItem[],
+  approved: ReadonlySet<string>,
+): void {
   const movable = items.filter((i) => i.movable);
   const seen = new Set<string>();
   for (const e of ['left', 'right', 'top', 'bottom'] as const)
@@ -233,6 +249,7 @@ function nearMisses(items: Item[], tol: number, slide: number, unsure: UnsureFix
         const key = `${a.shape.id}|${b.shape.id}`;
         if (d <= tol || d > 2 * tol || seen.has(key)) continue;
         seen.add(key);
+        if (approved.has(nearKey(a.shape.id, b.shape.id)) && snapPair(a, b, e)) continue;
         unsure.push({
           id: a.shape.id,
           slide,
@@ -242,6 +259,27 @@ function nearMisses(items: Item[], tol: number, slide: number, unsure: UnsureFix
           signals: { edge: e, offsetEmu: d, other: b.shape.id },
         });
       }
+}
+
+const gapsKey = (first: string, dir: string): string => `gaps:${first}:${dir}`;
+const nearKey = (a: string, b: string): string => `near:${a}|${b}`;
+
+/** Lines up edge `e` of one of the pair with the other's (AI-approved near miss). */
+function snapPair(a: Item, b: Item, e: Edge): boolean {
+  const horizontal = e === 'left' || e === 'right';
+  const moved = (it: Item) => (horizontal ? it.movedX : it.movedY);
+  const [mover, anchor] = !moved(a) ? [a, b] : !moved(b) ? [b, a] : [null, null];
+  if (!mover || !anchor) return false;
+  const d = val(anchor, e) - val(mover, e);
+  if (horizontal) {
+    mover.x += d;
+    mover.movedX = true;
+  } else {
+    mover.y += d;
+    mover.movedY = true;
+  }
+  mover.why.push(`${EDGE_LABEL[e]} aligned (moved ${inches(Math.abs(d))})`);
+  return true;
 }
 
 const KEPT_DETAIL: Record<string, string> = {
@@ -256,7 +294,11 @@ const KEPT_DETAIL: Record<string, string> = {
  * near-equal sizes get equal gaps when the gaps differ by at most 0.1 in (up to 0.5 in: review). Rotated, locked,
  * hidden and layout-positioned placeholders never move; connectors follow moved shapes.
  */
-export function analyseAlignment(deck: Deck, options: AlignmentOptions = {}): AlignmentAnalysis {
+export function analyseAlignment(
+  deck: Deck,
+  options: AlignmentOptions = {},
+  approved: ReadonlySet<string> = new Set(),
+): AlignmentAnalysis {
   const tolerance = options.tolerance ?? DEFAULT_ALIGN_TOLERANCE;
   checkNumber('tolerance', tolerance, 0, EMU_PER_INCH);
   const moves: AlignMove[] = [];
@@ -267,8 +309,8 @@ export function analyseAlignment(deck: Deck, options: AlignmentOptions = {}): Al
     const items = itemsOf(deck, slide.shapes, notes);
     const keptItems = new Map<string, Item>();
     snapEdges(items, tolerance, keptItems);
-    equaliseGaps(items, slide.index, unsure);
-    nearMisses(items, tolerance, slide.index, unsure);
+    equaliseGaps(items, slide.index, unsure, approved);
+    nearMisses(items, tolerance, slide.index, unsure, approved);
     for (const it of keptItems.values())
       kept.push({
         id: it.shape.id,
@@ -311,9 +353,69 @@ export function planAlignment(analysis: AlignmentAnalysis): {
 }
 
 /** Alignment & spacing (see `analyseAlignment`); never mutates `input`; output verified. */
-export function fixAlignment(input: Uint8Array, options: AlignmentOptions = {}): FixResult {
+export function fixAlignment(
+  input: Uint8Array,
+  options: AlignmentOptions & WithProvider,
+): Promise<FixResult>;
+export function fixAlignment(input: Uint8Array, options?: AlignmentOptions & NoProvider): FixResult;
+export function fixAlignment(
+  input: Uint8Array,
+  options?: AlignmentOptions,
+): FixResult | Promise<FixResult>;
+export function fixAlignment(
+  input: Uint8Array,
+  options: AlignmentOptions = {},
+): FixResult | Promise<FixResult> {
+  if (!options.provider) return alignmentCore(input, options);
+  const candidates: JudgeCandidate[] = [];
+  for (const u of analyseAlignment(loadDeck(openPackage(input)), options).unsure) {
+    const sig = u.signals ?? {};
+    const match = (item: FixItem, group: 'fixed' | 'unsure') =>
+      group === 'unsure'
+        ? item.id === u.id && item.reason === u.reason && item.text === u.text
+        : item.reason === 'moved' &&
+          (u.reason === 'nearlyAligned'
+            ? item.id === u.id || item.id === sig.other
+            : u.text.split(', ').includes(item.text) && item.slide === u.slide);
+    if (u.reason === 'nearlyAligned')
+      candidates.push({
+        id: nearKey(u.id, String(sig.other)),
+        kind: 'alignNearMiss',
+        slide: u.slide,
+        text: u.text,
+        facts: {
+          shapes: u.text,
+          edge: String(sig.edge),
+          offsetIn: Number(sig.offsetEmu) / EMU_PER_INCH,
+        },
+        match,
+      });
+    else if (u.reason === 'unevenGaps')
+      candidates.push({
+        id: gapsKey(u.id, String(sig.direction)),
+        kind: 'alignGaps',
+        slide: u.slide,
+        text: u.text,
+        facts: {
+          shapes: u.text,
+          direction: String(sig.direction),
+          spreadIn: Number(sig.spreadEmu) / EMU_PER_INCH,
+        },
+        match,
+      });
+  }
+  return runJudged(options as AlignmentOptions & WithProvider, candidates, (approved) =>
+    alignmentCore(input, options, new Set(approved.keys())),
+  );
+}
+
+function alignmentCore(
+  input: Uint8Array,
+  options: AlignmentOptions,
+  approved: ReadonlySet<string> = new Set(),
+): FixResult {
   const deck = loadDeck(openPackage(input));
-  const analysis = analyseAlignment(deck, options);
+  const analysis = analyseAlignment(deck, options, approved);
   const plan = planAlignment(analysis);
   const edit = beginEdit(deck);
   const records = plan.ops.length ? edit.apply(plan.ops) : [];

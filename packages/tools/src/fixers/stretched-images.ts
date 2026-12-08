@@ -10,9 +10,11 @@ import {
   partSet,
   shapeLabel,
 } from './common.js';
-import type { FixResult } from './common.js';
+import type { FixItem, FixResult } from './common.js';
+import { runJudged } from '../ai/judged.js';
+import type { AiOptions, JudgeCandidate, NoProvider, WithProvider } from '../ai/judged.js';
 
-export interface StretchOptions {
+export interface StretchOptions extends AiOptions {
   /** Distortion (|displayed ratio ÷ image ratio − 1|) above which a picture is fixed; default 0.03. */
   threshold?: number;
   /** Effective resolution below which a picture is flagged (report only); default 96 ppi. */
@@ -58,7 +60,11 @@ export interface StretchAnalysis {
  * Measures every picture: the visible image's aspect ratio (pixel size from the image header,
  * minus the crop) against its box, and its effective resolution.
  */
-export function analyseStretchedImages(deck: Deck, options: StretchOptions = {}): StretchAnalysis {
+export function analyseStretchedImages(
+  deck: Deck,
+  options: StretchOptions = {},
+  approved: ReadonlySet<string> = new Set(),
+): StretchAnalysis {
   const threshold = options.threshold ?? DEFAULT_STRETCH_THRESHOLD;
   const minPpi = options.minPpi ?? DEFAULT_MIN_PPI;
   checkNumber('threshold', threshold, 0, 1);
@@ -122,7 +128,7 @@ export function analyseStretchedImages(deck: Deck, options: StretchOptions = {})
       p.distortion = Math.abs(b.cx / b.cy / image - 1);
       let shown = b;
       if (p.distortion > threshold) {
-        if (p.distortion > HEAVY_STRETCH)
+        if (p.distortion > HEAVY_STRETCH && !approved.has(p.shapeId))
           Object.assign(p, { status: 'unsure', reason: 'heavyStretch' });
         else if (shape.noResize) kept('locked');
         else if (r.groupTransformed) kept('inTransformedGroup');
@@ -179,9 +185,55 @@ const pct = (x: number): string => `${Math.round(x * 100)}%`;
  * threshold by fitting the image inside its current box, centred (no crop); flags pictures
  * below `minPpi` at their displayed size (report only). Never mutates `input`; verified.
  */
-export function fixStretchedImages(input: Uint8Array, options: StretchOptions = {}): FixResult {
+export function fixStretchedImages(
+  input: Uint8Array,
+  options: StretchOptions & WithProvider,
+): Promise<FixResult>;
+export function fixStretchedImages(
+  input: Uint8Array,
+  options?: StretchOptions & NoProvider,
+): FixResult;
+export function fixStretchedImages(
+  input: Uint8Array,
+  options?: StretchOptions,
+): FixResult | Promise<FixResult>;
+export function fixStretchedImages(
+  input: Uint8Array,
+  options: StretchOptions = {},
+): FixResult | Promise<FixResult> {
+  if (!options.provider) return stretchCore(input, options);
   const deck = loadDeck(openPackage(input));
-  const analysis = analyseStretchedImages(deck, options);
+  const W = deck.slideSize.cx;
+  const H = deck.slideSize.cy;
+  const candidates: JudgeCandidate[] = analyseStretchedImages(deck, options)
+    .pictures.filter((p) => p.status === 'unsure')
+    .map((p) => ({
+      id: p.shapeId,
+      kind: 'stretchedImage',
+      slide: p.slide,
+      text: p.name,
+      facts: {
+        name: p.name,
+        stretchedBy: p.distortion,
+        boxWidthShare: p.bounds!.cx / W,
+        boxHeightShare: p.bounds!.cy / H,
+        imagePixels: `${p.pixels!.width}x${p.pixels!.height}`,
+      },
+      match: (item: FixItem, group: 'fixed' | 'unsure') =>
+        item.id === p.shapeId && (group === 'fixed' || item.reason === 'heavyStretch'),
+    }));
+  return runJudged(options as StretchOptions & WithProvider, candidates, (approved) =>
+    stretchCore(input, options, new Set(approved.keys())),
+  );
+}
+
+function stretchCore(
+  input: Uint8Array,
+  options: StretchOptions,
+  approved: ReadonlySet<string> = new Set(),
+): FixResult {
+  const deck = loadDeck(openPackage(input));
+  const analysis = analyseStretchedImages(deck, options, approved);
   const plan = planStretchedImages(analysis);
   const edit = beginEdit(deck);
   if (plan.ops.length) edit.apply(plan.ops);

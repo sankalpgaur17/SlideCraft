@@ -2,9 +2,11 @@ import { beginEdit, loadDeck, openPackage } from '@slidecraft/pptx-core';
 import type { Deck, Operation, Shape } from '@slidecraft/pptx-core';
 import { ToolError, ToolErrorCode } from '../errors.js';
 import { animatedShapeIds, clip, emptyReport, finish, partSet } from './common.js';
-import type { FixResult } from './common.js';
+import type { FixItem, FixResult } from './common.js';
+import { runJudged } from '../ai/judged.js';
+import type { AiOptions, JudgeCandidate, NoProvider, WithProvider } from '../ai/judged.js';
 
-export interface FooterOptions {
+export interface FooterOptions extends AiOptions {
   /** true adds slide numbers where missing, false removes them; omitted leaves them. */
   slideNumber?: boolean;
   /** A string sets the footer text (adding footers where missing); null removes footers. */
@@ -114,7 +116,87 @@ const LABEL = { slideNumber: 'Slide number', footer: 'Footer', date: 'Date' } as
  * verifies the output (only the footer placeholder kinds asked for and master header/footer
  * flags change).
  */
-export function fixFooter(input: Uint8Array, options: FooterOptions): FixResult {
+export function fixFooter(
+  input: Uint8Array,
+  options: FooterOptions & WithProvider,
+): Promise<FixResult>;
+export function fixFooter(input: Uint8Array, options: FooterOptions & NoProvider): FixResult;
+export function fixFooter(
+  input: Uint8Array,
+  options: FooterOptions,
+): FixResult | Promise<FixResult>;
+export function fixFooter(
+  input: Uint8Array,
+  options: FooterOptions,
+): FixResult | Promise<FixResult> {
+  if (!options?.provider) return footerCore(input, options);
+  const deck = loadDeck(openPackage(input));
+  const slides = new Set((planFooter(deck, options)[0] as { slides: number[] }).slides);
+  const candidates: JudgeCandidate[] = [];
+  if (options.skipTitleSlides ?? true)
+    for (const st of analyseFooter(deck).slides) {
+      if (!slides.has(st.slide) || st.title) continue;
+      const adds =
+        (options.slideNumber === true && !st.slideNumber) ||
+        (typeof options.footerText === 'string' && st.footer === null) ||
+        (options.date === true && !st.date);
+      if (!adds) continue;
+      const facts = slideFacts(deck, st.slide);
+      // only slides that could be title, section or closing slides: little text
+      if (Number(facts.words) > TITLE_SLIDE_WORDS) continue;
+      candidates.push({
+        id: `slide:${st.slide}`,
+        kind: 'titleSlide',
+        slide: st.slide,
+        text: `Slide ${st.slide}`,
+        facts,
+        match: (item: FixItem) => item.id === `slide:${st.slide}`,
+      });
+    }
+  return runJudged(options as FooterOptions & WithProvider, candidates, (approved) =>
+    footerCore(
+      input,
+      options,
+      new Set([...approved.keys()].map((k) => Number(k.slice('slide:'.length)))),
+    ),
+  );
+}
+
+/** Slides with at most this many words (outside footers) may be title or section slides. */
+export const TITLE_SLIDE_WORDS = 15;
+const FOOTER_TYPES = new Set(['sldNum', 'ftr', 'dt', 'hdr']);
+
+/** Small facts about a slide for the title-slide judgement. */
+function slideFacts(deck: Deck, n: number): Record<string, string | number | boolean> {
+  const slide = deck.slides[n - 1]!;
+  const texts: string[] = [];
+  let title = '';
+  let pictures = 0;
+  for (const s of slide.shapes) {
+    if (s.kind === 'picture') pictures++;
+    if (s.placeholder && FOOTER_TYPES.has(s.placeholder.type)) continue;
+    const t = textOf(s).trim();
+    if (!t) continue;
+    if (s.placeholder?.type === 'title' || s.placeholder?.type === 'ctrTitle') title = t;
+    else texts.push(t);
+  }
+  const all = [title, ...texts].join(' ');
+  return {
+    position: n === 1 ? 'first' : n === deck.slides.length ? 'last' : 'middle',
+    slides: deck.slides.length,
+    title: clip(title, 120),
+    otherText: clip(texts.join(' / '), 160),
+    words: all.split(/\s+/).filter(Boolean).length,
+    pictures,
+    layoutPlaceholders: deck.layoutPlaceholderTypes(n).join(','),
+  };
+}
+
+function footerCore(
+  input: Uint8Array,
+  options: FooterOptions,
+  aiTitle: ReadonlySet<number> = new Set(),
+): FixResult {
   const pkg = openPackage(input);
   const deck = loadDeck(pkg);
   const planned = planFooter(deck, options);
@@ -139,19 +221,32 @@ export function fixFooter(input: Uint8Array, options: FooterOptions): FixResult 
       )
         guarded.add(slide.index);
     }
+  const skipTitles = options.skipTitleSlides ?? true;
+  // slides the AI judged title slides get nothing added (like title slides); removals apply
+  const asTitle = (n: number): boolean => skipTitles && aiTitle.has(n);
   const opsFor = (): Operation[] => {
     const base = planned[0] as Extract<Operation, { op: 'setFooterElements' }>;
-    const free = base.slides.filter((n) => !guarded.has(n));
-    const out: Operation[] = free.length ? [{ ...base, slides: free }] : [];
-    const kept = base.slides.filter((n) => guarded.has(n));
-    if (kept.length) {
-      const add: Extract<Operation, { op: 'setFooterElements' }> = { ...base, slides: kept };
-      if (options.slideNumber === false) delete add.slideNumber;
-      if (options.footerText === null) delete add.footerText;
-      if (options.date === false) delete add.date;
-      if ('slideNumber' in add || 'footerText' in add || 'date' in add) out.push(add);
+    const groups = new Map<string, Extract<Operation, { op: 'setFooterElements' }>>();
+    for (const n of base.slides) {
+      const add: Extract<Operation, { op: 'setFooterElements' }> = { ...base, slides: [] };
+      if (guarded.has(n)) {
+        if (options.slideNumber === false) delete add.slideNumber;
+        if (options.footerText === null) delete add.footerText;
+        if (options.date === false) delete add.date;
+      }
+      if (asTitle(n)) {
+        const st = before.slides[n - 1]!;
+        if (options.slideNumber === true && !st.slideNumber) delete add.slideNumber;
+        if (typeof options.footerText === 'string' && st.footer === null) delete add.footerText;
+        if (options.date === true && !st.date) delete add.date;
+      }
+      if (!('slideNumber' in add || 'footerText' in add || 'date' in add)) continue;
+      const key = ['slideNumber', 'footerText', 'date'].filter((k) => k in add).join();
+      const g = groups.get(key) ?? add;
+      g.slides.push(n);
+      groups.set(key, g);
     }
-    return out;
+    return [...groups.values()];
   };
   const LOST = /animations removed/i;
   let edit = beginEdit(deck);
@@ -210,7 +305,7 @@ export function fixFooter(input: Uint8Array, options: FooterOptions): FixResult 
       has: (s: FooterState) => boolean,
     ): void => {
       if (want === undefined || removal(key)) return;
-      if (want && !has(a) && b.title && skip) {
+      if (want && !has(a) && (b.title || asTitle(a.slide)) && skip) {
         report.kept.push({
           ...base,
           text: LABEL[key],

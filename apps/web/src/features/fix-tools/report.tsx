@@ -47,13 +47,20 @@ const EMPTY = {
 } as const;
 
 /** The three review groups of one fixer's report, plus its notes. */
-export function ReportGroups({ report }: { report: FixReport }) {
+export function ReportGroups({
+  report,
+  titles = GROUP_TITLES,
+}: {
+  report: FixReport;
+  /** Group headings (the AI tools say "Need your call"). */
+  titles?: Record<keyof typeof GROUP_TITLES, string>;
+}) {
   return (
     <>
       {(['fixed', 'kept', 'unsure'] as const).map((k) => (
         <Group
           key={k}
-          title={GROUP_TITLES[k]}
+          title={titles[k]}
           count={report[k].length}
           open={k === 'fixed' || (k === 'unsure' && report.fixed.length === 0)}
           testId={`group-${k}`}

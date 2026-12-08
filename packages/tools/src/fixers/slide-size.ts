@@ -9,7 +9,9 @@ import {
 import type { Bounds, Deck, Operation, Shape, SlideSize, SrcRect } from '@slidecraft/pptx-core';
 import { ToolError, ToolErrorCode } from '../errors.js';
 import { emptyReport, finish, flatShapes, inches, partSet, shapeLabel } from './common.js';
-import type { FixResult } from './common.js';
+import type { FixItem, FixResult } from './common.js';
+import { runJudged } from '../ai/judged.js';
+import type { AiOptions, JudgeCandidate, NoProvider, WithProvider } from '../ai/judged.js';
 
 export type SlideAspect = '16:9' | '4:3';
 
@@ -19,7 +21,7 @@ export const SLIDE_SIZES: Record<SlideAspect, SlideSize> = {
   '4:3': { cx: 9144000, cy: 6858000 },
 };
 
-export interface SlideSizeOptions {
+export interface SlideSizeOptions extends AiOptions {
   /** Target shape of the slides. */
   to: SlideAspect;
 }
@@ -46,6 +48,8 @@ export interface SizeMove {
    * picture is not distorted); `own` when the fill is the shape's own (else its layout's).
    */
   crop: { rect: SrcRect; own: boolean } | null;
+  /** Pushed off the new slide, then moved back inside it (AI-approved). */
+  movedInside?: boolean;
 }
 
 export interface SlideSizeAnalysis {
@@ -86,7 +90,23 @@ function fitInside(box: Bounds, like: Bounds): Bounds {
   };
 }
 
-function planShape(deck: Deck, s: Shape, from: SlideSize, to: SlideSize): SizeMove {
+/** `b` moved fully inside the slide at its size, or null when it is bigger than the slide. */
+function movedInside(b: Bounds, s: SlideSize): Bounds | null {
+  if (b.cx > s.cx || b.cy > s.cy) return null;
+  return {
+    ...b,
+    x: Math.min(Math.max(b.x, 0), s.cx - b.cx),
+    y: Math.min(Math.max(b.y, 0), s.cy - b.cy),
+  };
+}
+
+function planShape(
+  deck: Deck,
+  s: Shape,
+  from: SlideSize,
+  to: SlideSize,
+  moveInside = false,
+): SizeMove {
   const r = deck.resolveShape(s.id);
   const b = r.bounds.value ?? null;
   const move: SizeMove = {
@@ -118,6 +138,13 @@ function planShape(deck: Deck, s: Shape, from: SlideSize, to: SlideSize): SizeMo
     move.to = nb;
   }
   move.offSlide = inside(b, from) && !inside(move.to, to);
+  // AI-approved: moved back fully inside the new slide at the same size
+  const back = move.offSlide && moveInside && move.how !== 'follow' ? movedInside(move.to, to) : null;
+  if (back) {
+    move.to = back;
+    move.offSlide = false;
+    move.movedInside = true;
+  }
   const fill = r.fill.value;
   const k = aspectChange(b, move.to);
   if (
@@ -131,7 +158,11 @@ function planShape(deck: Deck, s: Shape, from: SlideSize, to: SlideSize): SizeMo
 }
 
 /** Plans the new slide size: where every top-level shape of every slide goes. */
-export function analyseSlideSize(deck: Deck, options: SlideSizeOptions): SlideSizeAnalysis {
+export function analyseSlideSize(
+  deck: Deck,
+  options: SlideSizeOptions,
+  approved: ReadonlySet<string> = new Set(),
+): SlideSizeAnalysis {
   if (!options || !(options.to in SLIDE_SIZES))
     throw new ToolError(ToolErrorCode.INVALID_OPTION, 'to must be "16:9" or "4:3"', {
       to: options?.to,
@@ -147,7 +178,7 @@ export function analyseSlideSize(deck: Deck, options: SlideSizeOptions): SlideSi
   const k = aspectChange({ x: 0, y: 0, ...from }, { x: 0, y: 0, ...to });
   if (!unchanged)
     for (const slide of deck.slides) {
-      for (const s of slide.shapes) moves.push(planShape(deck, s, from, to));
+      for (const s of slide.shapes) moves.push(planShape(deck, s, from, to, approved.has(s.id)));
       const bg = deck.resolveBackground(slide.index).value;
       if (bg?.type !== 'picture' || bg.mode === 'tile') continue;
       if (deck.backgroundSource(slide.index)?.kind === 'fill')
@@ -213,9 +244,64 @@ const HOW: Record<string, string> = {
  * cannot be, are listed for review, as are shapes that would fall off the slide). A deck that
  * already has the target shape (any size) is left unchanged. Never mutates `input`.
  */
-export function convertSlideSize(input: Uint8Array, options: SlideSizeOptions): FixResult {
+export function convertSlideSize(
+  input: Uint8Array,
+  options: SlideSizeOptions & WithProvider,
+): Promise<FixResult>;
+export function convertSlideSize(
+  input: Uint8Array,
+  options: SlideSizeOptions & NoProvider,
+): FixResult;
+export function convertSlideSize(
+  input: Uint8Array,
+  options: SlideSizeOptions,
+): FixResult | Promise<FixResult>;
+export function convertSlideSize(
+  input: Uint8Array,
+  options: SlideSizeOptions,
+): FixResult | Promise<FixResult> {
+  if (!options?.provider) return slideSizeCore(input, options);
   const deck = loadDeck(openPackage(input));
-  const analysis = analyseSlideSize(deck, options);
+  const a = analyseSlideSize(deck, options);
+  const candidates: JudgeCandidate[] = [];
+  for (const m of a.moves) {
+    if (!m.offSlide || m.how === 'follow' || !m.to) continue;
+    const back = movedInside(m.to, a.to);
+    if (!back) continue;
+    candidates.push({
+      id: m.shapeId,
+      kind: 'resizeOffSlide',
+      slide: m.slide,
+      text: m.name,
+      facts: {
+        name: m.name,
+        kind: deck.getShape(m.shapeId).kind,
+        widthIn: m.to.cx / 914400,
+        heightIn: m.to.cy / 914400,
+        xIn: m.to.x / 914400,
+        yIn: m.to.y / 914400,
+        newX: back.x / 914400,
+        newY: back.y / 914400,
+        slideWidthIn: a.to.cx / 914400,
+      },
+      match: (item: FixItem, group: 'fixed' | 'unsure') =>
+        group === 'unsure'
+          ? item.id === m.shapeId && item.reason === 'offSlide'
+          : item.id === m.shapeId && item.reason === 'movedInside',
+    });
+  }
+  return runJudged(options as SlideSizeOptions & WithProvider, candidates, (approved) =>
+    slideSizeCore(input, options, new Set(approved.keys())),
+  );
+}
+
+function slideSizeCore(
+  input: Uint8Array,
+  options: SlideSizeOptions,
+  approved: ReadonlySet<string> = new Set(),
+): FixResult {
+  const deck = loadDeck(openPackage(input));
+  const analysis = analyseSlideSize(deck, options, approved);
   const plan = planSlideSize(deck, analysis);
   const edit = beginEdit(deck);
   if (plan.ops.length) edit.apply(plan.ops);
@@ -256,6 +342,12 @@ export function convertSlideSize(input: Uint8Array, options: SlideSizeOptions): 
         ...base,
         reason: 'unknownPosition',
         detail: 'Its position is not known, so it was left where it is',
+      });
+    if (m.movedInside)
+      report.fixed.push({
+        ...base,
+        reason: 'movedInside',
+        detail: 'The new slide size pushed it partly off the slide; moved back inside at the same size',
       });
     if (m.offSlide)
       report.unsure.push({

@@ -25,6 +25,8 @@ import {
   splitDeck,
 } from '@slidecraft/tools';
 import type { FixResult, FooterOptions, ImageCodec, Speller } from '@slidecraft/tools';
+import { runAiJob } from '../ai-tools/engine';
+import { AI_SUFFIX } from '../ai-tools/names';
 import { brandReportMarkdown } from '../check-tools/reports';
 import { summariseAnalysis } from '../fix-fonts/engine';
 import { mimeFor } from '../fix-fonts/messages';
@@ -88,6 +90,8 @@ export interface EngineDeps {
   renderPdf: PdfRenderer;
   /** Loads a spelling dictionary (from `/dict/` on the site); absent: consistency only. */
   speller?: (dictionary: 'en-US' | 'en-GB') => Promise<Speller>;
+  /** The AI tools' gateway calls (tests pass a mock; the worker uses the global `fetch`). */
+  fetch?: (input: string, init: RequestInit) => Promise<Response>;
 }
 
 type Progress = (done: number, total: number, label: string) => void;
@@ -459,6 +463,20 @@ export async function runJob(
     case 'pdf': {
       const { out, summary } = await pdfToDeck(job.file, job.options, deps, progress);
       return { summary: { tool: 'pdf', summary }, ...single(out) };
+    }
+    case 'ai':
+    case 'aiApply':
+    case 'chartApply': {
+      const { summary, bytes } = await runAiJob(job, deps, progress);
+      if (!bytes) return { summary, download: null, files: [] };
+      return {
+        summary,
+        ...single({
+          name: outName(job.file.name, AI_SUFFIX[summary.aiTool]),
+          mime: PPTX_MIME,
+          bytes,
+        }),
+      };
     }
     default:
       throw new WebToolError('UNKNOWN_TOOL', 'Unknown tool');

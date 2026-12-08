@@ -1,6 +1,7 @@
 /**
  * The tool catalogue: the single source for the sidebar, the home list and the sitemap.
  * Live tools have a page at `/tools/<slug>`; the rest are shown greyed with "Soon".
+ * AI tools (category `ai`) carry a small "AI" tag; they show "coming soon" until AI is on.
  */
 export const CATEGORIES = [
   { id: 'fix', label: 'Fix & polish' },
@@ -96,14 +97,17 @@ export const TOOLS: readonly ToolInfo[] = [
   t('convert', 'pdf-to-ppt', 'PDF → PPT', 'Turn every PDF page into a slide.', true),
   t('convert', 'ppt-to-pdf-images', 'PPT → PDF/images', 'Export slides as a PDF or images.'),
   t('convert', 'extract', 'Extract text, images & notes', 'Pull out text, images and notes.', true),
-  t('ai', 'translate', 'Translate', 'Ten languages, layout kept.'),
-  t('ai', 'tighten-text', 'Tighten text', 'Shorter, clearer bullets.'),
-  t('ai', 'tone', 'Tone', 'Make the wording formal, friendly or persuasive.'),
-  t('ai', 'better-titles', 'Better titles', 'Slide titles that say the point.'),
-  t('ai', 'speaker-notes', 'Speaker notes', 'Draft notes for every slide.'),
-  t('ai', 'alt-text', 'Alt text', 'Describe images for accessibility.'),
-  t('ai', 'data-to-chart', 'Data to chart', 'Turn tables into clean charts.'),
+  t('ai', 'translate', 'Translate', 'Ten languages, layout kept.', true),
+  t('ai', 'tighten-text', 'Tighten text', 'Shorter, clearer bullets.', true),
+  t('ai', 'tone', 'Tone', 'Make the wording formal, friendly or persuasive.', true),
+  t('ai', 'better-titles', 'Better titles', 'Slide titles that say the point.', true),
+  t('ai', 'speaker-notes', 'Speaker notes', 'Draft notes for every slide.', true),
+  t('ai', 'alt-text', 'Alt text', 'Describe images for accessibility.', true),
+  t('ai', 'data-to-chart', 'Data to chart', 'Turn tables into clean charts.', true),
 ];
+
+/** AI tools send text (or pictures) to our AI; they are tagged "AI" instead of "Free". */
+export const isAiTool = (tool: Pick<ToolInfo, 'category'>): boolean => tool.category === 'ai';
 
 /** Page path of a tool (only live tools have one). */
 export const toolHref = (tool: Pick<ToolInfo, 'slug'>): string => `/tools/${tool.slug}`;

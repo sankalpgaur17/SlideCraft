@@ -26,9 +26,11 @@ import {
   shapeLabel,
   shapeParagraphs,
 } from './common.js';
-import type { FixReport, FixResult } from './common.js';
+import type { FixItem, FixReport, FixResult } from './common.js';
+import { runJudged } from '../ai/judged.js';
+import type { AiOptions, JudgeCandidate, NoProvider, WithProvider } from '../ai/judged.js';
 
-export interface CanvaOptions {
+export interface CanvaOptions extends AiOptions {
   /** Font names with a style in them (`Montserrat Bold`) → family + bold/italic; default true. */
   fontNames?: boolean;
   /** Merge per-line text boxes into one box with paragraphs; default true. */
@@ -420,7 +422,16 @@ function findTitle(
 }
 
 /** Finds the export artefacts the tool repairs or reports. */
-export function analyseCanvaExport(deck: Deck, options: CanvaOptions = {}): CanvaAnalysis {
+/** Blocked merges the AI may approve: the text only wraps or spaces a little differently. */
+const AI_MERGEABLE = new Set<MergeBlock>(['mergeWidths', 'mergeLineSpacing']);
+const mergeKey = (first: string): string => `merge:${first}`;
+const titleKey = (id: string): string => `title:${id}`;
+
+export function analyseCanvaExport(
+  deck: Deck,
+  options: CanvaOptions = {},
+  approved: ReadonlySet<string> = new Set(),
+): CanvaAnalysis {
   const fontNames = options.fontNames === false ? [] : analyseFontNames(deck);
   const merges: MergeChain[] = [];
   const titles: TitleCandidate[] = [];
@@ -429,7 +440,12 @@ export function analyseCanvaExport(deck: Deck, options: CanvaOptions = {}): Canv
   const noTitleLayout: number[] = [];
   for (const slide of deck.slides) {
     const boxes = textBoxes(deck, slide.index);
-    if (options.mergeLines !== false) merges.push(...findMerges(deck, slide.index, boxes));
+    if (options.mergeLines !== false)
+      for (const m of findMerges(deck, slide.index, boxes)) {
+        if (m.blocked && AI_MERGEABLE.has(m.blocked.reason) && approved.has(mergeKey(m.ids[0]!)))
+          m.blocked = null;
+        merges.push(m);
+      }
     splitWords.push(...findSplitWords(slide.index, boxes));
     if (options.titles !== false) {
       // a merged chain counts as one box (its first) for the title
@@ -442,6 +458,7 @@ export function analyseCanvaExport(deck: Deck, options: CanvaOptions = {}): Canv
         boxes.filter((b) => !gone.has(b.shape.id)),
         noTitleLayout,
       );
+      if (t && t.status !== 'promote' && approved.has(titleKey(t.shapeId))) t.status = 'promote';
       if (t) titles.push(t);
     }
     tiles.push(...findTiles(deck, slide.index));
@@ -580,9 +597,78 @@ function tryApply(edit: EditSession, op: Operation, check: () => boolean): boole
  * each only when the text looks exactly as before. Pictures split into tiles and text split
  * into word boxes are listed for review; fonts outside the theme are handed to Fix fonts.
  */
-export function fixCanvaExport(input: Uint8Array, options: CanvaOptions = {}): CanvaResult {
+export function fixCanvaExport(
+  input: Uint8Array,
+  options: CanvaOptions & WithProvider,
+): Promise<CanvaResult>;
+export function fixCanvaExport(input: Uint8Array, options?: CanvaOptions & NoProvider): CanvaResult;
+export function fixCanvaExport(
+  input: Uint8Array,
+  options?: CanvaOptions,
+): CanvaResult | Promise<CanvaResult>;
+export function fixCanvaExport(
+  input: Uint8Array,
+  options: CanvaOptions = {},
+): CanvaResult | Promise<CanvaResult> {
+  if (!options.provider) return canvaCore(input, options);
   const deck = loadDeck(openPackage(input));
   const a = analyseCanvaExport(deck, options);
+  const candidates: JudgeCandidate[] = [];
+  for (const m of a.merges) {
+    if (!m.blocked || !AI_MERGEABLE.has(m.blocked.reason)) continue;
+    const first = m.ids[0]!;
+    candidates.push({
+      id: mergeKey(first),
+      kind: 'canvaMerge',
+      slide: m.slide,
+      text: clip(m.text),
+      facts: {
+        boxes: m.ids.length,
+        lines: m.ids.map((id) => clip(textOf(deck.getShape(id)), 60)).join(' | '),
+        why: m.blocked.reason === 'mergeWidths' ? 'differentWidths' : 'unusualLineSpacing',
+      },
+      match: (item: FixItem, group: 'fixed' | 'unsure') =>
+        item.id === first &&
+        (group === 'fixed'
+          ? item.reason === 'linesMerged'
+          : item.reason === m.blocked!.reason || item.reason === 'mergeChangesLook'),
+    });
+  }
+  for (const t of a.titles) {
+    if (t.status === 'promote') continue;
+    const others = deck.slides[t.slide - 1]!.shapes
+      .filter((s) => s.id !== t.shapeId)
+      .map((s) => textOf(s).trim())
+      .filter(Boolean);
+    candidates.push({
+      id: titleKey(t.shapeId),
+      kind: 'canvaTitle',
+      slide: t.slide,
+      text: clip(t.text),
+      facts: {
+        text: t.text,
+        why: t.status,
+        otherText: clip(others.join(' / '), 160),
+      },
+      match: (item: FixItem, group: 'fixed' | 'unsure') =>
+        item.id === t.shapeId &&
+        (group === 'fixed'
+          ? item.reason === 'titleSet'
+          : item.reason === t.status || item.reason === 'titleChangesLook'),
+    });
+  }
+  return runJudged(options as CanvaOptions & WithProvider, candidates, (approved) =>
+    canvaCore(input, options, new Set(approved.keys())),
+  );
+}
+
+function canvaCore(
+  input: Uint8Array,
+  options: CanvaOptions,
+  approved: ReadonlySet<string> = new Set(),
+): CanvaResult {
+  const deck = loadDeck(openPackage(input));
+  const a = analyseCanvaExport(deck, options, approved);
   const report: FixReport = emptyReport();
   const edit = beginEdit(deck);
   const expectedFonts = new Map<string, Partial<Record<FontSlot, string>>>();

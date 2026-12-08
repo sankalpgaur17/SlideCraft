@@ -53,6 +53,32 @@ export function problemFor(code: string | null, message = ''): Problem {
         detail:
           'A change didn’t come out as asked, so nothing was changed. Your original file is untouched.',
       };
+    case 'AI_BUSY':
+      return {
+        title: 'Our AI is busy',
+        detail: 'Too many requests right now. Please try again in a minute. Nothing was changed.',
+      };
+    case 'AI_NETWORK':
+      return {
+        title: 'We couldn’t reach our AI',
+        detail: 'Check your internet connection and try again. Your file was not changed.',
+      };
+    case 'AI_TOO_LARGE':
+      return {
+        title: 'Too much to send at once',
+        detail: 'Choose fewer slides and try again. Your file was not changed.',
+      };
+    case 'AI_REFUSED':
+      return {
+        title: 'Our AI declined this deck',
+        detail: 'The AI service refused to work on this content. Your file was not changed.',
+      };
+    case 'AI_UNAVAILABLE':
+    case 'AI_NOT_SWITCHED_ON':
+      return {
+        title: 'Our AI is not available right now',
+        detail: 'Please try again in a few minutes. Your file was not changed.',
+      };
     case 'BRAND_KIT_MISSING':
       return {
         title: 'Choose your brand rules',

@@ -14,6 +14,9 @@ import {
   shapeParagraphs,
 } from './common.js';
 import type { FixItem, FixReport, FixResult, UnsureFixItem } from './common.js';
+import { runJudged } from '../ai/judged.js';
+import type { AiOptions, JudgeCandidate, NoProvider, WithProvider } from '../ai/judged.js';
+import type { JudgeDecision } from '../ai/judge.js';
 
 /** Target sizes (pt) per text role. */
 export interface TypeScale {
@@ -38,7 +41,7 @@ export const DEFAULT_TYPE_SCALE: Readonly<TypeScale> = Object.freeze({
 });
 export const DEFAULT_SIZE_FLOOR = 12;
 
-export interface FontSizeOptions {
+export interface FontSizeOptions extends AiOptions {
   scale?: Partial<TypeScale>;
   /** Smallest size any text may end up at (pt); default 12. */
   floor?: number;
@@ -118,7 +121,11 @@ const visible = (p: Paragraph): string[] =>
  * Assigns each paragraph a role (title / subtitle / body level / caption) from the font
  * fixer's heading/body analysis and its placeholder, and decides what to do with it.
  */
-export function analyseFontSizes(deck: Deck, options: FontSizeOptions = {}): FontSizeAnalysis {
+export function analyseFontSizes(
+  deck: Deck,
+  options: FontSizeOptions = {},
+  judged: ReadonlyMap<string, JudgeDecision> = new Map(),
+): FontSizeAnalysis {
   const { scale, floor } = checkOptions(options);
   const fonts = new Map(analyseFonts(deck).runs.map((r) => [r.runId, r]));
   const paragraphs: ParagraphSizeInfo[] = [];
@@ -134,11 +141,22 @@ export function analyseFontSizes(deck: Deck, options: FontSizeOptions = {}): Fon
       for (const { para, cellId } of shapeParagraphs(shape)) {
         const runIds = visible(para);
         if (!runIds.length) continue;
-        const info = decide(deck, shape, para, cellId, runIds, fonts, scale, floor, () => {
-          if (titleTaken) return false;
-          titleTaken = true;
-          return true;
-        });
+        const info = decide(
+          deck,
+          shape,
+          para,
+          cellId,
+          runIds,
+          fonts,
+          scale,
+          floor,
+          () => {
+            if (titleTaken) return false;
+            titleTaken = true;
+            return true;
+          },
+          judged.get(para.id),
+        );
         paragraphs.push({ ...info, slide: slide.index });
       }
     }
@@ -156,6 +174,7 @@ function decide(
   scale: TypeScale,
   floor: number,
   claimTitle: () => boolean,
+  judged?: JudgeDecision,
 ): Omit<ParagraphSizeInfo, 'slide'> {
   const resolved = runIds.map((id) => deck.resolveRun(id));
   const nominal = resolved.map((r) => r.size.value);
@@ -208,12 +227,18 @@ function decide(
   else if (ph) role = level;
   else if (headingAt && words <= SHORT) role = headingAt;
   else if (caption) role = 'caption';
-  else if (font?.role === 'unsure') return out('unsure', null, null, 'role');
+  else if (font?.role === 'unsure') {
+    // the AI may pick the role the rules could not tell
+    const pick = judged?.choice;
+    if (!pick) return out('unsure', null, null, 'role');
+    role = pick === 'body' ? level : (pick as SizeRole);
+  }
   else if (font?.role === 'heading') {
     if (biggest > scale.title) return out('kept', null, null, 'display');
     role = font.signals.top && claimTitle() ? 'title' : 'subtitle';
   } else role = level;
-  if (plainSizes.size > 1) return out('unsure', role, null, 'mixedSizes');
+  if (plainSizes.size > 1 && judged?.decision !== 'apply')
+    return out('unsure', role, null, 'mixedSizes');
   const target = Math.max(scale[role], floor);
   return out(sizes.every((s) => Math.abs(s - target) < 0.005) ? 'ok' : 'fix', role, target);
 }
@@ -371,10 +396,76 @@ function reportOf(deck: Deck, analysis: FontSizeAnalysis): FixReport {
  * (characters × size × 0.5 against the box) under "Left for review" (`mayOverflow`). Never
  * mutates `input`; the output is verified (sizes only) before it is returned.
  */
-export function fixFontSizes(input: Uint8Array, options: FontSizeOptions = {}): FixResult {
+export function fixFontSizes(
+  input: Uint8Array,
+  options: FontSizeOptions & WithProvider,
+): Promise<FixResult>;
+export function fixFontSizes(input: Uint8Array, options?: FontSizeOptions & NoProvider): FixResult;
+export function fixFontSizes(
+  input: Uint8Array,
+  options?: FontSizeOptions,
+): FixResult | Promise<FixResult>;
+export function fixFontSizes(
+  input: Uint8Array,
+  options: FontSizeOptions = {},
+): FixResult | Promise<FixResult> {
+  if (!options.provider) return fontSizesCore(input, options);
+  const ai = options as FontSizeOptions & WithProvider;
+  const analysis = analyseFontSizes(loadDeck(openPackage(input)), options);
+  return runJudged(ai, sizeCandidates(analysis), (approved) =>
+    fontSizesCore(input, options, approved),
+  );
+}
+
+const SIZE_CHOICES = ['title', 'subtitle', 'body', 'caption'];
+
+/** Paragraphs whose role or mixed sizes the rules left open, for the AI to judge. */
+function sizeCandidates(analysis: FontSizeAnalysis): JudgeCandidate[] {
+  const out: JudgeCandidate[] = [];
+  for (const p of analysis.paragraphs) {
+    if (p.status !== 'unsure') continue;
+    const facts = {
+      text: p.text,
+      sizesPt: p.sizes.join(', '),
+      ...(p.signals ? { ...p.signals } : {}),
+    };
+    const match = (item: FixItem, group: 'fixed' | 'unsure') =>
+      item.id === p.paragraphId && (group === 'fixed' || item.reason === p.reason);
+    if (p.reason === 'role')
+      out.push({
+        id: p.paragraphId,
+        kind: 'sizeRole',
+        slide: p.slide,
+        text: clip(p.text),
+        facts,
+        choices: SIZE_CHOICES,
+        match,
+      });
+    else
+      out.push({
+        id: p.paragraphId,
+        kind: 'sizeMixed',
+        slide: p.slide,
+        text: clip(p.text),
+        facts: {
+          ...facts,
+          role: p.role,
+          target: p.role ? Math.max(analysis.scale[p.role], analysis.floor) : null,
+        },
+        match,
+      });
+  }
+  return out;
+}
+
+function fontSizesCore(
+  input: Uint8Array,
+  options: FontSizeOptions,
+  approved: ReadonlyMap<string, JudgeDecision> = new Map(),
+): FixResult {
   const pkg = openPackage(input);
   const deck = loadDeck(pkg);
-  const analysis = analyseFontSizes(deck, options);
+  const analysis = analyseFontSizes(deck, options, approved);
   const plan = planFontSizes(deck, analysis);
   const edit = beginEdit(deck);
   if (plan.ops.length) edit.apply(plan.ops);
