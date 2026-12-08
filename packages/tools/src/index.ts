@@ -250,7 +250,7 @@ export type {
   ToneOptions,
   TitleOptions,
 } from './ai-tools/rewrite.js';
-export { translateDeck } from './ai-tools/translate.js';
+export { notesParts, translateDeck } from './ai-tools/translate.js';
 export type { TranslateOptions } from './ai-tools/translate.js';
 export { generateAltText } from './ai-tools/alt-text.js';
 export type { AltTextOptions } from './ai-tools/alt-text.js';

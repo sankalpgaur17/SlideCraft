@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { applyAiEdits, fitScale, textWidth, tightenText } from '../src/index.js';
 import type { AiEdit } from '../src/index.js';
-import { batchItems } from '../src/ai-tools/run.js';
+import { FakeProvider } from '../src/ai/fake-provider.js';
+import type { AiRequest } from '../src/ai/provider.js';
+import { askItems, batchItems, newRunInfo, ProviderFailed } from '../src/ai-tools/run.js';
+import type { AskConfig, AskItem } from '../src/ai-tools/run.js';
 import { answering, buildAiDeck, TEXT } from './helpers/ai-deck.js';
 import { reopen } from './helpers.js';
 
@@ -101,5 +104,111 @@ describe('batchItems', () => {
       { maxItems: 10, maxChars: 1000, maxImages: 2, maxImageBytes: 100 },
     );
     expect(batches.map((b) => b.length)).toEqual([2, 1]);
+  });
+});
+
+describe('askItems', () => {
+  const item = (id: string, slide: number, text = 'hello'): AskItem => ({
+    id,
+    slide,
+    payload: { id, text },
+  });
+  const cfg = (o: Partial<AskConfig<{ id: string; text: string }>> = {}) => ({
+    task: 'tightenText' as const,
+    tier: 'fast' as const,
+    system: 's',
+    itemSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, text: { type: 'string' } },
+      required: ['id', 'text'],
+    },
+    maxItems: 1,
+    maxChars: 10_000,
+    outputTokens: (list: readonly AskItem[]) =>
+      list.reduce((n, i) => n + (i.payload.text as string).length, 0),
+    check: () => null,
+    timeoutMs: 1000,
+    retryWaitMs: 1,
+    ...o,
+  });
+  const echo = (req: AiRequest) => ({
+    output: {
+      items: (req.input as { items: { id: string; text: string }[] }).items.map((i) => ({
+        id: i.id,
+        text: i.text,
+      })),
+    },
+    usage: { inputTokens: 1, outputTokens: 1 },
+    model: 'm',
+  });
+  const busy = (status: number, retryAfterMs?: number) =>
+    Object.assign(new Error(`busy ${status}`), { status, retryAfterMs });
+
+  it('lists items too long for one answer without asking; budgets stay within the limit', async () => {
+    const p = new FakeProvider(echo);
+    const r = await askItems(
+      p,
+      [item('a', 1, 'x'.repeat(9000)), item('b', 2, 'y'.repeat(7999))],
+      cfg({
+        outputTokens: (l) => l.reduce((n, i) => n + (i.payload.text as string).length + 0.5, 0),
+      }),
+      newRunInfo(),
+    );
+    expect(r.rejected.get('a')!.reason).toBe('tooLong');
+    expect(p.requests.map((q) => q.maxOutputTokens)).toEqual([8000]);
+    expect(r.answers.has('b')).toBe(true);
+  });
+
+  it('keeps batches within the output limit', () => {
+    const batches = batchItems([item('a', 1, 'x'.repeat(5000)), item('b', 1, 'y'.repeat(5000))], {
+      maxItems: 10,
+      maxChars: 100_000,
+      outputTokens: (l) => l.length * 5000,
+    });
+    expect(batches.map((b) => b.map((i) => i.id))).toEqual([['a'], ['b']]);
+  });
+
+  it('asks a busy provider again once per batch after its retry-after', async () => {
+    let n = 0;
+    const p = new FakeProvider((req) => {
+      n++;
+      if (n === 1) return busy(429, 2);
+      if (n === 3) return busy(503);
+      return echo(req);
+    });
+    const info = newRunInfo();
+    const res = await askItems(p, [item('a', 1), item('b', 2)], cfg(), info);
+    expect([...res.answers.keys()]).toEqual(['a', 'b']);
+    expect(p.requests).toHaveLength(4);
+    expect(info.failed).toBe(false);
+    expect(info.notes).toEqual([]);
+  });
+
+  it('gives up after a second busy answer and keeps the earlier batches', async () => {
+    let n = 0;
+    const p = new FakeProvider((req) => (++n >= 2 ? busy(429) : echo(req)));
+    const info = newRunInfo();
+    const e = await askItems(p, [item('a', 1), item('b', 2), item('c', 3)], cfg(), info).catch(
+      (x: unknown) => x,
+    );
+    expect(e).toBeInstanceOf(ProviderFailed);
+    expect([...(e as ProviderFailed).partial.answers.keys()]).toEqual(['a']);
+    expect(p.requests).toHaveLength(3);
+    expect(info.failed).toBe(true);
+    expect(info.notes[0]).toContain('2 of 3 items were not answered');
+  });
+
+  it('does not retry other errors, and caps the wait', async () => {
+    const p = new FakeProvider([new Error('boom')]);
+    await expect(askItems(p, [item('a', 1)], cfg(), newRunInfo())).rejects.toBeInstanceOf(
+      ProviderFailed,
+    );
+    expect(p.requests).toHaveLength(1);
+    let n = 0;
+    const r = new FakeProvider((req) => (++n === 1 ? busy(429, 10_000_000) : echo(req)));
+    const t = Date.now();
+    await askItems(r, [item('a', 1)], cfg({ maxRetryWaitMs: 5 }), newRunInfo());
+    expect(Date.now() - t).toBeLessThan(2000);
+    expect(r.requests).toHaveLength(2);
   });
 });

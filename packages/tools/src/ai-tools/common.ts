@@ -198,6 +198,19 @@ export const keptItem = (
 /** How each tool turns an accepted AI answer into an edit (or a Kept entry). */
 export type ToEdit<A> = (item: AskItem, answer: A) => AiEdit | FixItem;
 
+/**
+ * Items that are parts of one thing (a long notes page split by paragraph): they are asked as
+ * separate items and joined back. Only when every part was accepted does `join` make the one
+ * edit; else the whole thing is left unchanged under its group id, with the first part's reason.
+ */
+export interface ItemParts<A> {
+  /** Group id of an item (shown in the report), or null when it is not a part. */
+  groupOf: (item: AskItem) => string | null;
+  /** Before-text of a whole group, for the report. */
+  textOf: (group: string) => string;
+  join: (group: string, parts: ReadonlyArray<{ item: AskItem; answer: A }>) => AiEdit | FixItem;
+}
+
 export interface RunToolConfig<A extends { id: string }> {
   input: Uint8Array;
   provider: AiProvider;
@@ -207,16 +220,23 @@ export interface RunToolConfig<A extends { id: string }> {
   kept: FixItem[];
   ask: Omit<AskConfig<A>, 'timeoutMs' | 'onProgress'>;
   toEdit: ToEdit<A>;
+  parts?: ItemParts<A>;
   /** Reason code of Fixed entries (the tool name). */
   reason: string;
   options: AiCommonOptions;
   minFontScale?: number;
 }
 
+const UNREACHABLE: Rejection = {
+  reason: 'aiUnavailable',
+  detail: 'the AI could not be reached',
+};
+
 /**
  * The shared tool pipeline: ask the AI (validated, one repair retry), turn answers into edits,
- * apply and verify them (`applyAiEdits`), and report. A provider failure leaves the deck
- * unchanged and lists every item under "Need your call".
+ * apply and verify them (`applyAiEdits`), and report. When the provider fails part-way, the
+ * answers already received are kept and the rest is listed under "Need your call"
+ * (`aiUnavailable`); when it fails before any answer, the deck is unchanged.
  */
 export async function runTool<A extends { id: string }>(
   cfg: RunToolConfig<A>,
@@ -225,17 +245,15 @@ export async function runTool<A extends { id: string }>(
   const unsure: UnsureFixItem[] = [];
   const kept = [...cfg.kept];
   const edits: AiEdit[] = [];
-  const byId = new Map(cfg.items.map((i) => [i.id, i]));
-  const ofItem = (i: AskItem, reason: string, detail: string): UnsureFixItem => ({
-    id: i.id,
-    slide: i.slide,
-    text: clip(cfg.textOf(i)),
-    reason,
-    detail,
-  });
+  const push = (out: AiEdit | FixItem): void => {
+    if ('kind' in out) edits.push(out);
+    else kept.push(out);
+  };
   if (cfg.items.length) {
+    let res: { answers: Map<string, A>; rejected: Map<string, Rejection> };
+    let failed = false;
     try {
-      const res = await askItems<A>(
+      res = await askItems<A>(
         cfg.provider,
         cfg.items,
         {
@@ -245,27 +263,63 @@ export async function runTool<A extends { id: string }>(
         },
         info,
       );
-      for (const item of cfg.items) {
-        const answer = res.answers.get(item.id);
-        if (answer) {
-          const out = cfg.toEdit(item, answer);
-          if ('kind' in out) edits.push(out);
-          else kept.push(out);
-          continue;
-        }
-        const r: Rejection = res.rejected.get(item.id) ?? {
-          reason: 'missing',
-          detail: 'The AI gave no answer for this item',
-        };
-        unsure.push(ofItem(byId.get(item.id)!, r.reason, `Left unchanged: ${r.detail}`));
-      }
     } catch (e) {
       if (!(e instanceof ProviderFailed)) throw e;
-      edits.length = 0;
-      unsure.length = 0;
-      for (const item of cfg.items)
-        unsure.push(ofItem(item, 'aiUnavailable', 'Left unchanged: the AI could not be reached'));
+      res = e.partial as typeof res;
+      failed = true;
     }
+    const groups = new Map<string, { item: AskItem; answer: A | undefined }[]>();
+    let unanswered = 0;
+    for (const item of cfg.items) {
+      const answer = res.answers.get(item.id);
+      const group = cfg.parts?.groupOf(item) ?? null;
+      if (group !== null) {
+        groups.set(group, [...(groups.get(group) ?? []), { item, answer }]);
+        continue;
+      }
+      if (answer) {
+        push(cfg.toEdit(item, answer));
+        continue;
+      }
+      const r = res.rejected.get(item.id) ?? (failed ? UNREACHABLE : undefined);
+      if (r === UNREACHABLE) unanswered++;
+      const why = r ?? { reason: 'missing', detail: 'The AI gave no answer for this item' };
+      unsure.push({
+        id: item.id,
+        slide: item.slide,
+        text: clip(cfg.textOf(item)),
+        reason: why.reason,
+        detail: `Left unchanged: ${why.detail}`,
+      });
+    }
+    for (const [group, list] of groups) {
+      if (list.every((x) => x.answer)) {
+        push(
+          cfg.parts!.join(
+            group,
+            list.map((x) => ({ item: x.item, answer: x.answer! })),
+          ),
+        );
+        continue;
+      }
+      const first = list.find((x) => !x.answer)!.item;
+      const r =
+        list.map((x) => res.rejected.get(x.item.id)).find((x) => x !== undefined) ??
+        (failed
+          ? UNREACHABLE
+          : { reason: 'missing', detail: 'The AI gave no answer for this item' });
+      if (r === UNREACHABLE) unanswered++;
+      unsure.push({
+        id: group,
+        slide: first.slide,
+        text: clip(cfg.parts!.textOf(group)),
+        reason: r.reason,
+        detail: `Left unchanged: ${r.detail}`,
+      });
+    }
+    info.unanswered = unanswered;
+    // part of the run was answered: keep it, the rest is listed above
+    if (failed && res.answers.size > 0) info.failed = false;
   }
   const applied = applyAiEdits(cfg.input, edits, {
     reason: cfg.reason,

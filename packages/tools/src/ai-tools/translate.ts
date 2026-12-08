@@ -101,6 +101,7 @@ export async function translateDeck(args: AiToolInput<TranslateOptions>): Promis
   const source = new Map<string, string>();
   const kinds = new Map<string, 'paragraph' | 'notes' | 'altText'>();
   const rtlNow = new Map<string, boolean>();
+  const noteGroups = new Map<string, string>();
   const add = (item: AskItem, text: string, kind: 'paragraph' | 'notes' | 'altText'): void => {
     items.push(item);
     source.set(item.id, text);
@@ -161,16 +162,28 @@ export async function translateDeck(args: AiToolInput<TranslateOptions>): Promis
         .notesParagraphs(slide.index)
         .map((p) => p.text)
         .join('\n');
-      if (hasLetters(notes))
-        add(
-          {
-            id: `notes:${slide.index}`,
-            slide: slide.index,
-            payload: { id: `notes:${slide.index}`, kind: 'notes', text: notes },
-          },
-          notes,
-          'notes',
-        );
+      if (hasLetters(notes)) {
+        const id = `notes:${slide.index}`;
+        const parts = notesParts(notes);
+        if (parts.length === 1)
+          add(
+            { id, slide: slide.index, payload: { id, kind: 'notes', text: notes } },
+            notes,
+            'notes',
+          );
+        else {
+          // long notes: asked by groups of paragraphs and joined back (all parts or none)
+          noteGroups.set(id, notes);
+          parts.forEach((text, k) => {
+            const pid = `${id}#${k}`;
+            add(
+              { id: pid, slide: slide.index, payload: { id: pid, kind: 'notes', text } },
+              text,
+              'notes',
+            );
+          });
+        }
+      }
     }
   }
   const check = (item: AskItem, a: TranslateAnswer): Rejection | null => {
@@ -211,6 +224,30 @@ export async function translateDeck(args: AiToolInput<TranslateOptions>): Promis
       maxChars: 3500,
       outputTokens: (list) => 200 + list.reduce((n, i) => n + source.get(i.id)!.length * 2 + 40, 0),
       check,
+    },
+    parts: {
+      groupOf: (item) => {
+        const at = item.id.indexOf('#');
+        return item.id.startsWith('notes:') && at > 0 ? item.id.slice(0, at) : null;
+      },
+      textOf: (group) => noteGroups.get(group)!,
+      join: (group, list): AiEdit | FixItem => {
+        const before = noteGroups.get(group)!;
+        const after = list
+          .map((x) => x.answer.text)
+          .join('\n')
+          .trim();
+        const slide = list[0]!.item.slide;
+        if (after === before.trim())
+          return keptItem(
+            group,
+            slide,
+            before,
+            'nothingToTranslate',
+            'Only names or brands: nothing to translate',
+          );
+        return { kind: 'notes', id: group, slide, before, after, lang: langTag };
+      },
     },
     toEdit: (item, a): AiEdit | FixItem => {
       const before = source.get(item.id)!;
@@ -258,4 +295,29 @@ function missingName(output: string, names: readonly string[]): Rejection | null
         detail: `Names listed in "keep" must appear verbatim: ${lost.map((n) => `"${n}"`).join(', ')}`,
       }
     : null;
+}
+
+/** Longest part of a notes page asked in one item (its answer stays within the output limit). */
+export const NOTES_PART_CHARS = 2500;
+
+/**
+ * A notes page as parts of whole paragraphs, each at most `NOTES_PART_CHARS` characters where
+ * it can be (a longer single paragraph stays one part and is refused as too long by askItems).
+ */
+export function notesParts(notes: string, max = NOTES_PART_CHARS): string[] {
+  if (notes.length <= max) return [notes];
+  const parts: string[] = [];
+  let cur: string[] = [];
+  let len = 0;
+  for (const line of notes.split('\n')) {
+    if (cur.length && len + 1 + line.length > max) {
+      parts.push(cur.join('\n'));
+      cur = [];
+      len = 0;
+    }
+    len += (cur.length ? 1 : 0) + line.length;
+    cur.push(line);
+  }
+  if (cur.length) parts.push(cur.join('\n'));
+  return parts;
 }

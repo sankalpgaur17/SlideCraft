@@ -20,8 +20,14 @@ export interface AiRunInfo {
   /** Models that answered, in order of first use. */
   models: string[];
   notes: string[];
-  /** The provider failed (error or timeout): the tool left the deck unchanged. */
+  /**
+   * The provider failed (error or timeout) before anything was answered: the tool left the deck
+   * unchanged. When it fails after some batches were answered, those are kept, `failed` stays
+   * false and `unanswered` counts the items left unchanged.
+   */
   failed: boolean;
+  /** Items the AI never answered because the provider failed part-way (listed as aiUnavailable). */
+  unanswered: number;
 }
 
 export const newRunInfo = (): AiRunInfo => ({
@@ -30,6 +36,7 @@ export const newRunInfo = (): AiRunInfo => ({
   models: [],
   notes: [],
   failed: false,
+  unanswered: 0,
 });
 
 export interface AskConfig<A> {

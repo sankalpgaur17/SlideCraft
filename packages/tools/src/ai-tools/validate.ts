@@ -23,7 +23,8 @@ export type RejectReason =
   | 'wrongScript'
   | 'genericAltText'
   | 'notAllowed'
-  | 'invalidOutput';
+  | 'invalidOutput'
+  | 'aiUnavailable';
 
 const reject = (reason: RejectReason, detail: string): Rejection => ({ reason, detail });
 

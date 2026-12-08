@@ -161,11 +161,11 @@ describe('tightenText', () => {
     expect(res.report.unsure).toHaveLength(3);
   });
 
-  it('a provider error leaves the deck unchanged and lists every item', async () => {
+  it('a provider error keeps the answers already received and lists the rest', async () => {
     let n = 0;
     const provider = new FakeProvider((req) => {
       n++;
-      if (n === 2) return new Error('429 quota exhausted');
+      if (n === 2) return new Error('quota exhausted');
       return {
         output: {
           items: (req.input as { items: { id: string }[] }).items.map((i) => ({
@@ -178,14 +178,25 @@ describe('tightenText', () => {
       };
     });
     const res = await tightenText({ deck: input, provider });
-    expect(res.changes).toEqual([]);
-    expect(res.report.fixed).toEqual([]);
     expect(res.verify.ok).toBe(true);
+    // slide 1's first answers were accepted and stay applied
+    expect(ids(res.report.fixed)).toEqual(['s1-3/p0', 's1-3/p4']);
     expect(new Set(res.report.unsure.map((u) => u.reason))).toEqual(new Set(['aiUnavailable']));
+    expect(res.report.unsure).toHaveLength(3);
+    expect(res.ai.failed).toBe(false);
+    expect(res.ai.unanswered).toBe(3);
+    expect(res.ai.notes[0]).toContain('quota exhausted');
+    expect(res.ai.notes[0]).toContain('3 of 5 items were not answered');
+    expect(provider.requests).toHaveLength(2);
+  });
+
+  it('a provider error before any answer leaves the deck unchanged', async () => {
+    const provider = new FakeProvider([new Error('down')]);
+    const res = await tightenText({ deck: input, provider });
+    expect(res.changes).toEqual([]);
     expect(res.report.unsure).toHaveLength(5);
     expect(res.ai.failed).toBe(true);
-    expect(res.ai.notes[0]).toContain('429 quota exhausted');
-    expect(res.ai.usage.calls).toBeGreaterThanOrEqual(2);
+    expect(res.ai.unanswered).toBe(5);
   });
 
   it('times out a provider that never answers', async () => {

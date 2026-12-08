@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { fitScale, translateDeck } from '../src/index.js';
+import { fitScale, notesParts, translateDeck } from '../src/index.js';
+import { buildDeck } from '../../pptx-core/test/helpers/deck-builder.js';
+import { slideXml } from '../../pptx-core/test/helpers/shape-deck.js';
+import { notesXml } from '../../pptx-core/test/helpers/structure-decks.js';
 import { FakeProvider } from '../src/ai/fake-provider.js';
 import { answering, buildAiDeck, TEXT } from './helpers/ai-deck.js';
 import { bytesOf, reopen } from './helpers.js';
@@ -227,6 +230,46 @@ describe('translateDeck', () => {
       options: { to: 'de', from: 'en', slides: [5] },
     });
     expect(named.report.unsure).toHaveLength(2);
+  });
+
+  it('splits long notes by paragraph, asks the parts and joins them back', async () => {
+    const para = (k: number) => `Paragraph ${k} talks about the plan for the team. `.repeat(12);
+    const notes = Array.from({ length: 12 }, (_, k) => para(k)).join('\n');
+    expect(notes.length).toBeGreaterThan(5000);
+    const parts = notesParts(notes);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.join('\n')).toBe(notes);
+    expect(parts.every((x) => x.length <= 2500)).toBe(true);
+    const deck = buildDeck({ slides: [{ xml: slideXml(''), notes: notesXml(notes) }] });
+    const provider = answering((item) => ({
+      text: (item.text as string).replace(/talks about the plan for the team/g, 'parle du plan'),
+      keep: [],
+    }));
+    const res = await translateDeck({ deck, provider, options: { to: 'fr' } });
+    expect(res.verify.ok).toBe(true);
+    expect(res.report.unsure).toEqual([]);
+    expect(ids(res.report.fixed)).toEqual(['notes:1']);
+    expect(provider.requests.every((q) => q.maxOutputTokens <= 8000)).toBe(true);
+    const out = reopen(res.bytes)
+      .notesParagraphs(1)
+      .map((x) => x.text);
+    expect(out).toHaveLength(12);
+    expect(out[3]).toBe(para(3).replace(/talks about the plan for the team/g, 'parle du plan'));
+  });
+
+  it('one paragraph too long for an answer: notes listed, no call, the rest still runs', async () => {
+    const huge = 'Word of the plan for the team. '.repeat(200);
+    const deck = buildDeck({
+      slides: [{ xml: slideXml(''), notes: notesXml(`Short intro\n${huge}`) }],
+    });
+    const provider = answering(() => ({ text: 'Courte introduction', keep: [] }));
+    const res = await translateDeck({ deck, provider, options: { to: 'fr' } });
+    expect(res.report.unsure.map((u) => [u.id, u.reason])).toEqual([['notes:1', 'tooLong']]);
+    expect(res.changes).toEqual([]);
+    expect(res.ai.failed).toBe(false);
+    // the short part was asked, the long one never was
+    expect(provider.requests).toHaveLength(1);
+    expect(notesParts(`a\n${'b'.repeat(3000)}`)).toEqual(['a', 'b'.repeat(3000)]);
   });
 
   it('a provider error leaves the deck unchanged', async () => {

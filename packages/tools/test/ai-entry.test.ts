@@ -20,7 +20,13 @@ describe('AI entry point (@slidecraft/tools/ai)', () => {
   });
 
   it('exports the fake provider and the JSON validator, nothing from the deck tools', async () => {
-    expect(Object.keys(ai).sort()).toEqual(['AI_TASKS', 'FakeProvider', 'validateJson']);
+    expect(Object.keys(ai).sort()).toEqual([
+      'AI_TASKS',
+      'FakeProvider',
+      'MAX_OUTPUT_TOKENS',
+      'validateJson',
+    ]);
+    expect(ai.MAX_OUTPUT_TOKENS).toBe(8000);
     const req: AiRequest = {
       task: 'altText',
       system: 's',

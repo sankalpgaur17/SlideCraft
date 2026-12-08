@@ -440,8 +440,10 @@ export async function dataToChart(
   const byId = new Map(tables.map((t) => [t.data.id, t]));
   const answers = new Map<string, ChartAnswer>();
   if (items.length) {
+    let res: { answers: Map<string, ChartAnswer>; rejected: Map<string, Rejection> };
+    let failed = false;
     try {
-      const res = await askItems<ChartAnswer>(
+      res = await askItems<ChartAnswer>(
         input.provider,
         items,
         {
@@ -458,36 +460,33 @@ export async function dataToChart(
         },
         info,
       );
-      for (const { shape, data } of tables) {
-        const a = res.answers.get(data.id);
-        if (a) {
-          answers.set(data.id, a);
-          continue;
-        }
-        const r = res.rejected.get(data.id) ?? {
-          reason: 'missing',
-          detail: 'The AI gave no answer for this table',
-        };
-        unsure.push({
-          id: data.id,
-          slide: data.slide,
-          text: clip(label(shape)),
-          reason: r.reason,
-          detail: `Left unchanged: ${r.detail}`,
-        });
-      }
     } catch (e) {
       if (!(e instanceof ProviderFailed)) throw e;
-      for (const { shape, data } of tables)
-        unsure.push({
-          id: data.id,
-          slide: data.slide,
-          text: clip(label(shape)),
-          reason: 'aiUnavailable',
-          detail: 'Left unchanged: the AI could not be reached',
-        });
-      answers.clear();
+      // keep the tables already answered; the rest is listed as not reached
+      res = e.partial as typeof res;
+      failed = true;
     }
+    for (const { shape, data } of tables) {
+      const a = res.answers.get(data.id);
+      if (a) {
+        answers.set(data.id, a);
+        continue;
+      }
+      const r =
+        res.rejected.get(data.id) ??
+        (failed
+          ? { reason: 'aiUnavailable', detail: 'the AI could not be reached' }
+          : { reason: 'missing', detail: 'The AI gave no answer for this table' });
+      if (failed && r.reason === 'aiUnavailable') info.unanswered++;
+      unsure.push({
+        id: data.id,
+        slide: data.slide,
+        text: clip(label(shape)),
+        reason: r.reason,
+        detail: `Left unchanged: ${r.detail}`,
+      });
+    }
+    if (failed && res.answers.size > 0) info.failed = false;
   }
 
   // plan the charts
