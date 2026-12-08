@@ -21,14 +21,15 @@ export const OPENROUTER_FREE_MODELS = {
   vision: 'nvidia/nemotron-3.5-super-vl:free',
 } as const;
 
+/** OpenRouter's Claude Haiku slug: every paid text task, both tiers (no Sonnet, user decision). */
+export const OPENROUTER_HAIKU = 'anthropic/claude-haiku-5.5';
+
 export const DEFAULT_MODELS = {
-  // Groq: text only (never sent pictures or Alt text)
-  groq: { fast: 'openai/gpt-oss-20b', strong: 'openai/gpt-oss-120b' },
-  // OpenRouter: one key for the rest. Text tasks Claude (Haiku fast, Sonnet for strong/hard
-  // cases), Translate and pictures Gemini Flash.
+  // OpenRouter (the default, one key): text tasks on Haiku for both tiers; Translate and
+  // pictures on Gemini Flash. Change `strong` here to move hard cases to another model.
   openrouter: {
-    fast: 'anthropic/claude-haiku-5.5',
-    strong: 'anthropic/claude-sonnet-5.5',
+    fast: OPENROUTER_HAIKU,
+    strong: OPENROUTER_HAIKU,
     vision: OPENROUTER_GEMINI_FLASH,
     translate: OPENROUTER_GEMINI_FLASH,
   },
@@ -38,12 +39,14 @@ export const DEFAULT_MODELS = {
     vision: OPENROUTER_FREE_MODELS.vision,
     translate: OPENROUTER_FREE_MODELS.general,
   },
-  // optional direct adapters (only when listed in AI_CHAIN and given a key)
+  // optional adapters, only used when listed in AI_CHAIN and given a key
+  // Groq: text only (never sent pictures or Alt text)
+  groq: { fast: 'openai/gpt-oss-20b', strong: 'openai/gpt-oss-120b' },
   gemini: { fast: 'gemini-2.5-flash-lite', strong: 'gemini-2.5-flash-lite' },
   anthropic: { fast: 'claude-haiku-5-5', strong: 'claude-haiku-5-5' },
 } as const;
 
-export const DEFAULT_CHAIN = 'groq,openrouter-free,openrouter';
+export const DEFAULT_CHAIN = 'openrouter-free,openrouter';
 
 /** Production site plus its workers.dev host and PR previews (`pr-<n>-slidedeck.slidedeck.workers.dev`). */
 export const DEFAULT_ALLOWED_ORIGINS =
@@ -63,8 +66,8 @@ export interface Env {
   AI_MODE?: string;
   DEV_TOKEN?: string;
   /**
-   * Provider order, comma separated (default `groq,openrouter-free,openrouter`; `gemini` and
-   * `anthropic` are optional direct adapters).
+   * Provider order, comma separated (default `openrouter-free,openrouter`; `groq`, `gemini` and
+   * `anthropic` are optional adapters with their own keys).
    */
   AI_CHAIN?: string;
   ALLOWED_ORIGINS?: string;

@@ -64,18 +64,21 @@ const ENV: Env = {
 };
 
 describe('chain built from the environment', () => {
-  it('default chain groq,openrouter-free,openrouter; only providers with keys are configured', () => {
-    expect(chainOrder({})).toEqual(['groq', 'openrouter-free', 'openrouter']);
+  it('default chain openrouter-free,openrouter (no Groq); only providers with keys are configured', () => {
+    expect(chainOrder({})).toEqual(['openrouter-free', 'openrouter']);
     expect(chainOrder({ AI_CHAIN: ' Anthropic, groq ,nope,groq, gemini,openrouter' })).toEqual([
       'anthropic',
       'groq',
       'gemini',
       'openrouter',
     ]);
-    expect(configured({ GROQ_API_KEY: ' ', OPENROUTER_API_KEY: 'k' })).toEqual([
-      { name: 'groq', configured: false, privacy: 'no_retention' },
+    expect(configured({ OPENROUTER_API_KEY: 'k' })).toEqual([
       { name: 'openrouter-free', configured: true, privacy: 'may_log' },
       { name: 'openrouter', configured: true, privacy: 'no_retention' },
+    ]);
+    expect(configured({ AI_CHAIN: 'groq,openrouter', GROQ_API_KEY: ' ' })).toEqual([
+      { name: 'groq', configured: false, privacy: 'no_retention' },
+      { name: 'openrouter', configured: false, privacy: 'no_retention' },
     ]);
     expect(buildChain({}).status()).toEqual([]);
     expect(
@@ -91,7 +94,7 @@ describe('chain built from the environment', () => {
     ).toEqual(['groq', 'openrouter', 'gemini', 'anthropic']);
   });
 
-  it('text goes to Groq; Groq quota → OpenRouter (Claude), cooldown remembered across requests', async () => {
+  it('optional Groq first: Groq quota → OpenRouter (Haiku), cooldown remembered across requests', async () => {
     const v = vendors((url, body) => {
       if (url.includes('groq.com'))
         return new Response(
@@ -102,7 +105,8 @@ describe('chain built from the environment', () => {
     });
     const logs: string[] = [];
     const handle = createHandler({ fetch: v.fetch, log: (m) => logs.push(m), now: () => 0 });
-    const first = await handle(request('tightenText'), ENV);
+    const env: Env = { ...ENV, AI_CHAIN: 'groq,openrouter' };
+    const first = await handle(request('tightenText'), env);
     expect(first.status).toBe(200);
     expect(await first.json()).toMatchObject({
       provider: 'openrouter',
@@ -111,11 +115,11 @@ describe('chain built from the environment', () => {
     expect(v.calls.map((c) => new URL(c.url).host)).toEqual(['api.groq.com', 'openrouter.ai']);
     expect(logs).toEqual(['ai-gateway: groq failed (quota)']);
     // second request: Groq is cooling down until UTC midnight, not called again
-    await handle(request('judgeItems'), ENV);
+    await handle(request('judgeItems'), env);
     expect(v.calls).toHaveLength(3);
     expect(v.calls[2]!.body.model).toBe(DEFAULT_MODELS.openrouter.strong);
     const health = (await (
-      await handle(new Request('https://ai.test/v1/health'), ENV)
+      await handle(new Request('https://ai.test/v1/health'), env)
     ).json()) as Record<string, unknown>;
     expect(health).toEqual({
       ok: true,
@@ -123,29 +127,32 @@ describe('chain built from the environment', () => {
       allowMayLog: false,
       providers: [
         { name: 'groq', configured: true, privacy: 'no_retention', state: 'cooldown' },
-        { name: 'openrouter-free', configured: true, privacy: 'may_log', state: 'ready' },
         { name: 'openrouter', configured: true, privacy: 'no_retention', state: 'ready' },
       ],
     });
     expect(JSON.stringify(health)).not.toContain('secret');
   });
 
-  it('Alt text and Translate skip Groq and use the Gemini Flash slug on OpenRouter', async () => {
+  it('Alt text and Translate use the Gemini Flash slug; Groq (optional) never sees pictures', async () => {
     const v = vendors((_url, body) => chatOk(body.model as string));
     const handle = createHandler({ fetch: v.fetch });
+    const withGroq: Env = { ...ENV, AI_CHAIN: 'groq,openrouter' };
     const alt = await handle(
       request('altText', { images: [{ mediaType: 'image/png', dataBase64: 'iVBO' }] }),
-      ENV,
+      withGroq,
     );
     expect(alt.status).toBe(200);
     expect(v.calls).toHaveLength(1);
     expect(v.calls[0]!.url).toBe('https://openrouter.ai/api/v1/chat/completions');
     expect(v.calls[0]!.body.model).toBe(OPENROUTER_GEMINI_FLASH);
-    await handle(request('translate'), ENV);
-    // Translate is text, so Groq (first in the chain) answers it when it has room
+    await handle(request('translate'), withGroq);
+    // Translate is text, so an optional Groq first in the chain answers it when it has room
     expect(new URL(v.calls[1]!.url).host).toBe('api.groq.com');
-    await handle(request('translate'), { ...ENV, AI_CHAIN: 'openrouter' });
+    // the default chain (free step closed): paid OpenRouter on Gemini Flash
+    await handle(request('translate'), ENV);
     expect(v.calls[2]!.body.model).toBe(OPENROUTER_GEMINI_FLASH);
+    await handle(request('judgeItems'), ENV);
+    expect(v.calls[3]!.body.model).toBe('anthropic/claude-haiku-5.5');
   });
 
   it('model env vars override the defaults; a changed config builds a new chain', async () => {

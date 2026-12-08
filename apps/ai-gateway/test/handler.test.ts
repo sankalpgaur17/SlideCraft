@@ -343,7 +343,6 @@ describe('worker entry', () => {
       mode: 'closed',
       allowMayLog: false,
       providers: [
-        { name: 'groq', configured: false, privacy: 'no_retention' },
         { name: 'openrouter-free', configured: false, privacy: 'may_log' },
         { name: 'openrouter', configured: false, privacy: 'no_retention' },
       ],

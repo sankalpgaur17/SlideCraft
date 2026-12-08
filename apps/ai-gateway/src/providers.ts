@@ -10,9 +10,9 @@ import {
 import { DEFAULT_CHAIN, DEFAULT_MODELS, type Env, intVar } from './config.js';
 
 export const KNOWN_PROVIDERS = [
-  'groq',
   'openrouter-free',
   'openrouter',
+  'groq',
   'gemini',
   'anthropic',
 ] as const;

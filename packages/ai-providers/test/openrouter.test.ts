@@ -4,7 +4,7 @@ import { mockFetch, req, VALID } from './helpers.js';
 
 const MODELS = {
   fast: 'anthropic/claude-haiku-5.5',
-  strong: 'anthropic/claude-sonnet-5.5',
+  strong: 'x-ai/strong-model',
   vision: 'google/gemini-flash',
   tasks: { translate: 'google/gemini-flash' },
 };
@@ -44,7 +44,7 @@ describe('OpenRouterProvider', () => {
     expect(call.body.max_tokens).toBe(200);
   });
 
-  it('routes translate to the Gemini slug, strong tasks to Sonnet, pictures to vision', async () => {
+  it('routes translate to the Gemini slug, strong tasks to the strong slug, pictures to vision', async () => {
     const m = mockFetch([0, 1, 2].map(() => ok(JSON.stringify(VALID))));
     const p = new OpenRouterProvider({
       apiKey: 'k',
@@ -61,7 +61,7 @@ describe('OpenRouterProvider', () => {
     );
     expect(m.calls.map((c) => c.body.model)).toEqual([
       'google/gemini-flash',
-      'anthropic/claude-sonnet-5.5',
+      'x-ai/strong-model',
       'google/gemini-flash',
     ]);
     expect(m.calls[0]!.headers['X-Title']).toBe('Staging');
