@@ -21,6 +21,8 @@ import {
   shapeParagraphs,
 } from '../fixers/common.js';
 import type { FixItem, FixResult } from '../fixers/common.js';
+import { runJudged } from '../ai/judged.js';
+import type { AiOptions, JudgeCandidate, NoProvider, WithProvider } from '../ai/judged.js';
 
 export type A11yRule =
   | 'alt-text'
@@ -67,7 +69,7 @@ export interface A11yIssue {
   fixTool?: string;
 }
 
-export interface AccessibilityOptions {
+export interface AccessibilityOptions extends AiOptions {
   /** Set a language on text without one, from its script (default true). */
   fixLanguage?: boolean;
   /** Switch the header-row flag on for tables whose first row is bold (default true). */
@@ -367,7 +369,96 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  */
 export function checkAccessibility(
   input: Uint8Array,
+  options: AccessibilityOptions & WithProvider,
+): Promise<AccessibilityResult>;
+export function checkAccessibility(
+  input: Uint8Array,
+  options?: AccessibilityOptions & NoProvider,
+): AccessibilityResult;
+export function checkAccessibility(
+  input: Uint8Array,
+  options?: AccessibilityOptions,
+): AccessibilityResult | Promise<AccessibilityResult>;
+export function checkAccessibility(
+  input: Uint8Array,
   options: AccessibilityOptions = {},
+): AccessibilityResult | Promise<AccessibilityResult> {
+  if (!options.provider) return accessibilityCore(input, options);
+  const result = accessibilityCore(input, options);
+  const deck = loadDeck(openPackage(input));
+  const candidates: JudgeCandidate[] = [];
+  for (const i of result.issues) {
+    const match = (item: FixItem, group: 'fixed' | 'unsure') =>
+      group === 'unsure' && item.id === i.id && item.reason === i.rule;
+    if (i.rule === 'reading-order')
+      candidates.push({
+        id: `order:${i.slide}`,
+        kind: 'readingOrder',
+        slide: i.slide,
+        text: i.text,
+        facts: { issue: i.detail, ...readingFacts(deck, i.slide) },
+        match,
+        onApply: 'note',
+      });
+    else if (i.rule === 'link-text') {
+      const ctx = linkContext(deck, i.id);
+      candidates.push({
+        id: `link:${i.id}`,
+        kind: 'linkText',
+        slide: i.slide,
+        text: i.text,
+        facts: { linkText: i.text, target: ctx.target, paragraph: ctx.paragraph },
+        match,
+        onApply: 'note',
+        onKeep: 'note',
+      });
+    }
+  }
+  return runJudged(options as AccessibilityOptions & WithProvider, candidates, () => result).then(
+    (r) => {
+      const left = new Set(r.report.unsure.map((u) => `${u.reason}|${u.id}`));
+      r.issues = r.issues
+        .filter((i) => left.has(`${i.rule}|${i.id}`))
+        .map((i) => ({
+          ...i,
+          detail: r.report.unsure.find((u) => u.reason === i.rule && u.id === i.id)!.detail,
+        }));
+      return r;
+    },
+  );
+}
+
+/** The slide's objects in reading (z) order: name, position and text, for the AI. */
+function readingFacts(deck: Deck, n: number): Record<string, string> {
+  const shapes = deck.slides[n - 1]!.shapes.filter((s) => !s.hidden && !isFooter(s)).slice(0, 12);
+  const order = shapes.map((s) => {
+    const b = deck.resolveShape(s.id).bounds.value;
+    const at = b ? `top ${(b.y / 914400).toFixed(1)} in, left ${(b.x / 914400).toFixed(1)} in` : '';
+    const t = shapeParagraphs(s)
+      .map(({ para }) => paraText(para))
+      .join(' ')
+      .trim();
+    return `${isTitle(s) ? 'title' : s.kind} "${clip(shapeLabel(s), 30)}" (${at}): ${clip(t, 50)}`;
+  });
+  return { readingOrder: order.join(' | ') };
+}
+
+/** Target and paragraph text of a link run, for the AI. */
+function linkContext(deck: Deck, runId: string): { target: string; paragraph: string } {
+  for (const slide of deck.slides)
+    for (const s of flatShapes(slide.shapes))
+      for (const { para } of shapeParagraphs(s))
+        if (para.runs.some((r) => r.id === runId))
+          return {
+            target: deck.resolveRun(runId).hyperlink ?? '',
+            paragraph: clip(paraText(para), 160),
+          };
+  return { target: '', paragraph: '' };
+}
+
+function accessibilityCore(
+  input: Uint8Array,
+  options: AccessibilityOptions,
 ): AccessibilityResult {
   const deck = loadDeck(openPackage(input));
   const report = emptyReport();

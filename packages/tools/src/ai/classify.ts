@@ -51,7 +51,14 @@ interface ClassifyOutput {
 export async function classifyUnsure(
   provider: AiProvider,
   items: UnsureItem[],
-): Promise<{ roles: Map<string, ClassifiedRole>; notes: string[]; usage: Usage; calls: number }> {
+): Promise<{
+  roles: Map<string, ClassifiedRole>;
+  /** The AI's reason per classified id. */
+  reasons: Map<string, string>;
+  notes: string[];
+  usage: Usage;
+  calls: number;
+}> {
   const sent = items.slice(0, MAX_CLASSIFY_ITEMS);
   const notes: string[] = [];
   if (items.length > sent.length)
@@ -85,6 +92,10 @@ export async function classifyUnsure(
     'classify',
   );
   const roles = new Map<string, ClassifiedRole>();
-  for (const it of step.output?.items ?? []) roles.set(it.id, it.role);
-  return { roles, notes: [...notes, ...step.notes], usage: step.usage, calls: step.calls };
+  const reasons = new Map<string, string>();
+  for (const it of step.output?.items ?? []) {
+    roles.set(it.id, it.role);
+    reasons.set(it.id, it.reason);
+  }
+  return { roles, reasons, notes: [...notes, ...step.notes], usage: step.usage, calls: step.calls };
 }

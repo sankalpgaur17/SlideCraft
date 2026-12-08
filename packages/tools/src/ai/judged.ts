@@ -22,7 +22,8 @@ export type NoProvider = AiOptions & { provider?: undefined };
 /** One AI judgement, as the user sees it in the review groups. */
 export interface AiDecisionRecord {
   id: string;
-  kind: JudgeItem['kind'];
+  /** A judgement kind, or `fontRole` (Fix fonts' own classify step). */
+  kind: JudgeItem['kind'] | 'fontRole';
   slide: number;
   text: string;
   decision: 'apply' | 'keep';

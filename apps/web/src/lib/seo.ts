@@ -28,7 +28,13 @@ export const websiteJsonLd = () => ({
   url: SITE_URL,
 });
 
-export const softwareAppJsonLd = (o: { name: string; description: string; path: string }) => ({
+export const softwareAppJsonLd = (o: {
+  name: string;
+  description: string;
+  path: string;
+  /** Free tools carry a zero-price offer; AI tools (prices later) carry none. */
+  free?: boolean;
+}) => ({
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
   name: `${o.name} | ${SITE_NAME}`,
@@ -36,7 +42,7 @@ export const softwareAppJsonLd = (o: { name: string; description: string; path: 
   url: absoluteUrl(o.path),
   applicationCategory: 'BusinessApplication',
   operatingSystem: 'Any (web browser)',
-  offers: { '@type': 'Offer', price: '0', priceCurrency: 'INR' },
+  ...(o.free === false ? {} : { offers: { '@type': 'Offer', price: '0', priceCurrency: 'INR' } }),
   publisher: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL },
 });
 

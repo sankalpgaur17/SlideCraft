@@ -1,5 +1,17 @@
 import Link from 'next/link';
-import { TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
+import { isAiTool, TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
+
+/** Small neutral tag on the AI tools (no price or plan shown yet). */
+export function AiTag() {
+  return (
+    <span
+      className="rounded border border-line px-1.5 py-px text-xs font-medium text-muted"
+      title="Uses our AI"
+    >
+      AI
+    </span>
+  );
+}
 
 /** Compact list of every tool by category, for the home page. */
 export function ToolList() {
@@ -27,7 +39,9 @@ export function ToolList() {
                 </span>
                 <span className="min-w-0 flex-1 text-sm text-muted">{tool.blurb}</span>
                 <span className="shrink-0 text-xs text-muted">
-                  {tool.live ? (
+                  {tool.live && isAiTool(tool) ? (
+                    <AiTag />
+                  ) : tool.live ? (
                     <span className="inline-flex items-center gap-1.5">
                       <span className="h-1.5 w-1.5 rounded-full bg-fixed" aria-hidden="true" />
                       Free

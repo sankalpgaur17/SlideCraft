@@ -14,6 +14,8 @@ export interface ToolPageContent {
   howTitle: string;
   steps: readonly string[];
   faq: readonly { q: string; a: string }[];
+  /** An AI tool: no free offer in the JSON-LD (prices come later). */
+  ai?: boolean;
 }
 
 export const toolMetadata = (c: ToolPageContent): Metadata =>
@@ -30,7 +32,12 @@ export function ToolPage({
   return (
     <>
       <JsonLd
-        data={softwareAppJsonLd({ name: c.title, description: c.description, path: c.path })}
+        data={softwareAppJsonLd({
+          name: c.title,
+          description: c.description,
+          path: c.path,
+          free: !c.ai,
+        })}
       />
       <JsonLd data={faqJsonLd(c.faq)} />
       <section>

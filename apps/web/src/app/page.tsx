@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { HomeDropZone } from '@/components/HomeDropZone';
 import { JsonLd } from '@/components/JsonLd';
 import { ToolList } from '@/components/ToolList';
-import { LIVE_TOOLS } from '@/lib/tools';
+import { isAiTool, LIVE_TOOLS } from '@/lib/tools';
 import {
   organizationJsonLd,
   pageMetadata,
@@ -51,7 +51,8 @@ export default function HomePage() {
           All tools
         </h2>
         <p className="mt-1 mb-6 text-sm text-muted">
-          {LIVE_TOOLS.length} tools are live and free. The rest are on the way.
+          {LIVE_TOOLS.length} tools are live, {LIVE_TOOLS.filter((t) => !isAiTool(t)).length} of them free.
+          The rest are on the way.
         </p>
         <ToolList />
       </section>

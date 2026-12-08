@@ -4,6 +4,10 @@ import { ToolError, ToolErrorCode } from '../errors.js';
 import { flatShapes, shapeLabel } from '../fixers/common.js';
 import { findInDeck, locations, replaceMatches } from '../fixers/find-replace.js';
 import type { FindQuery, FindScope, Location, ReplaceResult } from '../fixers/find-replace.js';
+import { judgeItems } from '../ai/judge.js';
+import type { JudgeItem } from '../ai/judge.js';
+import { aiReportOf } from '../ai/judged.js';
+import type { AiOptions, AiReport, NoProvider, WithProvider } from '../ai/judged.js';
 
 /** A spelling dictionary (e.g. nspell with a Hunspell dictionary), injected by the caller. */
 export interface Speller {
@@ -67,9 +71,14 @@ export interface SpellItem {
   suggestions: SpellSuggestion[];
   /** null: report only (formats and punctuation are left to you). */
   fix: SpellFix | null;
+  /**
+   * The AI's judgement (with a provider): `keep` = a name or term to keep (show it as kept on
+   * purpose); `apply` = a misspelling, its pick is then the first suggestion.
+   */
+  ai?: { decision: 'apply' | 'keep'; reason: string; choice?: string };
 }
 
-export interface SpellingOptions {
+export interface SpellingOptions extends AiOptions {
   /** Dictionary for spelling; without one only the consistency rules run. */
   speller?: Speller | null;
   /** Decides ties between British and American spellings (default en-GB). */
@@ -84,6 +93,8 @@ export interface SpellingResult {
   truncated: boolean;
   /** Words looked at. */
   words: number;
+  /** What the AI layer did; only present when a provider was given. */
+  ai?: AiReport;
 }
 
 export const MAX_SPELLING_ITEMS = 150;
@@ -606,7 +617,86 @@ class SpellChecker {
  * speaker notes in English (or without a language). Read-only; each item that can be fixed
  * carries Find & replace matches for `applySpellingFix`.
  */
-export function checkSpelling(input: Uint8Array, options: SpellingOptions = {}): SpellingResult {
+export function checkSpelling(
+  input: Uint8Array,
+  options: SpellingOptions & WithProvider,
+): Promise<SpellingResult>;
+export function checkSpelling(
+  input: Uint8Array,
+  options?: SpellingOptions & NoProvider,
+): SpellingResult;
+export function checkSpelling(
+  input: Uint8Array,
+  options?: SpellingOptions,
+): SpellingResult | Promise<SpellingResult>;
+export function checkSpelling(
+  input: Uint8Array,
+  options: SpellingOptions = {},
+): SpellingResult | Promise<SpellingResult> {
+  if (!options.provider) return spellingCore(input, options);
+  return judgeSpelling(input, spellingCore(input, options), options as SpellingOptions & WithProvider);
+}
+
+/** Asks the AI whether each possible misspelling is a name or term to keep, or which fix fits. */
+async function judgeSpelling(
+  input: Uint8Array,
+  result: SpellingResult,
+  options: SpellingOptions & WithProvider,
+): Promise<SpellingResult> {
+  const deck = loadDeck(openPackage(input));
+  const asked = result.items.filter((i) => i.rule === 'spelling' && i.fix && i.suggestions.length);
+  const items: JudgeItem[] = asked.map((i) => ({
+    id: i.id,
+    kind: 'spelling',
+    slide: i.slide,
+    facts: { word: i.text, context: contextOf(deck, i.slide, i.text), occurrences: i.occurrences },
+    choices: i.suggestions.map((s) => s.label),
+  }));
+  const { decisions, info } = await judgeItems(options.provider, items, {
+    ...(options.sensitive !== undefined ? { sensitive: options.sensitive } : {}),
+    ...(options.aiTimeoutMs !== undefined ? { timeoutMs: options.aiTimeoutMs } : {}),
+  });
+  const ai = aiReportOf(info);
+  for (const i of asked) {
+    const d = decisions.get(i.id)!;
+    const outcome = d.source !== 'ai' ? 'unsure' : d.decision === 'keep' ? 'kept' : 'fixed';
+    ai.decisions.push({
+      id: i.id,
+      kind: 'spelling',
+      slide: i.slide,
+      text: i.text,
+      decision: d.decision,
+      reason: d.reason,
+      source: d.source,
+      outcome,
+      ...(d.choice ? { choice: d.choice } : {}),
+    });
+    if (d.source !== 'ai') continue;
+    i.ai = { decision: d.decision, reason: d.reason, ...(d.choice ? { choice: d.choice } : {}) };
+    if (d.choice) {
+      const at = i.suggestions.findIndex((s) => s.label === d.choice);
+      i.suggestions.unshift(...i.suggestions.splice(at, 1));
+    }
+  }
+  return { ...result, ai };
+}
+
+/** About 60 characters either side of the word's first use on the slide (or in its notes). */
+function contextOf(deck: Deck, slide: number, word: string): string {
+  const s = deck.slides[slide - 1];
+  if (!s) return '';
+  const texts = flatShapes(s.shapes).flatMap((sh) =>
+    [...sh.paragraphs, ...(sh.table?.cells.flatMap((c) => c.paragraphs) ?? [])].map((p) =>
+      p.runs.map((r) => r.text).join(''),
+    ),
+  );
+  const all = texts.join(' / ');
+  const at = all.indexOf(word);
+  if (at < 0) return '';
+  return all.slice(Math.max(0, at - 60), at + word.length + 60);
+}
+
+function spellingCore(input: Uint8Array, options: SpellingOptions): SpellingResult {
   const deck = loadDeck(openPackage(input));
   const c = new SpellChecker(deck, options);
   c.tokenise();

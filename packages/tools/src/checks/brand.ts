@@ -5,6 +5,9 @@ import { ToolError, ToolErrorCode } from '../errors.js';
 import { flatShapes, shapeLabel, shapeParagraphs } from '../fixers/common.js';
 import { NEUTRAL_CHROMA } from '../fixers/colours.js';
 import { aspectOf } from '../fixers/slide-size.js';
+import { judgeItems } from '../ai/judge.js';
+import { aiReportOf } from '../ai/judged.js';
+import type { AiOptions, AiReport, NoProvider, WithProvider } from '../ai/judged.js';
 
 /** A brand as rules: what fonts, colours, logo, slide size and type sizes it allows. */
 export interface BrandKit {
@@ -53,6 +56,8 @@ export interface BrandDeviation {
   text: string;
   detail: string;
   fixTool?: string;
+  /** The AI's view (with a provider; report only): `keep` = looks deliberate, `apply` = an error. */
+  ai?: { decision: 'apply' | 'keep'; reason: string };
 }
 
 export interface BrandResult {
@@ -60,9 +65,11 @@ export interface BrandResult {
   slides: number;
   /** Slides without a deviation of their own. */
   slidesOnBrand: number;
+  /** What the AI layer did; only present when a provider was given. */
+  ai?: AiReport;
 }
 
-export interface BrandOptions {
+export interface BrandOptions extends AiOptions {
   /** ΔE00 within which a colour counts as a brand colour; default 3. */
   colourTolerance?: number;
 }
@@ -448,8 +455,72 @@ class BrandChecker {
 export function checkBrand(
   bytes: Uint8Array,
   kit: BrandKit,
+  options: BrandOptions & WithProvider,
+): Promise<BrandResult>;
+export function checkBrand(
+  bytes: Uint8Array,
+  kit: BrandKit,
+  options?: BrandOptions & NoProvider,
+): BrandResult;
+export function checkBrand(
+  bytes: Uint8Array,
+  kit: BrandKit,
+  options?: BrandOptions,
+): BrandResult | Promise<BrandResult>;
+export function checkBrand(
+  bytes: Uint8Array,
+  kit: BrandKit,
   options: BrandOptions = {},
-): BrandResult {
+): BrandResult | Promise<BrandResult> {
+  if (!options.provider) return brandCore(bytes, kit, options);
+  return judgeBrand(brandCore(bytes, kit, options), kit, options as BrandOptions & WithProvider);
+}
+
+/** Most deviations sent to the AI (the rest are listed without its view). */
+const MAX_BRAND_JUDGED = 100;
+
+/** Asks the AI, per deviation, whether it looks deliberate or like an error (report text only). */
+async function judgeBrand(
+  result: BrandResult,
+  kit: BrandKit,
+  options: BrandOptions & WithProvider,
+): Promise<BrandResult> {
+  const sent = result.deviations.slice(0, MAX_BRAND_JUDGED);
+  const brand = `fonts: ${kit.fonts.join(', ') || 'any'}; colours: ${kit.colours.join(', ') || 'any'}`;
+  const { decisions, info } = await judgeItems(
+    options.provider,
+    sent.map((d, i) => ({
+      id: `d${i}`,
+      kind: 'brandDeviation' as const,
+      slide: d.slide,
+      facts: { rule: d.rule, what: d.text, detail: d.detail, brand },
+    })),
+    {
+      ...(options.sensitive !== undefined ? { sensitive: options.sensitive } : {}),
+      ...(options.aiTimeoutMs !== undefined ? { timeoutMs: options.aiTimeoutMs } : {}),
+    },
+  );
+  const ai = aiReportOf(info);
+  if (result.deviations.length > sent.length)
+    ai.notes.push(`${result.deviations.length - sent.length} deviations were listed without the AI's view`);
+  sent.forEach((d, i) => {
+    const j = decisions.get(`d${i}`)!;
+    ai.decisions.push({
+      id: d.id,
+      kind: 'brandDeviation',
+      slide: d.slide,
+      text: d.text,
+      decision: j.decision,
+      reason: j.reason,
+      source: j.source,
+      outcome: j.source === 'ai' && j.decision === 'keep' ? 'kept' : 'unsure',
+    });
+    if (j.source === 'ai') d.ai = { decision: j.decision, reason: j.reason };
+  });
+  return { ...result, ai };
+}
+
+function brandCore(bytes: Uint8Array, kit: BrandKit, options: BrandOptions): BrandResult {
   const k = parseBrandKit(kit);
   const tolerance = options.colourTolerance ?? DEFAULT_BRAND_TOLERANCE;
   if (!Number.isFinite(tolerance) || tolerance < 0 || tolerance > 50)

@@ -276,7 +276,7 @@ export async function runJob(
       return fixed(
         'fontSizes',
         job.file,
-        fixFontSizes(job.file.bytes, {
+        await fixFontSizes(job.file.bytes, {
           floor,
           scale: {
             title: sizes.title,
@@ -290,27 +290,27 @@ export async function runJob(
       );
     }
     case 'colours':
-      return fixed('colours', job.file, fixColours(job.file.bytes, colourOptions(job.options)));
+      return fixed('colours', job.file, await fixColours(job.file.bytes, colourOptions(job.options)));
     case 'alignment':
       return fixed(
         'alignment',
         job.file,
-        fixAlignment(job.file.bytes, { tolerance: Math.round(job.options.tolerance * 914400) }),
+        await fixAlignment(job.file.bytes, { tolerance: Math.round(job.options.tolerance * 914400) }),
       );
     case 'stretched':
       return fixed(
         'stretched',
         job.file,
-        fixStretchedImages(job.file.bytes, job.options.flagLowResolution ? {} : { minPpi: 1 }),
+        await fixStretchedImages(job.file.bytes, job.options.flagLowResolution ? {} : { minPpi: 1 }),
       );
     case 'footer':
-      return fixed('footer', job.file, fixFooter(job.file.bytes, footerOptions(job.options)));
+      return fixed('footer', job.file, await fixFooter(job.file.bytes, footerOptions(job.options)));
     case 'slideSize':
-      return fixed('slideSize', job.file, convertSlideSize(job.file.bytes, job.options), {
+      return fixed('slideSize', job.file, await convertSlideSize(job.file.bytes, job.options), {
         suffix: job.options.to === '16:9' ? '16x9' : '4x3',
       });
     case 'canva': {
-      const r = fixCanvaExport(job.file.bytes, job.options);
+      const r = await fixCanvaExport(job.file.bytes, job.options);
       return fixed('canva', job.file, r, { offThemeFonts: r.offThemeFonts });
     }
     case 'pro': {
