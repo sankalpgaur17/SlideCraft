@@ -108,7 +108,11 @@ const SLIDE1_TREE =
     ph: { type: 'title' },
     inner: txBody(`<a:p>${R('Quarterly results')}</a:p>`),
   }) +
-  box(3, BOX_PARAS, '<a:bodyPr wrap="square" lIns="91440"><a:normAutofit fontScale="90000"/></a:bodyPr>') +
+  box(
+    3,
+    BOX_PARAS,
+    '<a:bodyPr wrap="square" lIns="91440"><a:normAutofit fontScale="90000"/></a:bodyPr>',
+  ) +
   box(4, `<a:p>${R('Shrink me')}</a:p>`, '<a:bodyPr wrap="square"><a:spAutoFit/></a:bodyPr>') +
   pic(5, CREATION_EXT) +
   grp(6, pic(7) + box(8, `<a:p>${R('In group')}</a:p>`, '<a:bodyPr/>')) +
@@ -160,10 +164,12 @@ describe('validation of the AI ops', () => {
     return r.ok ? [] : r.errors;
   };
   it('checks setAltText decorative', () => {
-    expect(validateOperation({ op: 'setAltText', id: 's1-5', text: null, decorative: true }).ok).toBe(
-      true,
+    expect(
+      validateOperation({ op: 'setAltText', id: 's1-5', text: null, decorative: true }).ok,
+    ).toBe(true);
+    expect(bad({ op: 'setAltText', id: 's1-5', text: 'x', decorative: true })[0]!.path).toBe(
+      'text',
     );
-    expect(bad({ op: 'setAltText', id: 's1-5', text: 'x', decorative: true })[0]!.path).toBe('text');
     expect(bad({ op: 'setAltText', id: 's1-5', text: 'x', decorative: 'yes' })[0]!.path).toBe(
       'decorative',
     );
@@ -179,9 +185,9 @@ describe('validation of the AI ops', () => {
     expect(r.ok).toBe(false);
   });
   it('checks replaceParagraphText', () => {
-    expect(validateOperation({ op: 'replaceParagraphText', paragraphId: 'p', text: 'a\nb' }).ok).toBe(
-      true,
-    );
+    expect(
+      validateOperation({ op: 'replaceParagraphText', paragraphId: 'p', text: 'a\nb' }).ok,
+    ).toBe(true);
     expect(bad({ op: 'replaceParagraphText', paragraphId: 'p', text: '' })[0]!.path).toBe('text');
     expect(bad({ op: 'replaceParagraphText', paragraphId: 'p', text: 'a\u0007' })[0]!.path).toBe(
       'text',
@@ -199,9 +205,9 @@ describe('validation of the AI ops', () => {
     expect(bad({ op: 'setTextFit', id: 's', fit: { fontScale: 101 } })[0]!.path).toBe(
       'fit.fontScale',
     );
-    expect(bad({ op: 'setTextFit', id: 's', fit: { fontScale: 90, lnSpcReduction: 60 } })[0]!.path).toBe(
-      'fit.lnSpcReduction',
-    );
+    expect(
+      bad({ op: 'setTextFit', id: 's', fit: { fontScale: 90, lnSpcReduction: 60 } })[0]!.path,
+    ).toBe('fit.lnSpcReduction');
     expect(bad({ op: 'setTextFit', id: 's', fit: 'auto' })[0]!.path).toBe('fit');
   });
 });
@@ -271,20 +277,22 @@ describe('setAltText with the decorative flag', () => {
   });
 
   it('reports a changed title or decorative flag the expectations did not allow', () => {
-    const deck = reopen(NO_NOTES);
-    const edit = beginEdit(deck);
-    edit.apply([{ op: 'setAltText', id: 's1-11', text: 'New', decorative: true }].slice(0, 0));
-    // tamper: change the title by hand through the model's XML
-    const doc = deck.pkg.getXml(SLIDE1);
-    const out0 = edit.write();
-    expect(verify(NO_NOTES, out0, {}).ok).toBe(true);
-    const tampered = patch(out0)
+    const titled = patch(NO_NOTES)
       .replace('ppt/slides/slide1.xml', 'title="Keep me"', 'title="Changed"')
       .bytes();
-    expect(verify(NO_NOTES, tampered, {}).differences.map((d) => d.detail)).toEqual([
+    expect(verify(NO_NOTES, titled, {}).differences.map((d) => d.detail)).toEqual([
       'alt title "Keep me" → "Changed"',
     ]);
-    expect(doc).toBeTruthy();
+    const { out } = roundTrip(NO_NOTES, [
+      { op: 'setAltText', id: 's1-11', text: null, decorative: true },
+    ]);
+    const off = verify(NO_NOTES, out, {
+      expectedAltText: new Map([['s1-11', null]]),
+      expectedDecorative: new Map([['s1-11', false]]),
+    });
+    expect(off.differences.map((d) => d.detail)).toEqual([
+      'decorative false → true (expected false)',
+    ]);
   });
 });
 
@@ -296,7 +304,11 @@ describe('setNotes', () => {
     const { out, records, deck } = roundTrip(NO_NOTES, [
       { op: 'setNotes', slide: 2, text: 'Say hello\nThen <thanks> & bye', lang: 'en-GB' },
     ]);
-    expect(records[0]!.summary).toBe('Slide 2 notes: created (2 paragraphs)');
+    expect(records.map((r) => r.summary)).toEqual([
+      'Presentation: notes master added',
+      'Slide 2 notes: created (2 paragraphs)',
+    ]);
+    expect(records[1]!.notes).toEqual(['Notes master /ppt/notesMasters/notesMaster1.xml added']);
     expect(notesTexts(deck, 2)).toEqual(['Say hello', 'Then <thanks> & bye']);
     expect(notesTexts(deck, 1)).toEqual([]);
     const parts = deck.pkg.listParts();
@@ -308,7 +320,9 @@ describe('setNotes', () => {
     expect(pres.indexOf('notesMasterIdLst')).toBeLessThan(pres.indexOf('sldIdLst'));
     expect(xmlOf(deck, '/ppt/notesSlides/notesSlide2.xml')).toContain('lang="en-GB"');
     // the slide itself is untouched; the notes master copies the deck's theme
-    expect(xmlOf(deck, '/ppt/slides/slide2.xml')).toBe(xmlOf(reopen(NO_NOTES), '/ppt/slides/slide2.xml'));
+    expect(xmlOf(deck, '/ppt/slides/slide2.xml')).toBe(
+      xmlOf(reopen(NO_NOTES), '/ppt/slides/slide2.xml'),
+    );
     expect(xmlOf(deck, '/ppt/theme/theme2.xml')).toBe(xmlOf(deck, '/ppt/theme/theme1.xml'));
     const ok = verifyEdit(NO_NOTES, out, {
       allowedParts: () => false,
@@ -381,7 +395,8 @@ describe('setNotes', () => {
     expect(notesTexts(deck, 1)).toEqual(['One again']);
     expect(edit.undo(c!.id)).toEqual([c!.id]);
     expect(notesTexts(deck, 1)).toEqual(['One']);
-    expect(edit.undo(a!.id).length).toBe(2);
+    // the notes master and the presentation link to it go too, and slide 2's notes with them
+    expect(edit.undo(a!.id).length).toBe(3);
     expect(snapshot(deck)).toEqual(before);
     expect(edit.changes()).toEqual([]);
     expect(verifyPackage(edit.write()).problems).toEqual([]);
@@ -431,7 +446,12 @@ describe('setNotes', () => {
 
     // notes master relationship pointing at a missing part: refused
     const dangling = patch(NO_NOTES)
-      .rel('ppt/presentation.xml', 'rIdNm', `${REL.slide.replace('/slide', '/notesMaster')}`, 'notesMasters/notesMaster9.xml')
+      .rel(
+        'ppt/presentation.xml',
+        'rIdNm',
+        `${REL.slide.replace('/slide', '/notesMaster')}`,
+        'notesMasters/notesMaster9.xml',
+      )
       .bytes();
     expectCode(
       () => beginEdit(reopen(dangling)).apply([{ op: 'setNotes', slide: 1, text: 'x' }]),
@@ -444,6 +464,58 @@ describe('setNotes', () => {
       () => beginEdit(reopen(NO_NOTES)).apply([{ op: 'setNotes', slide: 9, text: 'x' }]),
       ErrorCode.OP_INVALID,
     );
+  });
+
+  it('sets the language of replaced notes, and refuses a dangling notes link', () => {
+    const { out, deck } = roundTrip(WITH_NOTES, [
+      { op: 'setNotes', slide: 1, text: 'Namaste\n', lang: 'hi-IN' },
+    ]);
+    const x = xmlOf(deck, '/ppt/notesSlides/notesSlide1.xml');
+    expect(x).toContain('<a:rPr lang="hi-IN" sz="1400" b="1"/><a:t>Namaste</a:t>');
+    expect(x).toContain('<a:endParaRPr lang="hi-IN" sz="1400"/>');
+    expect(
+      verifyEdit(WITH_NOTES, out, {
+        allowedParts: () => false,
+        expectedNotes: new Map([[1, 'Namaste\n']]),
+      }).differences,
+    ).toEqual([]);
+    const dangling = patch(NO_NOTES)
+      .rel(
+        'ppt/slides/slide1.xml',
+        'rIdN',
+        REL.slide.replace('/slide', '/notesSlide'),
+        '../notesSlides/notesSlide1.xml',
+      )
+      .bytes();
+    expectCode(
+      () => beginEdit(reopen(dangling)).apply([{ op: 'setNotes', slide: 1, text: 'x' }]),
+      ErrorCode.OP_INVALID,
+      /missing notes page/,
+    );
+    // a free name is chosen when notesSlide2.xml is taken by another slide's notes
+    const taken = deckBytes({ notes1: NOTES1 });
+    const renamed = patch(taken)
+      .replace('ppt/slides/_rels/slide1.xml.rels', 'notesSlide1.xml', 'notesSlide2.xml')
+      .replace(
+        '[Content_Types].xml',
+        '/ppt/notesSlides/notesSlide1.xml',
+        '/ppt/notesSlides/notesSlide2.xml',
+      );
+    renamed.files.set(
+      'ppt/notesSlides/notesSlide2.xml',
+      renamed.files.get('ppt/notesSlides/notesSlide1.xml')!,
+    );
+    renamed.files.set(
+      'ppt/notesSlides/_rels/notesSlide2.xml.rels',
+      renamed.files.get('ppt/notesSlides/_rels/notesSlide1.xml.rels')!,
+    );
+    renamed
+      .remove('ppt/notesSlides/notesSlide1.xml')
+      .remove('ppt/notesSlides/_rels/notesSlide1.xml.rels');
+    const r = roundTrip(renamed.bytes(), [{ op: 'setNotes', slide: 2, text: 'Two' }]);
+    expect(r.deck.pkg.hasPart('/ppt/notesSlides/notesSlide1.xml')).toBe(true);
+    expect(notesTexts(r.deck, 2)).toEqual(['Two']);
+    expect(notesTexts(r.deck, 1)).toEqual(['Old note', 'Second line']);
   });
 
   it('creates notes when the deck theme is missing (built-in theme)', () => {
@@ -479,7 +551,11 @@ describe('setNotes', () => {
 describe('replaceParagraphText', () => {
   it('rewrites a paragraph with the first run formatting and line breaks', () => {
     const { out, records, deck } = roundTrip(NO_NOTES, [
-      { op: 'replaceParagraphText', paragraphId: 's1-3/p0', text: 'Sales rose 12%\nin the third quarter' },
+      {
+        op: 'replaceParagraphText',
+        paragraphId: 's1-3/p0',
+        text: 'Sales rose 12%\nin the third quarter',
+      },
     ]);
     expect(records[0]!.summary).toBe(
       'Slide 1 paragraph s1-3/p0: "Revenue grew 12%\nin Q3" → "Sales rose 12%\nin the third quarter"',
@@ -604,7 +680,11 @@ describe('replaceParagraphText', () => {
       slides: [
         {
           xml: slide(
-            box(3, '<a:p><a:r><a:t>Bare</a:t></a:r><a:r><a:rPr lang="en-US" err="1"/><a:t> two</a:t></a:r></a:p>', '<a:bodyPr/>'),
+            box(
+              3,
+              '<a:p><a:r><a:t>Bare</a:t></a:r><a:r><a:rPr lang="en-US" err="1"/><a:t> two</a:t></a:r></a:p>',
+              '<a:bodyPr/>',
+            ),
           ),
         },
       ],
@@ -622,7 +702,11 @@ describe('replaceParagraphText', () => {
       slides: [
         {
           xml: slide(
-            box(3, '<a:p><a:r><a:rPr lang="en-US" err="1" dirty="0"/><a:t>Teh</a:t></a:r></a:p>', '<a:bodyPr/>'),
+            box(
+              3,
+              '<a:p><a:r><a:rPr lang="en-US" err="1" dirty="0"/><a:t>Teh</a:t></a:r></a:p>',
+              '<a:bodyPr/>',
+            ),
           ),
         },
       ],
@@ -644,20 +728,32 @@ describe('replaceParagraphText', () => {
     const d = verify(NO_NOTES, unlinked, exp).differences.map((x) => x.detail);
     expect(d).toContain('links ["acme.com"] → []');
     const bigger = patch(out)
-      .replace('ppt/slides/slide1.xml', /<a:r><a:rPr lang="en-US" sz="2000"><a:latin typeface="Arial"\/><\/a:rPr><a:t>See /, '<a:r><a:rPr lang="en-US" sz="5000"><a:latin typeface="Arial"/></a:rPr><a:t>See ')
+      .replace(
+        'ppt/slides/slide1.xml',
+        /<a:r><a:rPr lang="en-US" sz="2000"><a:latin typeface="Arial"\/><\/a:rPr><a:t>See /,
+        '<a:r><a:rPr lang="en-US" sz="5000"><a:latin typeface="Arial"/></a:rPr><a:t>See ',
+      )
       .bytes();
     expect(verify(NO_NOTES, bigger, exp).differences.map((x) => x.detail)).toContain(
       'formatting of the text run is not one the paragraph had',
     );
     const realigned = patch(out)
-      .replace('ppt/slides/slide1.xml', '<a:p><a:r><a:rPr lang="en-US" sz="2000"><a:latin typeface="Arial"/></a:rPr><a:t>See', '<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="2000"><a:latin typeface="Arial"/></a:rPr><a:t>See')
+      .replace(
+        'ppt/slides/slide1.xml',
+        '<a:p><a:r><a:rPr lang="en-US" sz="2000"><a:latin typeface="Arial"/></a:rPr><a:t>See',
+        '<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="2000"><a:latin typeface="Arial"/></a:rPr><a:t>See',
+      )
       .bytes();
     expect(verify(NO_NOTES, realigned, exp).differences.map((x) => x.kind)).toContain('property');
     const fieldless = roundTrip(NO_NOTES, [
       { op: 'replaceParagraphText', paragraphId: 's1-3/p2', text: 'Slide 1' },
     ]).out;
     const noField = patch(fieldless)
-      .replace('ppt/slides/slide1.xml', /<a:fld id="\{1111[^"]*" type="slidenum"><a:rPr lang="en-US" sz="2000"\/><a:t>1<\/a:t><\/a:fld>/, `<a:r><a:rPr lang="en-US" sz="2000"><a:latin typeface="Arial"/></a:rPr><a:t>1</a:t></a:r>`)
+      .replace(
+        'ppt/slides/slide1.xml',
+        /<a:fld id="\{1111[^"]*" type="slidenum"><a:rPr lang="en-US" sz="2000"\/><a:t>1<\/a:t><\/a:fld>/,
+        `<a:r><a:rPr lang="en-US" sz="2000"><a:latin typeface="Arial"/></a:rPr><a:t>1</a:t></a:r>`,
+      )
       .bytes();
     expect(
       verify(NO_NOTES, noField, {
@@ -680,7 +776,9 @@ describe('setTextFit', () => {
       'Slide 1 shape s1-10: text fit none → shrink 85%',
     ]);
     const x = xmlOf(deck, SLIDE1);
-    expect(x).toContain('<a:bodyPr wrap="square" lIns="91440"><a:normAutofit fontScale="70000" lnSpcReduction="10000"/></a:bodyPr>');
+    expect(x).toContain(
+      '<a:bodyPr wrap="square" lIns="91440"><a:normAutofit fontScale="70000" lnSpcReduction="10000"/></a:bodyPr>',
+    );
     expect(x).toContain('<a:bodyPr wrap="square"><a:normAutofit fontScale="62500"/></a:bodyPr>');
     expect(deck.resolveShape('s1-10').autofit.value).toEqual({
       type: 'normal',
@@ -719,7 +817,9 @@ describe('setTextFit', () => {
     );
     expectCode(
       () =>
-        beginEdit(reopen(NO_NOTES)).apply([{ op: 'setTextFit', id: 's1-9', fit: { fontScale: 90 } }]),
+        beginEdit(reopen(NO_NOTES)).apply([
+          { op: 'setTextFit', id: 's1-9', fit: { fontScale: 90 } },
+        ]),
       ErrorCode.OP_INVALID,
     );
     expectCode(
@@ -741,10 +841,12 @@ describe('setTextFit', () => {
     const { out, deck } = roundTrip(noBodyPr, [
       { op: 'setTextFit', id: 's1-3', fit: { fontScale: 80 } },
     ]);
-    expect(xmlOf(deck, SLIDE1)).toContain('<p:txBody><a:bodyPr><a:normAutofit fontScale="80000"/></a:bodyPr><a:p>');
-    expect(
-      verify(noBodyPr, out, { expectedFit: new Map([['s1-3', { fontScale: 80 }]]) }).ok,
-    ).toBe(true);
+    expect(xmlOf(deck, SLIDE1)).toContain(
+      '<p:txBody><a:bodyPr><a:normAutofit fontScale="80000"/></a:bodyPr><a:p>',
+    );
+    expect(verify(noBodyPr, out, { expectedFit: new Map([['s1-3', { fontScale: 80 }]]) }).ok).toBe(
+      true,
+    );
     const moved = roundTrip(NO_NOTES, [
       { op: 'setTextFit', id: 's1-3', fit: { fontScale: 80 } },
     ]).out;

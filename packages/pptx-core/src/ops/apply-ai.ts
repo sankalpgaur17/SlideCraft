@@ -35,7 +35,10 @@ export function setDecorative(rec: Rec, ns: NsView, cNvPr: XmlElement, on: boole
   }
   if (!holder || !extLst) return;
   rec.remove(extLst, holder);
-  if (!extLst.children.some((c) => c.type === 'element')) rec.remove(cNvPr, extLst);
+  if (!extLst.children.some((c) => c.type === 'element')) {
+    rec.remove(cNvPr, extLst);
+    if (cNvPr.children.length === 0) cNvPr.selfClosing = true;
+  }
 }
 
 const isRunEl = (ns: NsView, c: XmlNode): boolean =>
@@ -170,8 +173,7 @@ export function applyTextFit(deck: Deck, op: Extract<Operation, { op: 'setTextFi
   const { part, doc, ns, slideIndex } = slideOf(deck, op.id);
   const sEl = elementOf.get(shape)!;
   const txBody = ns.is(sEl, NS.P, 'sp') ? ns.child(sEl, NS.P, 'txBody') : undefined;
-  if (!txBody)
-    return fail(ErrorCode.OP_INVALID, `Shape ${op.id} has no text body`, { id: op.id });
+  if (!txBody) return fail(ErrorCode.OP_INVALID, `Shape ${op.id} has no text body`, { id: op.id });
   const from = describeFit(deck.resolveShape(op.id).autofit.value);
   const rec = new Rec();
   let bodyPr = ns.child(txBody, NS.A, 'bodyPr');
@@ -181,17 +183,19 @@ export function applyTextFit(deck: Deck, op: Extract<Operation, { op: 'setTextFi
     bodyPr = aEl(ns, txBody, 'bodyPr');
     rec.insert(txBody, bodyPr, 0);
   }
-  const own = created
-    ? undefined
-    : ns.children(bodyPr, NS.A).find((c) => AUTOFIT.has(ns.local(c)));
+  const own = created ? undefined : ns.children(bodyPr, NS.A).find((c) => AUTOFIT.has(ns.local(c)));
   const notes: string[] = [];
   let to: string;
   if (op.fit === null) {
-    if (own && ns.local(own) === 'normAutofit') rec.remove(bodyPr, own);
-    else notes.push('The shape had no shrink-on-overflow fit; nothing changed');
+    if (own && ns.local(own) === 'normAutofit') {
+      rec.remove(bodyPr, own);
+      if (bodyPr.children.length === 0) bodyPr.selfClosing = true;
+    } else notes.push('The shape had no shrink-on-overflow fit; nothing changed');
     to = 'no own shrink fit';
   } else {
-    const attrs: Array<[string, string]> = [['fontScale', String(Math.round(op.fit.fontScale * 1000))]];
+    const attrs: Array<[string, string]> = [
+      ['fontScale', String(Math.round(op.fit.fontScale * 1000))],
+    ];
     const lnSpc = Math.round((op.fit.lnSpcReduction ?? 0) * 1000);
     if (lnSpc > 0) attrs.push(['lnSpcReduction', String(lnSpc)]);
     const fit = created ? el(bodyPr, 'normAutofit', attrs) : aEl(ns, bodyPr, 'normAutofit', attrs);

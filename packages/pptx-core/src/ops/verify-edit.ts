@@ -14,7 +14,7 @@ import type {
   Script,
   Shape,
 } from '../model/types.js';
-import type { XmlElement } from '../xml/tree.js';
+import type { XmlElement, XmlNode } from '../xml/tree.js';
 import { partKey } from '../opc/names.js';
 import { elementAtPath } from '../model/font-origin.js';
 import { paragraphRuns } from '../model/part-text.js';
@@ -725,13 +725,13 @@ function compareRewrittenParagraph(
         where: p.id,
         detail: `${k} ${show(xa[k].value)} → ${show(xb[k].value)}`,
       });
-  const fields = (d: Deck, x: Paragraph) =>
+  const fields = (x: Paragraph) =>
     x.runs.filter((r) => r.kind === 'field').map((r) => `${r.fieldType ?? ''}:${r.text}`);
-  if (!same(fields(a, p), fields(b, q)))
+  if (!same(fields(p), fields(q)))
     diffs.push({
       kind: 'runs',
       where: p.id,
-      detail: `fields ${JSON.stringify(fields(a, p))} → ${JSON.stringify(fields(b, q))}`,
+      detail: `fields ${JSON.stringify(fields(p))} → ${JSON.stringify(fields(q))}`,
     });
   const links = (d: Deck, x: Paragraph) =>
     x.runs
@@ -848,6 +848,7 @@ function compareTextParagraph(
   q: Paragraph,
   want: string,
   norm: (v: unknown) => unknown,
+  fitMayChange = false,
 ): void {
   const text = q.runs.map((r) => r.text).join('');
   if (text !== want)
@@ -876,10 +877,10 @@ function compareTextParagraph(
       detail: `line breaks and fields [${fixed(p).join(', ')}] → [${fixed(q).join(', ')}]`,
     });
   const allowed = new Set(
-    p.runs.filter((r) => r.kind === 'text').map((r) => formatKey(a, r.id, norm)),
+    p.runs.filter((r) => r.kind === 'text').map((r) => formatKey(a, r.id, norm, fitMayChange)),
   );
   for (const r of q.runs)
-    if (r.kind === 'text' && !allowed.has(formatKey(b, r.id, norm)))
+    if (r.kind === 'text' && !allowed.has(formatKey(b, r.id, norm, fitMayChange)))
       diffs.push({
         kind: 'runs',
         where: r.id,
@@ -1050,7 +1051,7 @@ export function compareSlidePair(
       }
       const wantText = opts.expectedText?.get(p.id);
       if (wantText !== undefined) {
-        compareTextParagraph(diffs, a, b, p, q, wantText, norm);
+        compareTextParagraph(diffs, a, b, p, q, wantText, norm, fitMayChange);
         return;
       }
       const sig = (x: Paragraph) =>
@@ -1131,7 +1132,7 @@ export function verifyEdit(
     // problems the original already had are not caused by the edit
     // with parts allowed to go, fewer parts and relationships are checked part by part below
     const counted = (x: { code: string; detail: string }): boolean =>
-      !!expectations.partMayGo &&
+      (!!expectations.partMayGo || (expectations.expectedNotes?.size ?? 0) > 0) &&
       x.code === 'COUNT_CHANGED' &&
       /^(partCount|relationshipCount) /.test(x.detail);
     for (const p of integrity.problems.filter(
@@ -1145,8 +1146,13 @@ export function verifyEdit(
   }
   const changedParts = compareParts(pa, pb);
   const textParts = partTextByPart(expectations.expectedPartText);
+  const b = loadDeck(pb);
+  const notesPart = expectations.expectedNotes?.size
+    ? notesChanges(diffs, a, b, expectations.expectedNotes)
+    : () => false;
   for (const part of changedParts)
     if (!pb.hasPart(part) && pa.hasPart(part) && expectations.partMayGo?.(part)) continue;
+    else if (notesPart(part)) continue;
     else if (pa.hasPart(part) && pb.hasPart(part) && textParts.has(part.toLowerCase()))
       comparePartText(diffs, pa, pb, part, textParts.get(part.toLowerCase())!);
     else if (!pa.hasPart(part) || !pb.hasPart(part))
@@ -1158,7 +1164,6 @@ export function verifyEdit(
     else if (!expectations.allowedParts(part))
       diffs.push({ kind: 'part', where: part, detail: 'part changed but is not allowed to' });
 
-  const b = loadDeck(pb);
   const wantSize = expectations.expectedSlideSize ?? a.slideSize;
   if (b.slideSize.cx !== wantSize.cx || b.slideSize.cy !== wantSize.cy)
     diffs.push({
@@ -1206,12 +1211,24 @@ export function verifyEdit(
         ...(e.expectedMerges ? { expectedMerges: e.expectedMerges } : {}),
         ...(e.expectedPlaceholders ? { expectedPlaceholders: e.expectedPlaceholders } : {}),
         ...(e.expectedTableHeaders ? { expectedTableHeaders: e.expectedTableHeaders } : {}),
+        ...(e.expectedParagraphTexts ? { expectedParagraphTexts: e.expectedParagraphTexts } : {}),
+        ...(e.expectedDecorative ? { expectedDecorative: e.expectedDecorative } : {}),
+        ...(e.expectedFit ? { expectedFit: e.expectedFit } : {}),
         compareBindings: true,
         ...(e.footerTypes ? { footerTypes: e.footerTypes } : {}),
         themeColoursChanged: e.themeColoursChanged ?? false,
       },
       counts,
     );
+  for (const [slide, want] of e.expectedNotes ?? []) {
+    const got = b.notesParagraphs(slide).map((p) => p.text);
+    if (got.join('\n') !== want || (got.length === 0 && want !== ''))
+      diffs.push({
+        kind: 'notes',
+        where: `slide ${slide}`,
+        detail: `notes ${JSON.stringify(got.join('\n'))} (expected ${JSON.stringify(want)})`,
+      });
+  }
   for (const id of deleted ?? []) {
     let still = false;
     try {
@@ -1225,6 +1242,216 @@ export function verifyEdit(
   }
   return done(changedParts);
 }
+
+/** Relationships of a part as comparable strings, leaving out the given types. */
+function relKeys(pkg: PptxPackage, part: string, skip: string): string[] {
+  return pkg
+    .relationships(part)
+    .filter((r) => r.type !== skip)
+    .map((r) => `${r.id}|${r.type}|${r.targetMode ?? ''}|${pkg.resolve(part, r) ?? r.target}`)
+    .sort();
+}
+
+/** The notes master a package links its presentation to, or null. */
+function notesMasterOf(pkg: PptxPackage): string | null {
+  const rel = pkg.relationships(pkg.mainPart).find((r) => r.type === REL_TYPE.notesMaster);
+  const t = rel ? pkg.resolve(pkg.mainPart, rel) : null;
+  return t !== null && pkg.hasPart(t) ? t : null;
+}
+
+/** Normalised run or paragraph properties of notes text (language and edit flags left out). */
+function notesProps(el: XmlElement | undefined): string {
+  if (!el) return '';
+  return serializeElement({
+    ...el,
+    attrs: el.attrs.filter(([k]) => !['lang', 'err', 'dirty'].includes(k)),
+  });
+}
+
+/**
+ * A notes page serialised without its notes text (the paragraphs of its body placeholder), and
+ * with the body placeholder (or its text body) left out when `drop` says so.
+ */
+function notesSkeleton(doc: { root: XmlElement }, drop: 'none' | 'body' | 'txBody'): string {
+  const v = nsView(doc as Parameters<typeof nsView>[0]);
+  const bodies = new Set(notesBodies(v, doc.root));
+  const copy = (e: XmlElement): XmlElement | null => {
+    if (bodies.has(e) && drop === 'body') return null;
+    const children = e.children
+      .map((c) => {
+        if (c.type !== 'element') return c;
+        if (bodies.has(e) && v.is(c, NS.P, 'txBody')) {
+          if (drop === 'txBody') return null;
+          return {
+            ...c,
+            children: c.children.filter((x) => !(x.type === 'element' && v.is(x, NS.A, 'p'))),
+          };
+        }
+        return copy(c);
+      })
+      .filter((c): c is XmlNode => c !== null);
+    return { ...e, children };
+  };
+  return serializeElement(copy(doc.root) ?? doc.root);
+}
+
+/**
+ * Checks the parts an `expectedNotes` edit changed (returns true for a part it handled): notes
+ * pages of those slides (text only, or newly created and linked), the slides' relationships
+ * (only the notes link may change), and a notes master, its theme and the presentation's link
+ * to it when the original had no notes master. Also checks the formatting of replaced notes.
+ */
+function notesChanges(
+  diffs: EditDifference[],
+  a: Deck,
+  b: Deck,
+  expected: ReadonlyMap<number, string>,
+): (part: string) => boolean {
+  const pa = a.pkg;
+  const pb = b.pkg;
+  const key = (p: string) => p.toLowerCase();
+  const masterA = notesMasterOf(pa);
+  const masterB = notesMasterOf(pb);
+  const newMaster = !masterA && masterB ? masterB : null;
+  const newThemes = new Set<string>();
+  if (newMaster)
+    for (const r of pb.relationships(newMaster)) {
+      const t = pb.resolve(newMaster, r);
+      if (r.type === REL_TYPE.theme && t && !pa.hasPart(t)) newThemes.add(key(t));
+    }
+  const handlers = new Map<string, () => void>();
+  const ok = () => {};
+  for (const slide of expected.keys()) {
+    const s = a.slides[slide - 1];
+    if (!s) continue;
+    const na = notesPartOf(a, slide);
+    const nb = notesPartOf(b, slide);
+    handlers.set(key(relsPartFor(s.partName)), () => {
+      const linked = pb
+        .relationships(s.partName)
+        .filter((r) => r.type === REL_TYPE.notesSlide)
+        .map((r) => pb.resolve(s.partName, r));
+      if (
+        !same(
+          relKeys(pa, s.partName, REL_TYPE.notesSlide),
+          relKeys(pb, s.partName, REL_TYPE.notesSlide),
+        ) ||
+        linked.length > 1 ||
+        (nb !== null && linked[0] !== nb)
+      )
+        diffs.push({
+          kind: 'notes',
+          where: s.partName,
+          detail: 'slide relationships changed besides its notes page',
+        });
+    });
+    if (!nb) continue;
+    if (na && key(na) === key(nb)) {
+      handlers.set(key(nb), () => {
+        const da = pa.getXml(na);
+        const db = pb.getXml(nb);
+        const va = nsView(da);
+        const bodiesA = notesBodies(va, da.root);
+        const drop =
+          bodiesA.length === 0
+            ? 'body'
+            : bodiesA.some((x) => !va.child(x, NS.P, 'txBody'))
+              ? 'txBody'
+              : 'none';
+        if (notesSkeleton(da, drop) !== notesSkeleton(db, drop)) {
+          diffs.push({
+            kind: 'notes',
+            where: nb,
+            detail: 'notes page changed besides its notes text',
+          });
+          return;
+        }
+        const vb = nsView(db);
+        const paras = (v: NsView, root: XmlElement) =>
+          notesBodies(v, root).flatMap((sp) => {
+            const tx = v.child(sp, NS.P, 'txBody');
+            return tx ? v.children(tx, NS.A, 'p') : [];
+          });
+        const pA = paras(va, da.root);
+        const runsA = pA.flatMap((p) => va.children(p, NS.A, 'r'));
+        if (runsA.length === 0) return;
+        const okRuns = new Set(runsA.map((r) => notesProps(va.child(r, NS.A, 'rPr'))));
+        const okParas = new Set(pA.map((p) => notesProps(va.child(p, NS.A, 'pPr'))));
+        for (const p of paras(vb, db.root)) {
+          if (!okParas.has(notesProps(vb.child(p, NS.A, 'pPr'))))
+            diffs.push({
+              kind: 'notes',
+              where: nb,
+              detail: 'paragraph properties of the notes are not ones the notes had',
+            });
+          for (const r of vb.children(p, NS.A, 'r'))
+            if (!okRuns.has(notesProps(vb.child(r, NS.A, 'rPr'))))
+              diffs.push({
+                kind: 'notes',
+                where: nb,
+                detail: 'formatting of a notes run is not one the notes had',
+              });
+        }
+      });
+    } else if (!pa.hasPart(nb)) {
+      handlers.set(key(relsPartFor(nb)), ok);
+      handlers.set(key(nb), () => {
+        const rels = pb.relationships(nb);
+        const to = (type: string) =>
+          rels.filter((r) => r.type === type).map((r) => pb.resolve(nb, r));
+        if (
+          pb.contentType(nb) !== NOTES_SLIDE_CONTENT_TYPE ||
+          !same(to(REL_TYPE.slide), [s.partName]) ||
+          !same(to(REL_TYPE.notesMaster), [masterB])
+        )
+          diffs.push({
+            kind: 'notes',
+            where: nb,
+            detail: 'new notes page is not linked to its slide and the notes master',
+          });
+      });
+    }
+  }
+  if (newMaster) {
+    handlers.set(key(newMaster), ok);
+    handlers.set(key(relsPartFor(newMaster)), ok);
+    for (const t of newThemes) handlers.set(t, ok);
+    const main = pa.mainPart;
+    handlers.set(key(main), () => {
+      const db = pb.getXml(main);
+      const vb = nsView(db);
+      const root = {
+        ...db.root,
+        children: db.root.children.filter(
+          (c) => !(c.type === 'element' && vb.is(c, NS.P, 'notesMasterIdLst')),
+        ),
+      };
+      if (serializeElement(pa.getXml(main).root) !== serializeElement(root))
+        diffs.push({
+          kind: 'notes',
+          where: main,
+          detail: 'presentation changed besides its notes master list',
+        });
+    });
+    handlers.set(key(relsPartFor(main)), () => {
+      if (!same(relKeys(pa, main, REL_TYPE.notesMaster), relKeys(pb, main, REL_TYPE.notesMaster)))
+        diffs.push({
+          kind: 'notes',
+          where: main,
+          detail: 'presentation relationships changed besides its notes master',
+        });
+    });
+  }
+  return (part) => {
+    const h = handlers.get(key(part));
+    if (!h) return false;
+    h();
+    return true;
+  };
+}
+
+const NOTES_SLIDE_CONTENT_TYPE =
+  'application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml';
 
 /** `expectedPartText` grouped by part (lower-cased name) → path key → text. */
 function partTextByPart(

@@ -107,10 +107,18 @@ function replaceNotes(deck: Deck, op: SetNotes, part: string): Applied {
   const rec = new Rec();
   let sp = bodies[0];
   const before = sp ? cloneElement(sp) : undefined;
-  const p = (local: string, at: XmlElement, attrs: Array<[string, string]> = [], kids: XmlNode[] = []) =>
-    named(qname(v, at, NS.P, local, 'p'), attrs, kids);
-  const a = (local: string, at: XmlElement, attrs: Array<[string, string]> = [], kids: XmlNode[] = []) =>
-    named(qname(v, at, NS.A, local, 'a'), attrs, kids);
+  const p = (
+    local: string,
+    at: XmlElement,
+    attrs: Array<[string, string]> = [],
+    kids: XmlNode[] = [],
+  ) => named(qname(v, at, NS.P, local, 'p'), attrs, kids);
+  const a = (
+    local: string,
+    at: XmlElement,
+    attrs: Array<[string, string]> = [],
+    kids: XmlNode[] = [],
+  ) => named(qname(v, at, NS.A, local, 'a'), attrs, kids);
   if (!sp) {
     const cSld = v.child(doc.root, NS.P, 'cSld');
     const tree = cSld && v.child(cSld, NS.P, 'spTree');
@@ -123,18 +131,38 @@ function replaceNotes(deck: Deck, op: SetNotes, part: string): Applied {
     };
     scan(tree);
     const body = a('bodyPr', tree);
-    sp = p('sp', tree, [], [
-      p('nvSpPr', tree, [], [
-        p('cNvPr', tree, [
-          ['id', String(max + 1)],
-          ['name', 'Notes Placeholder'],
-        ]),
-        p('cNvSpPr', tree, [], [a('spLocks', tree, [['noGrp', '1']])]),
-        p('nvPr', tree, [], [p('ph', tree, [['type', 'body'], ['idx', '1']])]),
-      ]),
-      p('spPr', tree),
-      p('txBody', tree, [], [body, a('lstStyle', tree)]),
-    ]);
+    sp = p(
+      'sp',
+      tree,
+      [],
+      [
+        p(
+          'nvSpPr',
+          tree,
+          [],
+          [
+            p('cNvPr', tree, [
+              ['id', String(max + 1)],
+              ['name', 'Notes Placeholder'],
+            ]),
+            p('cNvSpPr', tree, [], [a('spLocks', tree, [['noGrp', '1']])]),
+            p(
+              'nvPr',
+              tree,
+              [],
+              [
+                p('ph', tree, [
+                  ['type', 'body'],
+                  ['idx', '1'],
+                ]),
+              ],
+            ),
+          ],
+        ),
+        p('spPr', tree),
+        p('txBody', tree, [], [body, a('lstStyle', tree)]),
+      ],
+    );
     rec.insert(tree, sp);
     // the new shape is not in the namespace view yet: build its paragraphs from scratch
     const txBody = sp.children[2] as XmlElement;
@@ -153,9 +181,7 @@ function replaceNotes(deck: Deck, op: SetNotes, part: string): Applied {
       const first = txBody.children.findIndex(isP);
       const kept = txBody.children.filter((c) => !isP(c));
       const at =
-        first >= 0
-          ? txBody.children.slice(0, first).filter((c) => !isP(c)).length
-          : kept.length;
+        first >= 0 ? txBody.children.slice(0, first).filter((c) => !isP(c)).length : kept.length;
       rec.setChildren(txBody, [...kept.slice(0, at), ...fresh, ...kept.slice(at)]);
     }
   }
@@ -275,9 +301,15 @@ function createNotes(deck: Deck, op: SetNotes, slidePart: string): Applied[] {
     const presDoc = xmlOf(deck, main);
     const v = nsView(presDoc);
     const root = presDoc.root;
-    const lst = named(qname(v, root, NS.P, 'notesMasterIdLst', 'p'), [], [
-      named(qname(v, root, NS.P, 'notesMasterId', 'p'), [[qname(v, root, NS.R, 'id', 'r'), relId]]),
-    ]);
+    const lst = named(
+      qname(v, root, NS.P, 'notesMasterIdLst', 'p'),
+      [],
+      [
+        named(qname(v, root, NS.P, 'notesMasterId', 'p'), [
+          [qname(v, root, NS.R, 'id', 'r'), relId],
+        ]),
+      ],
+    );
     const rec = new Rec();
     const after = v.child(root, NS.P, 'sldMasterIdLst');
     rec.insert(root, lst, after ? root.children.indexOf(after) + 1 : 0);
@@ -298,7 +330,12 @@ function createNotes(deck: Deck, op: SetNotes, slidePart: string): Applied[] {
   const doc = addXmlPart(deck, notes, notesSlideXml(op.text, op.lang), NOTES_SLIDE_CT);
   addRelationship(pkg, notes, REL_TYPE.notesMaster, relativeTarget(notes, master));
   addRelationship(pkg, notes, REL_TYPE.slide, relativeTarget(notes, slidePart));
-  const slideRel = addRelationship(pkg, slidePart, REL_TYPE.notesSlide, relativeTarget(slidePart, notes));
+  const slideRel = addRelationship(
+    pkg,
+    slidePart,
+    REL_TYPE.notesSlide,
+    relativeTarget(slidePart, notes),
+  );
   const anchors = [doc.root];
   if (createdMasters.has(masterRoot)) anchors.push(masterRoot);
   const undo: UndoStep = {
@@ -330,8 +367,7 @@ function createNotes(deck: Deck, op: SetNotes, slidePart: string): Applied[] {
 
 export function applyNotes(deck: Deck, op: SetNotes): Applied[] {
   const slide = deck.slides[op.slide - 1];
-  if (!slide)
-    return fail(ErrorCode.OP_INVALID, `No slide ${op.slide}`, { slide: op.slide });
+  if (!slide) return fail(ErrorCode.OP_INVALID, `No slide ${op.slide}`, { slide: op.slide });
   const part = notesPartOf(deck, op.slide);
   if (part) return [replaceNotes(deck, op, part)];
   if (deck.pkg.relationships(slide.partName).some((r) => r.type === REL_TYPE.notesSlide))

@@ -163,13 +163,7 @@ const percent =
 
 const textFit: Check = (v, path, errs) => {
   if (!isObj(v)) errs.push({ path, message: 'must be an object or null' });
-  else
-    fields(
-      v,
-      { fontScale: percent(1, 100), lnSpcReduction: opt(percent(0, 50)) },
-      path,
-      errs,
-    );
+  else fields(v, { fontScale: percent(1, 100), lnSpcReduction: opt(percent(0, 50)) }, path, errs);
 };
 
 const nullable =
