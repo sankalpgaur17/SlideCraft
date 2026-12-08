@@ -188,7 +188,7 @@ export function readTable(s: Shape): TableData | { reason: TableKeptReason; deta
       c.row < t.rows &&
       c.col < t.cols
     )
-      grid[c.row]![c.col] = cellText(c.paragraphs);
+      grid[c.row]!.splice(c.col, 1, cellText(c.paragraphs));
   const parsed: ParsedNumber[] = [];
   const values: number[][] = [];
   for (let r = 1; r < t.rows; r++) {
