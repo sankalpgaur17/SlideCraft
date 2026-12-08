@@ -4,6 +4,7 @@ import type { AiRequest, AiResponse } from '@slidecraft/tools/ai';
 import { describe, expect, it } from 'vitest';
 import type { Env } from '../src/config.js';
 import { createHandler, type HandlerDeps } from '../src/handler.js';
+import { allowedOrigins } from '../src/origins.js';
 import worker from '../src/index.js';
 
 const SITE = 'https://slidedeck.in';
@@ -136,22 +137,20 @@ describe('modes', () => {
 });
 
 describe('origins and CORS', () => {
-  it('allows the site, www and workers.dev previews; refuses others with 403', async () => {
+  it('allows only the site and www by default (no wildcard); refuses others with 403', async () => {
     const { handle } = setup({}, Array(4).fill(answer) as AiResponse[]);
-    for (const origin of [
-      'https://slidedeck.in',
-      'https://www.slidedeck.in',
-      'https://pr-12-slidedeck.slidedeck.workers.dev',
-      'https://SLIDEDECK.slidedeck.workers.dev',
-    ]) {
+    for (const origin of ['https://slidedeck.in', 'https://WWW.slidedeck.in']) {
       const res = await handle(post(aiReq(), { origin, ...devHeaders }), DEV);
       expect(res.status, origin).toBe(200);
       expect(res.headers.get('access-control-allow-origin')).toBe(origin);
+      expect(res.headers.get('access-control-expose-headers')).toBe('retry-after');
       expect(res.headers.get('vary')).toBe('Origin');
     }
     for (const origin of [
       'https://evil.test',
       'http://slidedeck.in',
+      'https://slidedeck.slidedeck.workers.dev',
+      'https://pr-12-slidedeck.slidedeck.workers.dev',
       'https://a.b.slidedeck.workers.dev',
       'https://slidedeck.in.evil.test',
       'https://x.slidedeck.workers.dev.evil.test',
@@ -163,12 +162,29 @@ describe('origins and CORS', () => {
     }
   });
 
-  it('ALLOWED_ORIGINS replaces the default list', async () => {
-    const { handle } = setup();
-    const env = { ...DEV, ALLOWED_ORIGINS: ' https://staging.test/ , ' };
-    expect((await handle(post(aiReq(), devHeaders), env)).status).toBe(403);
+  it('ALLOWED_ORIGINS adds exact origins; wildcards and paths are ignored', async () => {
+    const { handle } = setup({}, Array(3).fill(answer) as AiResponse[]);
+    const env = {
+      ...DEV,
+      ALLOWED_ORIGINS:
+        ' https://staging.test/ , https://*.workers.dev, https://x.test/path, http://localhost:3000,',
+    };
+    expect((await handle(post(aiReq(), devHeaders), env)).status).toBe(200);
     const res = await handle(post(aiReq(), { ...devHeaders, origin: 'https://staging.test' }), env);
     expect(res.status).toBe(200);
+    expect(
+      (await handle(post(aiReq(), { ...devHeaders, origin: 'http://localhost:3000' }), env)).status,
+    ).toBe(200);
+    for (const origin of ['https://a.workers.dev', 'https://x.test'])
+      expect((await handle(post(aiReq(), { ...devHeaders, origin }), env)).status, origin).toBe(
+        403,
+      );
+    expect(allowedOrigins(env.ALLOWED_ORIGINS)).toEqual([
+      'https://slidedeck.in',
+      'https://www.slidedeck.in',
+      'https://staging.test',
+      'http://localhost:3000',
+    ]);
   });
 
   it('answers preflights for allowed origins (both routes), refuses others', async () => {
@@ -338,14 +354,68 @@ describe('worker entry', () => {
     const res = await worker.fetch(post(aiReq()), {});
     expect(res.status).toBe(402);
     const health = await worker.fetch(new Request(URL_HEALTH), {});
-    expect(await body(health)).toEqual({
+    expect(await body(health)).toEqual({ ok: true, mode: 'closed', ready: false });
+  });
+});
+
+describe('health', () => {
+  const health = (handle: ReturnType<typeof setup>['handle'], env: Env, h = {}) =>
+    handle(new Request(URL_HEALTH, { headers: { origin: SITE, ...h } }), env).then(body);
+
+  it('says whether this caller may use AI; details only with the dev token', async () => {
+    const { handle } = setup();
+    expect(await health(handle, {})).toEqual({ ok: true, mode: 'closed', ready: false });
+    expect(await health(handle, DEV)).toEqual({ ok: true, mode: 'dev', ready: false });
+    expect(await health(handle, DEV, { 'x-dev-token': 'wrong' })).toEqual({
       ok: true,
-      mode: 'closed',
-      allowMayLog: false,
-      providers: [
-        { name: 'openrouter-free', configured: false, privacy: 'may_log' },
-        { name: 'openrouter', configured: false, privacy: 'no_retention' },
-      ],
+      mode: 'dev',
+      ready: false,
     });
+    const full = await health(
+      handle,
+      { ...DEV, ALLOWED_ORIGINS: 'https://staging.test' },
+      devHeaders,
+    );
+    expect(full).toMatchObject({
+      ok: true,
+      mode: 'dev',
+      ready: true,
+      allowMayLog: false,
+      origins: ['https://slidedeck.in', 'https://www.slidedeck.in', 'https://staging.test'],
+    });
+    expect(full.providers).toBeInstanceOf(Array);
+    // closed: never ready, even with the token
+    expect(
+      await health(handle, { AI_MODE: 'closed', DEV_TOKEN: 'secret-token' }, devHeaders),
+    ).toMatchObject({ mode: 'closed', ready: false });
+  });
+
+  it('pass: ready only when the entitlements say so', async () => {
+    const PASS: Env = { AI_MODE: 'pass' };
+    expect(await health(setup().handle, PASS)).toEqual({ ok: true, mode: 'pass', ready: false });
+    const yes = setup({
+      entitlements: {
+        check: () => Promise.resolve({ allowed: true }),
+        ready: () => Promise.resolve(true),
+      },
+    });
+    expect(await health(yes.handle, PASS)).toEqual({ ok: true, mode: 'pass', ready: true });
+    const noReady = setup({ entitlements: { check: () => Promise.resolve({ allowed: true }) } });
+    expect((await health(noReady.handle, PASS)).ready).toBe(false);
+  });
+
+  it('dev token guesses are rate limited, on health and on completions', async () => {
+    const { handle } = setup();
+    const env = { ...DEV, RATE_LIMIT_PER_MINUTE: '2' };
+    const ip = { 'cf-connecting-ip': '9.9.9.9', 'x-dev-token': 'guess' };
+    expect((await handle(new Request(URL_HEALTH, { headers: ip }), env)).status).toBe(200);
+    expect((await handle(post(aiReq(), ip), env)).status).toBe(401);
+    expect((await handle(new Request(URL_HEALTH, { headers: ip }), env)).status).toBe(429);
+    expect((await handle(post(aiReq(), ip), env)).status).toBe(429);
+    // without a token, health is not counted
+    expect(
+      (await handle(new Request(URL_HEALTH, { headers: { 'cf-connecting-ip': '9.9.9.9' } }), env))
+        .status,
+    ).toBe(200);
   });
 });

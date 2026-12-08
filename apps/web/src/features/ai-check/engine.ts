@@ -10,17 +10,18 @@ export interface AiCheckOutcome {
   code: GatewayErrorCode | null;
 }
 
-/** Gateway answers that will not change within one run: later calls fail at once. */
-const STICKY: ReadonlySet<GatewayErrorCode> = new Set([
-  'AI_NOT_SWITCHED_ON',
-  'AI_BUSY',
-  'AI_NETWORK',
-]);
+/**
+ * Gateway answers that will not change within one run: later calls fail at once. A busy answer
+ * (429) is not sticky: the tools wait for its retry-after once per batch (at most 10 s for the
+ * AI check) and ask again.
+ */
+const STICKY: ReadonlySet<GatewayErrorCode> = new Set(['AI_NOT_SWITCHED_ON', 'AI_NETWORK']);
 
 /**
  * The gateway provider for the AI check: every request is marked sensitive (only no-log
- * providers), and once the gateway is closed (402), busy (429) or unreachable, the remaining
- * calls of the run fail at once instead of asking again.
+ * providers); nothing is sent unless `/v1/health` says the gateway is ready for this browser;
+ * once the gateway is closed (402) or unreachable, the remaining calls of the run fail at once
+ * instead of asking again.
  */
 export class AiCheckProvider implements AiProvider {
   private readonly inner: GatewayProvider;

@@ -7,6 +7,9 @@ name: Deploy AI gateway
 #   OPENROUTER_API_KEY  the vendor key
 #   DEV_TOKEN           your private test token (sent as the X-Dev-Token header)
 # `mode` closed = AI refuses everyone (safe default); dev = works only with the dev token.
+# Optional repository variable (Settings -> Secrets and variables -> Actions -> Variables):
+#   AI_GATEWAY_STAGING_ORIGIN  one exact origin (for example https://staging.example.com) that
+#                              the staging gateway accepts besides slidedeck.in; no wildcards
 # Guide: docs/ai-gateway.md.
 
 on:
@@ -58,8 +61,16 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ENVIRONMENT: ${{ inputs.environment }}
           MODE: ${{ inputs.mode }}
+          STAGING_ORIGIN: ${{ vars.AI_GATEWAY_STAGING_ORIGIN }}
         run: |
-          npx --yes "wrangler@$WRANGLER_VERSION" deploy --env "$ENVIRONMENT" --var "AI_MODE:$MODE" | tee wrangler.log
+          EXTRA=()
+          if [ "$ENVIRONMENT" = staging ] && [ -n "$STAGING_ORIGIN" ]; then
+            if ! printf '%s' "$STAGING_ORIGIN" | grep -Eq '^https://[a-z0-9.-]+(:[0-9]{1,5})?$'; then
+              echo "::error::AI_GATEWAY_STAGING_ORIGIN must be one exact https origin, without wildcards or paths"; exit 1
+            fi
+            EXTRA=(--var "ALLOWED_ORIGINS:$STAGING_ORIGIN")
+          fi
+          npx --yes "wrangler@$WRANGLER_VERSION" deploy --env "$ENVIRONMENT" --var "AI_MODE:$MODE" "${EXTRA[@]}" | tee wrangler.log
           URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' wrangler.log | head -1)
           echo "### Gateway ($ENVIRONMENT, $MODE): ${URL:-see log}" >> "$GITHUB_STEP_SUMMARY"
       - name: Set Worker secrets
@@ -77,6 +88,7 @@ jobs:
           if [ "$(jq 'length' "$RUNNER_TEMP/secrets.json")" -eq 0 ]; then
             echo "::notice title=No secrets pushed::OPENROUTER_API_KEY / DEV_TOKEN are not set in the repository secrets"; exit 0
           fi
+          NAMES=$(jq -r 'keys | join(", ")' "$RUNNER_TEMP/secrets.json")
           npx --yes "wrangler@$WRANGLER_VERSION" secret bulk "$RUNNER_TEMP/secrets.json" --env "$ENVIRONMENT" > /dev/null
           rm -f "$RUNNER_TEMP/secrets.json"
-          echo "Secrets updated: $(echo "$OPENROUTER_API_KEY$DEV_TOKEN" | wc -c | tr -d ' ') characters pushed (values hidden)"
+          echo "Secrets updated: $NAMES (values hidden)"

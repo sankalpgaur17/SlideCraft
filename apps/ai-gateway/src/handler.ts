@@ -1,7 +1,6 @@
 import { AllProvidersFailed, type FetchLike, ProviderError } from '@slidecraft/ai-providers';
 import type { AiProvider } from '@slidecraft/tools/ai';
 import {
-  DEFAULT_ALLOWED_ORIGINS,
   DEFAULT_MAX_BODY_BYTES,
   DEFAULT_RATE_LIMIT_PER_MINUTE,
   type Env,
@@ -9,7 +8,7 @@ import {
   modeOf,
 } from './config.js';
 import { denyAll, type Entitlements } from './entitlements.js';
-import { originMatcher } from './origins.js';
+import { allowedOrigins, originMatcher } from './origins.js';
 import { allowMayLog, buildChain, chainSignature, configured } from './providers.js';
 import { TokenBucketLimiter } from './rate-limit.js';
 import { parseAiRequest } from './validate-request.js';
@@ -72,9 +71,11 @@ function sameSecret(a: string, b: string): boolean {
 
 /**
  * The gateway: `POST /v1/complete` (an `AiRequest` in, the `AiResponse` plus `provider` out)
- * and `GET /v1/health`. Checks, in order: route, origin, mode (closed → 402), dev token,
- * per-IP rate limit, body size, request shape, entitlement (pass mode), then the provider
- * chain. Never logs or stores request content.
+ * and `GET /v1/health` (`{ ok, mode, ready }`: whether this caller may use AI, so the browser
+ * never sends deck text to a gateway that would refuse it; with the right dev token also the
+ * providers and origins). Checks on a completion, in order: route, origin, mode (closed → 402),
+ * per-IP rate limit, dev token, body size, request shape, entitlement (pass mode), then the
+ * provider chain. Never logs or stores request content.
  */
 export function createHandler(deps: HandlerDeps = {}): Handler {
   const now = deps.now ?? (() => Date.now());
@@ -108,10 +109,15 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
 
   return async (request, env) => {
     const origin = request.headers.get('origin');
-    const allowed = originMatcher(env.ALLOWED_ORIGINS?.trim() || DEFAULT_ALLOWED_ORIGINS);
+    const allowed = originMatcher(env.ALLOWED_ORIGINS);
     const originOk = origin !== null && allowed(origin);
     const cors: Record<string, string> = originOk
-      ? { 'access-control-allow-origin': origin, vary: 'Origin' }
+      ? {
+          'access-control-allow-origin': origin,
+          // the browser waits as asked on 429 / 503
+          'access-control-expose-headers': 'retry-after',
+          vary: 'Origin',
+        }
       : { vary: 'Origin' };
     const json = (status: number, body: unknown, extra: Record<string, string> = {}) =>
       new Response(JSON.stringify(body), {
@@ -138,16 +144,46 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
       });
 
     const mode = modeOf(env);
+    // on Cloudflare every request has it; local `wrangler dev` callers share one bucket
+    const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+    const limited = (): Response | null => {
+      const take = limiterFor(env).take(ip);
+      return take.ok
+        ? null
+        : json(
+            429,
+            { error: 'RATE_LIMITED' },
+            { 'retry-after': String(Math.ceil(take.retryAfterMs / 1000)) },
+          );
+    };
+    const token = env.DEV_TOKEN?.trim();
+    const given = request.headers.get('x-dev-token');
+    const tokenOk = !!token && given !== null && sameSecret(given, token);
+
     if (route === '/v1/health') {
       if (request.method !== 'GET')
         return json(405, { error: 'METHOD_NOT_ALLOWED' }, { allow: 'GET, OPTIONS' });
+      // a dev token guess counts against the rate limit, like a completion
+      if (given !== null) {
+        const busy = limited();
+        if (busy) return busy;
+      }
+      const ready =
+        mode === 'dev'
+          ? tokenOk
+          : mode === 'pass'
+            ? originOk && ((await entitlements.ready?.(request)) ?? false)
+            : false;
+      if (!tokenOk) return json(200, { ok: true, mode, ready });
       const states = new Map(
         (mode === 'closed' ? [] : (chainFor(env).status?.() ?? [])).map((s) => [s.name, s.state]),
       );
       return json(200, {
         ok: true,
         mode,
+        ready,
         allowMayLog: allowMayLog(env),
+        origins: allowedOrigins(env.ALLOWED_ORIGINS),
         providers: configured(env).map((p) => ({
           ...p,
           ...(states.has(p.name) ? { state: states.get(p.name) } : {}),
@@ -158,20 +194,11 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     if (request.method !== 'POST')
       return json(405, { error: 'METHOD_NOT_ALLOWED' }, { allow: 'POST, OPTIONS' });
     if (mode === 'closed') return json(402, { error: 'AI_NOT_SWITCHED_ON' });
-    if (mode === 'dev') {
-      const token = env.DEV_TOKEN?.trim();
-      const given = request.headers.get('x-dev-token') ?? '';
-      if (!token || !sameSecret(given, token)) return json(401, { error: 'DEV_TOKEN_REQUIRED' });
-    } else if (!originOk) return json(403, { error: 'ORIGIN_NOT_ALLOWED' });
-
-    const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
-    const take = limiterFor(env).take(ip);
-    if (!take.ok)
-      return json(
-        429,
-        { error: 'RATE_LIMITED' },
-        { 'retry-after': String(Math.ceil(take.retryAfterMs / 1000)) },
-      );
+    if (mode === 'pass' && !originOk) return json(403, { error: 'ORIGIN_NOT_ALLOWED' });
+    // before the dev token check, so token guesses are rate limited too
+    const busy = limited();
+    if (busy) return busy;
+    if (mode === 'dev' && !tokenOk) return json(401, { error: 'DEV_TOKEN_REQUIRED' });
 
     const max = intVar(env.MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES);
     const text = await readCapped(request, max);

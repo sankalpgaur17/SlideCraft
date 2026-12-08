@@ -1,25 +1,25 @@
+import { DEFAULT_ALLOWED_ORIGINS } from './config.js';
+
+const clean = (s: string): string => s.trim().replace(/\/+$/, '').toLowerCase();
+
+/** An exact `https://host[:port]` (or `http://localhost[:port]` for local tests) origin. */
+const ORIGIN_RE = /^(?:https:\/\/[a-z0-9.-]+|http:\/\/(?:localhost|127\.0\.0\.1))(?::\d{1,5})?$/;
+
 /**
- * Origin allow-list. Entries are exact origins; `*` stands for one or more letters, digits or
- * hyphens inside a single host label (`https://*.slidedeck.workers.dev` matches
- * `https://pr-12-slidedeck.slidedeck.workers.dev`, never `https://a.b.slidedeck.workers.dev`
- * or `https://evil.com/.slidedeck.workers.dev`).
+ * The effective allow-list: the production site (`DEFAULT_ALLOWED_ORIGINS`) plus the exact
+ * origins in `ALLOWED_ORIGINS` (comma separated). Entries with a wildcard, a path or anything
+ * else that is not one exact origin are ignored, so a typo can never open the gateway to a
+ * whole domain.
  */
-export function originMatcher(list: string): (origin: string) => boolean {
-  const patterns = list
-    .split(',')
-    .map((s) => s.trim().replace(/\/+$/, '').toLowerCase())
-    .filter(Boolean)
-    .map(
-      (entry) =>
-        new RegExp(
-          `^${entry
-            .split('*')
-            .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-            .join('[a-z0-9-]+')}$`,
-        ),
-    );
-  return (origin) => {
-    const o = origin.toLowerCase();
-    return patterns.some((p) => p.test(o));
-  };
+export function allowedOrigins(extra: string | undefined): string[] {
+  const list = [...DEFAULT_ALLOWED_ORIGINS.split(','), ...(extra ?? '').split(',')]
+    .map(clean)
+    .filter((s) => ORIGIN_RE.test(s));
+  return [...new Set(list)];
+}
+
+/** Exact, case-insensitive origin match against the effective allow-list. */
+export function originMatcher(extra: string | undefined): (origin: string) => boolean {
+  const set = new Set(allowedOrigins(extra));
+  return (origin) => set.has(clean(origin));
 }

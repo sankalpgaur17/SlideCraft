@@ -14,11 +14,27 @@ Code: `apps/ai-gateway` (Worker), `packages/ai-providers` (vendor adapters + pro
 | Route               | What it does                                                                                 |
 | ------------------- | -------------------------------------------------------------------------------------------- |
 | `POST /v1/complete` | Body: an `AiRequest` (JSON). Answer: `{ output, usage, model, provider }`.                   |
-| `GET /v1/health`    | `{ ok, mode, allowMayLog, providers: [{ name, configured, privacy, state? }] }`. No secrets. |
+| `GET /v1/health`    | `{ ok, mode, ready }`; with the right `X-Dev-Token` also `allowMayLog`, `origins`, `providers`. |
 | `OPTIONS`           | CORS preflight for allowed origins only.                                                     |
 
-Checks on `POST /v1/complete`, in order: origin, mode, dev token, per-IP rate limit, body size,
-request shape, entitlement (pass mode), then the provider chain.
+Checks on `POST /v1/complete`, in order: origin, mode, per-IP rate limit, dev token, body size,
+request shape, entitlement (pass mode), then the provider chain. The rate limit comes before the
+token check, so dev token guesses are limited too (a health call that carries a token counts as
+well).
+
+`ready` in the health answer says whether **this caller** may use AI: `closed` never, `dev` only with
+the right `X-Dev-Token`, `pass` when the entitlements say so (the stub: never). The website asks
+`/v1/health` before it sends any deck text and sends nothing when `ready` is false (the AI check
+switch then shows a calm "not switched on yet" line, and the AI tool pages show "coming soon").
+Allowed origins get `Access-Control-Expose-Headers: retry-after`, so the browser can wait as
+asked on a 429 or 503 (it retries once per batch, then lists what is left under "Need your call").
+
+The gateway gives one request at most `GATEWAY_DEADLINE_MS` (50 s, `@slidecraft/tools/ai`) for all
+vendor attempts and repair calls; the browser waits `AI_CALL_TIMEOUT_MS` (65 s), so it never gives
+up on an answer the gateway is still producing. One request may ask for at most
+`MAX_OUTPUT_TOKENS` (8000, same module); the tools keep every batch within it and list a text too
+long for one answer under "Need your call" before any call (long Translate notes are sent by
+groups of paragraphs and joined back).
 
 | Status | `error`                   | When                                                                 |
 | ------ | ------------------------- | -------------------------------------------------------------------- |
@@ -107,7 +123,7 @@ Plain variables go in `wrangler.jsonc` (`vars`, per environment: environments do
 | `AI_MODE`                                                                                          | var    | `closed`                                                                                               |
 | `AI_CHAIN`                                                                                         | var    | `openrouter-free,openrouter`                                                                           |
 | `ALLOW_MAY_LOG`                                                                                    | var    | `false`; `true` lets `may_log` steps answer `sensitive: false` requests                                |
-| `ALLOWED_ORIGINS`                                                                                  | var    | `https://slidedeck.in,https://www.slidedeck.in,https://*.slidedeck.workers.dev` (`*` = one host label) |
+| `ALLOWED_ORIGINS`                                                                                  | var    | extra **exact** origins, added to `https://slidedeck.in,https://www.slidedeck.in` (no wildcards)        |
 | `MAX_BODY_BYTES`                                                                                   | var    | `4194304` (4 MB)                                                                                       |
 | `RATE_LIMIT_PER_MINUTE`                                                                            | var    | `30` per IP                                                                                            |
 | `QUOTA_RESET_UTC_HOUR`                                                                             | var    | `0`                                                                                                    |
@@ -119,8 +135,17 @@ Plain variables go in `wrangler.jsonc` (`vars`, per environment: environments do
 | `DEV_TOKEN`                                                                                        | secret | long random string; only for `dev` mode                                                                |
 | `GROQ_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`                                              | secret | only for the optional adapters                                                                         |
 
+Origins: only `https://slidedeck.in` and `https://www.slidedeck.in` are allowed by default. There
+is no wildcard (a `*.workers.dev` pattern would trust subdomains we may not own). Add a staging
+site as one exact origin: `ALLOWED_ORIGINS` in `wrangler.jsonc`, or for the deploy workflow the
+repository variable `AI_GATEWAY_STAGING_ORIGIN` (staging only; checked to be one exact https
+origin). Entries with a `*`, a path or anything that is not one origin are ignored. `http://localhost`
+is accepted for local tests with `wrangler dev`. `GET /v1/health` with the dev token lists the
+effective list.
+
 The rate limit is an in-memory token bucket per isolate (per Cloudflare location), so it is a soft
-limit. Before opening `pass` mode to paying users, replace it with a Durable Object or the Workers
+limit. It is keyed by `CF-Connecting-IP`; under local `wrangler dev` that header can be missing and
+all callers then share one bucket (`unknown`). Before opening `pass` mode to paying users, replace it with a Durable Object or the Workers
 Rate Limiting binding.
 
 ## Deploy (by hand; CI does not deploy the gateway)

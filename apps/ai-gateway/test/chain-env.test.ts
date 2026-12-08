@@ -121,12 +121,17 @@ describe('chain built from the environment', () => {
     expect(v.calls).toHaveLength(3);
     expect(v.calls[2]!.body.model).toBe(DEFAULT_MODELS.openrouter.strong);
     const health = (await (
-      await handle(new Request('https://ai.test/v1/health'), env)
+      await handle(
+        new Request('https://ai.test/v1/health', { headers: { 'x-dev-token': 't' } }),
+        env,
+      )
     ).json()) as Record<string, unknown>;
     expect(health).toEqual({
       ok: true,
       mode: 'dev',
+      ready: true,
       allowMayLog: false,
+      origins: ['https://slidedeck.in', 'https://www.slidedeck.in'],
       providers: [
         { name: 'groq', configured: true, privacy: 'no_retention', state: 'cooldown' },
         { name: 'openrouter', configured: true, privacy: 'no_retention', state: 'ready' },

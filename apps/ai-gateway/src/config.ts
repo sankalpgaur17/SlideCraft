@@ -48,9 +48,11 @@ export const DEFAULT_MODELS = {
 
 export const DEFAULT_CHAIN = 'openrouter-free,openrouter';
 
-/** Production site plus its workers.dev host and PR previews (`pr-<n>-slidedeck.slidedeck.workers.dev`). */
-export const DEFAULT_ALLOWED_ORIGINS =
-  'https://slidedeck.in,https://www.slidedeck.in,https://*.slidedeck.workers.dev';
+/**
+ * The production site, always allowed. Other origins (a staging site) are added one by one, as
+ * exact origins, with `ALLOWED_ORIGINS`; there is no wildcard.
+ */
+export const DEFAULT_ALLOWED_ORIGINS = 'https://slidedeck.in,https://www.slidedeck.in';
 
 export const DEFAULT_MAX_BODY_BYTES = 4 * 1024 * 1024;
 export const DEFAULT_RATE_LIMIT_PER_MINUTE = 30;
@@ -70,6 +72,7 @@ export interface Env {
    * `anthropic` are optional adapters with their own keys).
    */
   AI_CHAIN?: string;
+  /** Extra exact origins (comma separated), added to `DEFAULT_ALLOWED_ORIGINS`. */
   ALLOWED_ORIGINS?: string;
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;

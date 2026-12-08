@@ -27,12 +27,29 @@ export type GatewayErrorCode =
 export class GatewayError extends Error {
   readonly code: GatewayErrorCode;
   readonly status: number | null;
-  constructor(code: GatewayErrorCode, status: number | null, message: string) {
+  /** The wait the gateway asked for (`Retry-After`), on 429 and 503. */
+  readonly retryAfterMs: number | undefined;
+  constructor(
+    code: GatewayErrorCode,
+    status: number | null,
+    message: string,
+    retryAfterMs?: number,
+  ) {
     super(message);
     this.name = 'GatewayError';
     this.code = code;
     this.status = status;
+    this.retryAfterMs = retryAfterMs;
   }
+}
+
+/** `Retry-After` in seconds (or an HTTP date) as ms, or undefined. */
+export function retryAfterMs(value: string | null, now = Date.now()): number | undefined {
+  if (!value) return undefined;
+  const s = Number(value);
+  if (Number.isFinite(s) && s >= 0) return s * 1000;
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? Math.max(0, at - now) : undefined;
 }
 
 /** Gateway status (and its `error` field) → error code. */
@@ -46,17 +63,64 @@ export function codeForStatus(status: number, error: string | null): GatewayErro
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
+const devHeaders = (config: GatewayConfig): Record<string, string> =>
+  config.devToken ? { 'x-dev-token': config.devToken } : {};
+
+/**
+ * Asks `GET <url>/v1/health` whether this browser may use AI right now (`ready`: the gateway is
+ * open for it, with the dev token in `dev` mode). Returns null when ready, else why not
+ * (`AI_NOT_SWITCHED_ON` for a closed gateway or a missing or wrong dev token, `AI_NETWORK`,
+ * `AI_BUSY`). Sends no deck content.
+ */
+export async function gatewayReady(
+  config: GatewayConfig,
+  fetchFn: Fetch = (input, init) => fetch(input, init),
+): Promise<GatewayError | null> {
+  let res: Response;
+  try {
+    res = await fetchFn(`${config.url}/v1/health`, {
+      method: 'GET',
+      headers: devHeaders(config),
+      credentials: 'omit',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+    });
+  } catch {
+    return new GatewayError('AI_NETWORK', null, 'The AI service could not be reached');
+  }
+  if (res.status === 429)
+    return new GatewayError(
+      'AI_BUSY',
+      429,
+      'The AI service is busy',
+      retryAfterMs(res.headers.get('retry-after')),
+    );
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    // not JSON: not ready
+  }
+  const ready = res.ok && !!body && (body as Record<string, unknown>).ready === true;
+  return ready
+    ? null
+    : new GatewayError('AI_NOT_SWITCHED_ON', res.status, 'The AI service is not switched on');
+}
+
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 /**
  * The browser's AI provider: posts each `AiRequest` to the gateway (`POST <url>/v1/complete`)
- * and returns its `AiResponse`. Runs inside the tools' Web Worker. It never logs anything (deck
- * text travels only in the request body) and keeps the last failure in `lastError`, because the
- * tools turn a provider error into "the AI could not be reached" and the page needs the reason.
+ * and returns its `AiResponse`. Runs inside the tools' Web Worker. Before its first request it
+ * asks `/v1/health` (once per provider) and sends no deck text unless the gateway is ready for
+ * this browser. It never logs anything (deck text travels only in the request body) and keeps
+ * the last failure in `lastError`, because the tools turn a provider error into "the AI could
+ * not be reached" and the page needs the reason.
  */
 export class GatewayProvider implements AiProvider {
   lastError: GatewayError | null = null;
   private readonly fetchFn: Fetch;
+  private ready: Promise<GatewayError | null> | null = null;
 
   constructor(
     private readonly config: GatewayConfig,
@@ -71,8 +135,17 @@ export class GatewayProvider implements AiProvider {
   }
 
   async complete(req: AiRequest): Promise<AiResponse> {
-    const headers: Record<string, string> = { 'content-type': 'application/json' };
-    if (this.config.devToken) headers['x-dev-token'] = this.config.devToken;
+    this.ready ??= gatewayReady(this.config, this.fetchFn);
+    const notReady = await this.ready;
+    if (notReady) {
+      // a busy health answer may clear: ask again next time
+      if (notReady.code === 'AI_BUSY') this.ready = null;
+      return this.fail(notReady);
+    }
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+      ...devHeaders(this.config),
+    };
     let res: Response;
     try {
       res = await this.fetchFn(`${this.config.url}/v1/complete`, {
@@ -100,6 +173,7 @@ export class GatewayProvider implements AiProvider {
           codeForStatus(res.status, error),
           res.status,
           `The AI service answered ${res.status}${error ? ` ${error}` : ''}`,
+          retryAfterMs(res.headers.get('retry-after')),
         ),
       );
     }
