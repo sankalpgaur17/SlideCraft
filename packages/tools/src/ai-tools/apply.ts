@@ -185,32 +185,51 @@ export function applyAiEdits(
   for (const e of edits)
     if (e.kind === 'paragraph' && e.fit)
       byShape.set(shapeIdOf(e.id), [...(byShape.get(shapeIdOf(e.id)) ?? []), e]);
-  for (const [id, list] of byShape) {
-    const shape = deck.getShape(id);
+  // the shapes' text and fit before any edit, to plan (and re-plan) their shrinking
+  const original = new Map<
+    string,
+    { paras: Array<{ id: string; text: string }>; fit: ReturnType<typeof deck.resolveShape>['autofit']['value'] }
+  >();
+  /** The fit for a shape holding `list`'s new texts (null: no shrink needed), with its scale. */
+  const planFit = (
+    id: string,
+    list: ReadonlyArray<Extract<AiEdit, { kind: 'paragraph' }>>,
+  ): { scale: number; fit: TextFit } | null => {
+    const o = original.get(id)!;
     const after = new Map(list.map((e) => [e.id, e.after]));
-    const textOf = (p: { id: string; runs: readonly { text: string }[] }) =>
-      p.runs.map((r) => r.text).join('');
-    if (shape.kind !== 'shape') {
-      // table cells cannot shrink: noted when the text gets longer
-      if (list.some((e) => fitScale(e.before, e.after) !== null)) longerTables.add(id);
-      continue;
-    }
-    const before = shape.paragraphs.map(textOf).join('\n');
-    const now = shape.paragraphs.map((p) => after.get(p.id) ?? textOf(p)).join('\n');
-    const fit = deck.resolveShape(id).autofit.value;
+    const before = o.paras.map((p) => p.text).join('\n');
+    const now = o.paras.map((p) => after.get(p.id) ?? p.text).join('\n');
+    const fit = o.fit;
     const current = fit?.type === 'normal' ? Math.round(fit.fontScale * 100) : 100;
     const scale = fitScale(before, now, current);
-    if (scale === null) continue;
-    if (scale < minScale) tooLong.add(id);
-    else
-      fitOf.set(id, {
+    if (scale === null) return null;
+    return {
+      scale,
+      fit: {
         fontScale: scale,
         ...(fit?.type === 'normal' && fit.lineSpacingReduction > 0
           ? { lnSpcReduction: Math.round(fit.lineSpacingReduction * 100) }
           : scale <= 80
             ? { lnSpcReduction: 10 }
             : {}),
-      });
+      },
+    };
+  };
+  for (const [id, list] of byShape) {
+    const shape = deck.getShape(id);
+    if (shape.kind !== 'shape') {
+      // table cells cannot shrink: noted when the text gets longer
+      if (list.some((e) => fitScale(e.before, e.after) !== null)) longerTables.add(id);
+      continue;
+    }
+    original.set(id, {
+      paras: shape.paragraphs.map((p) => ({ id: p.id, text: p.runs.map((r) => r.text).join('') })),
+      fit: deck.resolveShape(id).autofit.value,
+    });
+    const planned = planFit(id, list);
+    if (planned === null) continue;
+    if (planned.scale < minScale) tooLong.add(id);
+    else fitOf.set(id, planned.fit);
   }
 
   for (const e of edits) {
@@ -229,9 +248,15 @@ export function applyAiEdits(
     }
   }
   const fitRecords = new Map<string, ChangeRecord[]>();
-  for (const [id, fit] of fitOf) {
-    const mine = [...done.keys()].filter((e) => e.kind === 'paragraph' && shapeIdOf(e.id) === id);
+  for (const id of fitOf.keys()) {
+    const mine = [...done.keys()].filter(
+      (e): e is Extract<AiEdit, { kind: 'paragraph' }> =>
+        e.kind === 'paragraph' && shapeIdOf(e.id) === id,
+    );
     if (!mine.length) continue;
+    // planned from every edit; some may have been refused: shrink only for the text it now holds
+    const fit = planFit(id, mine)?.fit;
+    if (!fit) continue;
     try {
       fitRecords.set(id, edit.apply([{ op: 'setTextFit', id, fit }]));
     } catch (err) {

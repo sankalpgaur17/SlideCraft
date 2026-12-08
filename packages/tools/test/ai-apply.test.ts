@@ -65,6 +65,21 @@ describe('applyAiEdits', () => {
     expect(reopen(res.bytes).getShape('s2-2').decorative).toBe(false);
   });
 
+  it('shrinks a box only for the text it holds after refused edits', () => {
+    const long = (n: number) => 'Longer words here and there '.repeat(n).trim();
+    const edits: AiEdit[] = [
+      // refused by the engine (the link text is gone), though much longer
+      { kind: 'paragraph', id: 's1-3/p4', slide: 1, before: 'x', after: long(12), fit: true },
+      { kind: 'paragraph', id: 's1-3/p0', slide: 1, before: TEXT.growth, after: `${TEXT.growth} now`, fit: true },
+    ];
+    const res = applyAiEdits(input, edits, { reason: 'translate' });
+    expect(res.verify.ok).toBe(true);
+    expect(res.applied.map((e) => e.id)).toEqual(['s1-3/p0']);
+    const fit = reopen(res.bytes).resolveShape('s1-3').autofit.value;
+    // the small growth of p0 alone: a mild shrink, not the one planned for both texts
+    expect(fit?.type === 'normal' ? fit.fontScale : 1).toBeGreaterThanOrEqual(0.9);
+  });
+
   it('shrinks boxes for longer text in 5 % steps from their current scale', () => {
     expect(fitScale('abcd', 'abcd')).toBeNull();
     expect(fitScale('abcdefghij', 'abcdefghijk')).toBe(95);
