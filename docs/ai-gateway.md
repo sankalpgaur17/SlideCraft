@@ -50,6 +50,18 @@ groups of paragraphs and joined back).
 
 Every answer has `Cache-Control: no-store`.
 
+## Must fix before `pass` mode
+
+- **The gateway is a general LLM proxy today.** `system`, `input` and `outputSchema` are chosen by
+  the client (`validate-request.ts`), so anyone allowed in (a pass holder, or a script with a
+  forged `Origin`) could run any prompt on our models at our cost, up to `MAX_OUTPUT_TOKENS` per
+  call. Before `pass` mode: keep the system prompts server-side per `task` (the client sends a
+  task and a prompt version id), or at least accept only a hash allow-list of the tools' prompts,
+  and add a per-pass token budget. Not exploitable now: `closed` refuses everyone and `dev` needs
+  our own token.
+- Replace the in-memory rate limit with a Durable Object or the Workers Rate Limiting binding
+  (see Environment).
+
 ## Modes (`AI_MODE`)
 
 - `closed` (default, also for any unknown value): AI is off, every completion gets 402.
