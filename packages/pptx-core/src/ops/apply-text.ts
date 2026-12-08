@@ -15,6 +15,7 @@ import type { Paragraph, Run } from '../model/types.js';
 import type { XmlDocument, XmlElement, XmlNode } from '../xml/tree.js';
 import { aEl, cloneElement, el, fail, OWNER_LABEL, Rec, RPR_ORDER, xmlOf } from './kit.js';
 import type { Applied } from './kit.js';
+import { setDecorative } from './apply-ai.js';
 import type { ColourSpec, FontTarget, Operation } from './types.js';
 
 /** Fill choices inside `a:rPr`, `a:spPr` and `a:ln`. */
@@ -58,7 +59,7 @@ export function runAt(deck: Deck, id: string): SlideEl & { run: Run; r: XmlEleme
   return { ...slideOf(deck, id), run, r: elementOf.get(run)! };
 }
 
-function paragraphAt(deck: Deck, id: string): SlideEl & { para: Paragraph; p: XmlElement } {
+export function paragraphAt(deck: Deck, id: string): SlideEl & { para: Paragraph; p: XmlElement } {
   const para = lookup(() => deck.getParagraph(id), id, 'paragraph');
   return { ...slideOf(deck, id), para, p: elementOf.get(para)! };
 }
@@ -373,12 +374,19 @@ export function applyAltText(deck: Deck, op: Extract<Operation, { op: 'setAltTex
   const before = cloneElement(cNvPr);
   const rec = new Rec();
   rec.attr(cNvPr, 'descr', op.text ?? undefined);
+  if (op.decorative !== undefined) setDecorative(rec, ns, cNvPr, op.decorative);
+  const mark =
+    op.decorative === undefined
+      ? ''
+      : op.decorative
+        ? ', marked decorative'
+        : ', decorative mark cleared';
   return {
     part,
     doc,
     el: cNvPr,
     before,
-    summary: `Slide ${slideIndex} shape ${op.id}: alt text ${op.text === null ? 'removed' : `set to "${op.text}"`}`,
+    summary: `Slide ${slideIndex} shape ${op.id}: alt text ${op.text === null ? 'removed' : `set to "${op.text}"`}${mark}`,
     undo: rec.done(),
     targets: [op.id],
   };

@@ -37,7 +37,7 @@ const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const P = 'http://schemas.openxmlformats.org/presentationml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-const NSDECL = `xmlns:a="${A}" xmlns:r="${R}" xmlns:p="${P}"`;
+export const NSDECL = `xmlns:a="${A}" xmlns:r="${R}" xmlns:p="${P}"`;
 const PR = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const CT = 'application/vnd.openxmlformats-officedocument';
 const PML = `${CT}.presentationml`;
@@ -46,7 +46,7 @@ const invalid = (message: string, detail?: Record<string, unknown>): PptxError =
   new PptxError(ErrorCode.OP_INVALID, message, detail);
 
 /** Escapes text for XML content and attributes, dropping characters XML 1.0 cannot hold. */
-function esc(s: string): string {
+export function esc(s: string): string {
   return s
     .replace(/[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]/gu, '')
     .replace(/&/g, '&amp;')
@@ -62,7 +62,7 @@ const rels = (items: string[]): string =>
 
 const CLR_MAP =
   '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>';
-const GROUP =
+export const GROUP =
   '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>' +
   '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>';
 const srgb = (name: string, hex: string): string =>
@@ -73,7 +73,7 @@ const line = (w: number): string =>
   `<a:ln w="${w}" cap="flat" cmpd="sng" algn="ctr">${phFill()}<a:prstDash val="solid"/><a:miter lim="800000"/></a:ln>`;
 const effect = '<a:effectStyle><a:effectLst/></a:effectStyle>';
 
-const THEME =
+export const THEME =
   `${XML}<a:theme xmlns:a="${A}" name="Office Theme"><a:themeElements>` +
   '<a:clrScheme name="Office">' +
   '<a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1>' +
@@ -127,7 +127,7 @@ const box = (x: number, y: number, cx: number, cy: number): string =>
 
 const NOTES_W = 6858000;
 const NOTES_H = 9144000;
-const NOTES_MASTER =
+export const NOTES_MASTER =
   `${XML}<p:notesMaster ${NSDECL}><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree>${GROUP}` +
   ph(2, 'Slide Image Placeholder 1', 'sldImg', 2, box(685800, 1143000, 5486400, 3086100)) +
   ph(

@@ -34,6 +34,8 @@ import {
   applyReplaceText,
 } from './apply-text.js';
 import { applyThemeColours } from './apply-theme.js';
+import { applyReplaceParagraphText, applyTextFit } from './apply-ai.js';
+import { applyNotes } from './apply-notes.js';
 import type { FontCollection, FontSlot, FontTarget, Operation } from './types.js';
 
 const SLOT_LOCAL: Record<FontSlot, string> = {
@@ -263,6 +265,12 @@ function dispatch(deck: Deck, op: Operation): Applied[] {
       return [applyRunStyle(deck, op)];
     case 'setTableHeader':
       return [applyTableHeader(deck, op)];
+    case 'setNotes':
+      return applyNotes(deck, op);
+    case 'replaceParagraphText':
+      return [applyReplaceParagraphText(deck, op)];
+    case 'setTextFit':
+      return [applyTextFit(deck, op)];
   }
 }
 

@@ -31,7 +31,12 @@ export type UndoStep =
       selfClosing: boolean;
     }
   /** Several steps of one change, undone latest first. */
-  | { kind: 'multi'; steps: UndoStep[] };
+  | { kind: 'multi'; steps: UndoStep[] }
+  /**
+   * Package-level work (parts and relationships added by a change), undone by `run`.
+   * `anchors` are the elements later changes may depend on (e.g. a created part's root).
+   */
+  | { kind: 'package'; anchors: XmlElement[]; run: () => void };
 
 /**
  * What an applier changed: the edited element (for the change record), a structural copy of it
@@ -66,6 +71,8 @@ export function anchorsOf(u: UndoStep): XmlElement[] {
     case 'insert':
     case 'remove':
       return [u.child];
+    case 'package':
+      return [...u.anchors];
     default:
       return u.steps.flatMap(anchorsOf);
   }
@@ -125,6 +132,10 @@ export function contains(outer: XmlElement, inner: XmlElement): boolean {
 export function undoStep(doc: XmlDocument, u: UndoStep, detail: Record<string, unknown>): void {
   if (u.kind === 'multi') {
     for (const s of [...u.steps].reverse()) undoStep(doc, s, detail);
+    return;
+  }
+  if (u.kind === 'package') {
+    u.run();
     return;
   }
   const holder = u.kind === 'attrs' || u.kind === 'snapshot' ? u.el : u.parent;
@@ -228,8 +239,15 @@ export function xmlOf(deck: Deck, part: string): XmlDocument {
   }
 }
 
-/** Marks an edited part dirty and drops the deck's derived values for it. */
+/**
+ * Marks an edited part dirty and drops the deck's derived values for it. A part that is gone
+ * (removed by undoing the change that created it) only drops the deck's derived values.
+ */
 export function commit(deck: Deck, part: string, doc: XmlDocument): void {
+  if (!deck.pkg.hasPart(part)) {
+    deck.invalidate();
+    return;
+  }
   setPartXml(deck.pkg, part, doc);
   deck.invalidate([part]);
 }

@@ -55,6 +55,7 @@ export type {
   Operation,
   PlaceholderBinding,
   SrcRect,
+  TextFit,
   ThemeColourName,
 } from './ops/types.js';
 export {
