@@ -74,6 +74,42 @@ describe('checkTokens', () => {
     expect(checkTokens('Results', 'Revenue grew 15%', 'Revenue 12% higher')).not.toBeNull();
     expect(checkTokens('', 'We sold 12 units', 'Sold 12 units', false)).toBeNull();
   });
+  it('treats the sign as part of the number', () => {
+    expect(checkTokens('Profit fell -5% this year', 'Profit rose 5% this year')).not.toBeNull();
+    expect(checkTokens('Profit \u22125%', 'Profit 5%')).not.toBeNull();
+    expect(checkTokens('Margin \u20133.2 pts', 'Margin 3.2 pts')).not.toBeNull();
+    expect(checkTokens('Net (1,234) this year', 'Net 1,234 this year')).not.toBeNull();
+    expect(checkTokens('Net ($5m) loss', 'Net $5m loss')).not.toBeNull();
+    expect(checkTokens('Loss of -$5m', 'Loss of $5m')).not.toBeNull();
+    expect(checkTokens('Profit 5%', 'Profit -5%')!.detail).toContain('added "-5%"');
+    // any of the three minus signs is the same number
+    expect(checkTokens('Profit \u22125%', 'Profit -5%')).toBeNull();
+    expect(checkTokens('Net (1,234) this year', 'Net (1,234)')).toBeNull();
+    // ranges and hyphenated words are not signs
+    expect(texts('FY2024-25 and Q3-4 and 10 - 5')).toEqual([
+      'number:2024-25',
+      'number:3-4',
+      'number:10',
+      'number:5',
+    ]);
+    expect(texts('down -5% or \u22122 or (1,234) or (2024)')).toEqual([
+      'number:-5%',
+      'number:\u22122',
+      'number:(1,234)',
+      'number:2024',
+    ]);
+  });
+  it('compares counts and, for exact rewrites, order', () => {
+    expect(
+      checkTokens('North grew 10%, South fell 20%', 'North grew 20%, South fell 10%'),
+    ).not.toBeNull();
+    expect(checkTokens('$5m in 2023 and $5m in 2024', '$5m in 2023 and 2024')!.detail).toContain(
+      '"$5m"',
+    );
+    expect(checkTokens('$5m in 2023 and $5m in 2024', '$5m in 2023, $5m in 2024')).toBeNull();
+    // with a context (Better titles) the order may change
+    expect(checkTokens('10% and 20%', '20% and 10%', '')).toBeNull();
+  });
 });
 
 describe('Translate tokens', () => {
@@ -103,6 +139,14 @@ describe('Translate tokens', () => {
     );
     expect(checkTranslatedTokens('Costs $5', 'Coûte 5', false)!.detail).toContain('"$"');
     expect(checkTranslatedTokens('Costs $5', 'Coûte 5 $', false)).toBeNull();
+  });
+  it('keeps minus signs', () => {
+    expect(checkTranslatedTokens('Loss of -5%', 'Perte de 5 %', false)!.detail).toContain('minus');
+    expect(checkTranslatedTokens('Loss of -5%', 'Perte de \u22125 %', false)).toBeNull();
+    expect(checkTranslatedTokens('Net (1,234)', 'Netto -1.234', false)).toBeNull();
+    expect(checkTranslatedTokens('Net 1,234', 'Netto -1.234', false)).not.toBeNull();
+    expect(checkTranslatedTokens('FY2024-25', 'Exercice 2024-25', false)).toBeNull();
+    expect(checkTranslatedTokens('Down \u20133 pts', 'Baisse de -3 pts', false)).toBeNull();
   });
 });
 
