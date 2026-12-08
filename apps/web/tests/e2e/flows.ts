@@ -18,6 +18,7 @@ export async function toReview(
   await page.goto(`/tools/${slug}`);
   await upload(page, deck());
   await expect(page.getByTestId('ai-options')).toBeVisible();
+  await expect(page.getByTestId('ai-consent')).toContainText('It is not stored.');
   await options?.(page);
   await page.getByRole('button', { name: run }).click();
   await expect(page.getByTestId('review-title')).toHaveText(review);
@@ -94,7 +95,7 @@ export const AI_FLOWS: Record<string, (page: Page) => Promise<void>> = {
     'Apply 1 change',
     'Notes added to 1 slide',
     async (page) => {
-      await page.getByLabel('Short').check();
+      await page.getByRole('radio', { name: /^Short/ }).check();
     },
   ),
   'data-to-chart': aiFlow(

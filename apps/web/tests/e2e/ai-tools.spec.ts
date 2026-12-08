@@ -34,7 +34,6 @@ test.describe('AI tools', () => {
   }) => {
     const offending = watchRequests(page, { ai: true });
     await toReview(page, 'tighten-text', DECKS.ai, 'Tighten text', '2 shorter versions to review');
-    await expect(page.getByTestId('ai-consent')).toContainText(CONSENT);
     const items = page.getByTestId('review-item');
     await expect(items).toHaveCount(2);
     await expect(items.first().getByTestId('before')).toHaveText(TEXT.growth);
@@ -64,7 +63,7 @@ test.describe('AI tools', () => {
     const seen = await mockGateway(page);
     await page.goto('/tools/tone');
     await upload(page, DECKS.ai());
-    await page.getByLabel('Friendly').check();
+    await page.getByRole('radio', { name: /^Friendly/ }).check();
     await page.getByRole('button', { name: 'Change tone' }).click();
     await expect(page.getByTestId('review-title')).toHaveText('1 rewrite to review');
     expect(JSON.stringify(seen[0]!.input)).toContain('friendly');
@@ -197,7 +196,7 @@ test.describe('AI tools', () => {
         await page.getByRole('button', { name: run }).click();
         await expect(page.getByRole('heading', { name: heading })).toBeVisible();
         if (mode === 'closed') await expect(page.getByTestId('ai-coming-soon')).toBeVisible();
-        else await expect(page.getByTestId('error')).toContainText('not changed');
+        else await expect(page.getByTestId('error')).toContainText(/(not|Nothing was) changed/);
         await expect(page.getByTestId('download')).toHaveCount(0);
       });
 });

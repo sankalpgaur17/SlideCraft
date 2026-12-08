@@ -186,8 +186,8 @@ export function outName(name: string, suffix: string): string {
 }
 
 /** Footer choices → `fixFooter` options (`keep` leaves an element out). */
-export function footerOptions(c: FooterChoices): FooterOptions {
-  const o: FooterOptions = { skipTitleSlides: c.skipTitleSlides };
+export function footerOptions(c: FooterChoices): Omit<FooterOptions, 'provider'> {
+  const o: Omit<FooterOptions, 'provider'> = { skipTitleSlides: c.skipTitleSlides };
   if (c.slideNumber !== 'keep') o.slideNumber = c.slideNumber === 'add';
   if (c.date !== 'keep') o.date = c.date === 'add';
   if (c.footer === 'remove') o.footerText = null;
