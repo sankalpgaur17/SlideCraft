@@ -70,42 +70,45 @@ const timers = globalThis as unknown as {
 export class ProviderFailed extends Error {}
 
 /**
- * Splits items into batches: one slide at a time (a slide's items stay together while they fit),
- * at most `maxItems` items, `maxChars` characters of JSON and `maxImages` pictures per batch.
+ * Splits items into batches of whole slides: consecutive slides share a batch while it stays
+ * within `maxItems` items, `maxChars` characters of JSON and `maxImages` pictures (`maxImageBytes`
+ * bytes); a slide too big for one batch is split.
  */
 export function batchItems(
   items: readonly AskItem[],
   cfg: Pick<AskConfig<unknown>, 'maxItems' | 'maxChars' | 'maxImages' | 'maxImageBytes'>,
 ): AskItem[][] {
-  const out: AskItem[][] = [];
-  let cur: AskItem[] = [];
-  let chars = 0;
-  let images = 0;
-  let bytes = 0;
-  let slide: number | null = null;
+  const size = (i: AskItem) => ({
+    chars: JSON.stringify(i.payload).length,
+    images: i.image ? 1 : 0,
+    bytes: i.image ? (i.image.dataBase64.length * 3) / 4 : 0,
+  });
+  const fits = (list: readonly AskItem[]): boolean => {
+    const t = list.map(size).reduce(
+      (a, b) => ({ chars: a.chars + b.chars, images: a.images + b.images, bytes: a.bytes + b.bytes }),
+      { chars: 0, images: 0, bytes: 0 },
+    );
+    return (
+      list.length <= cfg.maxItems &&
+      t.chars <= cfg.maxChars &&
+      t.images <= (cfg.maxImages ?? Infinity) &&
+      t.bytes <= (cfg.maxImageBytes ?? Infinity)
+    );
+  };
+  // whole slides, each split into parts that fit on their own
+  const groups: AskItem[][] = [];
   for (const item of items) {
-    const n = JSON.stringify(item.payload).length;
-    const b = item.image ? (item.image.dataBase64.length * 3) / 4 : 0;
-    const full =
-      cur.length >= cfg.maxItems ||
-      (cur.length > 0 && chars + n > cfg.maxChars) ||
-      (item.image !== undefined &&
-        cur.length > 0 &&
-        (images + 1 > (cfg.maxImages ?? Infinity) || bytes + b > (cfg.maxImageBytes ?? Infinity)));
-    if (cur.length && (full || item.slide !== slide)) {
-      out.push(cur);
-      cur = [];
-      chars = images = bytes = 0;
-    }
-    cur.push(item);
-    slide = item.slide;
-    chars += n;
-    if (item.image) {
-      images++;
-      bytes += b;
-    }
+    const last = groups[groups.length - 1];
+    if (last && last[0]!.slide === item.slide && fits([...last, item])) last.push(item);
+    else groups.push([item]);
   }
-  if (cur.length) out.push(cur);
+  const out: AskItem[][] = [];
+  for (const g of groups) {
+    const last = out[out.length - 1];
+    if (last && last[last.length - 1]!.slide !== g[0]!.slide && fits([...last, ...g]))
+      last.push(...g);
+    else out.push([...g]);
+  }
   return out;
 }
 
