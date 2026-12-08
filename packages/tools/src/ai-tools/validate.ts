@@ -72,7 +72,10 @@ const NUMBER_RE = new RegExp(
 );
 
 /** Minus signs in front of numbers, and parentheses negatives (Translate counts them). */
-const NEGATIVE_RE = new RegExp(`${SIGN}${MONEY}?(?=${D})|${MONEY}${SIGN}(?=${D})|${PAREN_NEGATIVE}`, 'gu');
+const NEGATIVE_RE = new RegExp(
+  `${SIGN}${MONEY}?(?=${D})|${MONEY}${SIGN}(?=${D})|${PAREN_NEGATIVE}`,
+  'gu',
+);
 
 export type TokenKind = 'url' | 'date' | 'phone' | 'number';
 
