@@ -1,0 +1,63 @@
+// Every default of the gateway in one place. Vendor models, limits and prices change often:
+// check each vendor's console before relying on these (docs/ai-gateway.md).
+
+export const DEFAULT_MODELS = {
+  groq: { fast: 'openai/gpt-oss-20b', strong: 'openai/gpt-oss-120b' },
+  gemini: { fast: 'gemini-2.5-flash-lite', strong: 'gemini-2.5-flash-lite' },
+  anthropic: { fast: 'claude-haiku-5-5', strong: 'claude-haiku-5-5' },
+} as const;
+
+export const DEFAULT_CHAIN = 'groq,gemini,anthropic';
+
+/** Production site plus its workers.dev host and PR previews (`pr-<n>-slidedeck.slidedeck.workers.dev`). */
+export const DEFAULT_ALLOWED_ORIGINS =
+  'https://slidedeck.in,https://www.slidedeck.in,https://*.slidedeck.workers.dev';
+
+export const DEFAULT_MAX_BODY_BYTES = 4 * 1024 * 1024;
+export const DEFAULT_RATE_LIMIT_PER_MINUTE = 30;
+/** Largest `maxOutputTokens` a request may ask for. */
+export const MAX_OUTPUT_TOKENS = 8000;
+export const MAX_SYSTEM_CHARS = 20_000;
+export const MAX_IMAGES = 4;
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+/** Worker environment: plain vars plus secrets (`*_API_KEY`, `DEV_TOKEN`). All optional. */
+export interface Env {
+  /** `closed` (default), `dev` or `pass`. */
+  AI_MODE?: string;
+  DEV_TOKEN?: string;
+  /** Provider order, comma separated: `groq,gemini,anthropic`. */
+  AI_CHAIN?: string;
+  ALLOWED_ORIGINS?: string;
+  GROQ_API_KEY?: string;
+  GEMINI_API_KEY?: string;
+  ANTHROPIC_API_KEY?: string;
+  GROQ_MODEL_FAST?: string;
+  GROQ_MODEL_STRONG?: string;
+  /** Groq's default models are text only; set a vision model to send Alt text pictures there. */
+  GROQ_MODEL_VISION?: string;
+  GEMINI_MODEL_FAST?: string;
+  GEMINI_MODEL_STRONG?: string;
+  ANTHROPIC_MODEL_FAST?: string;
+  ANTHROPIC_MODEL_STRONG?: string;
+  MAX_BODY_BYTES?: string;
+  RATE_LIMIT_PER_MINUTE?: string;
+  /** UTC hour at which daily vendor quotas count as reset (default 0). */
+  QUOTA_RESET_UTC_HOUR?: string;
+}
+
+export type AiMode = 'closed' | 'dev' | 'pass';
+
+/** Unknown or missing → `closed`. */
+export function modeOf(env: Env): AiMode {
+  const m = env.AI_MODE?.trim().toLowerCase();
+  return m === 'dev' || m === 'pass' ? m : 'closed';
+}
+
+/** A positive integer from a var, else the fallback. */
+export function intVar(value: string | undefined, fallback: number, min = 1): number {
+  const n = Number(value);
+  return value !== undefined && value.trim() !== '' && Number.isInteger(n) && n >= min
+    ? n
+    : fallback;
+}

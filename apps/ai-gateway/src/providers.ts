@@ -1,0 +1,101 @@
+import {
+  AnthropicProvider,
+  ChainProvider,
+  type ChainEntry,
+  type FetchLike,
+  GeminiProvider,
+  GroqProvider,
+} from '@slidecraft/ai-providers';
+import { DEFAULT_CHAIN, DEFAULT_MODELS, type Env, intVar } from './config.js';
+
+export const KNOWN_PROVIDERS = ['groq', 'gemini', 'anthropic'] as const;
+export type ProviderName = (typeof KNOWN_PROVIDERS)[number];
+
+export interface ChainDeps {
+  fetch?: FetchLike | undefined;
+  now?: (() => number) | undefined;
+  onFailure?: ((provider: string, error: unknown) => void) | undefined;
+}
+
+/** Provider names in `AI_CHAIN` order (unknown names and repeats dropped). */
+export function chainOrder(env: Env): ProviderName[] {
+  const names = (env.AI_CHAIN?.trim() || DEFAULT_CHAIN)
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s): s is ProviderName => (KNOWN_PROVIDERS as readonly string[]).includes(s));
+  return [...new Set(names)];
+}
+
+const keyOf = (env: Env, name: ProviderName): string | undefined =>
+  ({ groq: env.GROQ_API_KEY, gemini: env.GEMINI_API_KEY, anthropic: env.ANTHROPIC_API_KEY })[
+    name
+  ]?.trim() || undefined;
+
+/** Which providers of the chain have a key (for health; never the keys). */
+export function configured(env: Env): { name: ProviderName; configured: boolean }[] {
+  return chainOrder(env).map((name) => ({ name, configured: keyOf(env, name) !== undefined }));
+}
+
+/** Everything that changes the chain, without secret values (to cache one chain per config). */
+export function chainSignature(env: Env): string {
+  return JSON.stringify([
+    configured(env),
+    env.GROQ_MODEL_FAST,
+    env.GROQ_MODEL_STRONG,
+    env.GROQ_MODEL_VISION,
+    env.GEMINI_MODEL_FAST,
+    env.GEMINI_MODEL_STRONG,
+    env.ANTHROPIC_MODEL_FAST,
+    env.ANTHROPIC_MODEL_STRONG,
+    env.QUOTA_RESET_UTC_HOUR,
+  ]);
+}
+
+/** Builds the provider chain from the environment: only providers with a key, in order. */
+export function buildChain(env: Env, deps: ChainDeps = {}): ChainProvider {
+  const entries: ChainEntry[] = [];
+  for (const name of chainOrder(env)) {
+    const apiKey = keyOf(env, name);
+    if (!apiKey) continue;
+    const common = { apiKey, fetch: deps.fetch };
+    if (name === 'groq')
+      entries.push({
+        name,
+        provider: new GroqProvider({
+          ...common,
+          models: {
+            fast: env.GROQ_MODEL_FAST || DEFAULT_MODELS.groq.fast,
+            strong: env.GROQ_MODEL_STRONG || DEFAULT_MODELS.groq.strong,
+            vision: env.GROQ_MODEL_VISION || undefined,
+          },
+        }),
+      });
+    else if (name === 'gemini')
+      entries.push({
+        name,
+        provider: new GeminiProvider({
+          ...common,
+          models: {
+            fast: env.GEMINI_MODEL_FAST || DEFAULT_MODELS.gemini.fast,
+            strong: env.GEMINI_MODEL_STRONG || DEFAULT_MODELS.gemini.strong,
+          },
+        }),
+      });
+    else
+      entries.push({
+        name,
+        provider: new AnthropicProvider({
+          ...common,
+          models: {
+            fast: env.ANTHROPIC_MODEL_FAST || DEFAULT_MODELS.anthropic.fast,
+            strong: env.ANTHROPIC_MODEL_STRONG || DEFAULT_MODELS.anthropic.strong,
+          },
+        }),
+      });
+  }
+  return new ChainProvider(entries, {
+    now: deps.now,
+    onFailure: deps.onFailure,
+    quotaResetUtcHour: intVar(env.QUOTA_RESET_UTC_HOUR, 0, 0) % 24,
+  });
+}

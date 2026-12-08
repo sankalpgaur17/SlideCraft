@@ -25,7 +25,13 @@ import type { ZipEntry } from '../zip/read.js';
 import { openPackage } from '../open.js';
 import type { PptxPackage } from '../package.js';
 import { verifyPackage } from '../verify.js';
-import type { FontSlot, SrcRect } from './types.js';
+import type { FontSlot, SrcRect, TextFit } from './types.js';
+import { describeFit, fitOf } from './apply-ai.js';
+import { notesBodies } from './apply-notes.js';
+import { notesPartOf } from '../model/part-text.js';
+import { REL_TYPE } from '../model/presentation.js';
+import { relsPartFor } from '../opc/names.js';
+import type { Autofit } from '../model/types.js';
 
 /**
  * What an edit was allowed to change. Ids are the original deck's model ids. Everything not
@@ -100,6 +106,26 @@ export interface EditExpectations {
    * of these tables must stay.
    */
   expectedTableHeaders?: ReadonlyMap<string, boolean>;
+  /**
+   * Paragraph id → its whole text after `replaceParagraphText` (`\n` = line break). Line breaks
+   * may change; fields and link runs must stay (same text and target, in order); paragraph
+   * properties stay; each text run keeps the formatting of one of the paragraph's text runs.
+   */
+  expectedParagraphTexts?: ReadonlyMap<string, string>;
+  /** Shape id → decorative mark after the edit; every other shape keeps its mark. */
+  expectedDecorative?: ReadonlyMap<string, boolean>;
+  /**
+   * Slide (1-based) → its speaker notes text after the edit (paragraphs joined with `\n`).
+   * Their notes pages may change (only their notes text) or be created, with a notes master and
+   * its theme when the deck had none; everything else stays.
+   */
+  expectedNotes?: ReadonlyMap<number, string>;
+  /**
+   * Shape id → its own shrink-on-overflow fit after the edit (`null`: none of its own); the rest
+   * of its text body settings stays, and its runs' rendered sizes may change. Every other shape
+   * keeps its effective fit.
+   */
+  expectedFit?: ReadonlyMap<string, TextFit | null>;
 }
 
 /** Run properties `expectedRunProps` may set. */
@@ -288,6 +314,9 @@ export interface SlideCompareOptions {
   compareBindings?: boolean;
   expectedPlaceholders?: ReadonlyMap<string, PlaceholderType>;
   expectedTableHeaders?: ReadonlyMap<string, boolean>;
+  expectedParagraphTexts?: ReadonlyMap<string, string>;
+  expectedDecorative?: ReadonlyMap<string, boolean>;
+  expectedFit?: ReadonlyMap<string, TextFit | null>;
 }
 
 /** Header-row flag of a table shape; null for other shapes. */
@@ -526,6 +555,8 @@ interface RunExpect {
   size: number | undefined;
   colour: string | undefined;
   linkMayChange: boolean;
+  /** The shape's fit may change, and with it the rendered size. */
+  fitMayChange?: boolean;
   norm: (v: unknown) => unknown;
 }
 
@@ -612,7 +643,7 @@ function compareRun(
         drift,
       );
   }
-  if (x.renderedSize !== y.renderedSize && want.size === undefined)
+  if (x.renderedSize !== y.renderedSize && want.size === undefined && !want.fitMayChange)
     report(
       diffs,
       {
@@ -646,17 +677,163 @@ function boundsClose(
 }
 
 /** Everything about a run's formatting that a reader sees (for text-changing paragraphs). */
-function formatKey(deck: Deck, id: string, norm: (v: unknown) => unknown): string {
+function formatKey(
+  deck: Deck,
+  id: string,
+  norm: (v: unknown) => unknown,
+  fitMayChange = false,
+): string {
   const r = deck.resolveRun(id);
   return JSON.stringify(
     norm({
       fonts: fontView(r),
       symbol: r.fonts.symbol.value,
       props: RUN_PROPS.map((k) => (k === 'lang' ? null : r[k].value)),
-      rendered: r.renderedSize,
+      rendered: fitMayChange ? null : r.renderedSize,
       link: r.hyperlink,
     }),
   );
+}
+
+/**
+ * A paragraph rewritten by `replaceParagraphText`: its text must be `want`, its properties stay,
+ * its fields and links stay in order, and each text run keeps one of its text runs' formatting.
+ */
+function compareRewrittenParagraph(
+  diffs: EditDifference[],
+  a: Deck,
+  b: Deck,
+  p: Paragraph,
+  q: Paragraph,
+  want: string,
+  norm: (v: unknown) => unknown,
+  fitMayChange: boolean,
+): void {
+  const text = q.runs.map((r) => r.text).join('');
+  if (text !== want)
+    diffs.push({
+      kind: 'text',
+      where: p.id,
+      detail: `text ${JSON.stringify(text)} (expected ${JSON.stringify(want)})`,
+    });
+  const xa = a.resolveParagraph(p.id);
+  const xb = b.resolveParagraph(q.id);
+  for (const k of PARA_PROPS)
+    if (!same(norm(xa[k].value), norm(xb[k].value)))
+      diffs.push({
+        kind: 'property',
+        where: p.id,
+        detail: `${k} ${show(xa[k].value)} → ${show(xb[k].value)}`,
+      });
+  const fields = (d: Deck, x: Paragraph) =>
+    x.runs.filter((r) => r.kind === 'field').map((r) => `${r.fieldType ?? ''}:${r.text}`);
+  if (!same(fields(a, p), fields(b, q)))
+    diffs.push({
+      kind: 'runs',
+      where: p.id,
+      detail: `fields ${JSON.stringify(fields(a, p))} → ${JSON.stringify(fields(b, q))}`,
+    });
+  const links = (d: Deck, x: Paragraph) =>
+    x.runs
+      .filter((r) => r.kind === 'text' && r.text !== '' && d.resolveRun(r.id).hyperlink !== null)
+      .map((r) => ({ text: r.text, link: d.resolveRun(r.id).hyperlink }));
+  const la = links(a, p);
+  const lb = links(b, q);
+  if (!same(la, lb))
+    diffs.push({
+      kind: 'runs',
+      where: p.id,
+      detail: `links ${JSON.stringify(la.map((l) => l.text))} → ${JSON.stringify(lb.map((l) => l.text))}`,
+    });
+  const allowed = new Set(
+    p.runs.filter((r) => r.kind === 'text').map((r) => formatKey(a, r.id, norm, fitMayChange)),
+  );
+  for (const r of q.runs)
+    if (r.kind === 'text' && !allowed.has(formatKey(b, r.id, norm, fitMayChange)))
+      diffs.push({
+        kind: 'runs',
+        where: r.id,
+        detail: 'formatting of the text run is not one the paragraph had',
+      });
+}
+
+const AUTOFIT_LOCALS = new Set(['noAutofit', 'normAutofit', 'spAutoFit']);
+
+/** A shape's own `a:bodyPr` (null when it has none). */
+function ownBodyPr(deck: Deck, s: Shape): { v: NsView; bodyPr: XmlElement } | null {
+  const el = elementOf.get(s);
+  if (!el) return null;
+  const v = nsView(deck.pkg.getXml(deck.slides[s.slideIndex - 1]!.partName));
+  const tx = v.child(el, NS.P, 'txBody');
+  const bodyPr = tx && v.child(tx, NS.A, 'bodyPr');
+  return bodyPr ? { v, bodyPr } : null;
+}
+
+/** The shape's own `a:normAutofit` as a fit; null without one. */
+function ownShrinkFit(deck: Deck, s: Shape): Autofit | null {
+  const own = ownBodyPr(deck, s);
+  const n = own && own.v.child(own.bodyPr, NS.A, 'normAutofit');
+  if (!own || !n) return null;
+  const frac = (name: string, dflt: number): number => {
+    const raw = own.v.attr(n, name);
+    const x = Number(raw);
+    return raw !== undefined && Number.isFinite(x) ? x / 100000 : dflt;
+  };
+  return {
+    type: 'normal',
+    fontScale: frac('fontScale', 1),
+    lineSpacingReduction: frac('lnSpcReduction', 0),
+  };
+}
+
+/** The shape's own `a:bodyPr` serialised without its autofit choice. */
+function bodyPrRest(deck: Deck, s: Shape): string {
+  const own = ownBodyPr(deck, s);
+  if (!own) return '';
+  return serializeElement({
+    ...own.bodyPr,
+    children: own.bodyPr.children.filter(
+      (c) => !(c.type === 'element' && own.v.uri(c) === NS.A && AUTOFIT_LOCALS.has(own.v.local(c))),
+    ),
+    selfClosing: false,
+  });
+}
+
+/** Effective fit of every shape stays, except shapes with an expected fit of their own. */
+function compareFit(
+  diffs: EditDifference[],
+  a: Deck,
+  b: Deck,
+  s: Shape,
+  t: Shape,
+  opts: SlideCompareOptions,
+): void {
+  if (opts.expectedFit?.has(s.id)) {
+    const want = opts.expectedFit.get(s.id)!;
+    const got = ownShrinkFit(b, t);
+    const wantFit = want === null ? null : fitOf(want);
+    if (!same(got, wantFit))
+      diffs.push({
+        kind: 'property',
+        where: s.id,
+        detail: `text fit ${describeFit(got)} (expected ${want === null ? 'no own shrink fit' : describeFit(wantFit)})`,
+      });
+    if (bodyPrRest(a, s) !== bodyPrRest(b, t) && ownBodyPr(a, s) !== null)
+      diffs.push({
+        kind: 'property',
+        where: s.id,
+        detail: 'text body settings changed besides the fit',
+      });
+    return;
+  }
+  const fa = a.resolveShape(s.id).autofit.value;
+  const fb = b.resolveShape(t.id).autofit.value;
+  if (!same(fa, fb))
+    diffs.push({
+      kind: 'property',
+      where: s.id,
+      detail: `text fit ${describeFit(fa)} → ${describeFit(fb)}`,
+    });
 }
 
 /**
@@ -787,6 +964,22 @@ export function compareSlidePair(
         where: s.id,
         detail: `alt text ${show(s.altText)} → ${show(sb.altText)}${opts.expectedAltText?.has(s.id) ? ` (expected ${show(wantAlt)})` : ''}`,
       });
+    const hasDec = opts.expectedDecorative?.has(s.id) ?? false;
+    const wantDec = hasDec ? opts.expectedDecorative!.get(s.id)! : s.decorative;
+    if (sb.decorative !== wantDec)
+      diffs.push({
+        kind: 'text',
+        where: s.id,
+        detail: `decorative ${s.decorative} → ${sb.decorative}${hasDec ? ` (expected ${wantDec})` : ''}`,
+      });
+    if (sb.altTitle !== s.altTitle)
+      diffs.push({
+        kind: 'text',
+        where: s.id,
+        detail: `alt title ${show(s.altTitle)} → ${show(sb.altTitle)}`,
+      });
+    compareFit(diffs, a, b, s, sb, opts);
+    const fitMayChange = opts.expectedFit?.has(s.id) ?? false;
     const moves = opts.boundsMayChange?.(s.id) ?? false;
     for (const k of Object.keys(va)) {
       if (k === 'bounds' && opts.expectedBounds?.has(s.id)) {
@@ -850,6 +1043,11 @@ export function compareSlidePair(
     }
     pa.forEach((p, i) => {
       const q = pb[i]!;
+      const rewritten = opts.expectedParagraphTexts?.get(p.id);
+      if (rewritten !== undefined) {
+        compareRewrittenParagraph(diffs, a, b, p, q, rewritten, norm, fitMayChange);
+        return;
+      }
       const wantText = opts.expectedText?.get(p.id);
       if (wantText !== undefined) {
         compareTextParagraph(diffs, a, b, p, q, wantText, norm);
@@ -893,6 +1091,7 @@ export function compareSlidePair(
             size: opts.expectedSizes?.get(r.id),
             colour: opts.expectedRunColours?.get(r.id),
             linkMayChange: opts.linkMayChange?.(r.id) ?? false,
+            fitMayChange,
             norm,
           },
           opts.defaultsMayChange,

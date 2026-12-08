@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "noEmit": true,
+    "paths": {
+      "@slidecraft/ai-providers": ["../../packages/ai-providers/src/index.ts"],
+      "@slidecraft/tools/ai": ["../../packages/tools/src/ai/index.ts"]
+    }
+  },
+  "include": ["src", "test", "vitest.config.ts"]
+}

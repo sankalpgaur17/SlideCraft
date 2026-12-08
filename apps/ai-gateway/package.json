@@ -1,0 +1,21 @@
+{
+  "name": "@slidecraft/ai-gateway",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run --coverage",
+    "dev": "npx --yes wrangler@4.171.0 dev",
+    "check:bundle": "npx --yes wrangler@4.171.0 deploy --dry-run --outdir .wrangler/dry-run --env staging"
+  },
+  "dependencies": {
+    "@slidecraft/ai-providers": "workspace:*",
+    "@slidecraft/tools": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@vitest/coverage-v8": "^5.0.0",
+    "vitest": "^5.0.0"
+  }
+}
