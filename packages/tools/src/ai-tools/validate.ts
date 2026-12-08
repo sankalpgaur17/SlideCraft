@@ -51,7 +51,10 @@ const DATE_RE = new RegExp(
   'gu',
 );
 
-const PHONE_RE = new RegExp(`(?:\\+|\\()${D}[${D} ().-]{6,}${D}|${D}{3,5}[ .-]${D}{3,5}[ .-]${D}{3,5}`, 'gu');
+const PHONE_RE = new RegExp(
+  `(?:\\+|\\()${D}[${D} ().-]{6,}${D}|${D}{3,5}[ .-]${D}{3,5}[ .-]${D}{3,5}`,
+  'gu',
+);
 
 const NUMBER_RE = new RegExp(
   `(?:${CODES}\\s?|[${CURRENCY_SYMBOLS}]\\s?)?${D}+(?:[.,:/\\u2013-]${D}+)*(?:\\s?%|\\s?${MAGNITUDE}\\b|\\s?${CODES}\\b)?`,
@@ -65,7 +68,7 @@ export interface Token {
   text: string;
 }
 
-const squash = (s: string): string => s.replace(/[\s  ]+/g, ' ');
+const squash = (s: string): string => s.replace(/[\s\u00A0\u202F]+/g, ' ');
 
 /**
  * Text that must never change: web addresses and e-mails, dates with month names, phone numbers,
@@ -128,7 +131,9 @@ export function checkTokens(
 // ── digits (Translate) ───────────────────────────────────────────────────────
 
 /** Zero code points of the decimal digit sets a translation may use. */
-const ZEROS = [0x30, 0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xff10];
+const ZEROS = [
+  0x30, 0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xff10,
+];
 
 function asciiDigit(ch: string): string | null {
   const cp = ch.codePointAt(0)!;
@@ -144,7 +149,7 @@ function asciiDigit(ch: string): string | null {
 export function digitRuns(text: string, localise: boolean): string[] {
   const runs: string[] = [];
   for (const m of text.matchAll(/\p{Nd}+/gu)) {
-    const ascii = [...m[0]].map((ch) => (localise ? asciiDigit(ch) ?? ch : ch)).join('');
+    const ascii = [...m[0]].map((ch) => (localise ? (asciiDigit(ch) ?? ch) : ch)).join('');
     runs.push(ascii);
   }
   return runs.sort();
@@ -161,6 +166,37 @@ const currencyCount = (text: string): Map<string, number> => {
   return out;
 };
 
+/** Month names in the Latin-script languages (a month may become a number, as in 3月, or back). */
+const MONTH_NAMES = new RegExp(
+  `\\b(?:${MONTH}|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|Januar|Februar|März|Juni|Juli|Oktober|Dezember|janeiro|fevereiro|março|maio|junho|julho|setembro|outubro|novembro|dezembro|gennaio|febbraio|aprile|maggio|giugno|luglio|settembre|ottobre|dicembre)\\b`,
+  'giu',
+);
+
+const monthNames = (text: string): number => (text.match(MONTH_NAMES) ?? []).length;
+
+/**
+ * The same digit runs, except that up to `namesA` month numbers (1-12) may be added (a month
+ * name written as a number) and up to `namesB` may go (a number written as a month name).
+ */
+function sameRuns(a: string[], b: string[], namesA: number, namesB: number): boolean {
+  const left = new Map<string, number>();
+  for (const x of a) left.set(x, (left.get(x) ?? 0) + 1);
+  const extra: string[] = [];
+  for (const x of b) {
+    const n = left.get(x) ?? 0;
+    if (n > 0) left.set(x, n - 1);
+    else extra.push(x);
+  }
+  const missing = [...left].flatMap(([x, n]) => Array<string>(n).fill(x));
+  const isMonth = (x: string): boolean => /^(?:0?[1-9]|1[0-2])$/.test(x);
+  return (
+    extra.length <= namesA &&
+    extra.every(isMonth) &&
+    missing.length <= namesB &&
+    missing.every(isMonth)
+  );
+}
+
 /**
  * Translate: every number keeps its digits (in any order; separators may follow the target
  * language), web addresses and e-mails stay verbatim, currency symbols stay.
@@ -172,7 +208,7 @@ export function checkTranslatedTokens(
 ): Rejection | null {
   const a = digitRuns(source, true);
   const b = digitRuns(output, localiseDigits);
-  if (a.join(',') !== b.join(','))
+  if (!sameRuns(a, b, monthNames(source), monthNames(output)))
     return reject(
       'numbersChanged',
       `Every number must keep its digits: source has [${a.join(', ')}], the translation [${b.join(', ')}]`,
@@ -230,7 +266,12 @@ export function checkMarkup(source: string, output: string): Rejection | null {
   return null;
 }
 
-const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F]/;
+/** Control characters other than tab and line feed. */
+const hasControl = (s: string): boolean =>
+  [...s].some((ch) => {
+    const c = ch.charCodeAt(0);
+    return (c < 32 && c !== 9 && c !== 10) || c === 127;
+  });
 
 export interface ShapeLimits {
   /** Longest allowed answer (characters). */
@@ -245,7 +286,7 @@ export interface ShapeLimits {
 export function checkShape(source: string, output: string, limits: ShapeLimits): Rejection | null {
   const t = output.trim();
   if (t === '') return reject('empty', 'The answer is empty');
-  if (CONTROL.test(output)) return reject('markup', 'The answer contains control characters');
+  if (hasControl(output)) return reject('markup', 'The answer contains control characters');
   if ([...t].length > limits.max)
     return reject('tooLong', `The answer must be at most ${limits.max} characters`);
   if ([...t].length < (limits.min ?? 1))
@@ -278,7 +319,18 @@ export function checkKept(output: string, keep: readonly string[]): Rejection | 
 // ── languages and scripts ────────────────────────────────────────────────────
 
 /** Languages the AI tools write (Translate targets; alt text and notes languages). */
-export const AI_LANGUAGES = ['en', 'hi', 'ar', 'zh-Hans', 'ja', 'fr', 'es', 'de', 'pt', 'it'] as const;
+export const AI_LANGUAGES = [
+  'en',
+  'hi',
+  'ar',
+  'zh-Hans',
+  'ja',
+  'fr',
+  'es',
+  'de',
+  'pt',
+  'it',
+] as const;
 export type AiLanguage = (typeof AI_LANGUAGES)[number];
 
 export const LANGUAGE_NAMES: Record<AiLanguage, string> = {
@@ -368,10 +420,56 @@ export function checkScript(
 }
 
 const STOPWORDS: Partial<Record<AiLanguage, string[]>> = {
-  en: ['the', 'and', 'of', 'to', 'is', 'with', 'for', 'our', 'this', 'that', 'are', 'from', 'will', 'by', 'we'],
-  fr: ['le', 'la', 'les', 'des', 'et', 'est', 'pour', 'avec', 'une', 'dans', 'nous', 'sur', 'du', 'au'],
+  en: [
+    'the',
+    'and',
+    'of',
+    'to',
+    'is',
+    'with',
+    'for',
+    'our',
+    'this',
+    'that',
+    'are',
+    'from',
+    'will',
+    'by',
+    'we',
+  ],
+  fr: [
+    'le',
+    'la',
+    'les',
+    'des',
+    'et',
+    'est',
+    'pour',
+    'avec',
+    'une',
+    'dans',
+    'nous',
+    'sur',
+    'du',
+    'au',
+  ],
   es: ['el', 'los', 'las', 'y', 'es', 'para', 'con', 'una', 'del', 'por', 'que', 'nuestro', 'muy'],
-  de: ['der', 'die', 'das', 'und', 'ist', 'mit', 'für', 'ein', 'eine', 'wir', 'von', 'zu', 'auf', 'den'],
+  de: [
+    'der',
+    'die',
+    'das',
+    'und',
+    'ist',
+    'mit',
+    'für',
+    'ein',
+    'eine',
+    'wir',
+    'von',
+    'zu',
+    'auf',
+    'den',
+  ],
   pt: ['os', 'e', 'é', 'para', 'com', 'uma', 'do', 'da', 'dos', 'não', 'em', 'nosso', 'são'],
   it: ['il', 'gli', 'e', 'è', 'per', 'con', 'una', 'della', 'del', 'che', 'nel', 'di', 'sono'],
 };
@@ -389,8 +487,7 @@ export function guessLatinLanguage(text: string): AiLanguage | null {
   return first.lang;
 }
 
-const letterKey = (s: string): string =>
-  (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
+const letterKey = (s: string): string => (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
 
 /**
  * Translate: the answer must be in the target language. Identical text is allowed only when its

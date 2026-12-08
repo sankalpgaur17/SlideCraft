@@ -35,7 +35,9 @@ describe('protectedTokens', () => {
   });
   it('finds web addresses, e-mails, dates and phone numbers before plain numbers', () => {
     expect(
-      texts('Mail sales@acme.com or see https://acme.com/q3?x=1. On 5 March 2024, call +91 98765 43210.'),
+      texts(
+        'Mail sales@acme.com or see https://acme.com/q3?x=1. On 5 March 2024, call +91 98765 43210.',
+      ),
     ).toEqual([
       'url:sales@acme.com',
       'url:https://acme.com/q3?x=1',
@@ -61,7 +63,9 @@ describe('checkTokens', () => {
   it('accepts the same tokens and rejects dropped, changed or added ones', () => {
     expect(checkTokens('Sales grew 12% in 2024', 'Sales up 12% in 2024')).toBeNull();
     expect(checkTokens('Sales grew 12%', 'Sales grew 12 percent')!.reason).toBe('numbersChanged');
-    expect(checkTokens('Sales grew 12%', 'Sales grew 13%')!.detail).toContain('dropped or changed "12%"');
+    expect(checkTokens('Sales grew 12%', 'Sales grew 13%')!.detail).toContain(
+      'dropped or changed "12%"',
+    );
     expect(checkTokens('Sales grew', 'Sales grew 40%')!.detail).toContain('added "40%"');
     expect(checkTokens('See acme.com', 'See acme.org')!.reason).toBe('numbersChanged');
   });
@@ -75,10 +79,18 @@ describe('checkTokens', () => {
 describe('Translate tokens', () => {
   it('compares digit runs whatever the separators', () => {
     expect(digitRuns('1,200.5 and 7', false)).toEqual(['1', '200', '5', '7']);
-    expect(checkTranslatedTokens('Revenue 1,200.5 in 2024', 'Umsatz 1.200,5 im 2024', false)).toBeNull();
-    expect(checkTranslatedTokens('Revenue 1,200 in 2024', 'Umsatz 1.300 im 2024', false)!.reason).toBe(
-      'numbersChanged',
-    );
+    expect(
+      checkTranslatedTokens('Revenue 1,200.5 in 2024', 'Umsatz 1.200,5 im 2024', false),
+    ).toBeNull();
+    expect(
+      checkTranslatedTokens('Revenue 1,200 in 2024', 'Umsatz 1.300 im 2024', false)!.reason,
+    ).toBe('numbersChanged');
+  });
+  it('lets a month name become a month number and back', () => {
+    expect(checkTranslatedTokens('By March 2027', '2027年3月まで', false)).toBeNull();
+    expect(checkTranslatedTokens('2027年3月まで', 'By March 2027', false)).toBeNull();
+    expect(checkTranslatedTokens('By 2027', '2027年3月まで', false)).not.toBeNull();
+    expect(checkTranslatedTokens('By March 2027', '2027年13月まで', false)).not.toBeNull();
   });
   it('accepts localised digits only when asked', () => {
     expect(checkTranslatedTokens('Growth 12%', 'वृद्धि १२%', false)).not.toBeNull();
@@ -144,10 +156,12 @@ describe('scripts and languages', () => {
   it('refuses untranslated or wrong-language answers', () => {
     const src = 'The results of the year and the plan for the team';
     expect(checkTranslated(src, src, 'fr', [])!.reason).toBe('notTranslated');
-    expect(checkTranslated(src, 'Los resultados del año y el plan para el equipo', 'es', [])).toBeNull();
-    expect(checkTranslated(src, 'The results of the year and the plans for the team', 'de', [])!.detail).toContain(
-      'English',
-    );
+    expect(
+      checkTranslated(src, 'Los resultados del año y el plan para el equipo', 'es', []),
+    ).toBeNull();
+    expect(
+      checkTranslated(src, 'The results of the year and the plans for the team', 'de', [])!.detail,
+    ).toContain('English');
     expect(checkTranslated(src, src, 'hi', [])!.detail).toContain('Hindi');
     expect(checkTranslated('SlideDeck', 'SlideDeck', 'fr', ['SlideDeck'])).toBeNull();
     expect(checkTranslated('Acme Q3', 'Acme Q3', 'fr', [])).not.toBeNull();

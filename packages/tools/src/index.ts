@@ -240,3 +240,31 @@ export type {
   SpellRule,
   SpellSuggestion,
 } from './checks/spelling.js';
+// AI writing tools (each takes an injected AiProvider; the deck bytes are never modified)
+export { tightenText, changeTone, betterTitles } from './ai-tools/rewrite.js';
+export type {
+  TightenOptions,
+  TightenStrength,
+  Tone,
+  ToneOptions,
+  TitleOptions,
+} from './ai-tools/rewrite.js';
+export { translateDeck } from './ai-tools/translate.js';
+export type { TranslateOptions } from './ai-tools/translate.js';
+export { generateAltText } from './ai-tools/alt-text.js';
+export type { AltTextOptions } from './ai-tools/alt-text.js';
+export { generateSpeakerNotes, NOTES_LIMITS } from './ai-tools/speaker-notes.js';
+export type { NotesLength, SpeakerNotesOptions } from './ai-tools/speaker-notes.js';
+export { applyAiEdits, fitScale, textWidth } from './ai-tools/apply.js';
+export type { AiEdit, ApplyOptions, ApplyResult } from './ai-tools/apply.js';
+export type { AiCommonOptions, AiToolInput, AiToolResult } from './ai-tools/common.js';
+export type { AiRunInfo } from './ai-tools/run.js';
+export * from './ai-tools/data-to-chart.js';
+export {
+  AI_LANGUAGES,
+  LANGUAGE_NAMES,
+  LANGUAGE_TAGS,
+  MAX_ALT_TEXT,
+  protectedTokens,
+} from './ai-tools/validate.js';
+export type { AiLanguage, Rejection, RejectReason, Token, TokenKind } from './ai-tools/validate.js';

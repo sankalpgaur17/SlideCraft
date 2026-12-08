@@ -85,7 +85,11 @@ export function batchItems(
   });
   const fits = (list: readonly AskItem[]): boolean => {
     const t = list.map(size).reduce(
-      (a, b) => ({ chars: a.chars + b.chars, images: a.images + b.images, bytes: a.bytes + b.bytes }),
+      (a, b) => ({
+        chars: a.chars + b.chars,
+        images: a.images + b.images,
+        bytes: a.bytes + b.bytes,
+      }),
       { chars: 0, images: 0, bytes: 0 },
     );
     return (
@@ -146,15 +150,20 @@ export async function askItems<A extends { id: string }>(
         items: todo.map((i) => ({ ...i.payload, ...(i.image ? { image: imageNo++ } : {}) })),
         ...(hints.length ? { previousErrors: hints } : {}),
       };
-      const output = await call(provider, cfg, {
-        task: cfg.task,
-        tier: cfg.tier,
-        system: cfg.system,
-        input,
-        outputSchema,
-        maxOutputTokens: cfg.outputTokens(todo),
-        ...(images.length ? { images } : {}),
-      }, info);
+      const output = await call(
+        provider,
+        cfg,
+        {
+          task: cfg.task,
+          tier: cfg.tier,
+          system: cfg.system,
+          input,
+          outputSchema,
+          maxOutputTokens: cfg.outputTokens(todo),
+          ...(images.length ? { images } : {}),
+        },
+        info,
+      );
       const schemaErrors = validateJson(output, outputSchema);
       const failed = new Map<string, Rejection>();
       hints = [];
@@ -178,11 +187,19 @@ export async function askItems<A extends { id: string }>(
           if (count === 0) r = { reason: 'missing', detail: 'The AI gave no answer for this item' };
           else if (count > 1)
             r = { reason: 'duplicate', detail: 'The AI answered this item more than once' };
-          else r = cfg.check(item, list.find((a) => a.id === item.id)!);
+          else
+            r = cfg.check(
+              item,
+              list.find((a) => a.id === item.id)!,
+            );
           if (r) {
             failed.set(item.id, r);
             hints.push(`${item.id}: ${r.detail}`);
-          } else answers.set(item.id, list.find((a) => a.id === item.id)!);
+          } else
+            answers.set(
+              item.id,
+              list.find((a) => a.id === item.id)!,
+            );
         }
       }
       if (attempt === 2) for (const [id, r] of failed) rejected.set(id, r);

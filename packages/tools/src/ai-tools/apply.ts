@@ -1,4 +1,11 @@
-import { assertEditOk, beginEdit, loadDeck, openPackage, PptxError, verifyEdit } from '@slidecraft/pptx-core';
+import {
+  assertEditOk,
+  beginEdit,
+  loadDeck,
+  openPackage,
+  PptxError,
+  verifyEdit,
+} from '@slidecraft/pptx-core';
 import type {
   ChangeRecord,
   Deck,
@@ -66,7 +73,11 @@ export interface ApplyResult {
 
 /** Relative width of a character for the fit estimate (full-width CJK ≈ 2 Latin letters). */
 function charWidth(ch: string): number {
-  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}　-〿＀-￯]/u.test(ch))
+  if (
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\uFF00-\uFFEF]/u.test(
+      ch,
+    )
+  )
     return 1.9;
   if (/\p{Script=Devanagari}/u.test(ch)) return 1.1;
   if (/\p{Script=Arabic}/u.test(ch)) return 0.95;
@@ -90,7 +101,7 @@ export function fitScale(before: string, after: string, current = 100): number |
   const b = textWidth(before);
   const ratio = b > 0 ? textWidth(after) / b : 1;
   if (ratio <= 1.05) return null;
-  return Math.floor((current / Math.sqrt(ratio)) / 5) * 5;
+  return Math.floor(current / Math.sqrt(ratio) / 5) * 5;
 }
 
 /** The ops of one edit, run against the deck as it is now (run ids of a rewritten paragraph). */
@@ -109,7 +120,8 @@ function applyOne(edit: EditSession, deck: Deck, e: AiEdit): ChangeRecord[] {
   const more: Operation[] = [];
   if (e.lang)
     for (const r of deck.getParagraph(e.id).runs)
-      if (r.kind === 'text' && r.text !== '') more.push({ op: 'setLang', runId: r.id, lang: e.lang });
+      if (r.kind === 'text' && r.text !== '')
+        more.push({ op: 'setLang', runId: r.id, lang: e.lang });
   if (e.rtl !== undefined) more.push({ op: 'setParagraphRtl', paragraphId: e.id, rtl: e.rtl });
   if (!more.length) return recs;
   try {
@@ -132,7 +144,7 @@ function itemOf(e: AiEdit) {
   return {
     id: e.id,
     slide: e.slide,
-    text: clip(e.before ?? e.after ?? ''),
+    text: clip(e.before || e.after || ''),
   };
 }
 
@@ -169,7 +181,7 @@ export function applyAiEdits(
   const fitOf = new Map<string, TextFit>();
   const tooLong = new Set<string>();
   const longerTables = new Set<string>();
-  const byShape = new Map<string, AiEdit[]>();
+  const byShape = new Map<string, Array<Extract<AiEdit, { kind: 'paragraph' }>>>();
   for (const e of edits)
     if (e.kind === 'paragraph' && e.fit)
       byShape.set(shapeIdOf(e.id), [...(byShape.get(shapeIdOf(e.id)) ?? []), e]);
@@ -226,7 +238,11 @@ export function applyAiEdits(
       for (const e of mine) {
         undoRecords(edit, done.get(e)!);
         done.delete(e);
-        refuse(e, 'engineRefused', `Left unchanged: the text could not be shrunk (${refusal(err)})`);
+        refuse(
+          e,
+          'engineRefused',
+          `Left unchanged: the text could not be shrunk (${refusal(err)})`,
+        );
       }
     }
   }
