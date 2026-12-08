@@ -205,17 +205,32 @@ export interface OpenRouterOptions extends Omit<OpenAiCompatibleOptions, 'baseUr
   referer?: string;
   /** App name shown to OpenRouter (`X-Title`); default SlideDeck. */
   title?: string;
+  /**
+   * Ask OpenRouter to route only to endpoints that neither collect (train on) nor retain
+   * prompts: `provider.data_collection: 'deny'` and `provider.zdr: true` on every request.
+   * Default true for paid models, false for free (`:free`) models, which mostly need data
+   * collection allowed. Cannot be switched off through `extraBody`.
+   */
+  noRetention?: boolean;
 }
+
+/** OpenRouter's answer when no endpoint of the model meets the routing or privacy settings. */
+const NO_ENDPOINT_RE = /no (?:allowed )?endpoints? (?:found|available)/i;
 
 /**
  * OpenRouter: one key for many vendors, OpenAI-compatible. Asks for `json_schema` output and
- * `provider.require_parameters` so only backends that honour the schema serve the request.
- * Errors: 402 (no credits) → quota, 429 → rate limit, 403 moderation → bad request, 502/503
- * (upstream down, no backend) → overloaded; also when they arrive inside a 200 body.
+ * `provider.require_parameters` so only backends that honour the schema serve the request, and
+ * (paid models) `data_collection: 'deny'` plus `zdr: true` so only endpoints that keep nothing
+ * serve it. Errors: 402 (no credits) → quota, 429 → rate limit, 403 moderation → bad request,
+ * 404 "no endpoints found" (none meets the policy) → unavailable, 502/503 (upstream down, no
+ * backend) → overloaded; also when they arrive inside a 200 body.
  */
 export class OpenRouterProvider extends OpenAiCompatibleProvider {
   constructor(opts: OpenRouterOptions) {
-    const { referer, title, free, ...rest } = opts;
+    const { referer, title, free, noRetention, ...rest } = opts;
+    const extra = opts.extraBody ?? {};
+    const asked = isRecord(extra.provider) ? extra.provider : {};
+    const privacy = (noRetention ?? free !== true) ? { data_collection: 'deny', zdr: true } : {};
     super({
       jsonMode: 'json_schema',
       ...rest,
@@ -226,7 +241,7 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
         'X-Title': title ?? 'SlideDeck',
         ...opts.headers,
       },
-      extraBody: { provider: { require_parameters: true }, ...opts.extraBody },
+      extraBody: { ...extra, provider: { require_parameters: true, ...asked, ...privacy } },
     });
     this.free = free === true;
   }
@@ -244,6 +259,8 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
     // 403 with moderation reasons: the input was flagged; another provider would see the same text
     if (status === 403 && isRecord(meta) && Array.isArray(meta.reasons))
       return new ProviderError('bad_request', err.message, { status });
+    if (!this.free && (status === 404 || status === 400) && NO_ENDPOINT_RE.test(err.message))
+      return new ProviderError('unavailable', err.message, { status });
     if (this.free && (status === 429 || status === 404))
       return new ProviderError('quota', err.message, { status, retryAfterMs: err.retryAfterMs });
     return err;

@@ -38,7 +38,12 @@ describe('OpenRouterProvider', () => {
       'HTTP-Referer': 'https://slidedeck.in',
       'X-Title': 'SlideDeck',
     });
-    expect(call.body.provider).toEqual({ require_parameters: true });
+    // paid requests ask OpenRouter for endpoints that neither keep nor train on prompts
+    expect(call.body.provider).toEqual({
+      require_parameters: true,
+      data_collection: 'deny',
+      zdr: true,
+    });
     expect(call.body.model).toBe('anthropic/claude-haiku-5.5');
     expect((call.body.response_format as { type: string }).type).toBe('json_schema');
     expect(call.body.max_tokens).toBe(200);
@@ -65,7 +70,58 @@ describe('OpenRouterProvider', () => {
       'google/gemini-flash',
     ]);
     expect(m.calls[0]!.headers['X-Title']).toBe('Staging');
-    expect(m.calls[0]!.body.provider).toEqual({ require_parameters: true, sort: 'price' });
+    // extra provider fields are merged, the privacy fields cannot be overridden
+    expect(m.calls[0]!.body.provider).toEqual({
+      require_parameters: true,
+      sort: 'price',
+      data_collection: 'deny',
+      zdr: true,
+    });
+  });
+
+  it('privacy fields stay even when extraBody tries to drop them; free models do not send them', async () => {
+    const m = mockFetch([0, 1].map(() => ok(JSON.stringify(VALID))));
+    await new OpenRouterProvider({
+      apiKey: 'k',
+      models: MODELS,
+      fetch: m.fetch,
+      extraBody: { provider: { data_collection: 'allow', zdr: false } },
+    }).complete(req());
+    expect(m.calls[0]!.body.provider).toEqual({
+      require_parameters: true,
+      data_collection: 'deny',
+      zdr: true,
+    });
+    await new OpenRouterProvider({
+      apiKey: 'k',
+      models: MODELS,
+      fetch: m.fetch,
+      free: true,
+    }).complete(req());
+    expect(m.calls[1]!.body.provider).toEqual({ require_parameters: true });
+  });
+
+  it('no endpoint for the model under the privacy policy: unavailable (the chain moves on)', async () => {
+    const m = mockFetch([
+      {
+        status: 404,
+        json: { error: { code: 404, message: 'No endpoints found matching your data policy' } },
+      },
+      {
+        status: 404,
+        json: {
+          error: {
+            code: 404,
+            message: 'No endpoints found that can handle the requested parameters.',
+          },
+        },
+      },
+      { status: 404, json: { error: { code: 404, message: 'Model not found' } } },
+    ]);
+    const p = new OpenRouterProvider({ apiKey: 'k', models: MODELS, fetch: m.fetch });
+    expect((await fail(p.complete(req()))).kind).toBe('unavailable');
+    expect((await fail(p.complete(req()))).kind).toBe('unavailable');
+    expect((await fail(p.complete(req()))).kind).toBe('auth');
   });
 
   it('maps OpenRouter errors', async () => {

@@ -102,7 +102,7 @@ describe('ChainProvider', () => {
   });
 
   it('network and invalid output put no cooldown', async () => {
-    for (const kind of ['network', 'invalid_output'] as const) {
+    for (const kind of ['network', 'invalid_output', 'unavailable'] as const) {
       const chain = new ChainProvider([{ name: 'p', provider: new FakeProvider([err(kind)]) }]);
       await allFailed(chain.complete(req()));
       expect(chain.status()[0]!.state).toBe('ready');

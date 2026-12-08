@@ -60,6 +60,7 @@ const ENV: Env = {
   AI_MODE: 'dev',
   DEV_TOKEN: 't',
   GROQ_API_KEY: 'gsk-secret',
+  GROQ_NO_RETENTION: 'true',
   OPENROUTER_API_KEY: 'sk-or-secret',
 };
 
@@ -77,7 +78,7 @@ describe('chain built from the environment', () => {
       { name: 'openrouter', configured: true, privacy: 'no_retention' },
     ]);
     expect(configured({ AI_CHAIN: 'groq,openrouter', GROQ_API_KEY: ' ' })).toEqual([
-      { name: 'groq', configured: false, privacy: 'no_retention' },
+      { name: 'groq', configured: false, privacy: 'may_log' },
       { name: 'openrouter', configured: false, privacy: 'no_retention' },
     ]);
     expect(buildChain({}).status()).toEqual([]);
@@ -200,6 +201,7 @@ describe('chain built from the environment', () => {
       DEV_TOKEN: 't',
       AI_CHAIN: 'gemini,anthropic',
       GEMINI_API_KEY: 'g',
+      GEMINI_NO_RETENTION: 'true',
       ANTHROPIC_API_KEY: 'a',
       GEMINI_MODEL_FAST: 'gem-fast',
       ANTHROPIC_MODEL_STRONG: 'claude-strong',
@@ -211,6 +213,32 @@ describe('chain built from the environment', () => {
     const res2 = await handle(request('judgeItems'), { ...env, AI_CHAIN: 'anthropic' });
     expect(await res2.json()).toMatchObject({ provider: 'anthropic' });
     expect(v.calls[1]!.body.model).toBe('claude-strong');
+  });
+
+  it('direct Gemini and Groq count as may_log unless the account is confirmed paid', async () => {
+    const env: Env = { AI_CHAIN: 'gemini,groq,anthropic', GEMINI_API_KEY: 'g', GROQ_API_KEY: 'q' };
+    expect(configured(env).map((p) => p.privacy)).toEqual(['may_log', 'may_log', 'no_retention']);
+    expect(
+      configured({ ...env, GEMINI_NO_RETENTION: 'TRUE', GROQ_NO_RETENTION: 'true' }).map(
+        (p) => p.privacy,
+      ),
+    ).toEqual(['no_retention', 'no_retention', 'no_retention']);
+    const v = vendors(
+      () =>
+        new Response(
+          JSON.stringify({ model: 'claude', content: [{ type: 'text', text: '{"items":[]}' }] }),
+        ),
+    );
+    const handle = createHandler({ fetch: v.fetch });
+    const res = await handle(request('tightenText'), {
+      ...env,
+      AI_MODE: 'dev',
+      DEV_TOKEN: 't',
+      ANTHROPIC_API_KEY: 'a',
+    });
+    // a sensitive request skips both free-tier adapters
+    expect(await res.json()).toMatchObject({ provider: 'anthropic' });
+    expect(v.calls.map((c) => new URL(c.url).host)).toEqual(['api.anthropic.com']);
   });
 
   it('free models: only for sensitive:false requests and only with ALLOW_MAY_LOG=true', async () => {

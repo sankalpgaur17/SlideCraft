@@ -51,16 +51,31 @@ Default `AI_CHAIN=openrouter-free,openrouter`: one key, `OPENROUTER_API_KEY`, co
    the request says `sensitive: false`. Requests are sensitive unless they say otherwise (paid users'
    decks always are). A 429, a daily limit or a removed model (404) counts as quota: the step cools
    down until the daily reset and the chain falls through.
-2. `openrouter`: paid OpenRouter. Privacy `no_retention`.
+2. `openrouter`: paid OpenRouter. Privacy `no_retention`, enforced per request: every paid call
+   sends `provider: { data_collection: 'deny', zdr: true, require_parameters: true }`, so OpenRouter
+   only routes to endpoints that neither train on nor retain prompts (zero data retention) and that
+   honour the JSON schema. If no endpoint of a model meets that, OpenRouter answers 404 "No endpoints
+   found"; the adapter reports `unavailable` and the chain moves on to the next step (no cooldown,
+   the provider stays on for other models). Free (`:free`) models do not send these fields.
+
+**OpenRouter account settings (do this once, before switching AI on):** in OpenRouter → Settings →
+Privacy, turn off "Enable training and logging" for paid and free models (or leave free models on
+only if `ALLOW_MAY_LOG=true` is wanted), turn on "Zero Data Retention endpoints only", and keep
+"Input/output logging" (prompt logging in your account) off. The per-request fields above enforce
+the same thing for paid calls even if the account setting is changed later; the account setting is
+a second guard and also covers the free models' logging.
 
 Optional adapters, used only when listed in `AI_CHAIN` and given their own key: `groq`
 (`GROQ_API_KEY`, text only, never sent pictures), `gemini` (`GEMINI_API_KEY`, direct Google API),
-`anthropic` (`ANTHROPIC_API_KEY`, direct Anthropic API).
+`anthropic` (`ANTHROPIC_API_KEY`, direct Anthropic API). `gemini` and `groq` count as **`may_log`**
+(free tiers may use prompts; Gemini's unbilled API does) unless you confirm a paid or zero-retention
+account with `GEMINI_NO_RETENTION=true` / `GROQ_NO_RETENTION=true`; as `may_log` they never see
+sensitive requests.
 
 How the chain behaves (`packages/ai-providers/src/chain.ts`):
 
-- Tries providers in order. On `quota`, `rate_limit`, `overloaded`, `network` or `invalid_output`
-  (after the adapter's own repair call) it moves to the next one.
+- Tries providers in order. On `quota`, `rate_limit`, `overloaded`, `network`, `unavailable` or
+  `invalid_output` (after the adapter's own repair call) it moves to the next one.
 - Cooldowns: quota until the next daily reset (`QUOTA_RESET_UTC_HOUR`, default 0 = midnight UTC),
   rate limit for the vendor's retry-after or 60 s, overload 30 s (or a longer retry-after).
 - `auth` (bad key, unknown model) skips that provider until the Worker restarts.
@@ -99,6 +114,7 @@ Plain variables go in `wrangler.jsonc` (`vars`, per environment: environments do
 | `OPENROUTER_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                     | var    | override the paid OpenRouter models                                                                    |
 | `OPENROUTER_FREE_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                | var    | override the free models                                                                               |
 | `GROQ_MODEL_FAST` / `_STRONG`, `GEMINI_MODEL_FAST` / `_STRONG`, `ANTHROPIC_MODEL_FAST` / `_STRONG` | var    | optional adapters' models                                                                              |
+| `GEMINI_NO_RETENTION`, `GROQ_NO_RETENTION`                                                         | var    | `false`; `true` only for a paid / zero-retention account (else the adapter is `may_log`)               |
 | `OPENROUTER_API_KEY`                                                                               | secret | the one key the default chain needs                                                                    |
 | `DEV_TOKEN`                                                                                        | secret | long random string; only for `dev` mode                                                                |
 | `GROQ_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`                                              | secret | only for the optional adapters                                                                         |

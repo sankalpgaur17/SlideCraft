@@ -17,11 +17,22 @@ export const KNOWN_PROVIDERS = [
   'anthropic',
 ] as const;
 
-/** Providers that may keep or train on prompts. */
-const MAY_LOG: readonly ProviderName[] = ['openrouter-free'];
+const isTrue = (v: string | undefined): boolean => v?.trim().toLowerCase() === 'true';
 
-export const allowMayLog = (env: Env): boolean =>
-  env.ALLOW_MAY_LOG?.trim().toLowerCase() === 'true';
+/**
+ * Whether a provider may keep or train on prompts. Free OpenRouter models always may. The direct
+ * Gemini and Groq adapters may on their free tiers (Gemini's unbilled API uses prompts to improve
+ * Google products), so they count as `no_retention` only when the operator confirms a paid or
+ * zero-retention account with `GEMINI_NO_RETENTION=true` / `GROQ_NO_RETENTION=true`.
+ */
+export function privacyOf(env: Env, name: ProviderName): 'no_retention' | 'may_log' {
+  if (name === 'openrouter-free') return 'may_log';
+  if (name === 'gemini') return isTrue(env.GEMINI_NO_RETENTION) ? 'no_retention' : 'may_log';
+  if (name === 'groq') return isTrue(env.GROQ_NO_RETENTION) ? 'no_retention' : 'may_log';
+  return 'no_retention';
+}
+
+export const allowMayLog = (env: Env): boolean => isTrue(env.ALLOW_MAY_LOG);
 export type ProviderName = (typeof KNOWN_PROVIDERS)[number];
 
 export interface ChainDeps {
@@ -55,7 +66,7 @@ export function configured(
   return chainOrder(env).map((name) => ({
     name,
     configured: keyOf(env, name) !== undefined,
-    privacy: MAY_LOG.includes(name) ? 'may_log' : 'no_retention',
+    privacy: privacyOf(env, name),
   }));
 }
 
@@ -100,7 +111,7 @@ export function buildChain(env: Env, deps: ChainDeps = {}): ChainProvider {
           },
         }),
         supportsImages: false,
-        privacy: 'no_retention',
+        privacy: privacyOf(env, name),
       });
     else if (name === 'openrouter') {
       const d = DEFAULT_MODELS.openrouter;
@@ -145,6 +156,7 @@ export function buildChain(env: Env, deps: ChainDeps = {}): ChainProvider {
             strong: env.GEMINI_MODEL_STRONG || DEFAULT_MODELS.gemini.strong,
           },
         }),
+        privacy: privacyOf(env, name),
       });
     else
       entries.push({

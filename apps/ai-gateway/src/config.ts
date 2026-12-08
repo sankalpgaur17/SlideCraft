@@ -91,6 +91,10 @@ export interface Env {
    * `sensitive: false`. Default false: they are never used.
    */
   ALLOW_MAY_LOG?: string;
+  /** `true`: the Gemini key is on a paid (billed) account that does not use prompts; else `may_log`. */
+  GEMINI_NO_RETENTION?: string;
+  /** `true`: the Groq account has zero data retention; else `may_log`. */
+  GROQ_NO_RETENTION?: string;
   GEMINI_MODEL_FAST?: string;
   GEMINI_MODEL_STRONG?: string;
   ANTHROPIC_MODEL_FAST?: string;

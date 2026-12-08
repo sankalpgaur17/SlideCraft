@@ -50,8 +50,8 @@ export function nextUtcHour(now: number, hour: number): number {
 }
 
 /**
- * Tries providers in order. On `quota`, `rate_limit`, `overloaded`, `network` or
- * `invalid_output` it moves to the next one; the first three also put the failed provider on a
+ * Tries providers in order. On `quota`, `rate_limit`, `overloaded`, `network`,
+ * `invalid_output` or `unavailable` it moves to the next one; the first three also put the failed provider on a
  * cooldown (quota: until the daily reset; rate limit: retry-after or 60 s; overload: 30 s).
  * `auth` skips that provider for the rest of the process; `bad_request` is thrown at once (the
  * request is wrong, another vendor would refuse it too). Nobody answered → `AllProvidersFailed`.

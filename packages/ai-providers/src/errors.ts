@@ -1,10 +1,19 @@
 /**
  * Why a provider call failed. The chain moves on after `quota`, `rate_limit`, `overloaded`,
- * `network` and `invalid_output`; `auth` disables that provider for the process; `bad_request`
- * means the request itself is wrong, so no other provider is tried.
+ * `network`, `invalid_output` and `unavailable` (this provider cannot serve this request, for
+ * example no endpoint meets the privacy policy for that model; no cooldown); `auth` disables
+ * that provider for the process; `bad_request` means the request itself is wrong, so no other
+ * provider is tried.
  */
 export type ProviderErrorKind =
-  'quota' | 'rate_limit' | 'overloaded' | 'invalid_output' | 'auth' | 'bad_request' | 'network';
+  | 'quota'
+  | 'rate_limit'
+  | 'overloaded'
+  | 'invalid_output'
+  | 'auth'
+  | 'bad_request'
+  | 'network'
+  | 'unavailable';
 
 export class ProviderError extends Error {
   override readonly name = 'ProviderError';
