@@ -7,7 +7,7 @@ import { NEUTRAL_CHROMA } from '../fixers/colours.js';
 import { aspectOf } from '../fixers/slide-size.js';
 import { judgeItems } from '../ai/judge.js';
 import { aiReportOf } from '../ai/judged.js';
-import type { AiOptions, AiReport, NoProvider, WithProvider } from '../ai/judged.js';
+import type { AiOptions, AiReport, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
 
 /** A brand as rules: what fonts, colours, logo, slide size and type sizes it allows. */
 export interface BrandKit {
@@ -460,13 +460,13 @@ export function checkBrand(
 export function checkBrand(
   bytes: Uint8Array,
   kit: BrandKit,
-  options?: BrandOptions & NoProvider,
-): BrandResult;
+  options: BrandOptions & MaybeProvider,
+): BrandResult | Promise<BrandResult>;
 export function checkBrand(
   bytes: Uint8Array,
   kit: BrandKit,
-  options?: BrandOptions,
-): BrandResult | Promise<BrandResult>;
+  options?: BrandOptions & NoProvider,
+): BrandResult;
 export function checkBrand(
   bytes: Uint8Array,
   kit: BrandKit,

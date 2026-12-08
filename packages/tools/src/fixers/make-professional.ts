@@ -14,7 +14,7 @@ import { analyseFooter, fixFooter } from './footer.js';
 import { fixOffSlide } from './off-slide.js';
 import { fixStretchedImages } from './stretched-images.js';
 import { addAiReport, emptyAiReport } from '../ai/judged.js';
-import type { AiOptions, AiReport } from '../ai/judged.js';
+import type { AiOptions, AiReport, MaybeProvider } from '../ai/judged.js';
 import type { AiProvider, JsonSchema } from '../ai/provider.js';
 import { RecordingProvider } from '../ai/recorder.js';
 import { validateJson } from '../ai/validate-json.js';
@@ -178,7 +178,7 @@ const sync =
   };
 
 /** Slide numbers: made consistent only when some slides already have one. */
-function slideNumbersStep(input: Uint8Array, ai: AiOptions): Promise<StepOutput> {
+function slideNumbersStep(input: Uint8Array, ai: MaybeProvider): Promise<StepOutput> {
   const counts = analyseFooter(loadDeck(openPackage(input))).counts;
   if (counts.slideNumber === 0) {
     const report = emptyReport();
@@ -260,7 +260,7 @@ async function runSteps(
   input: Uint8Array,
   options: MakeProfessionalOptions,
   on: (s: ProStep) => boolean,
-  ai: AiOptions,
+  ai: MaybeProvider,
   progress: boolean,
 ): Promise<{ bytes: Uint8Array; steps: ProStepReport[]; allowances: EditExpectations[] }> {
   const runners: Record<ProStep, (b: Uint8Array) => Promise<StepOutput>> = {
@@ -450,14 +450,11 @@ export async function makeProfessional(
   loadDeck(openPackage(input));
 
   const recorder = options.provider ? new RecordingProvider(options.provider) : null;
-  const aiOf = (provider: AiProvider | undefined): AiOptions =>
-    provider
-      ? {
-          provider,
-          ...(options.sensitive !== undefined ? { sensitive: options.sensitive } : {}),
-          ...(options.aiTimeoutMs !== undefined ? { aiTimeoutMs: options.aiTimeoutMs } : {}),
-        }
-      : {};
+  const aiOf = (provider: AiProvider | undefined): MaybeProvider => ({
+    provider,
+    ...(options.sensitive !== undefined ? { sensitive: options.sensitive } : {}),
+    ...(options.aiTimeoutMs !== undefined ? { aiTimeoutMs: options.aiTimeoutMs } : {}),
+  });
   let { bytes, steps, allowances } = await runSteps(
     input,
     options,

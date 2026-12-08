@@ -31,6 +31,14 @@ const LIVE = [
   'Clean file',
   'PDF → PPT',
   'Extract text, images & notes',
+  // AI tools carry a small "AI" tag inside the link
+  'TranslateAI',
+  'Tighten textAI',
+  'ToneAI',
+  'Better titlesAI',
+  'Speaker notesAI',
+  'Alt textAI',
+  'Data to chartAI',
 ];
 
 const categoryCounts = (page: Page, scope: string) =>
@@ -60,8 +68,8 @@ test.describe('app shell', () => {
     await expect(nav.locator('[aria-current]')).toHaveCount(1);
     // the live tools are links; tools that are not built yet are plain text
     await expect(nav.getByRole('link')).toHaveText(LIVE);
-    await expect(nav.getByText('Soon', { exact: true })).toHaveCount(9);
-    await expect(nav.getByText('Translate')).toBeVisible();
+    await expect(nav.getByText('Soon', { exact: true })).toHaveCount(2);
+    await expect(nav.getByText('PPT → PDF/images')).toBeVisible();
     await nav.getByRole('link', { name: 'Merge' }).click();
     await expect(page).toHaveURL(/\/tools\/merge$/);
     await expect(nav.getByRole('link', { name: 'Merge' })).toHaveAttribute('aria-current', 'page');

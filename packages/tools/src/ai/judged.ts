@@ -7,7 +7,7 @@ import type { AiProvider } from './provider.js';
 /** The optional AI layer every fix and check tool takes; without `provider` it is rules-only. */
 export interface AiOptions {
   /** AI provider for the judgement calls the rules cannot make; rules-only without. */
-  provider?: AiProvider;
+  provider?: AiProvider | undefined;
   /** Passed on to the provider (absent: sensitive, so only no-log providers are used). */
   sensitive?: boolean;
   /** Longest wait for one AI call in ms (default 60 000); a timeout counts as a provider error. */
@@ -16,6 +16,8 @@ export interface AiOptions {
 
 /** Options with a provider: the tool returns a promise. */
 export type WithProvider = AiOptions & { provider: AiProvider };
+/** Options whose provider may or may not be set (the key must be present): either result. */
+export type MaybeProvider = AiOptions & { provider: AiProvider | undefined };
 /** Options without a provider: the tool stays synchronous. */
 export type NoProvider = AiOptions & { provider?: undefined };
 

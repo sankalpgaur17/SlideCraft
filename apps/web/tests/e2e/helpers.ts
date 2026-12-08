@@ -58,8 +58,11 @@ export function watchRequests(page: Page, o: { ai?: boolean } = {}) {
     seen.filter(({ method, url }) => {
       const u = new URL(url);
       if (u.protocol === 'blob:' || u.protocol === 'data:') return false;
-      const gateway = (AI_GATEWAY_ORIGIN && u.origin === AI_GATEWAY_ORIGIN) ||
-        (o.ai && u.origin === 'http://localhost:3100' && u.pathname === `${MOCK_GATEWAY_PATH}/v1/complete`);
+      const gateway =
+        (AI_GATEWAY_ORIGIN && u.origin === AI_GATEWAY_ORIGIN) ||
+        (o.ai &&
+          u.origin === 'http://localhost:3100' &&
+          u.pathname === `${MOCK_GATEWAY_PATH}/v1/complete`);
       if (gateway && method === 'POST') return false;
       const sameOrigin = u.origin === 'http://localhost:3100';
       // the static export prefetches pages as `<page>/__next.*.txt` (GET) and probes them (HEAD)

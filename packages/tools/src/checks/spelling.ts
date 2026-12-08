@@ -7,7 +7,7 @@ import type { FindQuery, FindScope, Location, ReplaceResult } from '../fixers/fi
 import { judgeItems } from '../ai/judge.js';
 import type { JudgeItem } from '../ai/judge.js';
 import { aiReportOf } from '../ai/judged.js';
-import type { AiOptions, AiReport, NoProvider, WithProvider } from '../ai/judged.js';
+import type { AiOptions, AiReport, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
 
 /** A spelling dictionary (e.g. nspell with a Hunspell dictionary), injected by the caller. */
 export interface Speller {
@@ -623,12 +623,12 @@ export function checkSpelling(
 ): Promise<SpellingResult>;
 export function checkSpelling(
   input: Uint8Array,
-  options?: SpellingOptions & NoProvider,
-): SpellingResult;
+  options: SpellingOptions & MaybeProvider,
+): SpellingResult | Promise<SpellingResult>;
 export function checkSpelling(
   input: Uint8Array,
-  options?: SpellingOptions,
-): SpellingResult | Promise<SpellingResult>;
+  options?: SpellingOptions & NoProvider,
+): SpellingResult;
 export function checkSpelling(
   input: Uint8Array,
   options: SpellingOptions = {},

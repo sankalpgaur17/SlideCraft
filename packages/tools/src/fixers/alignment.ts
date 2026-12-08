@@ -11,7 +11,7 @@ import {
 } from './common.js';
 import type { FixItem, FixResult, UnsureFixItem } from './common.js';
 import { runJudged } from '../ai/judged.js';
-import type { AiOptions, JudgeCandidate, NoProvider, WithProvider } from '../ai/judged.js';
+import type { AiOptions, JudgeCandidate, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
 
 export interface AlignmentOptions extends AiOptions {
   /** Edges closer than this (EMU) are snapped together; default 0.05 in. */
@@ -357,11 +357,11 @@ export function fixAlignment(
   input: Uint8Array,
   options: AlignmentOptions & WithProvider,
 ): Promise<FixResult>;
-export function fixAlignment(input: Uint8Array, options?: AlignmentOptions & NoProvider): FixResult;
 export function fixAlignment(
   input: Uint8Array,
-  options?: AlignmentOptions,
+  options: AlignmentOptions & MaybeProvider,
 ): FixResult | Promise<FixResult>;
+export function fixAlignment(input: Uint8Array, options?: AlignmentOptions & NoProvider): FixResult;
 export function fixAlignment(
   input: Uint8Array,
   options: AlignmentOptions = {},

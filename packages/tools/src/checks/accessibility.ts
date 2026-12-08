@@ -22,7 +22,7 @@ import {
 } from '../fixers/common.js';
 import type { FixItem, FixResult } from '../fixers/common.js';
 import { runJudged } from '../ai/judged.js';
-import type { AiOptions, JudgeCandidate, NoProvider, WithProvider } from '../ai/judged.js';
+import type { AiOptions, JudgeCandidate, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
 
 export type A11yRule =
   | 'alt-text'
@@ -373,12 +373,12 @@ export function checkAccessibility(
 ): Promise<AccessibilityResult>;
 export function checkAccessibility(
   input: Uint8Array,
-  options?: AccessibilityOptions & NoProvider,
-): AccessibilityResult;
+  options: AccessibilityOptions & MaybeProvider,
+): AccessibilityResult | Promise<AccessibilityResult>;
 export function checkAccessibility(
   input: Uint8Array,
-  options?: AccessibilityOptions,
-): AccessibilityResult | Promise<AccessibilityResult>;
+  options?: AccessibilityOptions & NoProvider,
+): AccessibilityResult;
 export function checkAccessibility(
   input: Uint8Array,
   options: AccessibilityOptions = {},

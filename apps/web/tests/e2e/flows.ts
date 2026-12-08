@@ -49,7 +49,14 @@ export const AI_FLOWS: Record<string, (page: Page) => Promise<void>> = {
     'Apply 2 changes',
     '2 paragraphs tightened',
   ),
-  tone: aiFlow('tone', DECKS.ai, 'Change tone', '1 rewrite to review', 'Apply 1 change', '1 paragraph rewritten'),
+  tone: aiFlow(
+    'tone',
+    DECKS.ai,
+    'Change tone',
+    '1 rewrite to review',
+    'Apply 1 change',
+    '1 paragraph rewritten',
+  ),
   'better-titles': aiFlow(
     'better-titles',
     DECKS.ai,

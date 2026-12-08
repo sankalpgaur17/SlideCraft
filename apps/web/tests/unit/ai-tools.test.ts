@@ -236,7 +236,7 @@ const mockFetch = (status = 200) =>
       : json(status, { error: status === 402 ? 'AI_NOT_SWITCHED_ON' : 'X' }),
   );
 
-const deps = (fetch: EngineDeps['fetch']): EngineDeps => ({
+const deps = (fetch: NonNullable<EngineDeps['fetch']>): EngineDeps => ({
   codec: () => nodeCodec,
   renderPdf: async () => [],
   fetch,
@@ -411,7 +411,7 @@ describe('AI jobs in the worker engine', () => {
   });
 
   it('a closed, busy or unreachable gateway fails the job with its code', async () => {
-    const run = (fetch: EngineDeps['fetch']) =>
+    const run = (fetch: NonNullable<EngineDeps['fetch']>) =>
       runJob(
         {
           tool: 'ai',

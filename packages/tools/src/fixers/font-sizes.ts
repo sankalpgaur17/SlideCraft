@@ -15,7 +15,7 @@ import {
 } from './common.js';
 import type { FixItem, FixReport, FixResult, UnsureFixItem } from './common.js';
 import { runJudged } from '../ai/judged.js';
-import type { AiOptions, JudgeCandidate, NoProvider, WithProvider } from '../ai/judged.js';
+import type { AiOptions, JudgeCandidate, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
 import type { JudgeDecision } from '../ai/judge.js';
 
 /** Target sizes (pt) per text role. */
@@ -399,11 +399,11 @@ export function fixFontSizes(
   input: Uint8Array,
   options: FontSizeOptions & WithProvider,
 ): Promise<FixResult>;
-export function fixFontSizes(input: Uint8Array, options?: FontSizeOptions & NoProvider): FixResult;
 export function fixFontSizes(
   input: Uint8Array,
-  options?: FontSizeOptions,
+  options: FontSizeOptions & MaybeProvider,
 ): FixResult | Promise<FixResult>;
+export function fixFontSizes(input: Uint8Array, options?: FontSizeOptions & NoProvider): FixResult;
 export function fixFontSizes(
   input: Uint8Array,
   options: FontSizeOptions = {},

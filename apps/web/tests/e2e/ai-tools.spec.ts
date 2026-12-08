@@ -129,8 +129,13 @@ test.describe('AI tools', () => {
     page,
   }) => {
     const offending = watchRequests(page, { ai: true });
-    await toReview(page, 'data-to-chart', DECKS.tables, 'Suggest charts', '2 charts to review', (p) =>
-      p.getByLabel('Replace the table').check(),
+    await toReview(
+      page,
+      'data-to-chart',
+      DECKS.tables,
+      'Suggest charts',
+      '2 charts to review',
+      (p) => p.getByLabel('Replace the table').check(),
     );
     await expect(page.getByTestId('chart-preview')).toHaveCount(2);
     await expect(page.getByRole('img', { name: 'column chart: Sales by quarter' })).toBeVisible();
@@ -140,13 +145,13 @@ test.describe('AI tools', () => {
     await expect(page.getByTestId('result-title')).toHaveText('1 chart added');
     const out = await download(page);
     expect(out.name).toBe('Figures-data-to-chart.pptx');
-    const deck = loadDeck(checkDeck(out.bytes));
+    const pkg = checkDeck(out.bytes);
+    const deck = loadDeck(pkg);
     const s1 = deck.slides[0]!.shapes;
     expect(s1.some((s) => s.kind === 'table')).toBe(false);
     const chart = s1.find((s) => s.kind === 'chart')!;
     expect(chart).toBeDefined();
-    const part = deck.slides[0]!.partName.replace('slides/slide1.xml', 'charts/chart1.xml');
-    const data = readChartData(deck, part);
+    const data = readChartData(pkg.getXml(chart.chartPart!));
     expect(data?.categories).toEqual(SALES.slice(1).map((r) => r[0]));
     expect(deck.slides[1]!.shapes.some((s) => s.kind === 'chart')).toBe(false);
     expect(offending()).toEqual([]);

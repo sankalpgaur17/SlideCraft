@@ -14,9 +14,11 @@ test.describe('site', () => {
     await expect(page.getByRole('button', { name: 'Choose PowerPoint file' })).toBeVisible();
     const list = page.getByTestId('tool-list');
     await expect(list.getByRole('listitem')).toHaveCount(29);
-    await expect(list.getByText('Soon', { exact: true })).toHaveCount(9);
-    await expect(list.getByRole('link')).toHaveCount(20);
-    await expect(page.getByText('20 tools are live and free.')).toBeVisible();
+    await expect(list.getByText('Soon', { exact: true })).toHaveCount(2);
+    await expect(list.getByRole('link')).toHaveCount(27);
+    await expect(
+      page.getByText('27 tools are live, 20 of them free. The rest are on the way.'),
+    ).toBeVisible();
     // secondary link to Fix fonts under the drop zone
     await expect(page.getByRole('main').getByRole('link', { name: 'Fix fonts' })).toHaveCount(2);
     await list.getByRole('link', { name: 'Fix fonts' }).click();
@@ -86,9 +88,12 @@ test.describe('site', () => {
       'clean-file',
       'pdf-to-ppt',
       'extract',
+      'translate',
+      'tighten-text',
+      'data-to-chart',
     ])
       expect(sitemap).toContain(`<loc>https://slidedeck.in/tools/${slug}</loc>`);
-    expect(sitemap).not.toContain('/tools/translate');
+    expect(sitemap).not.toContain('/tools/apply-company-template');
     const robots = await (await request.get('/robots.txt')).text();
     expect(robots).toContain('Sitemap: https://slidedeck.in/sitemap.xml');
     expect(robots).not.toMatch(/^Host:/im);
@@ -104,7 +109,14 @@ test.describe('site', () => {
     const hosts = new Set<string>();
     page.on('request', (r) => hosts.add(new URL(r.url()).host));
     await page.goto('/');
-    for (const slug of ['fix-fonts', 'merge', 'pdf-to-ppt', 'quality-scan']) {
+    for (const slug of [
+      'fix-fonts',
+      'merge',
+      'pdf-to-ppt',
+      'quality-scan',
+      'translate',
+      'alt-text',
+    ]) {
       await page.goto(`/tools/${slug}`);
       await page.waitForLoadState('networkidle');
     }

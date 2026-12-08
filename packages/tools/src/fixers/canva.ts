@@ -28,7 +28,7 @@ import {
 } from './common.js';
 import type { FixItem, FixReport, FixResult } from './common.js';
 import { runJudged } from '../ai/judged.js';
-import type { AiOptions, JudgeCandidate, NoProvider, WithProvider } from '../ai/judged.js';
+import type { AiOptions, JudgeCandidate, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
 
 export interface CanvaOptions extends AiOptions {
   /** Font names with a style in them (`Montserrat Bold`) → family + bold/italic; default true. */
@@ -601,11 +601,11 @@ export function fixCanvaExport(
   input: Uint8Array,
   options: CanvaOptions & WithProvider,
 ): Promise<CanvaResult>;
-export function fixCanvaExport(input: Uint8Array, options?: CanvaOptions & NoProvider): CanvaResult;
 export function fixCanvaExport(
   input: Uint8Array,
-  options?: CanvaOptions,
+  options: CanvaOptions & MaybeProvider,
 ): CanvaResult | Promise<CanvaResult>;
+export function fixCanvaExport(input: Uint8Array, options?: CanvaOptions & NoProvider): CanvaResult;
 export function fixCanvaExport(
   input: Uint8Array,
   options: CanvaOptions = {},

@@ -24,7 +24,7 @@ import {
 } from './common.js';
 import type { FixItem, FixReport, FixResult } from './common.js';
 import { runJudged } from '../ai/judged.js';
-import type { AiOptions, JudgeCandidate, NoProvider, WithProvider } from '../ai/judged.js';
+import type { AiOptions, JudgeCandidate, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
 import { COLOUR_PALETTES } from './palettes.js';
 import type { ColourPalette } from './palettes.js';
 
@@ -434,11 +434,11 @@ export function fixColours(
   input: Uint8Array,
   options: ColourOptions & WithProvider,
 ): Promise<FixResult>;
-export function fixColours(input: Uint8Array, options?: ColourOptions & NoProvider): FixResult;
 export function fixColours(
   input: Uint8Array,
-  options?: ColourOptions,
+  options: ColourOptions & MaybeProvider,
 ): FixResult | Promise<FixResult>;
+export function fixColours(input: Uint8Array, options?: ColourOptions & NoProvider): FixResult;
 export function fixColours(
   input: Uint8Array,
   options: ColourOptions = {},

@@ -11,7 +11,7 @@ import { ToolError, ToolErrorCode } from '../errors.js';
 import { emptyReport, finish, flatShapes, inches, partSet, shapeLabel } from './common.js';
 import type { FixItem, FixResult } from './common.js';
 import { runJudged } from '../ai/judged.js';
-import type { AiOptions, JudgeCandidate, NoProvider, WithProvider } from '../ai/judged.js';
+import type { AiOptions, JudgeCandidate, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
 
 export type SlideAspect = '16:9' | '4:3';
 
@@ -251,12 +251,12 @@ export function convertSlideSize(
 ): Promise<FixResult>;
 export function convertSlideSize(
   input: Uint8Array,
-  options: SlideSizeOptions & NoProvider,
-): FixResult;
+  options: SlideSizeOptions & MaybeProvider,
+): FixResult | Promise<FixResult>;
 export function convertSlideSize(
   input: Uint8Array,
-  options: SlideSizeOptions,
-): FixResult | Promise<FixResult>;
+  options: SlideSizeOptions & NoProvider,
+): FixResult;
 export function convertSlideSize(
   input: Uint8Array,
   options: SlideSizeOptions,

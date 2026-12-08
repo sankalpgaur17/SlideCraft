@@ -12,7 +12,7 @@ import {
 } from './common.js';
 import type { FixItem, FixResult } from './common.js';
 import { runJudged } from '../ai/judged.js';
-import type { AiOptions, JudgeCandidate, NoProvider, WithProvider } from '../ai/judged.js';
+import type { AiOptions, JudgeCandidate, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
 
 export interface StretchOptions extends AiOptions {
   /** Distortion (|displayed ratio ÷ image ratio − 1|) above which a picture is fixed; default 0.03. */
@@ -191,12 +191,12 @@ export function fixStretchedImages(
 ): Promise<FixResult>;
 export function fixStretchedImages(
   input: Uint8Array,
-  options?: StretchOptions & NoProvider,
-): FixResult;
+  options: StretchOptions & MaybeProvider,
+): FixResult | Promise<FixResult>;
 export function fixStretchedImages(
   input: Uint8Array,
-  options?: StretchOptions,
-): FixResult | Promise<FixResult>;
+  options?: StretchOptions & NoProvider,
+): FixResult;
 export function fixStretchedImages(
   input: Uint8Array,
   options: StretchOptions = {},
