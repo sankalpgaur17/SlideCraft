@@ -42,7 +42,12 @@ export type AiChoices =
 
 export type AiJob =
   /** Ask the AI and return its checked proposals (nothing is downloaded yet). */
-  | { tool: 'ai'; file: { name: string; bytes: Uint8Array }; choices: AiChoices; gateway: GatewayConfig }
+  | {
+      tool: 'ai';
+      file: { name: string; bytes: Uint8Array };
+      choices: AiChoices;
+      gateway: GatewayConfig;
+    }
   /** Apply the accepted proposals to a copy of the deck, verified against the original. */
   | {
       tool: 'aiApply';

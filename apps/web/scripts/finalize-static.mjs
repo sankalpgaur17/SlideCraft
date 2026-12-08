@@ -65,9 +65,14 @@ for (const file of pages) {
 const headersFile = join(root, '_headers');
 if (existsSync(headersFile)) {
   const text = readFileSync(headersFile, 'utf8');
-  const workerCsp = /^(\/_next\/static\/\*\n(?:[ \t]+.*\n)*?[ \t]+Content-Security-Policy:.*connect-src 'self' data: blob:)(.*)$/m;
-  if (!workerCsp.test(text)) problems.push('_headers: no worker policy with connect-src for /_next/static/*');
-  else if (AI_GATEWAY_ORIGIN && !text.includes(`connect-src 'self' data: blob: ${AI_GATEWAY_ORIGIN}`))
+  const workerCsp =
+    /^(\/_next\/static\/\*\n(?:[ \t]+.*\n)*?[ \t]+Content-Security-Policy:.*connect-src 'self' data: blob:)(.*)$/m;
+  if (!workerCsp.test(text))
+    problems.push('_headers: no worker policy with connect-src for /_next/static/*');
+  else if (
+    AI_GATEWAY_ORIGIN &&
+    !text.includes(`connect-src 'self' data: blob: ${AI_GATEWAY_ORIGIN}`)
+  )
     writeFileSync(
       headersFile,
       text.replace(workerCsp, (_, head, tail) => `${head} ${AI_GATEWAY_ORIGIN}${tail}`),

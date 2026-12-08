@@ -39,9 +39,8 @@ export function TightenTextTool() {
             onChange={(keepLength) => setOptions({ ...options, keepLength })}
           />
           <p className="text-sm text-muted">
-            Body text of 8 words or more is rewritten. Titles, footers, tables, code and
-            paragraphs with mixed formatting are kept. Numbers, dates, names and links never
-            change.
+            Body text of 8 words or more is rewritten. Titles, footers, tables, code and paragraphs
+            with mixed formatting are kept. Numbers, dates, names and links never change.
           </p>
         </>
       )}
@@ -246,8 +245,8 @@ export function DataToChartTool() {
             onChange={(replaceTable) => setOptions({ ...options, replaceTable })}
           />
           <p className="text-sm text-muted">
-            Tables of numbers become native, editable PowerPoint charts. The AI only picks the
-            chart type and title; every number is taken from the table.
+            Tables of numbers become native, editable PowerPoint charts. The AI only picks the chart
+            type and title; every number is taken from the table.
           </p>
         </>
       )}

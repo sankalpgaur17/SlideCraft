@@ -290,18 +290,27 @@ export async function runJob(
       );
     }
     case 'colours':
-      return fixed('colours', job.file, await fixColours(job.file.bytes, colourOptions(job.options)));
+      return fixed(
+        'colours',
+        job.file,
+        await fixColours(job.file.bytes, colourOptions(job.options)),
+      );
     case 'alignment':
       return fixed(
         'alignment',
         job.file,
-        await fixAlignment(job.file.bytes, { tolerance: Math.round(job.options.tolerance * 914400) }),
+        await fixAlignment(job.file.bytes, {
+          tolerance: Math.round(job.options.tolerance * 914400),
+        }),
       );
     case 'stretched':
       return fixed(
         'stretched',
         job.file,
-        await fixStretchedImages(job.file.bytes, job.options.flagLowResolution ? {} : { minPpi: 1 }),
+        await fixStretchedImages(
+          job.file.bytes,
+          job.options.flagLowResolution ? {} : { minPpi: 1 },
+        ),
       );
     case 'footer':
       return fixed('footer', job.file, await fixFooter(job.file.bytes, footerOptions(job.options)));

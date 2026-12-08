@@ -38,7 +38,11 @@ export function reviewItems(edits: readonly AiEdit[], titles = false): ReviewIte
 }
 
 /** The proposals the user kept ticked, in their original order. */
-export function accepted<T>(items: readonly T[], keyOf: (t: T) => string, skipped: ReadonlySet<string>): T[] {
+export function accepted<T>(
+  items: readonly T[],
+  keyOf: (t: T) => string,
+  skipped: ReadonlySet<string>,
+): T[] {
   return items.filter((t) => !skipped.has(keyOf(t)));
 }
 
@@ -70,7 +74,11 @@ export function skippedChart(p: ChartPlan): FixItem {
  * in the output; Kept is what the run kept back plus what the user skipped; Need your call is
  * what the checks refused (in the run, or when applying), each with its reason.
  */
-export function finalReport(run: FixReport, apply: FixReport, skipped: readonly FixItem[]): FixReport {
+export function finalReport(
+  run: FixReport,
+  apply: FixReport,
+  skipped: readonly FixItem[],
+): FixReport {
   return {
     fixed: apply.fixed,
     kept: [...run.kept, ...skipped],

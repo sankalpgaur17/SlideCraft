@@ -8,8 +8,8 @@ import {
   softwareAppJsonLd,
 } from '@/lib/seo';
 import type { ToolPageContent } from '@/components/ToolPage';
-import { CHECK_PAGES, FIX_PAGES, TOOL_PAGES } from '@/lib/tool-pages';
-import { CATEGORIES, LIVE_TOOLS, TOOLS, TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
+import { AI_PAGES, CHECK_PAGES, FIX_PAGES, TOOL_PAGES } from '@/lib/tool-pages';
+import { CATEGORIES, isAiTool, LIVE_TOOLS, TOOLS, TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
 
 describe('tool catalogue', () => {
   it('has the five categories in order, with their tools in order', () => {
@@ -57,7 +57,7 @@ describe('tool catalogue', () => {
     }
   });
 
-  it('has the Fix & polish tools and the step-5 tools live, each at its own page', () => {
+  it('has every built tool live, each at its own page', () => {
     expect(LIVE_TOOLS.map((t) => t.slug)).toEqual([
       'make-it-professional',
       'fix-fonts',
@@ -79,19 +79,52 @@ describe('tool catalogue', () => {
       'clean-file',
       'pdf-to-ppt',
       'extract',
+      'translate',
+      'tighten-text',
+      'tone',
+      'better-titles',
+      'speaker-notes',
+      'alt-text',
+      'data-to-chart',
     ]);
     expect(toolHref(LIVE_TOOLS[1]!)).toBe('/tools/fix-fonts');
   });
 
   it('has a page with copy for every live file tool', () => {
     const pages: Record<string, ToolPageContent> = { ...TOOL_PAGES, ...FIX_PAGES, ...CHECK_PAGES };
-    for (const t of LIVE_TOOLS.filter((x) => x.slug !== 'fix-fonts')) {
+    for (const t of LIVE_TOOLS.filter((x) => x.slug !== 'fix-fonts' && !isAiTool(x))) {
       const c = pages[t.slug]!;
       expect(c.path).toBe(toolHref(t));
       expect(c.faq).toHaveLength(5);
       expect(c.steps.length).toBeGreaterThanOrEqual(3);
       expect(c.description).toMatch(/never leave/);
     }
+  });
+
+  it('has a page for every AI tool, which never claims the file never leaves the device', () => {
+    const ai = LIVE_TOOLS.filter(isAiTool);
+    expect(ai).toHaveLength(7);
+    const pages: Record<string, ToolPageContent> = AI_PAGES;
+    for (const t of ai) {
+      const c = pages[t.slug]!;
+      expect(c.path).toBe(toolHref(t));
+      expect(c.ai).toBe(true);
+      expect(c.faq.length).toBeGreaterThanOrEqual(3);
+      expect(c.faq.length).toBeLessThanOrEqual(4);
+      expect(c.steps.length).toBeGreaterThanOrEqual(3);
+      const all = JSON.stringify(c);
+      expect(all).not.toMatch(/never leave|never uploaded/i);
+      expect(all).not.toMatch(/[\u2013\u2014]/);
+      expect(c.description).toMatch(/stays on your device/);
+    }
+    expect(Object.keys(AI_PAGES).sort()).toEqual(ai.map((t) => t.slug).sort());
+  });
+
+  it('gives AI tools no free offer in their JSON-LD', () => {
+    expect(
+      softwareAppJsonLd({ name: 'X', description: 'd', path: '/x', free: false }),
+    ).not.toHaveProperty('offers');
+    expect(softwareAppJsonLd({ name: 'X', description: 'd', path: '/x' })).toHaveProperty('offers');
   });
 });
 

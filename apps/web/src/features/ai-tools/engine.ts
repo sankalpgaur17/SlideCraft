@@ -10,13 +10,7 @@ import {
   tightenText,
   translateDeck,
 } from '@slidecraft/tools';
-import type {
-  AiToolResult,
-  ChartPlan,
-  FixItem,
-  FixReport,
-  ImageCodec,
-} from '@slidecraft/tools';
+import type { AiToolResult, ChartPlan, FixItem, FixReport, ImageCodec } from '@slidecraft/tools';
 import { GatewayError, GatewayProvider } from './gateway';
 import type { AiJob, AiSummary, AiToolName, SlideRange } from './protocol';
 
@@ -50,7 +44,9 @@ const asking = (progress: Progress) => (done: number, total: number) =>
   progress(
     done,
     total,
-    total === 0 ? 'Reading the slides…' : `Asking the AI: ${Math.min(done, total)} of ${total} done…`,
+    total === 0
+      ? 'Reading the slides…'
+      : `Asking the AI: ${Math.min(done, total)} of ${total} done…`,
   );
 
 /** The tool's AI failed: throw why (the page shows a plain message for each code). */
@@ -93,7 +89,14 @@ export async function runAiJob(
     });
     if (r.ai.failed) failure(provider);
     return {
-      summary: { tool: 'ai', aiTool: 'chart', report: r.report, edits: [], charts: r.charts, ai: r.ai },
+      summary: {
+        tool: 'ai',
+        aiTool: 'chart',
+        report: r.report,
+        edits: [],
+        charts: r.charts,
+        ai: r.ai,
+      },
       bytes: null,
     };
   }
@@ -185,7 +188,11 @@ export function applyChartPlans(
     } catch (e) {
       if (!(e instanceof PptxError)) throw e;
       report.unsure.push(
-        chartItem(plan, 'applyFailed', `Left unchanged: the chart could not be added (${e.message})`),
+        chartItem(
+          plan,
+          'applyFailed',
+          `Left unchanged: the chart could not be added (${e.message})`,
+        ),
       );
     }
   }

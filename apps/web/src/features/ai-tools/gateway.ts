@@ -86,7 +86,7 @@ export class GatewayProvider implements AiProvider {
     } catch {
       return this.fail(new GatewayError('AI_NETWORK', null, 'The AI service could not be reached'));
     }
-    let body: unknown = null;
+    let body: unknown;
     try {
       body = await res.json();
     } catch {

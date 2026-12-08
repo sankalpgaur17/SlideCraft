@@ -1,3 +1,4 @@
+/* global URL */
 // The AI gateway the AI tool pages call (`apps/web/ai-gateway.json`, read at build time).
 // `{ "url": "" }` (the default) means AI is not switched on: the AI pages show "AI tools are
 // coming soon" and never call anything, and the CSP allows no AI origin. Set the gateway's

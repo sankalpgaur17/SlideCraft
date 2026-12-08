@@ -20,7 +20,6 @@ import {
   btnSmall,
   Busy,
   Card,
-  Checkbox,
   DoneCard,
   ErrorView,
   FileLine,
@@ -66,7 +65,14 @@ interface Run {
 type State<O> =
   | { step: 'idle' }
   | { step: 'reading'; name: string }
-  | { step: 'ready'; file: InFile; size: number; info: DeckInfo | null; options: O; slides: SlideRange }
+  | {
+      step: 'ready';
+      file: InFile;
+      size: number;
+      info: DeckInfo | null;
+      options: O;
+      slides: SlideRange;
+    }
   | { step: 'running'; name: string; progress: Progress | null; label: string }
   | { step: 'review'; file: InFile; run: Run; skipped: Set<string> }
   | {
@@ -122,8 +128,8 @@ export function ComingSoon({ onReset }: { onReset?: () => void }) {
           AI tools are coming soon
         </StepHeading>
         <p className="mt-2 text-muted">
-          This tool is built and tested, and our AI is being switched on. Until then it does not
-          run and nothing is sent anywhere. The free tools already work, right in your browser.
+          This tool is built and tested, and our AI is being switched on. Until then it does not run
+          and nothing is sent anywhere. The free tools already work, right in your browser.
         </p>
         <Actions>
           <Link href="/#tools" className={btnPrimary}>
@@ -407,8 +413,8 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
             )}
           </div>
           <p className="mt-4 text-sm text-muted" data-testid="ai-consent">
-            {CONSENT} You review every suggestion before anything changes, and you get a copy:
-            your original file is never changed.
+            {CONSENT} You review every suggestion before anything changes, and you get a copy: your
+            original file is never changed.
           </p>
           <Actions>
             <button
@@ -498,7 +504,10 @@ function ReviewView({
           </div>
         )}
         {total > 0 && (
-          <ul className="mt-4 divide-y divide-line border-t border-line pt-4" data-testid="review-list">
+          <ul
+            className="mt-4 divide-y divide-line border-t border-line pt-4"
+            data-testid="review-list"
+          >
             {chart
               ? run.charts.map((p) => (
                   <ReviewLine
@@ -508,7 +517,9 @@ function ReviewView({
                     onChange={(v) => toggle(chartKey(p), v)}
                     where={`Slide ${p.slide} · ${typeName(p)}${p.replacedTable ? ' in place of the table' : ' next to the table'}`}
                   >
-                    <p className="font-medium text-ink">{p.spec.title || 'Chart without a title'}</p>
+                    <p className="font-medium text-ink">
+                      {p.spec.title || 'Chart without a title'}
+                    </p>
                     <ChartPreview spec={p.spec} testId="chart-preview" />
                     {p.reason && <p className="mt-1 text-muted">Why: {p.reason}</p>}
                   </ReviewLine>
@@ -523,7 +534,10 @@ function ReviewView({
                   >
                     <dl className="mt-1 grid gap-1 sm:grid-cols-[4rem_1fr]">
                       <dt className="text-muted">Before</dt>
-                      <dd className="break-words whitespace-pre-line text-muted" data-testid="before">
+                      <dd
+                        className="break-words whitespace-pre-line text-muted"
+                        data-testid="before"
+                      >
                         {i.before || '(none)'}
                       </dd>
                       <dt className="text-muted">After</dt>
@@ -590,8 +604,7 @@ function ResultView({
             ? `${plural(refusedItems.length, 'item was', 'items were')} refused by our checks and left unchanged; the reasons are under Need your call. `
             : ''}
         </span>
-        Every change was checked against your original, which is unchanged.{' '}
-        {usageLine(state.ai)}
+        Every change was checked against your original, which is unchanged. {usageLine(state.ai)}
       </DoneCard>
       <ReportGroups report={state.report} titles={AI_GROUP_TITLES} />
     </div>

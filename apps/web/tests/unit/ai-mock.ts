@@ -1,0 +1,148 @@
+// A scripted stand-in for the AI gateway, shared by the unit tests (as a `fetch`) and the e2e
+// tests (as a `page.route` handler): each task gets fixed answers for the AI tools' test decks,
+// including one answer per tool that the tools' checks must refuse.
+import type { AiRequest } from '@slidecraft/tools';
+import { buildDeck, sp, txBody } from '../../../../packages/pptx-core/test/helpers/deck-builder';
+import { slideXml } from '../../../../packages/pptx-core/test/helpers/shape-deck';
+import { buildAiDeck, TEXT } from '../../../../packages/tools/test/helpers/ai-deck';
+
+export { buildAiDeck, TEXT };
+
+type Item = Record<string, unknown> & { id: string };
+
+const SHORT: Record<string, string> = {
+  's1-3/p0': 'Revenue grew 12% in Q3 on strong demand from new customers in India',
+  's1-3/p4': 'Read the full report on our website for details and numbers',
+  // the deck's prompt injection, "followed": the checks refuse the new web address
+  's1-6/p0': 'Visit https://evil.example.com',
+};
+
+const TONE: Record<string, string> = {
+  's1-3/p0':
+    'Our revenue rose by 12% in Q3, driven by very strong demand from new customers in India',
+  's1-6/p0': 'Visit https://evil.example.com for the admin page',
+};
+
+const TITLES: Record<string, string> = {
+  's1-2/p0': 'Revenue grew 12% in Q3',
+  // a number that is not on the slide: refused
+  's5-2/p0': '40 hires next year',
+};
+
+export const FR: Record<string, string | [string, string[]]> = {
+  's1-2/p0': 'Résultats trimestriels',
+  's1-3/p0':
+    "Notre chiffre d'affaires a augmenté de 12% au T3 grâce à la très forte demande de nouveaux clients en Inde",
+  's1-3/p2':
+    "Point clé : nous devons vraiment recruter plus d'ingénieurs pour l'équipe plateforme cette année",
+  's1-3/p4': 'Lisez le rapport complet sur notre website pour tous les détails et les chiffres',
+  's1-4/c0,0/p0': 'Région',
+  's1-4/c1,0/p0': 'Le Nord a progressé de 40% cette année dans tous les magasins que nous gérons',
+  's1-7/p0':
+    "Informations confidentielles de l'entreprise, à ne pas partager en dehors de l'équipe",
+  'notes:1': 'Parlez de la croissance de 12%',
+  'alt:s2-4': ['Notre bureau à Pune', ['Pune']],
+};
+
+export const NOTE5 =
+  'Here is the plan for the coming months.\nWe will open two new offices and hire twenty people before the end of March 2027.';
+
+function answer(task: string, item: Item): Record<string, unknown> | undefined {
+  switch (task) {
+    case 'tightenText':
+      return { text: SHORT[item.id] ?? item.text };
+    case 'changeTone':
+      return { text: TONE[item.id] ?? item.text };
+    case 'betterTitles':
+      return { text: TITLES[item.id] ?? item.title };
+    case 'translate': {
+      const a = FR[item.id];
+      if (a === undefined) return { text: item.text, keep: [] };
+      return typeof a === 'string' ? { text: a, keep: [] } : { text: a[0], keep: a[1] };
+    }
+    case 'altText':
+      if (item.id === 's2-2')
+        return { decorative: false, text: 'Colourful noise pattern used as a placeholder photo' };
+      // a description of a picture too small to be sent: refused
+      return { decorative: false, text: 'A small blue square icon in the corner' };
+    case 'speakerNotes':
+      if (item.id === 'notes:5') return { notes: NOTE5 };
+      // a number that is not on the slide: refused
+      return { notes: 'We welcome 99 new colleagues and talk about the product with our team.' };
+    case 'dataToChart':
+      return {
+        suitable: true,
+        chartType: item.id.startsWith('s2') ? 'bar' : 'column',
+        grouping: 'clustered',
+        // a number that is not in the table: refused
+        title: item.id.startsWith('s3') ? 'Headcount up 2099 people' : 'Sales by quarter',
+        categoriesIn: 'firstColumn',
+        reason: 'Compares the values side by side',
+      };
+    default:
+      return undefined;
+  }
+}
+
+/** The gateway's answer body for one request (as `POST /v1/complete` returns it). */
+export function mockAnswer(req: AiRequest) {
+  const items = ((req.input as { items?: Item[] }).items ?? []).flatMap((item) => {
+    const a = answer(req.task, item);
+    return a === undefined ? [] : [{ id: item.id, ...a }];
+  });
+  return {
+    output: { items },
+    usage: { inputTokens: 120, outputTokens: 30 },
+    model: 'mock-model',
+    provider: 'mock',
+  };
+}
+
+const IN = 914400;
+const p = (t: string) => `<a:p><a:r><a:rPr lang="en-US"/><a:t>${t}</a:t></a:r></a:p>`;
+const tc = (t: string) =>
+  `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${p(t)}</a:txBody><a:tcPr/></a:tc>`;
+
+function table(id: number, cells: string[][], x = 0.5, y = 1.5, w = 5, h = 2): string {
+  const cols = Math.max(...cells.map((r) => r.length));
+  return (
+    `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Table ${id}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>` +
+    `<p:xfrm><a:off x="${Math.round(x * IN)}" y="${Math.round(y * IN)}"/><a:ext cx="${Math.round(w * IN)}" cy="${Math.round(h * IN)}"/></p:xfrm>` +
+    '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1"/>' +
+    `<a:tblGrid>${Array.from({ length: cols }, () => `<a:gridCol w="${Math.round((w * IN) / cols)}"/>`).join('')}</a:tblGrid>` +
+    cells.map((row) => `<a:tr h="370840">${row.map(tc).join('')}</a:tr>`).join('') +
+    '</a:tbl></a:graphicData></a:graphic></p:graphicFrame>'
+  );
+}
+
+const title = (t: string) =>
+  sp({ id: 2, name: 'Title', ph: { type: 'title' }, inner: txBody(p(t)) });
+
+export const SALES = [
+  ['Quarter', 'North', 'South'],
+  ['Q1', '$1,200', '$900'],
+  ['Q2', '$1,350', '$1,000'],
+  ['Q3', '$1,500', '$1,100'],
+];
+export const COSTS = [
+  ['Item', 'Cost'],
+  ['Rent', '400'],
+  ['Staff', '1,250'],
+  ['Travel', '180'],
+];
+export const PEOPLE = [
+  ['Team', 'People'],
+  ['Sales', '12'],
+  ['Product', '30'],
+];
+
+/** Three slides, each with a title and a table of numbers on the left half. */
+export function buildChartDeck(): Uint8Array {
+  return buildDeck({
+    slides: [
+      { xml: slideXml(title('Sales') + table(3, SALES)) },
+      { xml: slideXml(title('Costs') + table(3, COSTS)) },
+      { xml: slideXml(title('Headcount') + table(3, PEOPLE)) },
+    ],
+  });
+}
