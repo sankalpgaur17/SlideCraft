@@ -1,3 +1,4 @@
+import { MAX_OUTPUT_TOKENS } from '../ai/provider.js';
 import type { AiImage, AiProvider, AiTask, AiTier, JsonSchema } from '../ai/provider.js';
 import { validateJson } from '../ai/validate-json.js';
 import type { Rejection } from './validate.js';
@@ -46,7 +47,10 @@ export interface AskConfig<A> {
   /** Most pictures (and their bytes, before base64) per call. */
   maxImages?: number;
   maxImageBytes?: number;
-  /** Output token budget for a batch. */
+  /**
+   * Output token budget for a batch. Batches are kept within `MAX_OUTPUT_TOKENS`; an item that
+   * alone would need more is not sent and comes back rejected as `tooLong`.
+   */
   outputTokens: (items: readonly AskItem[]) => number;
   /** Checks one answer; null accepts it. */
   check: (item: AskItem, answer: A) => Rejection | null;
@@ -55,6 +59,13 @@ export interface AskConfig<A> {
   /** Passed on as `AiRequest.sensitive` when set (absent: sensitive). */
   sensitive?: boolean;
   onProgress?: (done: number, total: number) => void;
+  /**
+   * A busy answer (429 or 503) is asked again once per batch after the wait the provider gave
+   * (`retryAfterMs` on the error), else `retryWaitMs`; never longer than `maxRetryWaitMs`.
+   * Defaults 5 s and 60 s.
+   */
+  retryWaitMs?: number;
+  maxRetryWaitMs?: number;
 }
 
 export interface AskResult<A> {
@@ -68,8 +79,48 @@ const timers = globalThis as unknown as {
   clearTimeout(id: unknown): void;
 };
 
-/** Thrown inside `askItems` when a call fails; the tool then leaves the deck unchanged. */
-export class ProviderFailed extends Error {}
+/**
+ * Thrown by `askItems` when a call fails for good. `partial` holds what the batches before it
+ * (and the failed batch's first attempt) had already settled; every other item is unanswered.
+ */
+export class ProviderFailed extends Error {
+  readonly partial: AskResult<unknown>;
+  constructor(message: string, partial?: AskResult<unknown>) {
+    super(message);
+    this.partial = partial ?? { answers: new Map(), rejected: new Map() };
+  }
+}
+
+/** One failed call (inside `askItems`): whether a busy answer may be asked again, and when. */
+class CallFailed extends Error {
+  readonly busy: boolean;
+  readonly retryAfterMs: number | undefined;
+  constructor(message: string, busy: boolean, retryAfterMs: number | undefined) {
+    super(message);
+    this.busy = busy;
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+/** 429 or 503 (as `status` on the provider's error), or a gateway `AI_BUSY` code. */
+function busyOf(e: unknown): { busy: boolean; retryAfterMs: number | undefined } {
+  const x = (typeof e === 'object' && e !== null ? e : {}) as Record<string, unknown>;
+  const busy = x.status === 429 || x.status === 503 || x.code === 'AI_BUSY';
+  const wait = x.retryAfterMs;
+  return {
+    busy,
+    retryAfterMs: typeof wait === 'number' && Number.isFinite(wait) && wait >= 0 ? wait : undefined,
+  };
+}
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    timers.setTimeout(resolve, ms);
+  });
+
+/** Most output tokens one batch may ask for, `limit` clamped to what the gateway accepts. */
+export const outputCap = (limit: number): number =>
+  Math.max(1, Math.min(MAX_OUTPUT_TOKENS, Math.ceil(limit)));
 
 /**
  * Splits items into batches of whole slides: consecutive slides share a batch while it stays
@@ -78,7 +129,8 @@ export class ProviderFailed extends Error {}
  */
 export function batchItems(
   items: readonly AskItem[],
-  cfg: Pick<AskConfig<unknown>, 'maxItems' | 'maxChars' | 'maxImages' | 'maxImageBytes'>,
+  cfg: Pick<AskConfig<unknown>, 'maxItems' | 'maxChars' | 'maxImages' | 'maxImageBytes'> &
+    Partial<Pick<AskConfig<unknown>, 'outputTokens'>>,
 ): AskItem[][] {
   const size = (i: AskItem) => ({
     chars: JSON.stringify(i.payload).length,
@@ -98,7 +150,8 @@ export function batchItems(
       list.length <= cfg.maxItems &&
       t.chars <= cfg.maxChars &&
       t.images <= (cfg.maxImages ?? Infinity) &&
-      t.bytes <= (cfg.maxImageBytes ?? Infinity)
+      t.bytes <= (cfg.maxImageBytes ?? Infinity) &&
+      (list.length < 2 || !cfg.outputTokens || cfg.outputTokens(list) <= MAX_OUTPUT_TOKENS)
     );
   };
   // whole slides, each split into parts that fit on their own
@@ -122,7 +175,10 @@ export function batchItems(
  * Asks the AI about the items in small batches and checks every answer. A batch whose answer
  * breaks the schema, or items whose answers are missing, repeated or refused by `check`, are
  * asked again once with the reasons (`previousErrors`); what still fails is returned in
- * `rejected`. A provider error or timeout throws `ProviderFailed` (usage so far stays in `info`).
+ * `rejected`. Items too long for one answer (`MAX_OUTPUT_TOKENS`) are rejected as `tooLong`
+ * without a call. A busy provider (429, 503) is asked again once per batch after its
+ * retry-after. A provider error or timeout that remains throws `ProviderFailed` with the
+ * results settled so far (usage so far stays in `info`); later batches are not asked.
  */
 export async function askItems<A extends { id: string }>(
   provider: AiProvider,
@@ -138,12 +194,22 @@ export async function askItems<A extends { id: string }>(
     required: ['items'],
     additionalProperties: false,
   };
-  const batches = batchItems(items, cfg);
-  let done = 0;
+  const fitting: AskItem[] = [];
+  for (const item of items)
+    if (cfg.outputTokens([item]) > MAX_OUTPUT_TOKENS)
+      rejected.set(item.id, {
+        reason: 'tooLong',
+        detail: 'This text is too long for one AI answer: split it into shorter paragraphs',
+      });
+    else fitting.push(item);
+  const batches = batchItems(fitting, cfg);
+  let done = items.length - fitting.length;
   cfg.onProgress?.(0, items.length);
+  if (done) cfg.onProgress?.(done, items.length);
   for (const batch of batches) {
     let todo = batch;
     let hints: string[] = [];
+    let retried = false;
     for (let attempt = 1; attempt <= 2 && todo.length; attempt++) {
       const images = todo.filter((i) => i.image).map((i) => i.image!);
       let imageNo = 0;
@@ -152,21 +218,37 @@ export async function askItems<A extends { id: string }>(
         items: todo.map((i) => ({ ...i.payload, ...(i.image ? { image: imageNo++ } : {}) })),
         ...(hints.length ? { previousErrors: hints } : {}),
       };
-      const output = await call(
-        provider,
-        cfg,
-        {
-          task: cfg.task,
-          tier: cfg.tier,
-          system: cfg.system,
-          input,
-          outputSchema,
-          maxOutputTokens: cfg.outputTokens(todo),
-          ...(images.length ? { images } : {}),
-          ...(cfg.sensitive !== undefined ? { sensitive: cfg.sensitive } : {}),
-        },
-        info,
-      );
+      const req = {
+        task: cfg.task,
+        tier: cfg.tier,
+        system: cfg.system,
+        input,
+        outputSchema,
+        maxOutputTokens: outputCap(cfg.outputTokens(todo)),
+        ...(images.length ? { images } : {}),
+        ...(cfg.sensitive !== undefined ? { sensitive: cfg.sensitive } : {}),
+      };
+      let output: unknown;
+      for (;;) {
+        try {
+          output = await call(provider, cfg, req, info);
+          break;
+        } catch (e) {
+          if (!(e instanceof CallFailed)) throw e;
+          if (e.busy && !retried) {
+            retried = true;
+            const max = cfg.maxRetryWaitMs ?? 60_000;
+            await sleep(Math.min(e.retryAfterMs ?? cfg.retryWaitMs ?? 5000, max));
+            continue;
+          }
+          info.failed = true;
+          const left = items.length - answers.size - rejected.size;
+          info.notes.push(
+            `AI provider failed (${e.message}); ${left} of ${items.length} items were not answered and were left unchanged`,
+          );
+          throw new ProviderFailed(e.message, { answers, rejected });
+        }
+      }
       const schemaErrors = validateJson(output, outputSchema);
       const failed = new Map<string, Rejection>();
       hints = [];
@@ -241,9 +323,8 @@ async function call(
     return res?.output;
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    info.failed = true;
-    info.notes.push(`AI provider failed (${msg}); the deck was left unchanged`);
-    throw new ProviderFailed(msg);
+    const { busy, retryAfterMs } = busyOf(e);
+    throw new CallFailed(msg, busy, retryAfterMs);
   } finally {
     timers.clearTimeout(timer);
   }

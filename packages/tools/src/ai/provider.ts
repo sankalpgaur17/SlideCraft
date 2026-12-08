@@ -24,6 +24,12 @@ export const AI_TASKS = [
 
 export type AiTask = (typeof AI_TASKS)[number];
 
+/**
+ * Largest `maxOutputTokens` one request may ask for. The gateway refuses more, so the tools
+ * clamp their budgets to it and list items that would need more before any call.
+ */
+export const MAX_OUTPUT_TOKENS = 8000;
+
 /** Model tier: `fast` for rewrites, notes and alt text; `strong` for translation and judgement. */
 export type AiTier = 'fast' | 'strong';
 

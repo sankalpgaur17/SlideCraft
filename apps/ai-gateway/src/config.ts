@@ -54,8 +54,8 @@ export const DEFAULT_ALLOWED_ORIGINS =
 
 export const DEFAULT_MAX_BODY_BYTES = 4 * 1024 * 1024;
 export const DEFAULT_RATE_LIMIT_PER_MINUTE = 30;
-/** Largest `maxOutputTokens` a request may ask for. */
-export const MAX_OUTPUT_TOKENS = 8000;
+/** Largest `maxOutputTokens` a request may ask for (shared with the tools, which clamp to it). */
+export { MAX_OUTPUT_TOKENS } from '@slidecraft/tools/ai';
 export const MAX_SYSTEM_CHARS = 20_000;
 export const MAX_IMAGES = 4;
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];

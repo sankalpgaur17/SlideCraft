@@ -13,7 +13,7 @@ export { planFontFix } from './font-fixer/plan.js';
 export type { FontFixPlan, UnsureItem } from './font-fixer/plan.js';
 export { fixFonts } from './font-fixer/fix.js';
 export type { FixFontsOptions, FontFixResult } from './font-fixer/fix.js';
-export { AI_TASKS } from './ai/provider.js';
+export { AI_TASKS, MAX_OUTPUT_TOKENS } from './ai/provider.js';
 export type {
   AiImage,
   AiProvider,
