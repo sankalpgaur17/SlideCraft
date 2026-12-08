@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { AI_GATEWAY_ORIGIN } from './ai-gateway-config.mjs';
 import { DICT_DIR, PDFJS_DIR } from './asset-paths.mjs';
 
 const root = resolve(process.argv[2] ?? 'out');
@@ -21,7 +22,8 @@ const PAGE_CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  "connect-src 'self'",
+  // the AI gateway (ai-gateway.json) only when one is configured
+  `connect-src 'self'${AI_GATEWAY_ORIGIN ? ` ${AI_GATEWAY_ORIGIN}` : ''}`,
   "worker-src 'self'",
   "manifest-src 'self'",
   "media-src 'none'",
@@ -56,6 +58,20 @@ for (const file of pages) {
   }
   html = html.replace('<meta charSet="utf-8"/>', `<meta charSet="utf-8"/>${meta}`);
   writeFileSync(file, html);
+}
+
+// The tools' Web Workers (which make the AI calls) run under the `/_next/static/*` policy of
+// `_headers`: let the configured gateway origin through there too, and nothing else.
+const headersFile = join(root, '_headers');
+if (existsSync(headersFile)) {
+  const text = readFileSync(headersFile, 'utf8');
+  const workerCsp = /^(\/_next\/static\/\*\n(?:[ \t]+.*\n)*?[ \t]+Content-Security-Policy:.*connect-src 'self' data: blob:)(.*)$/m;
+  if (!workerCsp.test(text)) problems.push('_headers: no worker policy with connect-src for /_next/static/*');
+  else if (AI_GATEWAY_ORIGIN && !text.includes(`connect-src 'self' data: blob: ${AI_GATEWAY_ORIGIN}`))
+    writeFileSync(
+      headersFile,
+      text.replace(workerCsp, (_, head, tail) => `${head} ${AI_GATEWAY_ORIGIN}${tail}`),
+    );
 }
 
 const toolSlugs = readdirSync(join(root, '..', 'src', 'app', 'tools'), { withFileTypes: true })

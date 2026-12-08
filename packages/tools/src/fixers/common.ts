@@ -8,6 +8,7 @@ import type {
   Paragraph,
   Shape,
 } from '@slidecraft/pptx-core';
+import type { AiReport } from '../ai/judged.js';
 import { ToolError, ToolErrorCode } from '../errors.js';
 
 /**
@@ -43,6 +44,8 @@ export interface FixReport {
   unsure: UnsureFixItem[];
   /** Deck-level notes (e.g. placeholders placed at master positions). */
   notes: string[];
+  /** What the AI layer did; only present when the tool was given a provider. */
+  ai?: AiReport;
 }
 
 export interface FixResult {
