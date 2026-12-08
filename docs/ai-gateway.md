@@ -148,3 +148,10 @@ Production is the same with `--env production`. The workspace packages are bundl
 Free-tier limits, rate limits, data retention terms and prices change often and sources disagree.
 Check them in each vendor's console (OpenRouter: the model page and your account's privacy
 settings) before relying on them, and again before switching `pass` mode on.
+
+## Deploying from GitHub (no local tools)
+
+1. Repository Settings, Secrets and variables, Actions: add `OPENROUTER_API_KEY` (the vendor key) and `DEV_TOKEN` (a long random string only you know). `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are already there from the website deploy.
+2. Actions, **Deploy AI gateway**, Run workflow: environment `staging`, mode `closed` first (AI off for everyone), then `dev` to test with your token.
+3. The run pushes the secrets to the Worker without printing them and shows the Worker URL in its summary.
+4. Keys never go in the repo or in chat. Rotate a key by changing the repository secret and re-running the workflow.
