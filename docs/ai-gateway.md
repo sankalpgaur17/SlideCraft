@@ -178,3 +178,18 @@ settings) before relying on them, and again before switching `pass` mode on.
   review before/after with a tick per item, Apply (only the ticked ones, through `applyAiEdits`
   or the chart ops, verified against the original in the worker), download `<name>-<tool>.pptx`
   with Fixed / Kept on purpose / Need your call and the refused items with their reasons.
+- **AI check on the fix and check pages:** Make it professional, Fix fonts, Font sizes, Colours &
+  theme, Alignment & spacing, Stretched images, Slide numbers & footer, 4:3 to 16:9, Fix
+  Canva/Google exports, Accessibility, Spelling & consistency and Brand compliance have an "AI
+  check" switch ("Let our AI decide the unclear items"). It is shown only when a gateway is
+  configured (otherwise the pages are rules-only, exactly as before, and call nothing), is on by
+  default and remembered in `localStorage['slidedeck.aiCheck']` (`off` / `on`). When on, the
+  page sends `gateway` with the job and the worker passes an `AiCheckProvider`
+  (`src/features/ai-check/engine.ts`: every request `sensitive: true`; after a 402, 429 or
+  network error the rest of the run fails at once without asking again) to the tool. If the AI
+  layer failed, the tool runs again rules-only and the page shows "AI check was not available,
+  rules only" instead of an error. Results show "AI looked at N items, kept M", the decisions
+  with the AI's reasons (also inside the Fixed / Kept / Left for review groups), for Make it
+  professional the AI's summary and the steps it undid, and next to each Spelling item and Brand
+  deviation the AI's view (Spelling lists its pick first; the re-check after a change is
+  rules-only and keeps the AI's views). The consent line shows only while the switch is on.
