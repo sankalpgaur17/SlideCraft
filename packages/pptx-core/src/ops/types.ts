@@ -253,7 +253,38 @@ export type Operation =
       op: 'setTableHeader';
       id: string;
       firstRow: boolean;
-    };
+    }
+  | ({
+      /**
+       * Adds a native, editable chart (`p:graphicFrame` + chart part + embedded workbook, so
+       * "Edit data" works) on top of a slide at the given bounds. Series colours follow the
+       * theme accents; text uses the theme body font at 12 pt or more.
+       */
+      op: 'createChart';
+      /** 1-based slide index. */
+      slide: number;
+      /** Slide coordinates in EMU. */
+      bounds: { x: number; y: number; cx: number; cy: number };
+    } & ChartSpec);
+
+/** Chart types `createChart` writes. */
+export type ChartType = 'bar' | 'column' | 'line' | 'pie';
+
+/** What a chart shows: the data exactly as given (numbers are written unchanged). */
+export interface ChartSpec {
+  chartType: ChartType;
+  /** Bar and column charts: side by side (default) or stacked. */
+  grouping?: 'clustered' | 'stacked';
+  /** Chart title; omitted or null: no title. */
+  title?: string | null;
+  categories: string[];
+  /** Each series has one value per category. A pie chart has exactly one series. */
+  series: Array<{ name: string; values: number[] }>;
+  /** Excel number format of the values (axis, labels and workbook cells); default `General`. */
+  numberFormat?: string;
+  /** Alt text (`descr`) of the chart frame. */
+  altText?: string;
+}
 
 /** Shrink-on-overflow fit: percentages (`fontScale` 1-100, `lnSpcReduction` 0-50). */
 export interface TextFit {

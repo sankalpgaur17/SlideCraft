@@ -273,6 +273,29 @@ const shapeIds: Check = (v, path, errs) => {
 
 export const PLACEHOLDER_BINDINGS = ['title', 'ctrTitle', 'subTitle', 'body'];
 
+const MAX_LABEL = 255;
+const MAX_CATEGORIES = 1000;
+const MAX_SERIES = 255;
+/** Single-line text of at most `max` characters. */
+const shortText =
+  (max: number): Check =>
+  (v, path, errs) => {
+    if (typeof v === 'string' && v.length > max)
+      errs.push({ path, message: `must be at most ${max} characters` });
+    else text(v, path, errs);
+  };
+/** Chart values: finite numbers (written exactly as given). */
+const chartValues: Check = (v, path, errs) => {
+  if (!Array.isArray(v) || v.length === 0) {
+    errs.push({ path, message: 'must be a non-empty array of numbers' });
+    return;
+  }
+  v.forEach((n, i) => {
+    if (typeof n !== 'number' || !Number.isFinite(n))
+      errs.push({ path: `${path}[${i}]`, message: 'must be a finite number' });
+  });
+};
+
 const SPECS: Record<Operation['op'], Record<string, Check>> = {
   setFontRef: { op: () => {}, target, slot: oneOf(SLOTS), typeface },
   setThemeFont: {
@@ -375,6 +398,41 @@ const SPECS: Record<Operation['op'], Record<string, Check>> = {
   setLang: { op: () => {}, runId: nonEmpty, lang },
   setRunStyle: { op: () => {}, runId: nonEmpty, bold: opt(bool), italic: opt(bool) },
   setTableHeader: { op: () => {}, id: nonEmpty, firstRow: bool },
+  createChart: {
+    op: () => {},
+    slide: (v, path, errs, deck) => {
+      const max = deck ? deck.slides.length : 100000;
+      if (!Number.isInteger(v) || (v as number) < 1 || (v as number) > max)
+        errs.push({ path, message: `must be a slide number from 1 to ${max}` });
+    },
+    bounds,
+    chartType: oneOf(['bar', 'column', 'line', 'pie']),
+    grouping: opt(oneOf(['clustered', 'stacked'])),
+    title: opt(nullable(shortText(MAX_LABEL))),
+    categories: (v, path, errs) => {
+      if (!Array.isArray(v) || v.length === 0 || v.length > MAX_CATEGORIES) {
+        errs.push({ path, message: `must be an array of 1 to ${MAX_CATEGORIES} labels` });
+        return;
+      }
+      v.forEach((c, i) => shortText(MAX_LABEL)(c, `${path}[${i}]`, errs));
+    },
+    series: (v, path, errs) => {
+      if (!Array.isArray(v) || v.length === 0 || v.length > MAX_SERIES) {
+        errs.push({ path, message: `must be an array of 1 to ${MAX_SERIES} series` });
+        return;
+      }
+      v.forEach((s, i) => {
+        const at = `${path}[${i}]`;
+        if (!isObj(s)) errs.push({ path: at, message: 'must be an object' });
+        else fields(s, { name: shortText(MAX_LABEL), values: chartValues }, at, errs);
+      });
+    },
+    numberFormat: opt((v, path, errs) => {
+      shortText(64)(v, path, errs);
+      if (v === '') errs.push({ path, message: 'must not be empty' });
+    }),
+    altText: opt(text),
+  },
 };
 
 /** Cross-field rules checked once every field is valid. */
@@ -398,6 +456,30 @@ function crossCheck(op: Operation, errs: OpError[]): void {
     errs.push({ path: 'text', message: 'must be null when the shape is marked decorative' });
   if (op.op === 'setFontSize' && Math.round(op.size * 100) < 100)
     errs.push({ path: 'size', message: 'must be at least 1 point' });
+  if (op.op === 'createChart') chartCheck(op, errs);
+}
+
+function chartCheck(op: Extract<Operation, { op: 'createChart' }>, errs: OpError[]): void {
+  if (op.bounds.cx === 0 || op.bounds.cy === 0)
+    errs.push({ path: 'bounds', message: 'must have a width and a height' });
+  op.series.forEach((s, i) => {
+    if (s.values.length !== op.categories.length)
+      errs.push({
+        path: `series[${i}].values`,
+        message: `must have one value per category (${op.categories.length})`,
+      });
+  });
+  if (op.grouping !== undefined && op.chartType !== 'bar' && op.chartType !== 'column')
+    errs.push({ path: 'grouping', message: 'applies to bar and column charts only' });
+  if (op.chartType === 'pie') {
+    if (op.series.length !== 1)
+      errs.push({ path: 'series', message: 'a pie chart takes exactly one series' });
+    else if (op.series[0]!.values.some((n) => n < 0) || op.series[0]!.values.every((n) => n === 0))
+      errs.push({
+        path: 'series[0].values',
+        message: 'a pie chart needs values of zero or more, not all zero',
+      });
+  }
 }
 
 /**
