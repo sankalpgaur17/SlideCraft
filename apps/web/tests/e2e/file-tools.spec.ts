@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 import { loadDeck } from '@slidecraft/pptx-core';
 import { checkDeck, checkZip, DECKS, download } from './files';
-import { FLOWS } from './flows';
+import { AI_FLOWS, FLOWS } from './flows';
 import { upload, watchRequests } from './helpers';
 import { makeLockedPdf, PAGE_TEXT } from './pdf';
 
@@ -289,6 +289,7 @@ test.describe('file tools', () => {
 
   test('every tool page has its own metadata and JSON-LD', async ({ page }) => {
     for (const slug of Object.keys(FLOWS)) {
+      const ai = slug in AI_FLOWS;
       await page.goto(`/tools/${slug}`);
       await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
         'href',
@@ -296,13 +297,14 @@ test.describe('file tools', () => {
       );
       await expect(page.locator('meta[name=description]')).toHaveAttribute(
         'content',
-        /never leave/,
+        // AI pages send text to our AI: they say the file stays on the device instead
+        ai ? /stays on your device/ : /never leave/,
       );
       const types = (
         await page.locator('script[type="application/ld+json"]').allTextContents()
       ).map((t) => (JSON.parse(t) as { '@type': string })['@type']);
       expect(types).toEqual(expect.arrayContaining(['SoftwareApplication', 'FAQPage']));
-      await expect(page.locator('dl dt')).toHaveCount(5);
+      await expect(page.locator('dl dt')).toHaveCount(ai ? 4 : 5);
     }
   });
 });

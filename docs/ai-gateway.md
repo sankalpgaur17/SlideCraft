@@ -155,3 +155,26 @@ settings) before relying on them, and again before switching `pass` mode on.
 2. Actions, **Deploy AI gateway**, Run workflow: environment `staging`, mode `closed` first (AI off for everyone), then `dev` to test with your token.
 3. The run pushes the secrets to the Worker without printing them and shows the Worker URL in its summary.
 4. Keys never go in the repo or in chat. Rotate a key by changing the repository secret and re-running the workflow.
+
+## Website side (`apps/web`)
+
+- **Where the pages call:** `apps/web/ai-gateway.json`, `{ "url": "" }` by default. Empty means AI
+  is not switched on: the seven AI pages show "AI tools are coming soon" and call nothing, and
+  the CSP allows no AI origin. Set it to the deployed gateway (`https://...`, http only for
+  localhost) and rebuild: `next.config.ts` passes it to the browser code as
+  `NEXT_PUBLIC_AI_GATEWAY_URL`, and `scripts/finalize-static.mjs` adds exactly that origin to the
+  page CSP `connect-src` and to the `/_next/static/*` worker policy in `out/_headers`.
+- **Who calls:** the tools' Web Worker (`src/features/ai-tools/gateway.ts`, `GatewayProvider`),
+  `POST <url>/v1/complete` with the `AiRequest`, no cookies, no referrer. It never logs. 402 (and
+  401 without a dev token) shows the calm "coming soon" panel, 429 "busy, try again in a minute",
+  a network error a plain "couldn't reach our AI"; the file is never changed in those cases.
+- **Dev token (our own testing on previews):** in the browser console on the site,
+  `localStorage.setItem('slidedeck.devToken', '<DEV_TOKEN>')`; it is sent as `X-Dev-Token`.
+  Harmless in production (a closed or pass-mode gateway ignores it). Remove it with
+  `localStorage.removeItem('slidedeck.devToken')`.
+- **Test hook:** `localStorage['slidedeck.aiGatewayTest']` points the pages at a gateway on the
+  site's own origin only (the e2e tests answer it with `page.route`); any other origin is ignored.
+- **Flow:** drop a deck, options, Run (the AI proposes; every answer is checked by the rules),
+  review before/after with a tick per item, Apply (only the ticked ones, through `applyAiEdits`
+  or the chart ops, verified against the original in the worker), download `<name>-<tool>.pptx`
+  with Fixed / Kept on purpose / Need your call and the refused items with their reasons.

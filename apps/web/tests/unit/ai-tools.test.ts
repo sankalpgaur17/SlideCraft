@@ -431,3 +431,16 @@ describe('AI jobs in the worker engine', () => {
     ).rejects.toMatchObject({ code: 'AI_NETWORK' });
   });
 });
+
+describe('ai-gateway.json', () => {
+  it('accepts an https gateway (http only on localhost) and nothing else', async () => {
+    const { parseGatewayUrl, AI_GATEWAY_URL } = await import('../../scripts/ai-gateway-config.mjs');
+    expect(AI_GATEWAY_URL).toBe('');
+    expect(parseGatewayUrl('')).toBe('');
+    expect(parseGatewayUrl('https://ai.example/')).toBe('https://ai.example');
+    expect(parseGatewayUrl('https://ai.example/base/')).toBe('https://ai.example/base');
+    expect(parseGatewayUrl('http://localhost:8787')).toBe('http://localhost:8787');
+    for (const bad of ['http://ai.example', 'ftp://x', 'nope', 'https://a.example/?k=1', 5])
+      expect(() => parseGatewayUrl(bad)).toThrow();
+  });
+});
