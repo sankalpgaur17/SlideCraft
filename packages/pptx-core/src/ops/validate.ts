@@ -148,6 +148,30 @@ const text: Check = (v, path, errs) => {
   else if (BAD_CHAR.test(v.replace(/\t/g, ' ')))
     errs.push({ path, message: 'must not contain control or non-XML characters' });
 };
+/** Text that may hold line feeds (`\n`), which become paragraphs or line breaks. */
+const multiline: Check = (v, path, errs) => {
+  if (typeof v === 'string') text(v.replace(/\n/g, ' '), path, errs);
+  else text(v, path, errs);
+};
+
+const percent =
+  (min: number, max: number): Check =>
+  (v, path, errs) => {
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max)
+      errs.push({ path, message: `must be a percentage from ${min} to ${max}` });
+  };
+
+const textFit: Check = (v, path, errs) => {
+  if (!isObj(v)) errs.push({ path, message: 'must be an object or null' });
+  else
+    fields(
+      v,
+      { fontScale: percent(1, 100), lnSpcReduction: opt(percent(0, 50)) },
+      path,
+      errs,
+    );
+};
+
 const nullable =
   (check: Check): Check =>
   (v, path, errs, deck) => {
@@ -321,7 +345,26 @@ const SPECS: Record<Operation['op'], Record<string, Check>> = {
     end: integer(0, MAX_TEXT * 10),
     text,
   },
-  setAltText: { op: () => {}, id: nonEmpty, text: nullable(text) },
+  setAltText: { op: () => {}, id: nonEmpty, text: nullable(text), decorative: opt(bool) },
+  setNotes: {
+    op: () => {},
+    slide: (v, path, errs, deck) => {
+      const max = deck ? deck.slides.length : 100000;
+      if (!Number.isInteger(v) || (v as number) < 1 || (v as number) > max)
+        errs.push({ path, message: `must be a slide number from 1 to ${max}` });
+    },
+    text: multiline,
+    lang: opt(lang),
+  },
+  replaceParagraphText: {
+    op: () => {},
+    paragraphId: nonEmpty,
+    text: (v, path, errs) => {
+      if (v === '') errs.push({ path, message: 'must not be empty' });
+      else multiline(v, path, errs);
+    },
+  },
+  setTextFit: { op: () => {}, id: nonEmpty, fit: nullable(textFit) },
   deleteShape: { op: () => {}, id: nonEmpty },
   setFooterElements: {
     op: () => {},
@@ -356,6 +399,8 @@ function crossCheck(op: Operation, errs: OpError[]): void {
     errs.push({ path: '', message: 'must set at least one of slideNumber, footerText, date' });
   if (op.op === 'setRunStyle' && op.bold === undefined && op.italic === undefined)
     errs.push({ path: '', message: 'must set at least one of bold, italic' });
+  if (op.op === 'setAltText' && op.decorative === true && op.text !== null)
+    errs.push({ path: 'text', message: 'must be null when the shape is marked decorative' });
   if (op.op === 'setFontSize' && Math.round(op.size * 100) < 100)
     errs.push({ path: 'size', message: 'must be at least 1 point' });
 }

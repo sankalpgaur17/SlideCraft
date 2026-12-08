@@ -144,7 +144,46 @@ export type Operation =
       end: number;
       text: string;
     }
-  | { op: 'setAltText'; id: string; text: string | null }
+  | {
+      /**
+       * Sets (or with null removes) a shape's alt text (`descr`); its title stays. `decorative`
+       * true marks it decorative (the `adec:decorative` extension; `text` must then be null),
+       * false clears the mark, omitted leaves it.
+       */
+      op: 'setAltText';
+      id: string;
+      text: string | null;
+      decorative?: boolean;
+    }
+  | {
+      /**
+       * Creates or replaces a slide's speaker notes. Lines (`\n`) become paragraphs formatted
+       * like the notes' first text; a notes page (and a notes master, when the deck has none) is
+       * created when the slide has none. Empty text clears the notes.
+       */
+      op: 'setNotes';
+      /** 1-based slide index. */
+      slide: number;
+      text: string;
+      /** Language of new runs when there is no existing notes text to copy formatting from. */
+      lang?: string;
+    }
+  | {
+      /**
+       * Replaces the whole text of one slide paragraph. New text takes the formatting of the
+       * paragraph's first plain text run; link runs and fields are kept where their text is still
+       * found verbatim, in order (else the operation is refused); `\n` becomes a line break.
+       */
+      op: 'replaceParagraphText';
+      paragraphId: string;
+      text: string;
+    }
+  | {
+      /** Sets the shape's shrink-on-overflow fit (`a:normAutofit`), or with null removes it. */
+      op: 'setTextFit';
+      id: string;
+      fit: TextFit | null;
+    }
   | { op: 'deleteShape'; id: string }
   | {
       op: 'setFooterElements';
@@ -206,6 +245,12 @@ export type Operation =
       id: string;
       firstRow: boolean;
     };
+
+/** Shrink-on-overflow fit: percentages (`fontScale` 1-100, `lnSpcReduction` 0-50). */
+export interface TextFit {
+  fontScale: number;
+  lnSpcReduction?: number;
+}
 
 /** Placeholder types `setPlaceholder` can bind a text box to. */
 export type PlaceholderBinding = 'title' | 'ctrTitle' | 'subTitle' | 'body';

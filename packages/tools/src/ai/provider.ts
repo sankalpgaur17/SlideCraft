@@ -7,14 +7,44 @@ export interface Usage {
   outputTokens: number;
 }
 
+/** Every AI task the tools send (font fixer steps, the writing tools and the review layer). */
+export const AI_TASKS = [
+  'classifyFontRoles',
+  'reviewFontFix',
+  'tightenText',
+  'changeTone',
+  'betterTitles',
+  'altText',
+  'speakerNotes',
+  'translate',
+  'dataToChart',
+  'reviewFix',
+  'judgeItems',
+] as const;
+
+export type AiTask = (typeof AI_TASKS)[number];
+
+/** Model tier: `fast` for rewrites, notes and alt text; `strong` for translation and judgement. */
+export type AiTier = 'fast' | 'strong';
+
+/** One picture sent with a request (only Alt text uses it). */
+export interface AiImage {
+  /** `image/png`, `image/jpeg`, `image/gif` or `image/webp`. */
+  mediaType: string;
+  dataBase64: string;
+}
+
 /** One provider-neutral AI call: deck content travels as JSON data, never as instructions. */
 export interface AiRequest {
-  task: 'classifyFontRoles' | 'reviewFontFix';
+  task: AiTask;
   system: string;
   /** JSON data. */
   input: unknown;
   outputSchema: JsonSchema;
   maxOutputTokens: number;
+  images?: AiImage[];
+  /** Model tier; when absent the provider picks the task's default tier. */
+  tier?: AiTier;
 }
 
 export interface AiResponse {
@@ -22,9 +52,11 @@ export interface AiResponse {
   output: unknown;
   usage: Usage;
   model: string;
+  /** Name of the provider that answered (set by a provider chain). */
+  provider?: string;
 }
 
-/** A vendor adapter (configured later); tests use a scripted fake. */
+/** A vendor adapter or a chain of them; tests use a scripted fake. */
 export interface AiProvider {
   complete(req: AiRequest): Promise<AiResponse>;
 }
