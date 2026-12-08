@@ -26,6 +26,7 @@ import {
 } from '@slidecraft/tools';
 import type { AiProvider, FixResult, FooterOptions, ImageCodec, Speller } from '@slidecraft/tools';
 import { AiCheckProvider, withAiCheck } from '../ai-check/engine';
+import { runDeadline } from '../ai-tools/gateway';
 import { runAiJob } from '../ai-tools/engine';
 import { AI_SUFFIX } from '../ai-tools/names';
 import { brandReportMarkdown } from '../check-tools/reports';
@@ -96,6 +97,8 @@ export interface EngineDeps {
   speller?: (dictionary: 'en-US' | 'en-GB') => Promise<Speller>;
   /** The AI tools' gateway calls (tests pass a mock; the worker uses the global `fetch`). */
   fetch?: (input: string, init: RequestInit) => Promise<Response>;
+  /** The clock of an AI run's soft deadline (tests pass a fake one; default `Date.now`). */
+  now?: () => number;
 }
 
 type Progress = (done: number, total: number, label: string) => void;
@@ -259,7 +262,7 @@ export async function runJob(
   progress: Progress,
 ): Promise<ToolResult> {
   if (job.gateway && isAiCheckTool(job.tool)) {
-    const provider = new AiCheckProvider(job.gateway, deps.fetch);
+    const provider = new AiCheckProvider(job.gateway, deps.fetch, runDeadline(deps.now));
     const { result, aiCheck } = await withAiCheck(
       provider,
       (p) => runTool(job, deps, progress, p),

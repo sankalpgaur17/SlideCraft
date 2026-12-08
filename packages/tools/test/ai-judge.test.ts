@@ -98,6 +98,43 @@ describe('judgeItems', () => {
     ).toBe(true);
   });
 
+  it('keeps the answers of earlier batches when a later batch fails', async () => {
+    const answered = judgeProvider(() => ({ decision: 'apply', reason: 'fine' }));
+    let n = 0;
+    const p = {
+      complete: (req: Parameters<typeof answered.complete>[0]) =>
+        ++n === 1 ? answered.complete(req) : Promise.reject(new Error('quota exhausted')),
+    };
+    const many = Array.from({ length: JUDGE_BATCH_ITEMS + 2 }, (_, i) => item(`i${i}`));
+    const r = await judgeItems(p, many);
+    expect(r.decisions.get('i0')).toEqual({ decision: 'apply', reason: 'fine', source: 'ai' });
+    expect(r.decisions.get(`i${JUDGE_BATCH_ITEMS}`)!.source).toBe('default');
+    expect(r.decisions.get(`i${JUDGE_BATCH_ITEMS}`)!.reason).toMatch(/could not be reached/);
+    expect(r.info.failed).toBe(false);
+    expect(r.info.unanswered).toBe(2);
+  });
+
+  it('stops at the run deadline: later items keep the rules’ choice, earlier answers stand', async () => {
+    const clock = { t: 0 };
+    const inner = judgeProvider(() => ({ decision: 'apply', reason: 'fine' }));
+    const p = {
+      deadline: { at: 1000, now: () => clock.t },
+      complete: (req: Parameters<typeof inner.complete>[0]) => {
+        clock.t += 2000;
+        return inner.complete(req);
+      },
+    };
+    const many = Array.from({ length: JUDGE_BATCH_ITEMS + 2 }, (_, i) => item(`i${i}`));
+    const r = await judgeItems(p, many);
+    expect(inner.requests).toHaveLength(1);
+    expect(r.decisions.get('i0')!.source).toBe('ai');
+    const late = r.decisions.get(`i${JUDGE_BATCH_ITEMS}`)!;
+    expect(late.source).toBe('default');
+    expect(late.reason).toMatch(/ran out of time/i);
+    expect(r.info.failed).toBe(false);
+    expect(r.info.timedOut).toBe(2);
+  });
+
   it('falls back to keep when the output breaks the schema twice', async () => {
     const p = new FakeProvider(() => ({
       output: { items: [{ id: 'a', decision: 'maybe', reason: 'x' }] },

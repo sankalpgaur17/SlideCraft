@@ -1,4 +1,17 @@
-import type { AiProvider, AiRequest, AiResponse } from '@slidecraft/tools';
+import type { AiDeadline, AiProvider, AiRequest, AiResponse } from '@slidecraft/tools';
+
+/**
+ * Soft deadline of one AI run in the worker: after it the tools ask no further batch and return
+ * what was answered, the rest listed as "ran out of time, run again for the rest". It stays well
+ * below the browser's hard kill (`AI_TIMEOUT_MS`, 300 s, in `fix-fonts/client.ts`), so one call
+ * started just before it (the gateway gives up after 50 s) still ends in time.
+ */
+export const AI_SOFT_DEADLINE_MS = 240_000;
+
+/** The run's soft deadline, counted from now (`now` for tests; default `Date.now`). */
+export function runDeadline(now: () => number = Date.now): AiDeadline {
+  return { at: now() + AI_SOFT_DEADLINE_MS, now };
+}
 
 /** Where the AI calls go: the gateway address and, for our own tests, a dev token. */
 export interface GatewayConfig {
@@ -129,9 +142,11 @@ export class GatewayProvider implements AiProvider {
   private readonly fetchFn: Fetch;
   private ready: Promise<GatewayError | null> | null = null;
 
+  /** `deadline`: the run's soft deadline (see `runDeadline`); none in tests that do not need it. */
   constructor(
     private readonly config: GatewayConfig,
     fetchFn?: Fetch,
+    readonly deadline?: AiDeadline,
   ) {
     this.fetchFn = fetchFn ?? ((input, init) => fetch(input, init));
   }

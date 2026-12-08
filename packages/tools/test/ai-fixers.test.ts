@@ -483,6 +483,19 @@ describe('Make it professional with AI', { timeout: 60_000 }, () => {
     );
   });
 
+  it('past the run deadline asks nothing more and skips the final review', async () => {
+    const input = buildMessyDeck();
+    const p = Object.assign(
+      judgeProvider(() => ({ decision: 'apply' }), review({ summary: 'x', revert: [] })),
+      { deadline: { at: 0, now: () => 1 } },
+    );
+    const r = await makeProfessional(input, { provider: p });
+    expect(r.verify.ok).toBe(true);
+    expect(p.requests.filter((q) => q.task === 'judgeItems' || q.task === 'reviewFix')).toEqual([]);
+    expect(r.report.ai!.notes.join(' ')).toMatch(/review: skipped, the run ran out of time/);
+    expect(r.report.ai!.failed).toBe(false);
+  });
+
   it('keeps the steps when the review fails or answers badly', async () => {
     const input = buildMessyDeck();
     for (const out of [{ summary: 1 }, new Error('down')]) {

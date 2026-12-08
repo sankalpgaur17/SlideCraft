@@ -26,3 +26,12 @@ The review fix wave on the AI tools (B1 to B3, I1 to I7, M1 to M11) left these i
 ## Engine
 
 - **Notes fields (M9).** `setNotes` writes plain runs, so slide number and date fields in speaker notes become text. Translate now says so for each slide. A field-preserving notes edit would remove the cause.
+
+## Number checks (from the scoped re-review)
+
+- **Minus signs in Translate are counted, not located (m2).** `checkTranslatedTokens` checks that the translation has as many minus signs as the source, but not on which number. `Loss -5% and gain 6%` to `Perte 5 % et gain -6 %` is accepted (the sign moved to the other number). Tighten and Tone are not affected (they compare ordered tokens). Fix: pair each signed number with its counterpart (same digits, in order where the language keeps it) and compare the sign per number.
+- **A bare integer in brackets is not treated as negative (m3).** `PAREN_NEGATIVE` skips `(5)`, by design, so years like `(2024)` and list markers do not count as negatives. `Sales (5)` to `Sales 5` is therefore accepted, and accounting losses such as `(3)` can lose their meaning. Fix: treat a bracketed integer as negative when the slide shows accounting style elsewhere (other bracketed amounts with separators or currency, or a table column of amounts), and require the brackets to stay.
+
+## Run time (R1, fixed)
+
+- The worker stops asking the AI at a soft deadline of 240 s (`AI_SOFT_DEADLINE_MS`) and returns the answered batches, the rest listed as `timeUp` ("ran out of time, run again for the rest"); the 300 s kill of the Fix fonts client and the 180 s silence timeout of the tools client stay as backstops. Open: a call started just before the deadline can still take up to the 65 s call timeout; the gateway's own 50 s deadline keeps it within the kill today. If the call timeout grows, clamp it to the time left.

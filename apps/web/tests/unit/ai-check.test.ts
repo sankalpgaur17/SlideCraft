@@ -284,6 +284,29 @@ describe('fix and check jobs with the AI check', () => {
     expect(verifyPackage(r.download!.bytes).ok).toBe(true);
   });
 
+  it('Make it professional: at the soft deadline the answers so far count, nothing more is asked', async () => {
+    const g = gateway();
+    const clock = { t: 0 };
+    const fetch: NonNullable<EngineDeps['fetch']> = async (url, init) => {
+      // the first answer takes 250 s of (fake) time, past the 240 s soft deadline
+      if (!url.endsWith('/v1/health')) clock.t += 250_000;
+      return g.fetch(url, init);
+    };
+    const r = await runJob(
+      { ...JOBS.pro(), gateway: GATEWAY },
+      { ...depsWith(fetch), now: () => clock.t },
+      () => {},
+    );
+    if (r.summary.tool !== 'pro') throw new Error('wrong summary');
+    // the first step's call was answered; no later step, and no final review, was asked
+    expect(g.seen).toHaveLength(1);
+    expect(r.aiCheck).toEqual({ status: 'used', code: null });
+    const ai = r.summary.report.ai!;
+    expect(ai.failed).toBe(false);
+    expect(ai.notes.join(' ')).toMatch(/review: skipped, the run ran out of time/);
+    expect(verifyPackage(r.download!.bytes).ok).toBe(true);
+  });
+
   it('Brand compliance: every deviation the AI saw carries its view', async () => {
     const r = await run({ ...JOBS.brand(), gateway: GATEWAY }, gateway().fetch);
     if (r.summary.tool !== 'brand') throw new Error('wrong summary');

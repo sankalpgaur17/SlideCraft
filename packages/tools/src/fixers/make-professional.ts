@@ -15,7 +15,7 @@ import { fixOffSlide } from './off-slide.js';
 import { fixStretchedImages } from './stretched-images.js';
 import { addAiReport, emptyAiReport } from '../ai/judged.js';
 import type { AiOptions, AiReport, MaybeProvider } from '../ai/judged.js';
-import { AI_CALL_TIMEOUT_MS } from '../ai/provider.js';
+import { AI_CALL_TIMEOUT_MS, pastDeadline } from '../ai/provider.js';
 import type { AiProvider, JsonSchema } from '../ai/provider.js';
 import { RecordingProvider } from '../ai/recorder.js';
 import { validateJson } from '../ai/validate-json.js';
@@ -368,6 +368,8 @@ async function finalReview(
   steps: readonly ProStepReport[],
   ai: AiOptions,
 ): Promise<{ summary: string; revert: Array<{ step: ProStep; reason: string }>; note?: string }> {
+  if (pastDeadline(provider))
+    return { summary: '', revert: [], note: 'review: skipped, the run ran out of time' };
   const ms = ai.aiTimeoutMs ?? AI_CALL_TIMEOUT_MS;
   let timer: unknown;
   const t = globalThis as unknown as {

@@ -20,6 +20,11 @@ export class RecordingProvider implements AiProvider {
 
   constructor(private readonly inner: AiProvider) {}
 
+  /** The inner provider's soft deadline (a replay has none: it makes no calls). */
+  get deadline(): AiProvider['deadline'] {
+    return this.inner.deadline;
+  }
+
   async complete(req: AiRequest): Promise<AiResponse> {
     this.calls++;
     let res: AiResponse;

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { betterTitles, changeTone, tightenText, ToolError } from '../src/index.js';
 import { FakeProvider } from '../src/ai/fake-provider.js';
-import { answering, buildAiDeck, TEXT } from './helpers/ai-deck.js';
+import { buildDeck, sp, txBody } from '../../pptx-core/test/helpers/deck-builder.js';
+import { slideXml } from '../../pptx-core/test/helpers/shape-deck.js';
+import { answering, buildAiDeck, r, TEXT } from './helpers/ai-deck.js';
 import { bytesOf, reopen } from './helpers.js';
 
 const input = buildAiDeck();
@@ -188,6 +190,46 @@ describe('tightenText', () => {
     expect(res.ai.notes[0]).toContain('quota exhausted');
     expect(res.ai.notes[0]).toContain('3 of 5 items were not answered');
     expect(provider.requests).toHaveLength(2);
+  });
+
+  it('at the run deadline the answers so far are applied and the rest listed as not done', async () => {
+    // 14 slides with one long paragraph each: two batches (12 items, then 2)
+    const deck = buildDeck({
+      slides: Array.from({ length: 14 }, (_, i) => ({
+        xml: slideXml(
+          sp({ id: 2, name: `Box ${i}`, inner: txBody(`<a:p>${r(TEXT.growth)}</a:p>`) }),
+        ),
+      })),
+    });
+    const clock = { t: 0 };
+    const inner = answering(() => ({ text: SHORT['s1-3/p0'] }));
+    const provider = {
+      deadline: { at: 240_000, now: () => clock.t },
+      complete: (req: Parameters<typeof inner.complete>[0]) => {
+        clock.t += 250_000;
+        return inner.complete(req);
+      },
+    };
+    const res = await tightenText({ deck, provider });
+    expect(inner.requests).toHaveLength(1);
+    expect(res.verify.ok).toBe(true);
+    expect(res.report.fixed).toHaveLength(12);
+    const out = reopen(res.bytes);
+    const textOf = (slide: number) =>
+      out.slides[slide]!.shapes[0]!.paragraphs[0]!.runs.map((x) => x.text).join('');
+    expect(textOf(0)).toBe(SHORT['s1-3/p0']);
+    expect(textOf(13)).toBe(TEXT.growth);
+    expect(res.report.unsure.map((u) => [u.slide, u.reason])).toEqual([
+      [13, 'timeUp'],
+      [14, 'timeUp'],
+    ]);
+    expect(res.report.unsure[0]!.detail).toBe(
+      'Left unchanged: ran out of time, run again for the rest',
+    );
+    expect(res.ai.failed).toBe(false);
+    expect(res.ai.timedOut).toBe(2);
+    expect(res.ai.unanswered).toBe(0);
+    expect(res.ai.notes.join(' ')).toContain('run again for the rest');
   });
 
   it('a provider error before any answer leaves the deck unchanged', async () => {

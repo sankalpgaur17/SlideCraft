@@ -18,8 +18,10 @@ export {
   AI_TASKS,
   GATEWAY_DEADLINE_MS,
   MAX_OUTPUT_TOKENS,
+  pastDeadline,
 } from './ai/provider.js';
 export type {
+  AiDeadline,
   AiImage,
   AiProvider,
   AiRequest,

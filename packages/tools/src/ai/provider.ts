@@ -77,9 +77,28 @@ export interface AiResponse {
   provider?: string;
 }
 
+/**
+ * The soft end of a run (the browser kills a run that takes too long and would lose everything):
+ * once `now()` (default `Date.now()`) reaches `at`, the tools ask no further batch and return
+ * what was answered, the rest listed as not done.
+ */
+export interface AiDeadline {
+  at: number;
+  now?: () => number;
+}
+
 /** A vendor adapter or a chain of them; tests use a scripted fake. */
 export interface AiProvider {
   complete(req: AiRequest, opts?: AiCallOptions): Promise<AiResponse>;
+  /** The run's soft deadline, when the caller set one. */
+  readonly deadline?: AiDeadline | undefined;
+}
+
+/** Whether `extraMs` from now is at or past the provider's deadline (never without one). */
+export function pastDeadline(provider: AiProvider, extraMs = 0): boolean {
+  const d = provider.deadline;
+  if (!d) return false;
+  return (d.now ?? Date.now)() + extraMs >= d.at;
 }
 
 /** Per-call options a provider may honour. */

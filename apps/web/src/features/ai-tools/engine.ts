@@ -11,13 +11,15 @@ import {
   translateDeck,
 } from '@slidecraft/tools';
 import type { AiToolResult, ChartPlan, FixItem, FixReport, ImageCodec } from '@slidecraft/tools';
-import { GatewayError, GatewayProvider } from './gateway';
+import { GatewayError, GatewayProvider, runDeadline } from './gateway';
 import type { AiJob, AiSummary, AiToolName, SlideRange } from './protocol';
 
 export interface AiDeps {
   codec: () => ImageCodec;
   /** For tests; the worker uses the global `fetch`. */
   fetch?: (input: string, init: RequestInit) => Promise<Response>;
+  /** The clock of the run's soft deadline (tests pass a fake one; default `Date.now`). */
+  now?: () => number;
 }
 
 type Progress = (done: number, total: number, label: string) => void;
@@ -76,7 +78,7 @@ export async function runAiJob(
       bytes: r.applied ? r.bytes : null,
     };
   }
-  const provider = new GatewayProvider(job.gateway, deps.fetch);
+  const provider = new GatewayProvider(job.gateway, deps.fetch, runDeadline(deps.now));
   const c = job.choices;
   const deck = job.file.bytes;
   const common = { ...slidesOption(c.slides), onProgress: asking(progress) };

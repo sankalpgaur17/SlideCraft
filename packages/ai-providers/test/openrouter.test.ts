@@ -117,6 +117,20 @@ describe('OpenRouterProvider', () => {
         },
       },
       { status: 404, json: { error: { code: 404, message: 'Model not found' } } },
+      {
+        status: 404,
+        json: { error: { code: 404, message: 'No allowed providers are available' } },
+      },
+    ]);
+    const p = new OpenRouterProvider({ apiKey: 'k', models: MODELS, fetch: m.fetch });
+    for (let i = 0; i < 4; i++) expect((await fail(p.complete(req()))).kind).toBe('unavailable');
+  });
+
+  it('only a real 401 or 403 is auth: other wordings never disable the paid provider', async () => {
+    const m = mockFetch([
+      { status: 400, json: { error: { code: 400, message: 'Invalid API key format in route' } } },
+      { status: 404, json: { error: { code: 404, message: 'Unauthorized model' } } },
+      { status: 401, json: { error: { code: 401, message: 'User not found' } } },
     ]);
     const p = new OpenRouterProvider({ apiKey: 'k', models: MODELS, fetch: m.fetch });
     expect((await fail(p.complete(req()))).kind).toBe('unavailable');

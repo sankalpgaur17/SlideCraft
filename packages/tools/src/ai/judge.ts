@@ -1,5 +1,5 @@
-import { askItems, newRunInfo, ProviderFailed } from '../ai-tools/run.js';
-import type { AiRunInfo, AskItem } from '../ai-tools/run.js';
+import { askItems, newRunInfo, ProviderFailed, TIME_UP } from '../ai-tools/run.js';
+import type { AiRunInfo, AskItem, AskResult } from '../ai-tools/run.js';
 import { AI_CALL_TIMEOUT_MS } from './provider.js';
 import type { AiProvider, JsonSchema } from './provider.js';
 
@@ -136,8 +136,10 @@ const fallback = (reason = NO_ANSWER): JudgeDecision => ({
  * Asks the AI to judge items the rules left open (task `judgeItems`, strong tier) in batches of
  * at most 40 items / 12 000 characters, at most 200 items per run. Every answer is checked
  * (schema, known id, choice from the item's list); a bad answer is asked again once, then falls
- * back to keep. A provider error or timeout makes every item keep (the rules-only result), with
- * `info.failed` set. Never throws for AI problems.
+ * back to keep. A provider error or timeout makes every item not yet answered keep (the
+ * rules' choice); answers of earlier batches stand, and `info.failed` is set only when nothing
+ * was answered. At the provider's soft deadline the items not yet asked keep the rules' choice.
+ * Never throws for AI problems.
  */
 export async function judgeItems(
   provider: AiProvider,
@@ -173,8 +175,11 @@ export async function judgeItems(
     },
   }));
   const kinds = [...new Set(sent.map((i) => i.kind))].sort();
+  let answers: AskResult<JudgeAnswer>['answers'];
+  let rejected: AskResult<JudgeAnswer>['rejected'];
+  let failed = false;
   try {
-    const { answers } = await askItems<JudgeAnswer>(
+    ({ answers, rejected } = await askItems<JudgeAnswer>(
       provider,
       ask,
       {
@@ -202,21 +207,31 @@ export async function judgeItems(
         ...(options.sensitive !== undefined ? { sensitive: options.sensitive } : {}),
       },
       info,
-    );
-    for (const it of sent) {
-      const a = answers.get(it.id);
-      if (!a) {
-        decisions.set(it.id, fallback());
-        continue;
-      }
+    ));
+  } catch (e) {
+    if (!(e instanceof ProviderFailed)) throw e;
+    // the batches answered before the failure still count
+    ({ answers, rejected } = e.partial as AskResult<JudgeAnswer>);
+    failed = true;
+  }
+  let unanswered = 0;
+  for (const it of sent) {
+    const a = answers.get(it.id);
+    if (a) {
       const d: JudgeDecision = { decision: a.decision, reason: a.reason.trim(), source: 'ai' };
       if (a.decision === 'apply' && it.choices && a.choice) d.choice = a.choice;
       decisions.set(it.id, d);
-    }
-  } catch (e) {
-    if (!(e instanceof ProviderFailed)) throw e;
-    for (const it of sent)
+    } else if (rejected.get(it.id) === TIME_UP)
+      decisions.set(it.id, fallback('The AI ran out of time, so the rules’ choice stands'));
+    else if (failed && !rejected.has(it.id)) {
+      unanswered++;
       decisions.set(it.id, fallback('The AI could not be reached, so the rules’ choice stands'));
+    } else decisions.set(it.id, fallback());
+  }
+  if (failed) {
+    info.unanswered = unanswered;
+    // part of the run was answered: keep it (the rest keeps the rules' choice)
+    if (answers.size > 0) info.failed = false;
   }
   return { decisions, info };
 }

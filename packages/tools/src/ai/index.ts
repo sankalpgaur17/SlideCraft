@@ -8,6 +8,7 @@ export {
 } from './provider.js';
 export type {
   AiCallOptions,
+  AiDeadline,
   AiImage,
   AiProvider,
   AiRequest,

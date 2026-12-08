@@ -188,7 +188,10 @@ export function applyAiEdits(
   // the shapes' text and fit before any edit, to plan (and re-plan) their shrinking
   const original = new Map<
     string,
-    { paras: Array<{ id: string; text: string }>; fit: ReturnType<typeof deck.resolveShape>['autofit']['value'] }
+    {
+      paras: Array<{ id: string; text: string }>;
+      fit: ReturnType<typeof deck.resolveShape>['autofit']['value'];
+    }
   >();
   /** The fit for a shape holding `list`'s new texts (null: no shrink needed), with its scale. */
   const planFit = (

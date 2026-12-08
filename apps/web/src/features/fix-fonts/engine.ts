@@ -3,6 +3,7 @@ import { analyseFonts, fixFonts, SELECTABLE_FONTS, suggestFonts } from '@slidecr
 import type { AiProvider, FontAnalysis } from '@slidecraft/tools';
 import { AiCheckProvider, withAiCheck } from '../ai-check/engine';
 import type { AiCheckOutcome } from '../ai-check/engine';
+import { runDeadline } from '../ai-tools/gateway';
 import type { GatewayConfig } from '../ai-tools/gateway';
 import type {
   AnalysisSummary,
@@ -58,6 +59,8 @@ export function summariseAnalysis(bytes: Uint8Array): AnalysisSummary {
 export interface FixDeps {
   /** For tests; the worker uses the global `fetch`. */
   fetch?: (input: string, init: RequestInit) => Promise<Response>;
+  /** The clock of the AI check's soft deadline (default `Date.now`). */
+  now?: () => number;
 }
 
 /**
@@ -77,7 +80,7 @@ export async function runFix(
   let aiCheck: AiCheckOutcome | undefined;
   if (gateway) {
     ({ result, aiCheck } = await withAiCheck(
-      new AiCheckProvider(gateway, deps.fetch),
+      new AiCheckProvider(gateway, deps.fetch, runDeadline(deps.now)),
       fix,
       (r) => r.report.ai,
     ));

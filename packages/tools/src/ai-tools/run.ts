@@ -1,4 +1,4 @@
-import { MAX_OUTPUT_TOKENS } from '../ai/provider.js';
+import { MAX_OUTPUT_TOKENS, pastDeadline } from '../ai/provider.js';
 import type { AiImage, AiProvider, AiTask, AiTier, JsonSchema } from '../ai/provider.js';
 import { validateJson } from '../ai/validate-json.js';
 import type { Rejection } from './validate.js';
@@ -28,6 +28,8 @@ export interface AiRunInfo {
   failed: boolean;
   /** Items the AI never answered because the provider failed part-way (listed as aiUnavailable). */
   unanswered: number;
+  /** Items not asked because the run reached its soft deadline (listed as timeUp). */
+  timedOut: number;
 }
 
 export const newRunInfo = (): AiRunInfo => ({
@@ -37,6 +39,7 @@ export const newRunInfo = (): AiRunInfo => ({
   notes: [],
   failed: false,
   unanswered: 0,
+  timedOut: 0,
 });
 
 export interface AskConfig<A> {
@@ -67,9 +70,10 @@ export interface AskConfig<A> {
   sensitive?: boolean;
   onProgress?: (done: number, total: number) => void;
   /**
-   * A busy answer (429 or 503) is asked again once per batch after the wait the provider gave
-   * (`retryAfterMs` on the error), else `retryWaitMs`; never longer than `maxRetryWaitMs`.
-   * Defaults 5 s and 60 s.
+   * A busy answer (429, or 503 with a retry-after) is asked again once per batch after the wait
+   * the provider gave (`retryAfterMs` on the error), else `retryWaitMs`; never longer than
+   * `maxRetryWaitMs`. Defaults 5 s and 60 s. A 503 without retry-after (every provider failed)
+   * is not asked again.
    */
   retryWaitMs?: number;
   maxRetryWaitMs?: number;
@@ -109,16 +113,25 @@ class CallFailed extends Error {
   }
 }
 
-/** 429 or 503 (as `status` on the provider's error), or a gateway `AI_BUSY` code. */
+/**
+ * 429 (as `status` on the provider's error), a gateway `AI_BUSY` code, or a 503 that says when
+ * to come back (`retryAfterMs`); a bare 503 means every provider failed, so it is not busy.
+ */
 function busyOf(e: unknown): { busy: boolean; retryAfterMs: number | undefined } {
   const x = (typeof e === 'object' && e !== null ? e : {}) as Record<string, unknown>;
-  const busy = x.status === 429 || x.status === 503 || x.code === 'AI_BUSY';
   const wait = x.retryAfterMs;
-  return {
-    busy,
-    retryAfterMs: typeof wait === 'number' && Number.isFinite(wait) && wait >= 0 ? wait : undefined,
-  };
+  const retryAfterMs =
+    typeof wait === 'number' && Number.isFinite(wait) && wait >= 0 ? wait : undefined;
+  const busy =
+    x.status === 429 || x.code === 'AI_BUSY' || (x.status === 503 && retryAfterMs !== undefined);
+  return { busy, retryAfterMs };
 }
+
+/** Why an item was not asked: the run reached its soft deadline. */
+export const TIME_UP: Rejection = {
+  reason: 'timeUp',
+  detail: 'ran out of time, run again for the rest',
+};
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
@@ -185,7 +198,9 @@ export function batchItems(
  * `rejected`. Items too long for one answer (`MAX_OUTPUT_TOKENS`) are rejected as `tooLong`
  * without a call. A busy provider (429, 503) is asked again once per batch after its
  * retry-after. A provider error or timeout that remains throws `ProviderFailed` with the
- * results settled so far (usage so far stays in `info`); later batches are not asked.
+ * results settled so far (usage so far stays in `info`); later batches are not asked. Once the
+ * provider's soft deadline (`AiProvider.deadline`) has passed, no new batch, repair call or busy
+ * wait starts: the answers so far are returned and the rest rejected as `timeUp` (`TIME_UP`).
  */
 export async function askItems<A extends { id: string }>(
   provider: AiProvider,
@@ -213,7 +228,25 @@ export async function askItems<A extends { id: string }>(
   let done = items.length - fitting.length;
   cfg.onProgress?.(0, items.length);
   if (done) cfg.onProgress?.(done, items.length);
-  for (const batch of batches) {
+  const stop = (from: number): void => {
+    let n = 0;
+    for (const b of batches.slice(from))
+      for (const i of b)
+        if (!answers.has(i.id) && !rejected.has(i.id)) {
+          rejected.set(i.id, TIME_UP);
+          n++;
+        }
+    info.timedOut += n;
+    info.notes.push(
+      `Stopped asking the AI at the time limit: ${n} of ${items.length} items were not done, run again for the rest`,
+    );
+  };
+  for (const [b, batch] of batches.entries()) {
+    if (pastDeadline(provider)) {
+      stop(b);
+      break;
+    }
+    let timeUp = false;
     let todo = batch;
     let hints: string[] = [];
     let retried = false;
@@ -235,7 +268,7 @@ export async function askItems<A extends { id: string }>(
         ...(images.length ? { images } : {}),
         ...(cfg.sensitive !== undefined ? { sensitive: cfg.sensitive } : {}),
       };
-      let output: unknown;
+      let output: unknown = undefined;
       for (;;) {
         try {
           output = lineEnds(await call(provider, cfg, req, info));
@@ -245,7 +278,12 @@ export async function askItems<A extends { id: string }>(
           if (e.busy && !retried) {
             retried = true;
             const max = cfg.maxRetryWaitMs ?? 60_000;
-            await sleep(Math.min(e.retryAfterMs ?? cfg.retryWaitMs ?? 5000, max));
+            const wait = Math.min(e.retryAfterMs ?? cfg.retryWaitMs ?? 5000, max);
+            if (pastDeadline(provider, wait)) {
+              timeUp = true;
+              break;
+            }
+            await sleep(wait);
             continue;
           }
           info.failed = true;
@@ -256,6 +294,7 @@ export async function askItems<A extends { id: string }>(
           throw new ProviderFailed(e.message, { answers, rejected });
         }
       }
+      if (timeUp) break;
       const schemaErrors = validateJson(output, outputSchema);
       const failed = new Map<string, Rejection>();
       hints = [];
@@ -294,8 +333,14 @@ export async function askItems<A extends { id: string }>(
             );
         }
       }
-      if (attempt === 2) for (const [id, r] of failed) rejected.set(id, r);
-      todo = todo.filter((i) => failed.has(i.id));
+      // no repair call once the deadline has passed: the first reasons stand
+      if (attempt === 2 || (failed.size && pastDeadline(provider)))
+        for (const [id, r] of failed) rejected.set(id, r);
+      todo = todo.filter((i) => failed.has(i.id) && !rejected.has(i.id));
+    }
+    if (timeUp) {
+      stop(b);
+      break;
     }
     done += batch.length;
     cfg.onProgress?.(done, items.length);

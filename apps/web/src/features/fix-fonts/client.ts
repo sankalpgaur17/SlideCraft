@@ -29,7 +29,11 @@ export const ClientErrorCode = {
 } as const;
 
 export const DEFAULT_TIMEOUT_MS = 120_000;
-/** With the AI check a fix waits for up to two AI calls (60 s each) on top of the work. */
+/**
+ * With the AI check a fix waits for up to two AI calls (60 s each) on top of the work. A hard
+ * backstop: the worker stops asking the AI at its soft deadline (`AI_SOFT_DEADLINE_MS`, 240 s,
+ * in `ai-tools/gateway.ts`) and returns what was answered, so this kill should never be reached.
+ */
 export const AI_TIMEOUT_MS = 300_000;
 
 type Pending = {

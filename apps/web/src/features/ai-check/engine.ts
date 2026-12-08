@@ -1,4 +1,4 @@
-import type { AiProvider, AiReport, AiRequest, AiResponse } from '@slidecraft/tools';
+import type { AiDeadline, AiProvider, AiReport, AiRequest, AiResponse } from '@slidecraft/tools';
 import { GatewayError, GatewayProvider } from '../ai-tools/gateway';
 import type { GatewayConfig, GatewayErrorCode } from '../ai-tools/gateway';
 
@@ -31,8 +31,14 @@ export class AiCheckProvider implements AiProvider {
   constructor(
     config: GatewayConfig,
     fetchFn?: (input: string, init: RequestInit) => Promise<Response>,
+    deadline?: AiDeadline,
   ) {
-    this.inner = new GatewayProvider(config, fetchFn);
+    this.inner = new GatewayProvider(config, fetchFn, deadline);
+  }
+
+  /** The run's soft deadline: the tools ask nothing more after it. */
+  get deadline(): AiDeadline | undefined {
+    return this.inner.deadline;
   }
 
   get lastError(): GatewayError | null {

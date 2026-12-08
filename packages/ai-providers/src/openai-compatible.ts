@@ -228,7 +228,8 @@ const NO_ENDPOINT_RE = /no (?:allowed )?endpoints? (?:found|available)/i;
  * `provider.require_parameters` so only backends that honour the schema serve the request, and
  * (paid models) `data_collection: 'deny'` plus `zdr: true` so only endpoints that keep nothing
  * serve it. Errors: 402 (no credits) → quota, 429 → rate limit, 403 moderation → bad request,
- * 404 "no endpoints found" (none meets the policy) → unavailable, 502/503 (upstream down, no
+ * any 404 on a paid model and 400 "no endpoints found" → unavailable (only a real 401 or 403 is
+ * auth, which disables the provider for the process), 502/503 (upstream down, no
  * backend) → overloaded; also when they arrive inside a 200 body.
  */
 export class OpenRouterProvider extends OpenAiCompatibleProvider {
@@ -265,10 +266,13 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
     // 403 with moderation reasons: the input was flagged; another provider would see the same text
     if (status === 403 && isRecord(meta) && Array.isArray(meta.reasons))
       return new ProviderError('bad_request', err.message, { status });
-    if (!this.free && (status === 404 || status === 400) && NO_ENDPOINT_RE.test(err.message))
+    if (!this.free && (status === 404 || (status === 400 && NO_ENDPOINT_RE.test(err.message))))
       return new ProviderError('unavailable', err.message, { status });
     if (this.free && (status === 429 || status === 404))
       return new ProviderError('quota', err.message, { status, retryAfterMs: err.retryAfterMs });
+    // only a real 401 or 403 disables OpenRouter for the process; other wordings just move on
+    if (err.kind === 'auth' && status !== 401 && status !== 403)
+      return new ProviderError('unavailable', err.message, { status });
     return err;
   }
 }

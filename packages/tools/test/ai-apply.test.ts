@@ -217,7 +217,7 @@ describe('askItems', () => {
     const p = new FakeProvider((req) => {
       n++;
       if (n === 1) return busy(429, 2);
-      if (n === 3) return busy(503);
+      if (n === 3) return busy(503, 2);
       return echo(req);
     });
     const info = newRunInfo();
@@ -240,6 +240,89 @@ describe('askItems', () => {
     expect(p.requests).toHaveLength(3);
     expect(info.failed).toBe(true);
     expect(info.notes[0]).toContain('2 of 3 items were not answered');
+  });
+
+  it('does not retry a 503 without retry-after (every provider failed)', async () => {
+    let n = 0;
+    const p = new FakeProvider((req) => (++n === 1 ? busy(503) : echo(req)));
+    const e = await askItems(p, [item('a', 1)], cfg(), newRunInfo()).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ProviderFailed);
+    expect(p.requests).toHaveLength(1);
+    let m = 0;
+    const g = new FakeProvider((req) =>
+      ++m === 1
+        ? Object.assign(new Error('all providers failed'), { status: 503, code: 'AI_UNAVAILABLE' })
+        : echo(req),
+    );
+    await expect(askItems(g, [item('a', 1)], cfg(), newRunInfo())).rejects.toBeInstanceOf(
+      ProviderFailed,
+    );
+    expect(g.requests).toHaveLength(1);
+  });
+
+  describe('soft deadline (fake clock)', () => {
+    /** A provider whose calls each take `step` ms of fake time, with the run's deadline. */
+    const timed = (at: number, step: number, answer = echo) => {
+      const clock = { t: 0 };
+      const p = Object.assign(
+        new FakeProvider((req) => {
+          clock.t += step;
+          return typeof answer === 'function' ? answer(req) : answer;
+        }),
+        { deadline: { at, now: () => clock.t } },
+      );
+      return { p, clock };
+    };
+
+    it('asks no new batch once the deadline has passed and lists the rest as time up', async () => {
+      const { p } = timed(100, 60);
+      const info = newRunInfo();
+      const r = await askItems(p, [item('a', 1), item('b', 2), item('c', 3)], cfg(), info);
+      expect([...r.answers.keys()]).toEqual(['a', 'b']);
+      expect(r.rejected.get('c')).toEqual({
+        reason: 'timeUp',
+        detail: 'ran out of time, run again for the rest',
+      });
+      expect(p.requests).toHaveLength(2);
+      expect(info.failed).toBe(false);
+      expect(info.timedOut).toBe(1);
+      expect(info.notes).toEqual([
+        'Stopped asking the AI at the time limit: 1 of 3 items were not done, run again for the rest',
+      ]);
+    });
+
+    it('stops before a busy wait that would pass the deadline', async () => {
+      const clock = { t: 0 };
+      const p = Object.assign(new FakeProvider(() => busy(429, 10_000)), {
+        deadline: { at: 5000, now: () => clock.t },
+      });
+      const t = Date.now();
+      const info = newRunInfo();
+      const r = await askItems(p, [item('a', 1), item('b', 2)], cfg({ retryWaitMs: 10_000 }), info);
+      expect(Date.now() - t).toBeLessThan(2000);
+      expect(p.requests).toHaveLength(1);
+      expect([...r.rejected.values()].map((x) => x.reason)).toEqual(['timeUp', 'timeUp']);
+      expect(info.failed).toBe(false);
+      expect(info.timedOut).toBe(2);
+    });
+
+    it('makes no repair call after the deadline: the first reasons stand', async () => {
+      const { p } = timed(50, 60);
+      const r = await askItems(
+        p,
+        [item('a', 1)],
+        cfg({ check: () => ({ reason: 'empty', detail: 'text is empty' }) }),
+        newRunInfo(),
+      );
+      expect(p.requests).toHaveLength(1);
+      expect(r.rejected.get('a')!.reason).toBe('empty');
+    });
+
+    it('without a deadline every batch is asked', async () => {
+      const p = new FakeProvider(echo);
+      const r = await askItems(p, [item('a', 1), item('b', 2)], cfg(), newRunInfo());
+      expect(r.answers.size).toBe(2);
+    });
   });
 
   it('does not retry other errors, and caps the wait', async () => {

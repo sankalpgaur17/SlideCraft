@@ -3,6 +3,7 @@ import { loadDeck, openPackage, readChartData, verifyPackage } from '@slidecraft
 import type { AiEdit, AiRequest, ChartPlan, FixReport } from '@slidecraft/tools';
 import { gatewayConfig } from '@/features/ai-tools/config';
 import {
+  AI_SOFT_DEADLINE_MS,
   codeForStatus,
   GatewayError,
   GatewayProvider,
@@ -24,6 +25,10 @@ import { runJob } from '@/features/file-tools/engine';
 import type { EngineDeps } from '@/features/file-tools/engine';
 import type { AiChoices } from '@/features/ai-tools/protocol';
 import type { ToolResult } from '@/features/file-tools/protocol';
+import { AI_TIMEOUT_MS } from '@/features/fix-fonts/client';
+import { buildDeck, sp, txBody } from '../../../../packages/pptx-core/test/helpers/deck-builder';
+import { slideXml } from '../../../../packages/pptx-core/test/helpers/shape-deck';
+import { r } from '../../../../packages/tools/test/helpers/ai-deck';
 import { nodeCodec } from '../../../../packages/tools/test/helpers/node-codec';
 import { buildAiDeck, buildChartDeck, healthy, mockAnswer, NOTE5, TEXT } from './ai-mock';
 
@@ -34,6 +39,10 @@ const REQ: AiRequest = {
   outputSchema: { type: 'object' },
   maxOutputTokens: 100,
 };
+
+const LONG =
+  'Our revenue grew by 12% in Q3 thanks to the very strong demand from new customers in India';
+const SHORTER = 'Revenue grew 12% in Q3 on strong demand from new customers in India';
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -504,6 +513,58 @@ describe('AI jobs in the worker engine', () => {
     const shapes = loadDeck(openPackage(output(r))).slides[0]!.shapes;
     expect(shapes.some((s) => s.kind === 'table')).toBe(false);
     expect(shapes.some((s) => s.kind === 'chart')).toBe(true);
+  });
+
+  it('at the soft deadline the batches answered are kept, the rest listed, and they apply', async () => {
+    expect(AI_SOFT_DEADLINE_MS).toBeLessThan(AI_TIMEOUT_MS);
+    // 14 slides with one long paragraph each: two batches (12 items, then 2)
+    const bytes = buildDeck({
+      slides: Array.from({ length: 14 }, (_, i) => ({
+        xml: slideXml(sp({ id: 2, name: `Box ${i}`, inner: txBody(`<a:p>${r(LONG)}</a:p>`) })),
+      })),
+    });
+    const clock = { t: 1_000_000 };
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+      // the first answer takes 250 s of (fake) time, past the 240 s soft deadline
+      clock.t += 250_000;
+      const req = JSON.parse(init.body as string) as AiRequest;
+      const items = (req.input as { items: { id: string }[] }).items;
+      return json(200, {
+        output: { items: items.map((i) => ({ id: i.id, text: SHORTER })) },
+        usage: { inputTokens: 5, outputTokens: 2 },
+        model: 'm',
+      });
+    });
+    const file = { name: 'Deck.pptx', bytes };
+    const r1 = await runJob(
+      {
+        tool: 'ai',
+        file,
+        choices: { tool: 'tighten', slides: all, strength: 'medium', keepLength: false },
+        gateway,
+      },
+      { ...deps(fetch), now: () => clock.t },
+      () => {},
+    );
+    if (r1.summary.tool !== 'ai') throw new Error('not an ai summary');
+    // the second batch is never asked: it could end after the browser's hard kill
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(r1.summary.edits).toHaveLength(12);
+    expect(r1.summary.ai.timedOut).toBe(2);
+    const late = r1.summary.report.unsure.filter((u) => u.reason === 'timeUp');
+    expect(late.map((u) => u.slide)).toEqual([13, 14]);
+    expect(late[0]!.detail).toBe('Left unchanged: ran out of time, run again for the rest');
+    const r2 = await runJob(
+      { tool: 'aiApply', file, aiTool: 'tighten', edits: r1.summary.edits },
+      deps(fetch),
+      () => {},
+    );
+    const out = loadDeck(openPackage(output(r2)));
+    const text = (n: number) =>
+      out.slides[n]!.shapes[0]!.paragraphs[0]!.runs.map((x) => x.text).join('');
+    expect(text(0)).toBe(SHORTER);
+    expect(text(11)).toBe(SHORTER);
+    expect(text(12)).toBe(LONG);
   });
 
   it('a closed, busy or unreachable gateway fails the job with its code', async () => {

@@ -11,6 +11,7 @@ export interface Rejection {
 
 export type RejectReason =
   | 'missing'
+  | 'timeUp'
   | 'duplicate'
   | 'empty'
   | 'tooLong'
