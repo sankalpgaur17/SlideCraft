@@ -121,6 +121,19 @@ describe('GroqProvider', () => {
     expect(messages[3]!.content).toMatch(/not valid JSON/);
   });
 
+  it('the call budget is shared: no repair call when less than 1 s is left', async () => {
+    const m = mockFetch([ok('not json'), ok(JSON.stringify(VALID))]);
+    const p = new GroqProvider({ apiKey: 'k', models: MODELS, fetch: m.fetch });
+    const e = await failure(p.complete(req(), { timeoutMs: 500 }));
+    expect([e.kind, e.message]).toEqual(['network', 'groq: no time left for a repair call']);
+    expect(m.calls).toHaveLength(1);
+    // with time left, the repair call is made as usual
+    const m2 = mockFetch([ok('not json'), ok(JSON.stringify(VALID))]);
+    const p2 = new GroqProvider({ apiKey: 'k', models: MODELS, fetch: m2.fetch, timeoutMs: 100 });
+    expect((await p2.complete(req(), { timeoutMs: 30_000 })).output).toEqual(VALID);
+    expect(m2.calls).toHaveLength(2);
+  });
+
   it('schema violation twice → invalid_output', async () => {
     const bad = JSON.stringify({ items: [{ id: 'too-long-id' }] });
     const m = mockFetch([ok(bad), ok(bad)]);

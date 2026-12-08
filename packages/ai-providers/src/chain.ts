@@ -1,4 +1,10 @@
-import type { AiProvider, AiRequest, AiResponse, AiTier } from '@slidecraft/tools/ai';
+import type {
+  AiCallOptions,
+  AiProvider,
+  AiRequest,
+  AiResponse,
+  AiTier,
+} from '@slidecraft/tools/ai';
 import { AllProvidersFailed, ProviderError, type ProviderFailure } from './errors.js';
 import { needsImages, tierOf } from './tiers.js';
 
@@ -9,7 +15,10 @@ import { needsImages, tierOf } from './tiers.js';
  */
 export interface ChainEntry {
   name: string;
-  provider: AiProvider & { supports?(req: AiRequest): boolean; readonly supportsImages?: boolean };
+  provider: AiProvider & {
+    supports?(req: AiRequest): boolean;
+    readonly supportsImages?: boolean;
+  };
   tiers?: readonly AiTier[];
   supportsImages?: boolean;
   /**
@@ -33,6 +42,12 @@ export interface ChainOptions {
   allowMayLog?: boolean | undefined;
   /** Called on every provider failure (name and error only, never request content). */
   onFailure?: ((provider: string, error: unknown) => void) | undefined;
+  /**
+   * Longest one `complete` may take in all (ms), every provider and repair call included; each
+   * provider gets what is left (`AiCallOptions.timeoutMs`), and a provider is not tried with less
+   * than 2 s left. Default: no overall limit (each adapter keeps its own per-call timeout).
+   */
+  deadlineMs?: number | undefined;
 }
 
 export type ProviderState =
@@ -63,6 +78,11 @@ export class ChainProvider implements AiProvider {
   private readonly cooldown = new Map<string, number>();
   private readonly disabled = new Set<string>();
 
+  /** The overall limit per request (ms), when set. */
+  get deadlineMs(): number | undefined {
+    return this.opts.deadlineMs;
+  }
+
   constructor(entries: readonly ChainEntry[], opts: ChainOptions = {}) {
     this.entries = entries;
     this.opts = opts;
@@ -81,8 +101,10 @@ export class ChainProvider implements AiProvider {
     });
   }
 
-  async complete(req: AiRequest): Promise<AiResponse> {
+  async complete(req: AiRequest, opts: AiCallOptions = {}): Promise<AiResponse> {
     const failures: ProviderFailure[] = [];
+    const limits = [this.opts.deadlineMs, opts.timeoutMs].filter((x) => x !== undefined);
+    const end = limits.length ? Date.now() + Math.min(...limits) : undefined;
     const tier = tierOf(req);
     const pictures = needsImages(req);
     const mayLogOk = this.opts.allowMayLog === true && req.sensitive === false;
@@ -120,8 +142,13 @@ export class ChainProvider implements AiProvider {
         });
         continue;
       }
+      const left = end === undefined ? undefined : end - Date.now();
+      if (left !== undefined && left < 2000) {
+        failures.push({ provider: name, reason: 'deadline', message: 'no time left' });
+        continue;
+      }
       try {
-        const res = await provider.complete(req);
+        const res = await provider.complete(req, left === undefined ? {} : { timeoutMs: left });
         return { ...res, provider: name };
       } catch (e) {
         this.opts.onFailure?.(name, e);

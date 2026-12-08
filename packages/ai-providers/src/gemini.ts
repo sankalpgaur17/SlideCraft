@@ -54,7 +54,12 @@ export class GeminiProvider extends JsonProvider {
     this.baseUrl = (opts.baseUrl ?? GEMINI_BASE_URL).replace(/\/+$/, '');
   }
 
-  protected async send(req: AiRequest, model: string, repair?: Repair): Promise<VendorAnswer> {
+  protected async send(
+    req: AiRequest,
+    model: string,
+    repair: Repair | undefined,
+    timeoutMs: number,
+  ): Promise<VendorAnswer> {
     const parts: Part[] = [
       ...(req.images ?? []).map((img) => ({
         inlineData: { mimeType: img.mediaType, data: img.dataBase64 },
@@ -79,6 +84,7 @@ export class GeminiProvider extends JsonProvider {
           maxOutputTokens: req.maxOutputTokens,
         },
       },
+      timeoutMs,
     );
     const json = res.json;
     if (res.status !== 200) {

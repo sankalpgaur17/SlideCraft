@@ -21,12 +21,16 @@ describe('AI entry point (@slidecraft/tools/ai)', () => {
 
   it('exports the fake provider and the JSON validator, nothing from the deck tools', async () => {
     expect(Object.keys(ai).sort()).toEqual([
+      'AI_CALL_TIMEOUT_MS',
       'AI_TASKS',
       'FakeProvider',
+      'GATEWAY_DEADLINE_MS',
       'MAX_OUTPUT_TOKENS',
       'validateJson',
     ]);
     expect(ai.MAX_OUTPUT_TOKENS).toBe(8000);
+    // the browser waits longer than the gateway works on one request
+    expect(ai.AI_CALL_TIMEOUT_MS).toBeGreaterThan(ai.GATEWAY_DEADLINE_MS);
     const req: AiRequest = {
       task: 'altText',
       system: 's',

@@ -46,7 +46,12 @@ export class AnthropicProvider extends JsonProvider {
     this.reserve = opts.thinkingReserveTokens ?? 1024;
   }
 
-  protected async send(req: AiRequest, model: string, repair?: Repair): Promise<VendorAnswer> {
+  protected async send(
+    req: AiRequest,
+    model: string,
+    repair: Repair | undefined,
+    timeoutMs: number,
+  ): Promise<VendorAnswer> {
     const content: Block[] = [
       ...(req.images ?? []).map((img) => ({
         type: 'image' as const,
@@ -73,6 +78,7 @@ export class AnthropicProvider extends JsonProvider {
           format: { type: 'json_schema', schema: vendorSchema(req.outputSchema) },
         },
       },
+      timeoutMs,
     );
     const json = res.json;
     if (res.status !== 200) {

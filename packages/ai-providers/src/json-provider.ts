@@ -1,4 +1,5 @@
 import type {
+  AiCallOptions,
   AiProvider,
   AiRequest,
   AiResponse,
@@ -192,12 +193,23 @@ export abstract class JsonProvider implements AiProvider {
     return this.models.vision ?? byTask;
   }
 
-  async complete(req: AiRequest): Promise<AiResponse> {
+  /**
+   * Sends, parses and validates; `opts.timeoutMs` is the whole call's budget, shared by the first
+   * vendor call and the repair call (each also stays within the adapter's own `timeoutMs`).
+   */
+  async complete(req: AiRequest, opts: AiCallOptions = {}): Promise<AiResponse> {
     const model = this.modelFor(req);
     const usage: Usage = { inputTokens: 0, outputTokens: 0 };
     let repair: Repair | undefined;
+    const end = opts.timeoutMs !== undefined ? Date.now() + opts.timeoutMs : undefined;
     for (let attempt = 1; ; attempt++) {
-      const answer = await this.send(req, model, repair);
+      if (end !== undefined && attempt > 1 && end - Date.now() < 1000)
+        throw new ProviderError('network', `${this.name}: no time left for a repair call`);
+      const ms =
+        end === undefined
+          ? this.timeoutMs
+          : Math.max(1, Math.min(this.timeoutMs, end - Date.now()));
+      const answer = await this.send(req, model, repair, ms);
       usage.inputTokens += answer.usage.inputTokens;
       usage.outputTokens += answer.usage.outputTokens;
       const parsed = parseJsonText(answer.text);
@@ -212,14 +224,20 @@ export abstract class JsonProvider implements AiProvider {
     }
   }
 
-  /** One vendor call; the answer text is parsed by `complete`. */
-  protected abstract send(req: AiRequest, model: string, repair?: Repair): Promise<VendorAnswer>;
+  /** One vendor call within `timeoutMs`; the answer text is parsed by `complete`. */
+  protected abstract send(
+    req: AiRequest,
+    model: string,
+    repair: Repair | undefined,
+    timeoutMs: number,
+  ): Promise<VendorAnswer>;
 
   /** POSTs JSON; network failures and timeouts become `ProviderError('network')`. */
   protected async postJson(
     url: string,
     headers: Record<string, string>,
     body: unknown,
+    timeoutMs: number = this.timeoutMs,
   ): Promise<{ status: number; headers: Headers; json: unknown; text: string }> {
     const doFetch = this.fetchFn ?? ((i: string, init: RequestInit) => fetch(i, init));
     let res: Response;
@@ -229,7 +247,7 @@ export abstract class JsonProvider implements AiProvider {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...headers },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       text = await res.text();
     } catch (e) {

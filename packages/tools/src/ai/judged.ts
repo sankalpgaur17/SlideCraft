@@ -10,7 +10,7 @@ export interface AiOptions {
   provider?: AiProvider | undefined;
   /** Passed on to the provider (absent: sensitive, so only no-log providers are used). */
   sensitive?: boolean;
-  /** Longest wait for one AI call in ms (default 60 000); a timeout counts as a provider error. */
+  /** Longest wait for one AI call in ms (default `AI_CALL_TIMEOUT_MS`, 65 000); a timeout counts as a provider error. */
   aiTimeoutMs?: number;
 }
 

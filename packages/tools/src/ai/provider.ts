@@ -30,6 +30,16 @@ export type AiTask = (typeof AI_TASKS)[number];
  */
 export const MAX_OUTPUT_TOKENS = 8000;
 
+/**
+ * Longest the gateway works on one request, all vendor attempts and repair calls included. The
+ * browser waits longer (`AI_CALL_TIMEOUT_MS`), so it never gives up on an answer the gateway
+ * is still producing (and billing).
+ */
+export const GATEWAY_DEADLINE_MS = 50_000;
+
+/** How long the tools wait for one AI call by default: the gateway deadline plus network time. */
+export const AI_CALL_TIMEOUT_MS = GATEWAY_DEADLINE_MS + 15_000;
+
 /** Model tier: `fast` for rewrites, notes and alt text; `strong` for translation and judgement. */
 export type AiTier = 'fast' | 'strong';
 
@@ -69,5 +79,11 @@ export interface AiResponse {
 
 /** A vendor adapter or a chain of them; tests use a scripted fake. */
 export interface AiProvider {
-  complete(req: AiRequest): Promise<AiResponse>;
+  complete(req: AiRequest, opts?: AiCallOptions): Promise<AiResponse>;
+}
+
+/** Per-call options a provider may honour. */
+export interface AiCallOptions {
+  /** Longest the whole call may take (ms), retries and repair calls included. */
+  timeoutMs?: number;
 }

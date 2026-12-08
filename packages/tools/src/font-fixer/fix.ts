@@ -16,6 +16,7 @@ import type {
   EditSession,
   FontSlot,
 } from '@slidecraft/pptx-core';
+import { AI_CALL_TIMEOUT_MS } from '../ai/provider.js';
 import type { AiProvider, Usage } from '../ai/provider.js';
 import { classifyUnsure } from '../ai/classify.js';
 import type { AiDecisionRecord, AiReport } from '../ai/judged.js';
@@ -60,12 +61,12 @@ export interface FixFontsOptions {
   sensitive?: boolean;
   /** Run the AI review of the fix (default true; Make it professional reviews once at the end). */
   review?: boolean;
-  /** Longest wait for one AI call in ms (default 60 000); a timeout counts as a provider error. */
+  /** Longest wait for one AI call in ms (default `AI_CALL_TIMEOUT_MS`); a timeout counts as a provider error. */
   aiTimeoutMs?: number;
 }
 
 const MAX_ATTEMPTS = 3;
-const DEFAULT_AI_TIMEOUT_MS = 60_000;
+const DEFAULT_AI_TIMEOUT_MS = AI_CALL_TIMEOUT_MS;
 
 /** Timers exist in browsers and Node alike; typed here as the libs include neither DOM nor Node. */
 const timers = globalThis as unknown as {

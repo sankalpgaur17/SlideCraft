@@ -1,5 +1,6 @@
 import { askItems, newRunInfo, ProviderFailed } from '../ai-tools/run.js';
 import type { AiRunInfo, AskItem } from '../ai-tools/run.js';
+import { AI_CALL_TIMEOUT_MS } from './provider.js';
 import type { AiProvider, JsonSchema } from './provider.js';
 
 /**
@@ -66,7 +67,7 @@ export interface JudgeDecision {
 export interface JudgeOptions {
   /** Passed on to the provider (absent: sensitive). */
   sensitive?: boolean;
-  /** Longest wait for one call (ms); default 60 000. */
+  /** Longest wait for one call (ms); default `AI_CALL_TIMEOUT_MS` (65 000). */
   timeoutMs?: number;
 }
 
@@ -195,7 +196,9 @@ export async function judgeItems(
           if (a.reason.trim() === '') return { reason: 'empty', detail: 'reason is empty' };
           return null;
         },
-        timeoutMs: options.timeoutMs ?? 60_000,
+        timeoutMs: options.timeoutMs ?? AI_CALL_TIMEOUT_MS,
+        // the AI check must not hold the page long: a busy gateway gets one short wait
+        maxRetryWaitMs: 10_000,
         ...(options.sensitive !== undefined ? { sensitive: options.sensitive } : {}),
       },
       info,

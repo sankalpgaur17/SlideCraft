@@ -104,11 +104,17 @@ export class OpenAiCompatibleProvider extends JsonProvider {
     };
   }
 
-  protected async send(req: AiRequest, model: string, repair?: Repair): Promise<VendorAnswer> {
+  protected async send(
+    req: AiRequest,
+    model: string,
+    repair: Repair | undefined,
+    timeoutMs: number,
+  ): Promise<VendorAnswer> {
     const res = await this.postJson(
       `${this.cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`,
       { ...this.cfg.headers, authorization: `Bearer ${this.apiKey}` },
       this.bodyFor(req, model, repair),
+      timeoutMs,
     );
     const json = res.json;
     if (res.status !== 200) {

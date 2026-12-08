@@ -237,4 +237,32 @@ describe('ChainProvider', () => {
     expect(nextUtcHour(t, 0)).toBe(Date.parse('2026-12-09T00:00:00Z'));
     expect(nextUtcHour(t, 5)).toBe(Date.parse('2026-12-08T05:00:00Z'));
   });
+
+  it('shares an overall deadline: each provider gets what is left, none is tried with < 2 s', async () => {
+    const seen: (number | undefined)[] = [];
+    const slow = {
+      complete: (_r: AiRequest, o?: { timeoutMs?: number }) => {
+        seen.push(o?.timeoutMs);
+        return Promise.reject(err('overloaded'));
+      },
+    };
+    const chain = new ChainProvider(
+      [
+        { name: 'a', provider: slow },
+        { name: 'b', provider: new FakeProvider(() => answer('b')) },
+      ],
+      { deadlineMs: 50_000 },
+    );
+    expect(chain.deadlineMs).toBe(50_000);
+    expect((await chain.complete(req())).provider).toBe('b');
+    expect(seen[0]).toBeGreaterThan(49_000);
+    expect(seen[0]).toBeLessThanOrEqual(50_000);
+    // the caller's own budget counts too
+    const tight = new ChainProvider([{ name: 'a', provider: new FakeProvider([answer('a')]) }], {
+      deadlineMs: 50_000,
+    });
+    const f = await allFailed(tight.complete(req(), { timeoutMs: 1000 }));
+    expect(f.failures).toEqual([{ provider: 'a', reason: 'deadline', message: 'no time left' }]);
+    expect(new ChainProvider([]).deadlineMs).toBeUndefined();
+  });
 });

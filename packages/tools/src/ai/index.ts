@@ -1,7 +1,13 @@
 // The provider-neutral AI contract, without the deck tools: imported by the vendor adapters
 // (`@slidecraft/ai-providers`) and the gateway Worker as `@slidecraft/tools/ai`.
-export { AI_TASKS, MAX_OUTPUT_TOKENS } from './provider.js';
+export {
+  AI_CALL_TIMEOUT_MS,
+  AI_TASKS,
+  GATEWAY_DEADLINE_MS,
+  MAX_OUTPUT_TOKENS,
+} from './provider.js';
 export type {
+  AiCallOptions,
   AiImage,
   AiProvider,
   AiRequest,

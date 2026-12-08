@@ -1,4 +1,5 @@
 import type { FetchLike } from '@slidecraft/ai-providers';
+import { AI_CALL_TIMEOUT_MS, GATEWAY_DEADLINE_MS } from '@slidecraft/tools/ai';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_MODELS,
@@ -213,6 +214,12 @@ describe('chain built from the environment', () => {
     const res2 = await handle(request('judgeItems'), { ...env, AI_CHAIN: 'anthropic' });
     expect(await res2.json()).toMatchObject({ provider: 'anthropic' });
     expect(v.calls[1]!.body.model).toBe('claude-strong');
+  });
+
+  it('the chain has an overall deadline below the browser wait', () => {
+    const chain = buildChain(ENV);
+    expect(chain.deadlineMs).toBe(GATEWAY_DEADLINE_MS);
+    expect(AI_CALL_TIMEOUT_MS).toBeGreaterThanOrEqual(GATEWAY_DEADLINE_MS + 10_000);
   });
 
   it('direct Gemini and Groq count as may_log unless the account is confirmed paid', async () => {

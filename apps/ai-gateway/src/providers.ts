@@ -7,6 +7,7 @@ import {
   GroqProvider,
   OpenRouterProvider,
 } from '@slidecraft/ai-providers';
+import { GATEWAY_DEADLINE_MS } from '@slidecraft/tools/ai';
 import { DEFAULT_CHAIN, DEFAULT_MODELS, type Env, intVar } from './config.js';
 
 export const KNOWN_PROVIDERS = [
@@ -175,5 +176,7 @@ export function buildChain(env: Env, deps: ChainDeps = {}): ChainProvider {
     onFailure: deps.onFailure,
     quotaResetUtcHour: intVar(env.QUOTA_RESET_UTC_HOUR, 0, 0) % 24,
     allowMayLog: allowMayLog(env),
+    // below the browser's wait, so the browser never gives up on an answer still being made
+    deadlineMs: GATEWAY_DEADLINE_MS,
   });
 }

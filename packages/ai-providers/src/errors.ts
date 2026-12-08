@@ -40,8 +40,10 @@ export interface ProviderFailure {
   provider: string;
   /** A `ProviderErrorKind`, `cooldown` (skipped while cooling down), `disabled` (auth failed
    * earlier), `unsupported` (cannot take this request, e.g. pictures), `privacy` (may keep
-   * prompts and the request is sensitive or such providers are not allowed) or `error`. */
-  reason: ProviderErrorKind | 'cooldown' | 'disabled' | 'unsupported' | 'privacy' | 'error';
+   * prompts and the request is sensitive or such providers are not allowed), `deadline` (the
+   * request's overall time ran out before this provider was tried) or `error`. */
+  reason:
+    ProviderErrorKind | 'cooldown' | 'disabled' | 'unsupported' | 'privacy' | 'deadline' | 'error';
   message: string;
 }
 
