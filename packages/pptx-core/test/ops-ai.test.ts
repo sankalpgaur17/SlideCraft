@@ -886,3 +886,75 @@ describe('all AI ops together', () => {
     expect(report.differences).toEqual([]);
   });
 });
+
+describe('setParagraphRtl', () => {
+  it('validates its fields', () => {
+    expect(validateOperation({ op: 'setParagraphRtl', paragraphId: 's1-3/p0', rtl: true }).ok).toBe(
+      true,
+    );
+    const r = validateOperation({ op: 'setParagraphRtl', paragraphId: 's1-3/p0', rtl: 'yes' });
+    expect(r.ok).toBe(false);
+  });
+
+  it('sets rtl on an existing pPr and on a paragraph without one, verified and undoable', () => {
+    const { out, records, deck } = roundTrip(NO_NOTES, [
+      { op: 'setParagraphRtl', paragraphId: 's1-3/p0', rtl: true },
+      { op: 'setParagraphRtl', paragraphId: 's1-3/p1', rtl: true },
+      { op: 'setParagraphRtl', paragraphId: 's1-9/c1,0/p0', rtl: true },
+    ]);
+    expect(records[0]!.summary).toBe('Slide 1 paragraph s1-3/p0: right-to-left on');
+    expect(deck.resolveParagraph('s1-3/p0').rtl.value).toBe(true);
+    expect(deck.resolveParagraph('s1-3/p0').alignment.value).toBe('l');
+    expect(deck.resolveParagraph('s1-3/p1').rtl.value).toBe(true);
+    expect(deck.resolveParagraph('s1-9/c1,0/p0').rtl.value).toBe(true);
+    expect(xmlOf(deck, SLIDE1)).toContain('<a:pPr algn="l" rtl="1"/>');
+    const want = new Map([
+      ['s1-3/p0', true],
+      ['s1-3/p1', true],
+      ['s1-9/c1,0/p0', true],
+    ]);
+    expect(verify(NO_NOTES, out, { expectedRtl: want }).differences).toEqual([]);
+    const missing = verify(NO_NOTES, out, {});
+    expect(missing.differences.map((d) => d.kind)).toEqual(['property', 'property', 'property']);
+    const wrong = verify(NO_NOTES, out, {
+      expectedRtl: new Map([...want, ['s1-3/p1', false]]),
+    });
+    expect(wrong.differences.map((d) => d.where)).toEqual(['s1-3/p1']);
+  });
+
+  it('works together with replaceParagraphText', () => {
+    const deck = reopen(NO_NOTES);
+    const before = snapshot(deck);
+    const edit = beginEdit(deck);
+    edit.apply([{ op: 'replaceParagraphText', paragraphId: 's1-10/p0', text: 'مرحبا' }]);
+    edit.apply([{ op: 'setParagraphRtl', paragraphId: 's1-10/p0', rtl: true }]);
+    const out = edit.write();
+    expect(
+      verify(NO_NOTES, out, {
+        expectedParagraphTexts: new Map([['s1-10/p0', 'مرحبا']]),
+        expectedRtl: new Map([['s1-10/p0', true]]),
+      }).differences,
+    ).toEqual([]);
+    expect(
+      verify(NO_NOTES, out, {
+        expectedParagraphTexts: new Map([['s1-10/p0', 'مرحبا']]),
+      }).differences.map((d) => d.kind),
+    ).toEqual(['property']);
+    edit.undoAll();
+    expect(snapshot(deck)).toEqual(before);
+  });
+
+  it('clears rtl and refuses unknown paragraphs', () => {
+    const { deck } = roundTrip(NO_NOTES, [
+      { op: 'setParagraphRtl', paragraphId: 's1-3/p0', rtl: false },
+    ]);
+    expect(xmlOf(deck, SLIDE1)).toContain('<a:pPr algn="l" rtl="0"/>');
+    expectCode(
+      () =>
+        beginEdit(reopen(NO_NOTES)).apply([
+          { op: 'setParagraphRtl', paragraphId: 's1-3/p99', rtl: true },
+        ]),
+      ErrorCode.OP_TARGET_NOT_FOUND,
+    );
+  });
+});

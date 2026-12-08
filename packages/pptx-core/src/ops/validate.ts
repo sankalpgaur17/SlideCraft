@@ -359,6 +359,7 @@ const SPECS: Record<Operation['op'], Record<string, Check>> = {
     },
   },
   setTextFit: { op: () => {}, id: nonEmpty, fit: nullable(textFit) },
+  setParagraphRtl: { op: () => {}, paragraphId: nonEmpty, rtl: bool },
   deleteShape: { op: () => {}, id: nonEmpty },
   setFooterElements: {
     op: () => {},

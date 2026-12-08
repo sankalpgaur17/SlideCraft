@@ -1,0 +1,150 @@
+# AI gateway (`apps/ai-gateway`)
+
+A small Cloudflare Worker that sits between the website and the AI vendors. The browser reads the
+deck, sends only the text (or one picture for Alt text) as an `AiRequest`, and gets JSON back; it
+validates and applies that JSON itself. The vendor keys live only in the Worker. The gateway stores
+nothing and never logs request content (logs only say "provider X failed (kind)").
+
+Code: `apps/ai-gateway` (Worker), `packages/ai-providers` (vendor adapters + provider chain),
+`packages/tools/src/ai` (the shared `AiRequest` / `AiResponse` contract, imported as
+`@slidecraft/tools/ai`).
+
+## Routes
+
+| Route               | What it does                                                                                 |
+| ------------------- | -------------------------------------------------------------------------------------------- |
+| `POST /v1/complete` | Body: an `AiRequest` (JSON). Answer: `{ output, usage, model, provider }`.                   |
+| `GET /v1/health`    | `{ ok, mode, allowMayLog, providers: [{ name, configured, privacy, state? }] }`. No secrets. |
+| `OPTIONS`           | CORS preflight for allowed origins only.                                                     |
+
+Checks on `POST /v1/complete`, in order: origin, mode, dev token, per-IP rate limit, body size,
+request shape, entitlement (pass mode), then the provider chain.
+
+| Status | `error`                   | When                                                                 |
+| ------ | ------------------------- | -------------------------------------------------------------------- |
+| 402    | `AI_NOT_SWITCHED_ON`      | mode `closed` (the default)                                          |
+| 401    | `DEV_TOKEN_REQUIRED`      | mode `dev` without the right `X-Dev-Token` header                    |
+| 402    | `PASS_REQUIRED`           | mode `pass` and the caller has no pass (stub: nobody has one yet)    |
+| 403    | `ORIGIN_NOT_ALLOWED`      | an `Origin` not on the list (or no origin in `pass` mode)            |
+| 429    | `RATE_LIMITED`            | over the per-IP limit (`Retry-After` header)                         |
+| 413    | `TOO_LARGE`               | body over the cap (pictures count)                                   |
+| 400    | `BAD_JSON`, `BAD_REQUEST` | not JSON, or not a valid `AiRequest` (`details` lists the problems)  |
+| 503    | `AI_UNAVAILABLE`          | every provider failed or was skipped (`providers` lists the reasons) |
+| 502    | `AI_REQUEST_REFUSED`      | a vendor refused the request itself (for example moderation)         |
+
+Every answer has `Cache-Control: no-store`.
+
+## Modes (`AI_MODE`)
+
+- `closed` (default, also for any unknown value): AI is off, every completion gets 402.
+- `dev`: for our own testing on previews. Needs the header `X-Dev-Token` equal to the secret
+  `DEV_TOKEN`; works without an `Origin` (curl) and from allowed origins.
+- `pass`: for launch. A browser origin is required and `Entitlements.check()` decides. It is a stub
+  that denies everyone until payments exist (`src/entitlements.ts`).
+
+## Provider chain
+
+Default `AI_CHAIN=openrouter-free,openrouter`: one key, `OPENROUTER_API_KEY`, covers both steps.
+
+1. `openrouter-free`: OpenRouter's free (`:free`) models. **Privacy `may_log`**: free models may keep
+   or train on prompts, so this step is skipped unless the gateway has `ALLOW_MAY_LOG=true` **and**
+   the request says `sensitive: false`. Requests are sensitive unless they say otherwise (paid users'
+   decks always are). A 429, a daily limit or a removed model (404) counts as quota: the step cools
+   down until the daily reset and the chain falls through.
+2. `openrouter`: paid OpenRouter. Privacy `no_retention`.
+
+Optional adapters, used only when listed in `AI_CHAIN` and given their own key: `groq`
+(`GROQ_API_KEY`, text only, never sent pictures), `gemini` (`GEMINI_API_KEY`, direct Google API),
+`anthropic` (`ANTHROPIC_API_KEY`, direct Anthropic API).
+
+How the chain behaves (`packages/ai-providers/src/chain.ts`):
+
+- Tries providers in order. On `quota`, `rate_limit`, `overloaded`, `network` or `invalid_output`
+  (after the adapter's own repair call) it moves to the next one.
+- Cooldowns: quota until the next daily reset (`QUOTA_RESET_UTC_HOUR`, default 0 = midnight UTC),
+  rate limit for the vendor's retry-after or 60 s, overload 30 s (or a longer retry-after).
+- `auth` (bad key, unknown model) skips that provider until the Worker restarts.
+- `bad_request` stops at once (another vendor would refuse the same request).
+- Picture requests (pictures sent, or the Alt text task) only go to providers that support images.
+- Cooldowns live in the Worker isolate's memory, so each Cloudflare location keeps its own.
+
+Every adapter asks for JSON with the output schema, validates the answer locally against the full
+schema, and makes one repair call with the errors if it is invalid.
+
+### Models (one file: `apps/ai-gateway/src/config.ts`)
+
+| Step              | fast (rewrites, notes)       | strong (judgement, charts)     | Translate                    | Pictures / Alt text                 |
+| ----------------- | ---------------------------- | ------------------------------ | ---------------------------- | ----------------------------------- |
+| `openrouter`      | `anthropic/claude-haiku-5.5` | `anthropic/claude-haiku-5.5`   | `google/gemini-2.5-flash`    | `google/gemini-2.5-flash`           |
+| `openrouter-free` | `google/gemma-4-31b-it:free` | `nvidia/nemotron-3-ultra:free` | `google/gemma-4-31b-it:free` | `nvidia/nemotron-3.5-super-vl:free` |
+
+**The OpenRouter slugs are not verified.** Check each one on https://openrouter.ai/models before
+switching AI on (free models in particular come and go). Change them in `config.ts`, or per
+environment with the variables below. Task tiers are in `packages/ai-providers/src/tiers.ts`.
+
+## Environment
+
+Plain variables go in `wrangler.jsonc` (`vars`, per environment: environments do not inherit
+`vars`). Secrets go in with `wrangler secret put` and never into the repo.
+
+| Name                                                                                               | Kind   | Default / notes                                                                                        |
+| -------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------ |
+| `AI_MODE`                                                                                          | var    | `closed`                                                                                               |
+| `AI_CHAIN`                                                                                         | var    | `openrouter-free,openrouter`                                                                           |
+| `ALLOW_MAY_LOG`                                                                                    | var    | `false`; `true` lets `may_log` steps answer `sensitive: false` requests                                |
+| `ALLOWED_ORIGINS`                                                                                  | var    | `https://slidedeck.in,https://www.slidedeck.in,https://*.slidedeck.workers.dev` (`*` = one host label) |
+| `MAX_BODY_BYTES`                                                                                   | var    | `4194304` (4 MB)                                                                                       |
+| `RATE_LIMIT_PER_MINUTE`                                                                            | var    | `30` per IP                                                                                            |
+| `QUOTA_RESET_UTC_HOUR`                                                                             | var    | `0`                                                                                                    |
+| `OPENROUTER_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                     | var    | override the paid OpenRouter models                                                                    |
+| `OPENROUTER_FREE_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                | var    | override the free models                                                                               |
+| `GROQ_MODEL_FAST` / `_STRONG`, `GEMINI_MODEL_FAST` / `_STRONG`, `ANTHROPIC_MODEL_FAST` / `_STRONG` | var    | optional adapters' models                                                                              |
+| `OPENROUTER_API_KEY`                                                                               | secret | the one key the default chain needs                                                                    |
+| `DEV_TOKEN`                                                                                        | secret | long random string; only for `dev` mode                                                                |
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`                                              | secret | only for the optional adapters                                                                         |
+
+The rate limit is an in-memory token bucket per isolate (per Cloudflare location), so it is a soft
+limit. Before opening `pass` mode to paying users, replace it with a Durable Object or the Workers
+Rate Limiting binding.
+
+## Deploy (by hand; CI does not deploy the gateway)
+
+Nothing is deployed yet. From `apps/ai-gateway`:
+
+```sh
+npx wrangler@4.171.0 login                                   # once
+pnpm check:bundle                                            # dry run, no upload
+npx wrangler@4.171.0 deploy --env staging                    # slidedeck-ai-staging.<sub>.workers.dev
+npx wrangler@4.171.0 secret put OPENROUTER_API_KEY --env staging
+npx wrangler@4.171.0 secret put DEV_TOKEN --env staging
+```
+
+Then set `AI_MODE` to `dev` in the `staging` vars, deploy again and test:
+
+```sh
+curl https://slidedeck-ai-staging.<sub>.workers.dev/v1/health
+curl -X POST https://slidedeck-ai-staging.<sub>.workers.dev/v1/complete \
+  -H 'content-type: application/json' -H "X-Dev-Token: $DEV_TOKEN" \
+  -d '{"task":"tightenText","system":"Shorten each text.","input":{"items":[{"id":"a","text":"This is a very long sentence."}]},"outputSchema":{"type":"object","properties":{"items":{"type":"array"}},"required":["items"]},"maxOutputTokens":200}'
+```
+
+Production is the same with `--env production`. The workspace packages are bundled from source
+(`alias` in `wrangler.jsonc`), so no build step is needed first. No routes yet: only workers.dev.
+
+## Adding a vendor
+
+1. OpenAI-compatible API: use `OpenAiCompatibleProvider` (`baseUrl`, `jsonMode`, `headers`,
+   `extraBody`) or subclass it as `GroqProvider` and `OpenRouterProvider` do. Otherwise subclass
+   `JsonProvider` and implement `send()` (one HTTP call returning the answer text, usage and model);
+   the base class does model choice, JSON parsing, validation and the repair call.
+2. Map the vendor's errors to `ProviderError` kinds (`errorFromStatus` covers the usual statuses).
+3. Tests with a mocked `fetch`: success, 429 with retry-after, quota exhausted, 5xx, invalid then
+   valid JSON, auth error.
+4. Add it to `KNOWN_PROVIDERS` and `buildChain` in `apps/ai-gateway/src/providers.ts` with its
+   `privacy` and `supportsImages`, its key and model variables in `config.ts`, and this page.
+
+## Vendor limits and prices
+
+Free-tier limits, rate limits, data retention terms and prices change often and sources disagree.
+Check them in each vendor's console (OpenRouter: the model page and your account's privacy
+settings) before relying on them, and again before switching `pass` mode on.

@@ -184,6 +184,15 @@ export type Operation =
       id: string;
       fit: TextFit | null;
     }
+  | {
+      /**
+       * Sets a slide paragraph's reading direction (`a:pPr@rtl`; right-to-left for Arabic or
+       * Hebrew text). Its alignment and other properties stay.
+       */
+      op: 'setParagraphRtl';
+      paragraphId: string;
+      rtl: boolean;
+    }
   | { op: 'deleteShape'; id: string }
   | {
       op: 'setFooterElements';

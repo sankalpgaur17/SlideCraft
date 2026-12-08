@@ -222,3 +222,28 @@ export function applyTextFit(deck: Deck, op: Extract<Operation, { op: 'setTextFi
     notes,
   };
 }
+
+export function applyParagraphRtl(
+  deck: Deck,
+  op: Extract<Operation, { op: 'setParagraphRtl' }>,
+): Applied {
+  const { part, doc, ns, p, slideIndex } = paragraphAt(deck, op.paragraphId);
+  const rec = new Rec();
+  let pPr = ns.child(p, NS.A, 'pPr');
+  const created = !pPr;
+  const before = pPr ? cloneElement(pPr) : undefined;
+  if (!pPr) {
+    pPr = aEl(ns, p, 'pPr');
+    rec.insert(p, pPr, 0);
+  }
+  rec.attr(pPr, 'rtl', op.rtl ? '1' : '0');
+  return {
+    part,
+    doc,
+    el: pPr,
+    before: before ?? pPr,
+    ...(created ? { beforeXml: '' } : {}),
+    summary: `Slide ${slideIndex} paragraph ${op.paragraphId}: right-to-left ${op.rtl ? 'on' : 'off'}`,
+    undo: rec.done(),
+  };
+}

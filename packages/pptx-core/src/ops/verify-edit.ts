@@ -126,6 +126,8 @@ export interface EditExpectations {
    * keeps its effective fit.
    */
   expectedFit?: ReadonlyMap<string, TextFit | null>;
+  /** Slide paragraph id → its reading direction (`rtl`) after the edit; every other paragraph keeps it. */
+  expectedRtl?: ReadonlyMap<string, boolean>;
 }
 
 /** Run properties `expectedRunProps` may set. */
@@ -317,6 +319,7 @@ export interface SlideCompareOptions {
   expectedParagraphTexts?: ReadonlyMap<string, string>;
   expectedDecorative?: ReadonlyMap<string, boolean>;
   expectedFit?: ReadonlyMap<string, TextFit | null>;
+  expectedRtl?: ReadonlyMap<string, boolean>;
 }
 
 /** Header-row flag of a table shape; null for other shapes. */
@@ -695,6 +698,22 @@ function formatKey(
   );
 }
 
+/** A paragraph whose reading direction was set: it must now be `want`. */
+function rtlDiff(
+  diffs: EditDifference[],
+  where: string,
+  was: boolean | undefined,
+  now: boolean | undefined,
+  want: boolean,
+): void {
+  if ((now ?? false) !== want)
+    diffs.push({
+      kind: 'property',
+      where,
+      detail: `rtl ${show(was)} → ${show(now)} (expected ${String(want)})`,
+    });
+}
+
 /**
  * A paragraph rewritten by `replaceParagraphText`: its text must be `want`, its properties stay,
  * its fields and links stay in order, and each text run keeps one of its text runs' formatting.
@@ -708,6 +727,7 @@ function compareRewrittenParagraph(
   want: string,
   norm: (v: unknown) => unknown,
   fitMayChange: boolean,
+  rtl: boolean | undefined,
 ): void {
   const text = q.runs.map((r) => r.text).join('');
   if (text !== want)
@@ -719,7 +739,8 @@ function compareRewrittenParagraph(
   const xa = a.resolveParagraph(p.id);
   const xb = b.resolveParagraph(q.id);
   for (const k of PARA_PROPS)
-    if (!same(norm(xa[k].value), norm(xb[k].value)))
+    if (k === 'rtl' && rtl !== undefined) rtlDiff(diffs, p.id, xa.rtl.value, xb.rtl.value, rtl);
+    else if (!same(norm(xa[k].value), norm(xb[k].value)))
       diffs.push({
         kind: 'property',
         where: p.id,
@@ -1046,7 +1067,17 @@ export function compareSlidePair(
       const q = pb[i]!;
       const rewritten = opts.expectedParagraphTexts?.get(p.id);
       if (rewritten !== undefined) {
-        compareRewrittenParagraph(diffs, a, b, p, q, rewritten, norm, fitMayChange);
+        compareRewrittenParagraph(
+          diffs,
+          a,
+          b,
+          p,
+          q,
+          rewritten,
+          norm,
+          fitMayChange,
+          opts.expectedRtl?.get(p.id),
+        );
         return;
       }
       const wantText = opts.expectedText?.get(p.id);
@@ -1062,8 +1093,10 @@ export function compareSlidePair(
       }
       const xa = a.resolveParagraph(p.id);
       const xb = b.resolveParagraph(q.id);
+      const rtl = opts.expectedRtl?.get(p.id);
       for (const k of PARA_PROPS)
-        if (!same(norm(xa[k].value), norm(xb[k].value)))
+        if (k === 'rtl' && rtl !== undefined) rtlDiff(diffs, p.id, xa.rtl.value, xb.rtl.value, rtl);
+        else if (!same(norm(xa[k].value), norm(xb[k].value)))
           report(
             diffs,
             {
@@ -1214,6 +1247,7 @@ export function verifyEdit(
         ...(e.expectedParagraphTexts ? { expectedParagraphTexts: e.expectedParagraphTexts } : {}),
         ...(e.expectedDecorative ? { expectedDecorative: e.expectedDecorative } : {}),
         ...(e.expectedFit ? { expectedFit: e.expectedFit } : {}),
+        ...(e.expectedRtl ? { expectedRtl: e.expectedRtl } : {}),
         compareBindings: true,
         ...(e.footerTypes ? { footerTypes: e.footerTypes } : {}),
         themeColoursChanged: e.themeColoursChanged ?? false,
