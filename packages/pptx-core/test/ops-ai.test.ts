@@ -518,6 +518,36 @@ describe('setNotes', () => {
     expect(notesTexts(r.deck, 1)).toEqual(['Old note', 'Second line']);
   });
 
+  it('a new notes body goes before the notes page extLst (schema order)', () => {
+    const withExt = deckBytes({
+      notes1:
+        `${XML_DECL}<p:notes ${NSDECL}><p:cSld><p:spTree>${GP}` +
+        sp({ id: 2, name: 'Slide Image', ph: { type: 'sldImg' } }) +
+        '<p:extLst><p:ext uri="{X}"/></p:extLst></p:spTree></p:cSld></p:notes>',
+    });
+    const r = roundTrip(withExt, [{ op: 'setNotes', slide: 1, text: 'Added' }]);
+    expect(notesTexts(r.deck, 1)).toEqual(['Added']);
+    const xml = xmlOf(r.deck, '/ppt/notesSlides/notesSlide1.xml');
+    expect(xml.indexOf('<p:extLst>')).toBeGreaterThan(xml.indexOf('Added'));
+  });
+
+  it('a master theme with relationships (picture fills) is not copied: the built-in one is used', () => {
+    const bytes = patch(NO_NOTES)
+      .add('ppt/media/texture.png', PNG)
+      .rel('ppt/theme/theme1.xml', 'rIdTex', REL.image, '../media/texture.png')
+      .bytes();
+    const { out } = roundTrip(bytes, [{ op: 'setNotes', slide: 1, text: 'Hi' }]);
+    const d = reopen(out);
+    expect(notesTexts(d, 1)).toEqual(['Hi']);
+    const themes = d.pkg.listParts().filter((n) => /^\/ppt\/theme\/theme\d+\.xml$/.test(n));
+    const created = themes.find((n) => n !== '/ppt/theme/theme1.xml')!;
+    expect(created).toBeDefined();
+    expect(d.pkg.relationships(created)).toEqual([]);
+    // not a copy of the master's theme (whose picture fills would point nowhere)
+    expect(xmlOf(d, created)).not.toBe(xmlOf(d, '/ppt/theme/theme1.xml'));
+    expect(xmlOf(d, created)).toContain('<a:clrScheme');
+  });
+
   it('creates notes when the deck theme is missing (built-in theme)', () => {
     const noTheme = buildDeck({ slides: [{ xml: slide(SLIDE2_TREE) }], omitTheme: true });
     const deck = reopen(noTheme);

@@ -163,7 +163,9 @@ function replaceNotes(deck: Deck, op: SetNotes, part: string): Applied {
         p('txBody', tree, [], [body, a('lstStyle', tree)]),
       ],
     );
-    rec.insert(tree, sp);
+    // before the tree's extLst, if any (schema order)
+    const ext = v.child(tree, NS.P, 'extLst');
+    rec.insert(tree, sp, ext ? tree.children.indexOf(ext) : tree.children.length);
     // the new shape is not in the namespace view yet: build its paragraphs from scratch
     const txBody = sp.children[2] as XmlElement;
     const fresh = notesParagraphsFromScratch(v, tree, op.text, op.lang);
@@ -286,8 +288,10 @@ function createNotes(deck: Deck, op: SetNotes, slidePart: string): Applied[] {
     const slide = deck.slides[op.slide - 1]!;
     const themePart = slide.masterPart ? deck.themePartOf(slide.masterPart) : null;
     const theme = freeName(deck, '/ppt/theme/theme');
+    // a theme with relationships (picture or texture fills) would dangle without its parts:
+    // the built-in theme is used then
     const themeXml =
-      themePart && pkg.hasPart(themePart)
+      themePart && pkg.hasPart(themePart) && pkg.relationships(themePart).length === 0
         ? new TextDecoder().decode(pkg.getBytes(themePart))
         : THEME;
     addXmlPart(deck, theme, themeXml, THEME_CT);
