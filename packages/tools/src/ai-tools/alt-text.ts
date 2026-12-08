@@ -340,7 +340,8 @@ export async function generateAltText(args: AiToolInput<AltTextOptions>): Promis
       maxItems: 8,
       maxChars: 12000,
       maxImages: 4,
-      maxImageBytes: 3_000_000,
+      // the gateway takes at most 4 MB per request: base64 adds a third
+      maxImageBytes: 2_400_000,
       outputTokens: (list) => 100 + list.length * 80,
       check,
     },
