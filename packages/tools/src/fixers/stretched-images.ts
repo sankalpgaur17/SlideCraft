@@ -12,7 +12,13 @@ import {
 } from './common.js';
 import type { FixItem, FixResult } from './common.js';
 import { runJudged } from '../ai/judged.js';
-import type { AiOptions, JudgeCandidate, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
+import type {
+  AiOptions,
+  JudgeCandidate,
+  MaybeProvider,
+  NoProvider,
+  WithProvider,
+} from '../ai/judged.js';
 
 export interface StretchOptions extends AiOptions {
   /** Distortion (|displayed ratio ÷ image ratio − 1|) above which a picture is fixed; default 0.03. */

@@ -11,7 +11,13 @@ import { ToolError, ToolErrorCode } from '../errors.js';
 import { emptyReport, finish, flatShapes, inches, partSet, shapeLabel } from './common.js';
 import type { FixItem, FixResult } from './common.js';
 import { runJudged } from '../ai/judged.js';
-import type { AiOptions, JudgeCandidate, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
+import type {
+  AiOptions,
+  JudgeCandidate,
+  MaybeProvider,
+  NoProvider,
+  WithProvider,
+} from '../ai/judged.js';
 
 export type SlideAspect = '16:9' | '4:3';
 

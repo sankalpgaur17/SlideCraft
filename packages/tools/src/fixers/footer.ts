@@ -4,7 +4,13 @@ import { ToolError, ToolErrorCode } from '../errors.js';
 import { animatedShapeIds, clip, emptyReport, finish, partSet } from './common.js';
 import type { FixItem, FixResult } from './common.js';
 import { runJudged } from '../ai/judged.js';
-import type { AiOptions, JudgeCandidate, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
+import type {
+  AiOptions,
+  JudgeCandidate,
+  MaybeProvider,
+  NoProvider,
+  WithProvider,
+} from '../ai/judged.js';
 
 export interface FooterOptions extends AiOptions {
   /** true adds slide numbers where missing, false removes them; omitted leaves them. */

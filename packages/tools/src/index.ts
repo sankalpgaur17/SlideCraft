@@ -163,6 +163,7 @@ export type {
   MakeProfessionalOptions,
   MakeProfessionalReport,
   MakeProfessionalResult,
+  ProAiReport,
   ProStep,
   ProStepReport,
 } from './fixers/make-professional.js';
@@ -268,3 +269,6 @@ export {
   protectedTokens,
 } from './ai-tools/validate.js';
 export type { AiLanguage, Rejection, RejectReason, Token, TokenKind } from './ai-tools/validate.js';
+export { JUDGE_KINDS, judgeItems, MAX_JUDGE_ITEMS } from './ai/judge.js';
+export type { JudgeDecision, JudgeItem, JudgeKind, JudgeOptions, JudgeResult } from './ai/judge.js';
+export type { AiDecisionRecord, AiOptions, AiReport } from './ai/judged.js';

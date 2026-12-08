@@ -22,7 +22,13 @@ import {
 } from '../fixers/common.js';
 import type { FixItem, FixResult } from '../fixers/common.js';
 import { runJudged } from '../ai/judged.js';
-import type { AiOptions, JudgeCandidate, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
+import type {
+  AiOptions,
+  JudgeCandidate,
+  MaybeProvider,
+  NoProvider,
+  WithProvider,
+} from '../ai/judged.js';
 
 export type A11yRule =
   | 'alt-text'

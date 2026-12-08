@@ -11,7 +11,13 @@ import {
 } from './common.js';
 import type { FixItem, FixResult, UnsureFixItem } from './common.js';
 import { runJudged } from '../ai/judged.js';
-import type { AiOptions, JudgeCandidate, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
+import type {
+  AiOptions,
+  JudgeCandidate,
+  MaybeProvider,
+  NoProvider,
+  WithProvider,
+} from '../ai/judged.js';
 
 export interface AlignmentOptions extends AiOptions {
   /** Edges closer than this (EMU) are snapped together; default 0.05 in. */

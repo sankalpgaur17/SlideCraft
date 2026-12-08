@@ -24,7 +24,13 @@ import {
 } from './common.js';
 import type { FixItem, FixReport, FixResult } from './common.js';
 import { runJudged } from '../ai/judged.js';
-import type { AiOptions, JudgeCandidate, MaybeProvider, NoProvider, WithProvider } from '../ai/judged.js';
+import type {
+  AiOptions,
+  JudgeCandidate,
+  MaybeProvider,
+  NoProvider,
+  WithProvider,
+} from '../ai/judged.js';
 import { COLOUR_PALETTES } from './palettes.js';
 import type { ColourPalette } from './palettes.js';
 

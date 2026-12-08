@@ -14,7 +14,10 @@ import {
   fixFontSizes,
   fixFooter,
   fixStretchedImages,
+  makeProfessional,
 } from '../src/index.js';
+import type { AiRequest } from '../src/index.js';
+import { buildMessyDeck } from './helpers/messy-deck.js';
 import {
   buildDeck,
   DEFAULT_LAYOUT,
@@ -31,7 +34,7 @@ import { patch } from '../../pptx-core/test/helpers/opc-patch.js';
 import { REL } from '../../pptx-core/test/helpers/structure-decks.js';
 import { buildA11yDeck } from './helpers/a11y-deck.js';
 import { buildOffBrandDeck, buildReferenceDeck } from './helpers/brand-deck.js';
-import { canvaBox } from './helpers/canva-deck.js';
+import { buildCanvaDeck, canvaBox } from './helpers/canva-deck.js';
 import { judged, judgeProvider } from './helpers/judge.js';
 import { rect } from './helpers/slide-size-deck.js';
 import { buildSpellingDeck } from './helpers/spelling-deck.js';
@@ -325,6 +328,17 @@ describe('Canva/Google exports with AI', () => {
     expect(kept.report.kept.map((k) => k.reason)).toEqual(['aiKept']);
     expect(kept.offThemeFonts).toEqual(r.offThemeFonts);
   });
+  it('makes low text the title when the AI says it is the title', async () => {
+    const input = buildCanvaDeck();
+    const p = judgeProvider((it) =>
+      it.kind === 'canvaTitle' ? { decision: 'apply', reason: 'It names the slide' } : null,
+    );
+    const r = await fixCanvaExport(input, { provider: p });
+    expect(r.verify.ok).toBe(true);
+    expect(reopen(r.bytes).getShape('s2-8').placeholder?.type).toBe('title');
+    expect(r.report.fixed.find((f) => f.id === 's2-8')).toMatchObject({ reason: 'titleSet' });
+    expect(r.report.unsure.some((u) => u.reason === 'lowOnSlide')).toBe(false);
+  });
 });
 
 describe('Accessibility with AI', () => {
@@ -406,5 +420,84 @@ describe('Fix fonts with the provider option', () => {
     await fixFonts(input, { provider: noReview, review: false });
     expect(noReview.requests.some((q) => q.task === 'reviewFontFix')).toBe(false);
     expect((await fixFonts(input)).report.ai).toBeUndefined();
+  });
+});
+
+describe('Make it professional with AI', { timeout: 60_000 }, () => {
+  const review = (out: unknown) => (req: AiRequest) =>
+    req.task === 'reviewFix'
+      ? out
+      : req.task === 'reviewFontFix'
+        ? { findings: [] }
+        : { items: [] };
+
+  it('passes the provider to the steps and makes one final review call', async () => {
+    const input = buildMessyDeck();
+    const p = judgeProvider(
+      () => ({ decision: 'keep', reason: 'Looks deliberate' }),
+      review({ summary: 'Fonts and sizes are now consistent.', revert: [] }),
+    );
+    const r = await makeProfessional(input, { provider: p, sensitive: false });
+    expect(r.verify.ok).toBe(true);
+    expect(p.requests.filter((q) => q.task === 'reviewFix')).toHaveLength(1);
+    expect(p.requests.some((q) => q.task === 'reviewFontFix')).toBe(false);
+    expect(p.requests.every((q) => q.sensitive === false)).toBe(true);
+    const ai = r.report.ai!;
+    expect(ai.summary).toBe('Fonts and sizes are now consistent.');
+    expect(ai.reverted).toEqual([]);
+    expect(ai.calls).toBe(p.requests.length);
+    expect(ai.providers).toEqual(['fake']);
+    expect(ai.decisions.length).toBeGreaterThan(0);
+    const brief = p.requests.find((q) => q.task === 'reviewFix')!.input as { steps: unknown[] };
+    expect(brief.steps.length).toBe(8);
+    expect((await makeProfessional(input)).report.ai).toBeUndefined();
+  });
+
+  it('reverts a step the review rejects by re-running without it, with no new calls', async () => {
+    const input = buildMessyDeck();
+    const p = judgeProvider(
+      () => ({ decision: 'keep' }),
+      review({
+        summary: 'Mostly good.',
+        revert: [
+          { step: 'alignment', reason: 'The moves broke a deliberate layout' },
+          { step: 'offSlide', reason: 'no changes there' },
+        ],
+      }),
+    );
+    const base = await makeProfessional(input);
+    const r = await makeProfessional(input, { provider: p });
+    const calls = p.requests.length;
+    expect(r.verify.ok).toBe(true);
+    expect(r.report.ai!.reverted).toEqual([
+      { step: 'alignment', reason: 'The moves broke a deliberate layout' },
+    ]);
+    expect(r.report.ai!.calls).toBe(calls);
+    expect(r.report.ai!.notes.join(' ')).toMatch(/ignored/);
+    const align = r.report.steps.find((s) => s.tool === 'alignment')!;
+    expect(align.status).toBe('off');
+    expect(align.notes[0]).toMatch(/Undone after the AI review/);
+    const moved = base.report.steps.find((s) => s.tool === 'alignment')!.fixed[0]!.id;
+    expect(reopen(r.bytes).resolveShape(moved).bounds.value).toEqual(
+      reopen(input).resolveShape(moved).bounds.value,
+    );
+  });
+
+  it('keeps the steps when the review fails or answers badly', async () => {
+    const input = buildMessyDeck();
+    for (const out of [{ summary: 1 }, new Error('down')]) {
+      const p = judgeProvider(
+        () => ({ decision: 'keep' }),
+        (req) => {
+          if (req.task === 'reviewFix' && out instanceof Error) throw out;
+          return review(out)(req);
+        },
+      );
+      const r = await makeProfessional(input, { provider: p });
+      expect(r.verify.ok).toBe(true);
+      expect(r.report.ai!.summary).toBe('');
+      expect(r.report.ai!.reverted).toEqual([]);
+      expect(r.report.ai!.notes.join(' ')).toMatch(/review: AI (output invalid|provider failed)/);
+    }
   });
 });
