@@ -1,6 +1,6 @@
 export { AllProvidersFailed, ProviderError } from './errors.js';
 export type { ProviderErrorKind, ProviderFailure } from './errors.js';
-export { TASK_TIERS, tierOf } from './tiers.js';
+export { IMAGE_TASKS, needsImages, TASK_TIERS, tierOf } from './tiers.js';
 export {
   errorFromStatus,
   JsonProvider,
@@ -16,8 +16,18 @@ export type {
   Repair,
   VendorAnswer,
 } from './json-provider.js';
-export { GROQ_BASE_URL, GroqProvider, OpenAiCompatibleProvider } from './openai-compatible.js';
-export type { GroqOptions, OpenAiCompatibleOptions } from './openai-compatible.js';
+export {
+  GROQ_BASE_URL,
+  GroqProvider,
+  OpenAiCompatibleProvider,
+  OPENROUTER_BASE_URL,
+  OpenRouterProvider,
+} from './openai-compatible.js';
+export type {
+  GroqOptions,
+  OpenAiCompatibleOptions,
+  OpenRouterOptions,
+} from './openai-compatible.js';
 export { GEMINI_BASE_URL, GeminiProvider } from './gemini.js';
 export { ANTHROPIC_BASE_URL, ANTHROPIC_VERSION, AnthropicProvider } from './anthropic.js';
 export type { AnthropicOptions } from './anthropic.js';

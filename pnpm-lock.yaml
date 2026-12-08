@@ -24,6 +24,25 @@ importers:
         specifier: ^8.0.0
         version: 8.74.0(eslint@10.16.0(jiti@2.7.0))(typescript@6.0.3)
 
+  apps/ai-gateway:
+    dependencies:
+      '@slidecraft/ai-providers':
+        specifier: workspace:*
+        version: link:../../packages/ai-providers
+      '@slidecraft/tools':
+        specifier: workspace:*
+        version: link:../../packages/tools
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.7
+      '@vitest/coverage-v8':
+        specifier: ^5.0.0
+        version: 5.1.2(vitest@5.1.2)
+      vitest:
+        specifier: ^5.0.0
+        version: 5.1.2(@types/node@22.20.7)(@vitest/coverage-v8@5.1.2)(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))
+
   apps/web:
     dependencies:
       '@slidecraft/pptx-core':

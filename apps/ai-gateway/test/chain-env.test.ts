@@ -1,0 +1,215 @@
+import type { FetchLike } from '@slidecraft/ai-providers';
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_MODELS,
+  type Env,
+  intVar,
+  modeOf,
+  OPENROUTER_GEMINI_FLASH,
+} from '../src/config.js';
+import { createHandler } from '../src/handler.js';
+import { buildChain, chainOrder, configured } from '../src/providers.js';
+
+interface Call {
+  url: string;
+  body: Record<string, unknown>;
+}
+
+/** Fake vendor network: answers by host. */
+function vendors(answer: (url: string, body: Record<string, unknown>) => Response) {
+  const calls: Call[] = [];
+  const fetch: FetchLike = (url, init) => {
+    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    calls.push({ url, body });
+    return Promise.resolve(answer(url, body));
+  };
+  return { fetch, calls };
+}
+
+const chatOk = (model: string) =>
+  new Response(
+    JSON.stringify({
+      model,
+      choices: [{ message: { content: '{"items":[]}' } }],
+      usage: { prompt_tokens: 1, completion_tokens: 1 },
+    }),
+  );
+
+const SCHEMA = {
+  type: 'object',
+  properties: { items: { type: 'array' } },
+  required: ['items'],
+  additionalProperties: false,
+};
+const request = (task: string, extra: Record<string, unknown> = {}) =>
+  new Request('https://ai.test/v1/complete', {
+    method: 'POST',
+    headers: { origin: 'https://slidedeck.in', 'x-dev-token': 't' },
+    body: JSON.stringify({
+      task,
+      system: 'Do it.',
+      input: { a: 1 },
+      outputSchema: SCHEMA,
+      maxOutputTokens: 100,
+      ...extra,
+    }),
+  });
+
+const ENV: Env = {
+  AI_MODE: 'dev',
+  DEV_TOKEN: 't',
+  GROQ_API_KEY: 'gsk-secret',
+  OPENROUTER_API_KEY: 'sk-or-secret',
+};
+
+describe('chain built from the environment', () => {
+  it('default chain groq,openrouter; only providers with keys are configured', () => {
+    expect(chainOrder({})).toEqual(['groq', 'openrouter']);
+    expect(chainOrder({ AI_CHAIN: ' Anthropic, groq ,nope,groq, gemini,openrouter' })).toEqual([
+      'anthropic',
+      'groq',
+      'gemini',
+      'openrouter',
+    ]);
+    expect(configured({ GROQ_API_KEY: ' ', OPENROUTER_API_KEY: 'k' })).toEqual([
+      { name: 'groq', configured: false },
+      { name: 'openrouter', configured: true },
+    ]);
+    expect(buildChain({}).status()).toEqual([]);
+    expect(
+      buildChain({
+        AI_CHAIN: 'groq,openrouter,gemini,anthropic',
+        GROQ_API_KEY: 'a',
+        OPENROUTER_API_KEY: 'b',
+        GEMINI_API_KEY: 'c',
+        ANTHROPIC_API_KEY: 'd',
+      })
+        .status()
+        .map((s) => s.name),
+    ).toEqual(['groq', 'openrouter', 'gemini', 'anthropic']);
+  });
+
+  it('text goes to Groq; Groq quota → OpenRouter (Claude), cooldown remembered across requests', async () => {
+    const v = vendors((url, body) => {
+      if (url.includes('groq.com'))
+        return new Response(
+          JSON.stringify({ error: { message: 'Limit reached: tokens per day (TPD)' } }),
+          { status: 429 },
+        );
+      return chatOk(body.model as string);
+    });
+    const logs: string[] = [];
+    const handle = createHandler({ fetch: v.fetch, log: (m) => logs.push(m), now: () => 0 });
+    const first = await handle(request('tightenText'), ENV);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({
+      provider: 'openrouter',
+      model: DEFAULT_MODELS.openrouter.fast,
+    });
+    expect(v.calls.map((c) => new URL(c.url).host)).toEqual(['api.groq.com', 'openrouter.ai']);
+    expect(logs).toEqual(['ai-gateway: groq failed (quota)']);
+    // second request: Groq is cooling down until UTC midnight, not called again
+    await handle(request('judgeItems'), ENV);
+    expect(v.calls).toHaveLength(3);
+    expect(v.calls[2]!.body.model).toBe(DEFAULT_MODELS.openrouter.strong);
+    const health = (await (
+      await handle(new Request('https://ai.test/v1/health'), ENV)
+    ).json()) as Record<string, unknown>;
+    expect(health).toEqual({
+      ok: true,
+      mode: 'dev',
+      providers: [
+        { name: 'groq', configured: true, state: 'cooldown' },
+        { name: 'openrouter', configured: true, state: 'ready' },
+      ],
+    });
+    expect(JSON.stringify(health)).not.toContain('secret');
+  });
+
+  it('Alt text and Translate skip Groq and use the Gemini Flash slug on OpenRouter', async () => {
+    const v = vendors((_url, body) => chatOk(body.model as string));
+    const handle = createHandler({ fetch: v.fetch });
+    const alt = await handle(
+      request('altText', { images: [{ mediaType: 'image/png', dataBase64: 'iVBO' }] }),
+      ENV,
+    );
+    expect(alt.status).toBe(200);
+    expect(v.calls).toHaveLength(1);
+    expect(v.calls[0]!.url).toBe('https://openrouter.ai/api/v1/chat/completions');
+    expect(v.calls[0]!.body.model).toBe(OPENROUTER_GEMINI_FLASH);
+    await handle(request('translate'), ENV);
+    // Translate is text, so Groq (first in the chain) answers it when it has room
+    expect(new URL(v.calls[1]!.url).host).toBe('api.groq.com');
+    await handle(request('translate'), { ...ENV, AI_CHAIN: 'openrouter' });
+    expect(v.calls[2]!.body.model).toBe(OPENROUTER_GEMINI_FLASH);
+  });
+
+  it('model env vars override the defaults; a changed config builds a new chain', async () => {
+    const v = vendors((_url, body) => chatOk(body.model as string));
+    const handle = createHandler({ fetch: v.fetch });
+    const env: Env = {
+      ...ENV,
+      AI_CHAIN: 'openrouter',
+      OPENROUTER_MODEL_FAST: 'x/fast',
+      OPENROUTER_MODEL_STRONG: 'x/strong',
+      OPENROUTER_MODEL_VISION: 'x/vision',
+      OPENROUTER_MODEL_TRANSLATE: 'x/translate',
+    };
+    for (const task of ['tightenText', 'dataToChart', 'altText', 'translate'])
+      await handle(request(task), env);
+    expect(v.calls.map((c) => c.body.model)).toEqual([
+      'x/fast',
+      'x/strong',
+      'x/vision',
+      'x/translate',
+    ]);
+    await handle(request('tightenText'), {
+      ...ENV,
+      AI_CHAIN: 'groq',
+      GROQ_MODEL_FAST: 'g/fast',
+      GROQ_MODEL_STRONG: 'g/strong',
+    });
+    await handle(request('translate'), { ...ENV, AI_CHAIN: 'groq', GROQ_MODEL_STRONG: 'g/strong' });
+    expect(v.calls.slice(4).map((c) => c.body.model)).toEqual(['g/fast', 'g/strong']);
+  });
+
+  it('optional direct Gemini and Anthropic adapters, with model overrides', async () => {
+    const v = vendors((url) =>
+      url.includes('googleapis')
+        ? new Response(
+            JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"items":[]}' }] } }] }),
+          )
+        : new Response(
+            JSON.stringify({ model: 'claude', content: [{ type: 'text', text: '{"items":[]}' }] }),
+          ),
+    );
+    const handle = createHandler({ fetch: v.fetch });
+    const env: Env = {
+      AI_MODE: 'dev',
+      DEV_TOKEN: 't',
+      AI_CHAIN: 'gemini,anthropic',
+      GEMINI_API_KEY: 'g',
+      ANTHROPIC_API_KEY: 'a',
+      GEMINI_MODEL_FAST: 'gem-fast',
+      ANTHROPIC_MODEL_STRONG: 'claude-strong',
+      QUOTA_RESET_UTC_HOUR: '7',
+    };
+    const res = await handle(request('tightenText'), env);
+    expect(await res.json()).toMatchObject({ provider: 'gemini' });
+    expect(v.calls[0]!.url).toContain('/models/gem-fast:generateContent');
+    const res2 = await handle(request('judgeItems'), { ...env, AI_CHAIN: 'anthropic' });
+    expect(await res2.json()).toMatchObject({ provider: 'anthropic' });
+    expect(v.calls[1]!.body.model).toBe('claude-strong');
+  });
+
+  it('reads mode and numeric vars defensively', () => {
+    expect(modeOf({})).toBe('closed');
+    expect(modeOf({ AI_MODE: 'PASS' })).toBe('pass');
+    expect(intVar(undefined, 5)).toBe(5);
+    expect(intVar(' ', 5)).toBe(5);
+    expect(intVar('0', 5)).toBe(5);
+    expect(intVar('0', 5, 0)).toBe(0);
+    expect(intVar('2.5', 5)).toBe(5);
+    expect(intVar('12', 5)).toBe(12);
+  });
+});

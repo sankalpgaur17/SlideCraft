@@ -1,13 +1,29 @@
 // Every default of the gateway in one place. Vendor models, limits and prices change often:
 // check each vendor's console before relying on these (docs/ai-gateway.md).
 
+/**
+ * OpenRouter's Gemini Flash slug, used for Translate and for every picture task. VERIFY it on
+ * https://openrouter.ai/models before going live (slugs change when Google ships a new Flash).
+ */
+export const OPENROUTER_GEMINI_FLASH = 'google/gemini-2.5-flash';
+
 export const DEFAULT_MODELS = {
+  // Groq: text only (never sent pictures or Alt text)
   groq: { fast: 'openai/gpt-oss-20b', strong: 'openai/gpt-oss-120b' },
+  // OpenRouter: one key for the rest. Text tasks Claude (Haiku fast, Sonnet for strong/hard
+  // cases), Translate and pictures Gemini Flash.
+  openrouter: {
+    fast: 'anthropic/claude-haiku-5.5',
+    strong: 'anthropic/claude-sonnet-5.5',
+    vision: OPENROUTER_GEMINI_FLASH,
+    translate: OPENROUTER_GEMINI_FLASH,
+  },
+  // optional direct adapters (only when listed in AI_CHAIN and given a key)
   gemini: { fast: 'gemini-2.5-flash-lite', strong: 'gemini-2.5-flash-lite' },
   anthropic: { fast: 'claude-haiku-5-5', strong: 'claude-haiku-5-5' },
 } as const;
 
-export const DEFAULT_CHAIN = 'groq,gemini,anthropic';
+export const DEFAULT_CHAIN = 'groq,openrouter';
 
 /** Production site plus its workers.dev host and PR previews (`pr-<n>-slidedeck.slidedeck.workers.dev`). */
 export const DEFAULT_ALLOWED_ORIGINS =
@@ -26,16 +42,20 @@ export interface Env {
   /** `closed` (default), `dev` or `pass`. */
   AI_MODE?: string;
   DEV_TOKEN?: string;
-  /** Provider order, comma separated: `groq,gemini,anthropic`. */
+  /** Provider order, comma separated (default `groq,openrouter`; `gemini`, `anthropic` optional). */
   AI_CHAIN?: string;
   ALLOWED_ORIGINS?: string;
   GROQ_API_KEY?: string;
+  OPENROUTER_API_KEY?: string;
   GEMINI_API_KEY?: string;
   ANTHROPIC_API_KEY?: string;
   GROQ_MODEL_FAST?: string;
   GROQ_MODEL_STRONG?: string;
-  /** Groq's default models are text only; set a vision model to send Alt text pictures there. */
-  GROQ_MODEL_VISION?: string;
+  OPENROUTER_MODEL_FAST?: string;
+  OPENROUTER_MODEL_STRONG?: string;
+  /** Model for pictures and picture tasks (Alt text). */
+  OPENROUTER_MODEL_VISION?: string;
+  OPENROUTER_MODEL_TRANSLATE?: string;
   GEMINI_MODEL_FAST?: string;
   GEMINI_MODEL_STRONG?: string;
   ANTHROPIC_MODEL_FAST?: string;

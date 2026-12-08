@@ -5,10 +5,11 @@ import {
   type FetchLike,
   GeminiProvider,
   GroqProvider,
+  OpenRouterProvider,
 } from '@slidecraft/ai-providers';
 import { DEFAULT_CHAIN, DEFAULT_MODELS, type Env, intVar } from './config.js';
 
-export const KNOWN_PROVIDERS = ['groq', 'gemini', 'anthropic'] as const;
+export const KNOWN_PROVIDERS = ['groq', 'openrouter', 'gemini', 'anthropic'] as const;
 export type ProviderName = (typeof KNOWN_PROVIDERS)[number];
 
 export interface ChainDeps {
@@ -27,9 +28,12 @@ export function chainOrder(env: Env): ProviderName[] {
 }
 
 const keyOf = (env: Env, name: ProviderName): string | undefined =>
-  ({ groq: env.GROQ_API_KEY, gemini: env.GEMINI_API_KEY, anthropic: env.ANTHROPIC_API_KEY })[
-    name
-  ]?.trim() || undefined;
+  ({
+    groq: env.GROQ_API_KEY,
+    openrouter: env.OPENROUTER_API_KEY,
+    gemini: env.GEMINI_API_KEY,
+    anthropic: env.ANTHROPIC_API_KEY,
+  })[name]?.trim() || undefined;
 
 /** Which providers of the chain have a key (for health; never the keys). */
 export function configured(env: Env): { name: ProviderName; configured: boolean }[] {
@@ -42,7 +46,10 @@ export function chainSignature(env: Env): string {
     configured(env),
     env.GROQ_MODEL_FAST,
     env.GROQ_MODEL_STRONG,
-    env.GROQ_MODEL_VISION,
+    env.OPENROUTER_MODEL_FAST,
+    env.OPENROUTER_MODEL_STRONG,
+    env.OPENROUTER_MODEL_VISION,
+    env.OPENROUTER_MODEL_TRANSLATE,
     env.GEMINI_MODEL_FAST,
     env.GEMINI_MODEL_STRONG,
     env.ANTHROPIC_MODEL_FAST,
@@ -66,11 +73,26 @@ export function buildChain(env: Env, deps: ChainDeps = {}): ChainProvider {
           models: {
             fast: env.GROQ_MODEL_FAST || DEFAULT_MODELS.groq.fast,
             strong: env.GROQ_MODEL_STRONG || DEFAULT_MODELS.groq.strong,
-            vision: env.GROQ_MODEL_VISION || undefined,
           },
         }),
+        supportsImages: false,
       });
-    else if (name === 'gemini')
+    else if (name === 'openrouter') {
+      const d = DEFAULT_MODELS.openrouter;
+      entries.push({
+        name,
+        provider: new OpenRouterProvider({
+          ...common,
+          models: {
+            fast: env.OPENROUTER_MODEL_FAST || d.fast,
+            strong: env.OPENROUTER_MODEL_STRONG || d.strong,
+            vision: env.OPENROUTER_MODEL_VISION || d.vision,
+            tasks: { translate: env.OPENROUTER_MODEL_TRANSLATE || d.translate },
+          },
+        }),
+        supportsImages: true,
+      });
+    } else if (name === 'gemini')
       entries.push({
         name,
         provider: new GeminiProvider({

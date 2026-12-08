@@ -163,22 +163,34 @@ describe('GroqProvider', () => {
     expect(e.kind).toBe('invalid_output');
   });
 
-  it('does not take pictures without a vision model; sends them as data URLs with one', async () => {
+  it('never takes pictures or picture tasks, even with a vision model set', async () => {
     const img = { mediaType: 'image/png', dataBase64: 'iVBO' };
-    const plain = new GroqProvider({ apiKey: 'k', models: MODELS });
-    expect(plain.supports(req({ images: [img] }))).toBe(false);
-    expect(plain.supports(req())).toBe(true);
-    await expect(plain.complete(req({ images: [img] }))).rejects.toMatchObject({
+    const groq = new GroqProvider({ apiKey: 'k', models: { ...MODELS, vision: 'v' } });
+    expect(groq.supportsImages).toBe(false);
+    expect(groq.supports(req({ images: [img] }))).toBe(false);
+    expect(groq.supports(req({ task: 'altText' }))).toBe(false);
+    expect(groq.supports(req())).toBe(true);
+    await expect(groq.complete(req({ images: [img] }))).rejects.toMatchObject({
       kind: 'bad_request',
     });
+  });
+});
+
+describe('OpenAiCompatibleProvider', () => {
+  it('sends pictures as data URLs to its vision model; none without one', async () => {
+    const img = { mediaType: 'image/png', dataBase64: 'iVBO' };
     const m = mockFetch([ok(JSON.stringify(VALID))]);
-    const vision = new GroqProvider({
+    const p = new OpenAiCompatibleProvider({
+      baseUrl: 'https://x.test/v1',
       apiKey: 'k',
-      models: { ...MODELS, vision: 'vision-model' },
+      models: { fast: 'f', strong: 's', vision: 'vision-model' },
+      headers: { 'x-extra': '1' },
       fetch: m.fetch,
     });
-    await vision.complete(req({ task: 'altText', images: [img] }));
+    expect(p.supportsImages).toBe(true);
+    await p.complete(req({ task: 'altText', images: [img] }));
     expect(m.calls[0]!.body.model).toBe('vision-model');
+    expect(m.calls[0]!.headers['x-extra']).toBe('1');
     const user = (m.calls[0]!.body.messages as { content: unknown }[])[1]!.content as {
       type: string;
       image_url?: { url: string };
@@ -188,10 +200,31 @@ describe('GroqProvider', () => {
       image_url: { url: 'data:image/png;base64,iVBO' },
     });
     expect(user[1]!.type).toBe('text');
+    const textOnly = new OpenAiCompatibleProvider({
+      baseUrl: 'https://x.test/v1',
+      apiKey: 'k',
+      models: { fast: 'f', strong: 's' },
+    });
+    expect(textOnly.supports(req({ images: [img] }))).toBe(false);
   });
-});
 
-describe('OpenAiCompatibleProvider', () => {
+  it('routes models per task: task map over tier, vision over both', async () => {
+    const m = mockFetch([0, 1, 2, 3].map(() => ok(JSON.stringify(VALID))));
+    const p = new OpenAiCompatibleProvider({
+      baseUrl: 'https://x.test/v1',
+      apiKey: 'k',
+      models: { fast: 'f', strong: 's', vision: 'v', tasks: { translate: 't' } },
+      fetch: m.fetch,
+    });
+    await p.complete(req({ task: 'translate' }));
+    await p.complete(req({ task: 'judgeItems' }));
+    await p.complete(req({ task: 'altText' }));
+    await p.complete(
+      req({ task: 'translate', images: [{ mediaType: 'image/png', dataBase64: 'x' }] }),
+    );
+    expect(m.calls.map((c) => c.body.model)).toEqual(['t', 's', 'v', 'v']);
+  });
+
   it('json_object mode puts the schema in the system prompt, max_tokens by default', async () => {
     const m = mockFetch([ok(JSON.stringify(VALID), 'm-1')]);
     const p = new OpenAiCompatibleProvider({

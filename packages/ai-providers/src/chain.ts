@@ -1,25 +1,30 @@
 import type { AiProvider, AiRequest, AiResponse, AiTier } from '@slidecraft/tools/ai';
 import { AllProvidersFailed, ProviderError, type ProviderFailure } from './errors.js';
-import { tierOf } from './tiers.js';
+import { needsImages, tierOf } from './tiers.js';
 
-/** One provider in a chain; `tiers` limits which requests it takes (default: all). */
+/**
+ * One provider in a chain; `tiers` limits which requests it takes (default: all).
+ * Picture requests (pictures sent, or a picture task such as Alt text) only go to entries that
+ * support images: `supportsImages` here, else the provider's own, else not.
+ */
 export interface ChainEntry {
   name: string;
-  provider: AiProvider & { supports?(req: AiRequest): boolean };
+  provider: AiProvider & { supports?(req: AiRequest): boolean; readonly supportsImages?: boolean };
   tiers?: readonly AiTier[];
+  supportsImages?: boolean;
 }
 
 export interface ChainOptions {
   /** Injected clock (ms since epoch); default `Date.now`. */
-  now?: () => number;
+  now?: (() => number) | undefined;
   /** UTC hour at which daily quotas reset; default 0 (midnight UTC). */
-  quotaResetUtcHour?: number;
+  quotaResetUtcHour?: number | undefined;
   /** Cooldown after a rate limit without a retry-after; default 60 s. */
-  rateLimitCooldownMs?: number;
+  rateLimitCooldownMs?: number | undefined;
   /** Cooldown after an overload; default 30 s (or the vendor's retry-after when longer). */
-  overloadedCooldownMs?: number;
+  overloadedCooldownMs?: number | undefined;
   /** Called on every provider failure (name and error only, never request content). */
-  onFailure?: (provider: string, error: unknown) => void;
+  onFailure?: ((provider: string, error: unknown) => void) | undefined;
 }
 
 export type ProviderState =
@@ -71,7 +76,8 @@ export class ChainProvider implements AiProvider {
   async complete(req: AiRequest): Promise<AiResponse> {
     const failures: ProviderFailure[] = [];
     const tier = tierOf(req);
-    for (const { name, provider, tiers } of this.entries) {
+    const pictures = needsImages(req);
+    for (const { name, provider, tiers, supportsImages } of this.entries) {
       if (this.disabled.has(name)) {
         failures.push({ provider: name, reason: 'disabled', message: 'key rejected earlier' });
         continue;
@@ -85,7 +91,11 @@ export class ChainProvider implements AiProvider {
         });
         continue;
       }
-      if ((tiers && !tiers.includes(tier)) || (provider.supports && !provider.supports(req))) {
+      if (
+        (tiers && !tiers.includes(tier)) ||
+        (pictures && !(supportsImages ?? provider.supportsImages ?? false)) ||
+        (provider.supports && !provider.supports(req))
+      ) {
         failures.push({
           provider: name,
           reason: 'unsupported',

@@ -1,13 +1,24 @@
-import type { AiProvider, AiRequest, AiResponse, JsonSchema, Usage } from '@slidecraft/tools/ai';
+import type {
+  AiProvider,
+  AiRequest,
+  AiResponse,
+  AiTask,
+  JsonSchema,
+  Usage,
+} from '@slidecraft/tools/ai';
 import { validateJson } from '@slidecraft/tools/ai';
 import { ProviderError } from './errors.js';
-import { tierOf } from './tiers.js';
+import { needsImages, tierOf } from './tiers.js';
 
-/** Model ids per tier; `vision` is the model for requests with pictures. */
+/**
+ * Model ids: per tier, per task (wins over the tier) and `vision` for picture requests and
+ * picture tasks (wins over both).
+ */
 export interface ModelSet {
   fast: string;
   strong: string;
   vision?: string | undefined;
+  tasks?: Partial<Record<AiTask, string>> | undefined;
 }
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
@@ -163,24 +174,22 @@ export abstract class JsonProvider implements AiProvider {
     this.timeoutMs = opts.timeoutMs ?? 60_000;
   }
 
-  /** Whether this provider can take the request (pictures need a vision model). */
-  supports(req: AiRequest): boolean {
-    return !req.images?.length || this.visionModel(req) !== undefined;
+  /** Whether this provider can see pictures (vendors with multimodal models: yes). */
+  get supportsImages(): boolean {
+    return true;
   }
 
-  /** The vision model for this request, or undefined when the vendor cannot see pictures. */
-  protected visionModel(req: AiRequest): string | undefined {
-    return this.models.vision ?? this.models[tierOf(req)];
+  /** Whether this provider can take the request (picture requests need `supportsImages`). */
+  supports(req: AiRequest): boolean {
+    return !needsImages(req) || this.supportsImages;
   }
 
   modelFor(req: AiRequest): string {
-    if (req.images?.length) {
-      const m = this.visionModel(req);
-      if (m === undefined)
-        throw new ProviderError('bad_request', `${this.name}: no vision model configured`);
-      return m;
-    }
-    return this.models[tierOf(req)];
+    const byTask = this.models.tasks?.[req.task] ?? this.models[tierOf(req)];
+    if (!needsImages(req)) return byTask;
+    if (!this.supportsImages)
+      throw new ProviderError('bad_request', `${this.name}: cannot take pictures`);
+    return this.models.vision ?? byTask;
   }
 
   async complete(req: AiRequest): Promise<AiResponse> {

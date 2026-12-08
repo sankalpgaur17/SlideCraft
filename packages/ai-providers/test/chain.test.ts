@@ -173,7 +173,7 @@ describe('ChainProvider', () => {
     const chain = new ChainProvider([
       { name: 'big', provider: strongOnly, tiers: ['strong'] },
       { name: 'text', provider: noPictures },
-      { name: 'any', provider: new FakeProvider(() => answer('z')) },
+      { name: 'any', provider: new FakeProvider(() => answer('z')), supportsImages: true },
     ]);
     const res = await chain.complete(
       req({ task: 'altText', images: [{ mediaType: 'image/png', dataBase64: 'x' }] }),
@@ -181,6 +181,24 @@ describe('ChainProvider', () => {
     expect(res.provider).toBe('any');
     expect(strongOnly.requests).toHaveLength(0);
     expect(noPictures.requests).toHaveLength(0);
+  });
+
+  it('sends picture tasks only to providers that support images (Groq skipped)', async () => {
+    const groq = Object.assign(new FakeProvider(() => answer('g')), { supportsImages: false });
+    const plain = new FakeProvider(() => answer('p'));
+    const vision = Object.assign(new FakeProvider(() => answer('o')), { supportsImages: true });
+    const chain = new ChainProvider([
+      { name: 'groq', provider: groq },
+      { name: 'plain', provider: plain },
+      { name: 'openrouter', provider: vision },
+    ]);
+    expect((await chain.complete(req({ task: 'altText' }))).provider).toBe('openrouter');
+    expect((await chain.complete(req())).provider).toBe('groq');
+    expect(groq.requests).toHaveLength(1);
+    expect(plain.requests).toHaveLength(0);
+    const off = new ChainProvider([{ name: 'x', provider: vision, supportsImages: false }]);
+    const e = await allFailed(off.complete(req({ task: 'altText' })));
+    expect(e.failures[0]!.reason).toBe('unsupported');
   });
 
   it('an empty chain says no provider is configured', async () => {

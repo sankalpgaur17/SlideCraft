@@ -30,6 +30,8 @@ export interface OpenAiCompatibleOptions extends JsonProviderOptions {
   reasoningReserveTokens?: number;
   /** Extra body fields, e.g. `{ reasoning_effort: 'low' }`. */
   extraBody?: Record<string, unknown>;
+  /** Extra HTTP headers (the bearer key is added here). */
+  headers?: Record<string, string>;
 }
 
 type Content =
@@ -47,8 +49,19 @@ export class OpenAiCompatibleProvider extends JsonProvider {
   }
 
   // chat-completions models are often text-only: only an explicit vision model sees pictures
-  protected override visionModel(): string | undefined {
-    return this.models.vision;
+  override get supportsImages(): boolean {
+    return this.models.vision !== undefined;
+  }
+
+  /** Maps a vendor error (HTTP status, or an error object in a 200 body) to a ProviderError. */
+  protected errorFor(status: number, json: unknown, text: string, headers: Headers): ProviderError {
+    const message = errorMessage(json, text);
+    return errorFromStatus(
+      this.name,
+      status,
+      message,
+      retryAfterFromHeaders(headers) ?? retryAfterFromText(message),
+    );
   }
 
   protected bodyFor(req: AiRequest, model: string, repair?: Repair): Record<string, unknown> {
@@ -94,7 +107,7 @@ export class OpenAiCompatibleProvider extends JsonProvider {
   protected async send(req: AiRequest, model: string, repair?: Repair): Promise<VendorAnswer> {
     const res = await this.postJson(
       `${this.cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`,
-      { authorization: `Bearer ${this.apiKey}` },
+      { ...this.cfg.headers, authorization: `Bearer ${this.apiKey}` },
       this.bodyFor(req, model, repair),
     );
     const json = res.json;
@@ -107,17 +120,25 @@ export class OpenAiCompatibleProvider extends JsonProvider {
           usage: { inputTokens: 0, outputTokens: 0 },
           model,
         };
-      const message = errorMessage(json, res.text);
-      throw errorFromStatus(
-        this.name,
-        res.status,
-        message,
-        retryAfterFromHeaders(res.headers) ?? retryAfterFromText(message),
-      );
+      throw this.errorFor(res.status, json, res.text, res.headers);
+    }
+    // some gateways (OpenRouter) report a failed upstream call inside a 200 body
+    if (isRecord(json) && isRecord(json.error)) {
+      const code = Number(json.error.code);
+      throw this.errorFor(Number.isInteger(code) ? code : 502, json, res.text, res.headers);
     }
     if (!isRecord(json) || !Array.isArray(json.choices))
       throw new ProviderError('invalid_output', `${this.name}: unexpected response shape`);
     const choice: unknown = json.choices[0];
+    if (isRecord(choice) && isRecord(choice.error)) {
+      const code = Number(choice.error.code);
+      throw this.errorFor(
+        Number.isInteger(code) ? code : 502,
+        { error: choice.error },
+        res.text,
+        res.headers,
+      );
+    }
     const message = isRecord(choice) && isRecord(choice.message) ? choice.message : {};
     const usage = isRecord(json.usage) ? json.usage : {};
     return {
@@ -149,6 +170,11 @@ export class GroqProvider extends OpenAiCompatibleProvider {
     });
   }
 
+  // Groq's text models cannot see pictures: picture requests always go elsewhere in the chain
+  override get supportsImages(): boolean {
+    return false;
+  }
+
   protected override bodyFor(
     req: AiRequest,
     model: string,
@@ -160,5 +186,53 @@ export class GroqProvider extends OpenAiCompatibleProvider {
       body.max_completion_tokens = req.maxOutputTokens + 1024;
     }
     return body;
+  }
+}
+
+export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
+
+export interface OpenRouterOptions extends Omit<OpenAiCompatibleOptions, 'baseUrl' | 'name'> {
+  baseUrl?: string;
+  /** Site shown to OpenRouter (`HTTP-Referer`); default https://slidedeck.in. */
+  referer?: string;
+  /** App name shown to OpenRouter (`X-Title`); default SlideDeck. */
+  title?: string;
+}
+
+/**
+ * OpenRouter: one key for many vendors, OpenAI-compatible. Asks for `json_schema` output and
+ * `provider.require_parameters` so only backends that honour the schema serve the request.
+ * Errors: 402 (no credits) → quota, 429 → rate limit, 403 moderation → bad request, 502/503
+ * (upstream down, no backend) → overloaded; also when they arrive inside a 200 body.
+ */
+export class OpenRouterProvider extends OpenAiCompatibleProvider {
+  constructor(opts: OpenRouterOptions) {
+    const { referer, title, ...rest } = opts;
+    super({
+      jsonMode: 'json_schema',
+      ...rest,
+      name: 'openrouter',
+      baseUrl: opts.baseUrl ?? OPENROUTER_BASE_URL,
+      headers: {
+        'HTTP-Referer': referer ?? 'https://slidedeck.in',
+        'X-Title': title ?? 'SlideDeck',
+        ...opts.headers,
+      },
+      extraBody: { provider: { require_parameters: true }, ...opts.extraBody },
+    });
+  }
+
+  protected override errorFor(
+    status: number,
+    json: unknown,
+    text: string,
+    headers: Headers,
+  ): ProviderError {
+    const err = super.errorFor(status, json, text, headers);
+    const meta = isRecord(json) && isRecord(json.error) ? json.error.metadata : undefined;
+    // 403 with moderation reasons: the input was flagged; another provider would see the same text
+    if (status === 403 && isRecord(meta) && Array.isArray(meta.reasons))
+      return new ProviderError('bad_request', err.message, { status });
+    return err;
   }
 }

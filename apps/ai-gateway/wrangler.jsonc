@@ -1,5 +1,5 @@
 // AI gateway Worker: proxies AI calls from the website to the vendor chain (docs/ai-gateway.md).
-// No secrets here: keys are Worker secrets (`wrangler secret put GROQ_API_KEY --env staging`).
+// No secrets here: keys are Worker secrets (`wrangler secret put OPENROUTER_API_KEY --env staging`).
 // Not deployed by CI. No routes yet: only `<name>.<subdomain>.workers.dev`.
 {
   "name": "slidedeck-ai",
@@ -15,15 +15,15 @@
   // request bodies are never logged; logs only name a provider and why it failed
   "observability": { "enabled": false },
   // `vars` are not inherited by environments, so each one lists its own
-  "vars": { "AI_MODE": "closed", "AI_CHAIN": "groq,gemini,anthropic" },
+  "vars": { "AI_MODE": "closed", "AI_CHAIN": "groq,openrouter" },
   "env": {
     "staging": {
       "name": "slidedeck-ai-staging",
-      "vars": { "AI_MODE": "closed", "AI_CHAIN": "groq,gemini,anthropic" },
+      "vars": { "AI_MODE": "closed", "AI_CHAIN": "groq,openrouter" },
     },
     "production": {
       "name": "slidedeck-ai-production",
-      "vars": { "AI_MODE": "closed", "AI_CHAIN": "groq,gemini,anthropic" },
+      "vars": { "AI_MODE": "closed", "AI_CHAIN": "groq,openrouter" },
     },
   },
 }
