@@ -102,6 +102,7 @@ export async function translateDeck(args: AiToolInput<TranslateOptions>): Promis
   const kinds = new Map<string, 'paragraph' | 'notes' | 'altText'>();
   const rtlNow = new Map<string, boolean>();
   const noteGroups = new Map<string, string>();
+  const fieldNotes = new Set<number>();
   const add = (item: AskItem, text: string, kind: 'paragraph' | 'notes' | 'altText'): void => {
     items.push(item);
     source.set(item.id, text);
@@ -158,10 +159,9 @@ export async function translateDeck(args: AiToolInput<TranslateOptions>): Promis
         );
     }
     if (o.notes !== false) {
-      const notes = deck
-        .notesParagraphs(slide.index)
-        .map((p) => p.text)
-        .join('\n');
+      const paras = deck.notesParagraphs(slide.index);
+      const notes = paras.map((p) => p.text).join('\n');
+      if (paras.some((p) => p.runs.some((r) => r.kind === 'field'))) fieldNotes.add(slide.index);
       if (hasLetters(notes)) {
         const id = `notes:${slide.index}`;
         const parts = notesParts(notes);
@@ -205,7 +205,7 @@ export async function translateDeck(args: AiToolInput<TranslateOptions>): Promis
     );
   };
 
-  return runTool<TranslateAnswer>({
+  const result = await runTool<TranslateAnswer>({
     input: args.deck,
     provider: args.provider,
     items,
@@ -285,6 +285,15 @@ export async function translateDeck(args: AiToolInput<TranslateOptions>): Promis
       };
     },
   });
+  // setNotes writes plain runs: slide number and date fields in the notes become text
+  for (const f of result.report.fixed) {
+    const n = f.id.startsWith('notes:') ? Number(f.id.slice(6)) : NaN;
+    if (fieldNotes.has(n))
+      result.report.notes.push(
+        `Slide ${n} speaker notes had a slide number or date field; in the translated notes it is plain text`,
+      );
+  }
+  return result;
 }
 
 function missingName(output: string, names: readonly string[]): Rejection | null {

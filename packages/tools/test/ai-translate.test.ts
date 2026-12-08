@@ -257,6 +257,25 @@ describe('translateDeck', () => {
     expect(out[3]).toBe(para(3).replace(/talks about the plan for the team/g, 'parle du plan'));
   });
 
+  it('says when translated notes turn a slide number or date field into plain text', async () => {
+    const plain = notesXml('Talk about the plan for the team');
+    const at = plain.lastIndexOf('</a:p>');
+    const fld =
+      '<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:t>1</a:t></a:fld>';
+    const withField = plain.slice(0, at) + fld + plain.slice(at);
+    const provider = () => answering(() => ({ text: 'Parlez du plan pour l’équipe 1', keep: [] }));
+    const run = (notes: string) =>
+      translateDeck({
+        deck: buildDeck({ slides: [{ xml: slideXml(''), notes }] }),
+        provider: provider(),
+        options: { to: 'fr' },
+      });
+    const res = await run(withField);
+    expect(ids(res.report.fixed)).toEqual(['notes:1']);
+    expect(res.report.notes.join(' ')).toMatch(/slide 1 .*field.* plain text/i);
+    expect((await run(plain)).report.notes.join(' ')).not.toMatch(/field/);
+  });
+
   it('one paragraph too long for an answer: notes listed, no call, the rest still runs', async () => {
     const huge = 'Word of the plan for the team. '.repeat(200);
     const deck = buildDeck({

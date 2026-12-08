@@ -504,7 +504,11 @@ export async function makeProfessional(
     report.usage = { ...recorder.usage };
     report.providers = [...recorder.providers];
     report.models = [...recorder.models];
-    report.failed = recorder.failures > 0;
+    report.failed = recorder.failures > 0 || recorder.missed > 0;
+    if (recorder.missed > 0)
+      notes.push(
+        `review: the re-run after the undo could not reuse ${recorder.missed} AI answers, so those items were left to the rules`,
+      );
     report.notes.push(...notes);
     ai = report;
   }

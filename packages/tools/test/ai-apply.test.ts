@@ -70,7 +70,14 @@ describe('applyAiEdits', () => {
     const edits: AiEdit[] = [
       // refused by the engine (the link text is gone), though much longer
       { kind: 'paragraph', id: 's1-3/p4', slide: 1, before: 'x', after: long(12), fit: true },
-      { kind: 'paragraph', id: 's1-3/p0', slide: 1, before: TEXT.growth, after: `${TEXT.growth} now`, fit: true },
+      {
+        kind: 'paragraph',
+        id: 's1-3/p0',
+        slide: 1,
+        before: TEXT.growth,
+        after: `${TEXT.growth} now`,
+        fit: true,
+      },
     ];
     const res = applyAiEdits(input, edits, { reason: 'translate' });
     expect(res.verify.ok).toBe(true);
@@ -172,6 +179,28 @@ describe('askItems', () => {
     expect(r.rejected.get('a')!.reason).toBe('tooLong');
     expect(p.requests.map((q) => q.maxOutputTokens)).toEqual([8000]);
     expect(r.answers.has('b')).toBe(true);
+  });
+
+  it('turns Windows line ends in answers into plain line breaks before checking', async () => {
+    const p = new FakeProvider(() => ({
+      output: { items: [{ id: 'a', text: 'one\r\ntwo\rthree' }] },
+      usage: { inputTokens: 1, outputTokens: 1 },
+      model: 'm',
+    }));
+    const seen: string[] = [];
+    const r = await askItems(
+      p,
+      [item('a', 1)],
+      cfg({
+        check: (_i, a) => {
+          seen.push(a.text);
+          return null;
+        },
+      }),
+      newRunInfo(),
+    );
+    expect(seen).toEqual(['one\ntwo\nthree']);
+    expect(r.answers.get('a')!.text).toBe('one\ntwo\nthree');
   });
 
   it('keeps batches within the output limit', () => {

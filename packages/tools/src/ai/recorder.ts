@@ -12,6 +12,8 @@ export class RecordingProvider implements AiProvider {
   readonly usage = { inputTokens: 0, outputTokens: 0 };
   calls = 0;
   failures = 0;
+  /** Requests a replay could not serve (asked differently after a revert; not called). */
+  missed = 0;
   readonly providers: string[] = [];
   readonly models: string[] = [];
   private readonly answers = new Map<string, AiResponse>();
@@ -43,9 +45,9 @@ export class RecordingProvider implements AiProvider {
     return {
       complete: (req) => {
         const res = this.answers.get(keyOf(req));
-        return res
-          ? Promise.resolve(res)
-          : Promise.reject(new Error('not asked in the first run, so no new AI call was made'));
+        if (res) return Promise.resolve(res);
+        this.missed++;
+        return Promise.reject(new Error('not asked in the first run, so no new AI call was made'));
       },
     };
   }

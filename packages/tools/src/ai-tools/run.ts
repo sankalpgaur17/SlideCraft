@@ -238,7 +238,7 @@ export async function askItems<A extends { id: string }>(
       let output: unknown;
       for (;;) {
         try {
-          output = await call(provider, cfg, req, info);
+          output = lineEnds(await call(provider, cfg, req, info));
           break;
         } catch (e) {
           if (!(e instanceof CallFailed)) throw e;
@@ -301,6 +301,15 @@ export async function askItems<A extends { id: string }>(
     cfg.onProgress?.(done, items.length);
   }
   return { answers, rejected };
+}
+
+/** Windows or old Mac line ends in an answer become plain line breaks. */
+function lineEnds(v: unknown): unknown {
+  if (typeof v === 'string') return v.replace(/\r\n?/g, '\n');
+  if (Array.isArray(v)) return v.map(lineEnds);
+  if (v && typeof v === 'object')
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, lineEnds(x)]));
+  return v;
 }
 
 async function call(
