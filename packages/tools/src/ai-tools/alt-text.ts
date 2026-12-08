@@ -1,4 +1,4 @@
-import type { Deck, Shape } from '@slidecraft/pptx-core';
+import type { Deck, PptxPackage, Shape } from '@slidecraft/pptx-core';
 import type { AiImage, JsonSchema } from '../ai/provider.js';
 import { EMU_PER_INCH, flatShapes, shapeLabel } from '../fixers/common.js';
 import type { FixItem, UnsureFixItem } from '../fixers/common.js';
@@ -171,10 +171,12 @@ export function smartArtText(deck: Deck, shape: Shape): string | null {
   for (const m of xml.matchAll(/<(?:\w+:)?graphicFrame\b[\s\S]*?<\/(?:\w+:)?graphicFrame>/g)) {
     if (!new RegExp(`<(?:\\w+:)?cNvPr\\b[^>]*\\bid="${shape.nvId}"`).test(m[0])) continue;
     const rid = /\br:dm="([^"]+)"/.exec(m[0])?.[1];
-    const rel = rid && deck.pkg.relationships(slide.partName).find((r) => r.id === rid);
+    // `Deck.pkg` is internal (stripped from the published types), so it is reached by a cast
+    const pkg = (deck as unknown as { pkg: PptxPackage }).pkg;
+    const rel = rid && pkg.relationships(slide.partName).find((r) => r.id === rid);
     if (!rel || rel.targetMode === 'External') return null;
-    const part = deck.pkg.resolve(slide.partName, rel);
-    if (!part || !deck.pkg.hasPart(part)) return null;
+    const part = pkg.resolve(slide.partName, rel);
+    if (!part || !pkg.hasPart(part)) return null;
     const words = [...decode(deck.partBytes(part)).matchAll(/<(?:\w+:)?t>([^<]*)<\/(?:\w+:)?t>/g)]
       .map((t) => xmlText(t[1]!).trim())
       .filter(Boolean);
