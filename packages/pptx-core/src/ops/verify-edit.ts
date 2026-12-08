@@ -685,11 +685,20 @@ function formatKey(
   id: string,
   norm: (v: unknown) => unknown,
   fitMayChange = false,
+  scriptNeutral = false,
 ): string {
   const r = deck.resolveRun(id);
   return JSON.stringify(
     norm({
-      fonts: fontView(r),
+      // a rewritten (e.g. translated) run may change script: compare the fonts it declares
+      // or inherits per slot, not the one its script picks
+      fonts: scriptNeutral
+        ? {
+            latin: r.fonts.latin.value,
+            eastAsian: r.fonts.eastAsian.value,
+            complexScript: r.fonts.complexScript.value,
+          }
+        : fontView(r),
       symbol: r.fonts.symbol.value,
       props: RUN_PROPS.map((k) => (k === 'lang' ? null : r[k].value)),
       rendered: fitMayChange ? null : r.renderedSize,
@@ -767,10 +776,12 @@ function compareRewrittenParagraph(
       detail: `links ${JSON.stringify(la.map((l) => l.text))} → ${JSON.stringify(lb.map((l) => l.text))}`,
     });
   const allowed = new Set(
-    p.runs.filter((r) => r.kind === 'text').map((r) => formatKey(a, r.id, norm, fitMayChange)),
+    p.runs
+      .filter((r) => r.kind === 'text')
+      .map((r) => formatKey(a, r.id, norm, fitMayChange, true)),
   );
   for (const r of q.runs)
-    if (r.kind === 'text' && !allowed.has(formatKey(b, r.id, norm, fitMayChange)))
+    if (r.kind === 'text' && !allowed.has(formatKey(b, r.id, norm, fitMayChange, true)))
       diffs.push({
         kind: 'runs',
         where: r.id,
