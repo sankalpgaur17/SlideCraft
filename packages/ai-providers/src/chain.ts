@@ -86,7 +86,11 @@ export class ChainProvider implements AiProvider {
         continue;
       }
       if ((tiers && !tiers.includes(tier)) || (provider.supports && !provider.supports(req))) {
-        failures.push({ provider: name, reason: 'unsupported', message: 'cannot take this request' });
+        failures.push({
+          provider: name,
+          reason: 'unsupported',
+          message: 'cannot take this request',
+        });
         continue;
       }
       try {
@@ -109,7 +113,10 @@ export class ChainProvider implements AiProvider {
         else if (e.kind === 'quota')
           this.cooldown.set(name, nextUtcHour(now, this.opts.quotaResetUtcHour ?? 0));
         else if (e.kind === 'rate_limit')
-          this.cooldown.set(name, now + (e.retryAfterMs ?? this.opts.rateLimitCooldownMs ?? 60_000));
+          this.cooldown.set(
+            name,
+            now + (e.retryAfterMs ?? this.opts.rateLimitCooldownMs ?? 60_000),
+          );
         else if (e.kind === 'overloaded')
           this.cooldown.set(
             name,

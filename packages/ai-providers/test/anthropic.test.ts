@@ -71,7 +71,10 @@ describe('AnthropicProvider', () => {
           },
         },
       },
-      { status: 401, json: { error: { type: 'authentication_error', message: 'invalid x-api-key' } } },
+      {
+        status: 401,
+        json: { error: { type: 'authentication_error', message: 'invalid x-api-key' } },
+      },
       { status: 400, json: { error: { type: 'invalid_request_error', message: 'bad field' } } },
     ]);
     const a = new AnthropicProvider({

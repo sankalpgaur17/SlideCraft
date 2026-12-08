@@ -102,7 +102,9 @@ export class GeminiProvider extends JsonProvider {
     const content = isRecord(candidate) && isRecord(candidate.content) ? candidate.content : {};
     const text = Array.isArray(content.parts)
       ? (content.parts as unknown[])
-          .map((p) => (isRecord(p) && typeof p.text === 'string' && p.thought !== true ? p.text : ''))
+          .map((p) =>
+            isRecord(p) && typeof p.text === 'string' && p.thought !== true ? p.text : '',
+          )
           .join('')
       : '';
     const usage = isRecord(json.usageMetadata) ? json.usageMetadata : {};

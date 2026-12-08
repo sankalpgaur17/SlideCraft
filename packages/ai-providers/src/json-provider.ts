@@ -1,10 +1,4 @@
-import type {
-  AiProvider,
-  AiRequest,
-  AiResponse,
-  JsonSchema,
-  Usage,
-} from '@slidecraft/tools/ai';
+import type { AiProvider, AiRequest, AiResponse, JsonSchema, Usage } from '@slidecraft/tools/ai';
 import { validateJson } from '@slidecraft/tools/ai';
 import { ProviderError } from './errors.js';
 import { tierOf } from './tiers.js';
@@ -198,9 +192,7 @@ export abstract class JsonProvider implements AiProvider {
       usage.inputTokens += answer.usage.inputTokens;
       usage.outputTokens += answer.usage.outputTokens;
       const parsed = parseJsonText(answer.text);
-      const errors = parsed.error
-        ? [parsed.error]
-        : validateJson(parsed.value, req.outputSchema);
+      const errors = parsed.error ? [parsed.error] : validateJson(parsed.value, req.outputSchema);
       if (!errors.length) return { output: parsed.value, usage, model: answer.model || model };
       if (attempt === 2)
         throw new ProviderError(
@@ -237,7 +229,7 @@ export abstract class JsonProvider implements AiProvider {
         `${this.name}: ${e instanceof Error ? e.message : String(e)}`,
       );
     }
-    let json: unknown = undefined;
+    let json: unknown;
     try {
       json = text ? (JSON.parse(text) as unknown) : undefined;
     } catch {

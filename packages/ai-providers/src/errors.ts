@@ -4,13 +4,7 @@
  * means the request itself is wrong, so no other provider is tried.
  */
 export type ProviderErrorKind =
-  | 'quota'
-  | 'rate_limit'
-  | 'overloaded'
-  | 'invalid_output'
-  | 'auth'
-  | 'bad_request'
-  | 'network';
+  'quota' | 'rate_limit' | 'overloaded' | 'invalid_output' | 'auth' | 'bad_request' | 'network';
 
 export class ProviderError extends Error {
   override readonly name = 'ProviderError';

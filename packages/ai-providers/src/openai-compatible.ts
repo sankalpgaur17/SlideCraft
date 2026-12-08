@@ -32,7 +32,8 @@ export interface OpenAiCompatibleOptions extends JsonProviderOptions {
   extraBody?: Record<string, unknown>;
 }
 
-type Content = string | ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[];
+type Content =
+  string | ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[];
 
 /** Any OpenAI-compatible `/chat/completions` API (Groq, DeepInfra, OpenRouter, ...), via fetch. */
 export class OpenAiCompatibleProvider extends JsonProvider {
@@ -79,7 +80,11 @@ export class OpenAiCompatibleProvider extends JsonProvider {
         mode === 'json_schema'
           ? {
               type: 'json_schema',
-              json_schema: { name: 'answer', schema: vendorSchema(req.outputSchema), strict: false },
+              json_schema: {
+                name: 'answer',
+                schema: vendorSchema(req.outputSchema),
+                strict: false,
+              },
             }
           : { type: 'json_object' },
       ...this.cfg.extraBody,

@@ -183,7 +183,10 @@ describe('GroqProvider', () => {
       type: string;
       image_url?: { url: string };
     }[];
-    expect(user[0]).toEqual({ type: 'image_url', image_url: { url: 'data:image/png;base64,iVBO' } });
+    expect(user[0]).toEqual({
+      type: 'image_url',
+      image_url: { url: 'data:image/png;base64,iVBO' },
+    });
     expect(user[1]!.type).toBe('text');
   });
 });

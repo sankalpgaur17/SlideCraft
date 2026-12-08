@@ -53,9 +53,7 @@ describe('GeminiProvider', () => {
             code: 429,
             message: 'Resource has been exhausted (e.g. check quota).',
             status: 'RESOURCE_EXHAUSTED',
-            details: [
-              { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '12.5s' },
-            ],
+            details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '12.5s' }],
           },
         },
       },
@@ -147,7 +145,10 @@ describe('GeminiProvider', () => {
 
   it('bad key (400 API_KEY_INVALID) → auth; 503 → overloaded; 500 text → overloaded', async () => {
     const m = mockFetch([
-      { status: 400, json: { error: { message: 'API key not valid. Please pass a valid API key.' } } },
+      {
+        status: 400,
+        json: { error: { message: 'API key not valid. Please pass a valid API key.' } },
+      },
       { status: 503, json: { error: { message: 'The model is overloaded.' } } },
       { status: 500, text: '<html>oops</html>' },
     ]);

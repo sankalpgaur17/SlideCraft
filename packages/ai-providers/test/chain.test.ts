@@ -38,19 +38,16 @@ describe('ChainProvider', () => {
     expect(b.requests).toHaveLength(0);
   });
 
-  it.each([
-    ['quota'],
-    ['rate_limit'],
-    ['overloaded'],
-    ['network'],
-    ['invalid_output'],
-  ] as const)('moves on after %s', async (kind) => {
-    const chain = new ChainProvider([
-      { name: 'groq', provider: new FakeProvider([err(kind)]) },
-      { name: 'gemini', provider: new FakeProvider([answer('g')]) },
-    ]);
-    expect((await chain.complete(req())).provider).toBe('gemini');
-  });
+  it.each([['quota'], ['rate_limit'], ['overloaded'], ['network'], ['invalid_output']] as const)(
+    'moves on after %s',
+    async (kind) => {
+      const chain = new ChainProvider([
+        { name: 'groq', provider: new FakeProvider([err(kind)]) },
+        { name: 'gemini', provider: new FakeProvider([answer('g')]) },
+      ]);
+      expect((await chain.complete(req())).provider).toBe('gemini');
+    },
+  );
 
   it('cools a quota-exhausted provider down until the next UTC midnight (configurable hour)', async () => {
     const c = clock();
@@ -159,7 +156,9 @@ describe('ChainProvider', () => {
       ['gemini', 'error'],
       ['anthropic', 'auth'],
     ]);
-    expect(e.message).toBe('all AI providers failed: groq (quota), gemini (error), anthropic (auth)');
+    expect(e.message).toBe(
+      'all AI providers failed: groq (quota), gemini (error), anthropic (auth)',
+    );
     expect(seen).toEqual(['groq', 'gemini', 'anthropic']);
     const again = await allFailed(chain.complete(req()));
     expect(again.failures.map((f) => f.reason)).toEqual(['cooldown', 'error', 'disabled']);
