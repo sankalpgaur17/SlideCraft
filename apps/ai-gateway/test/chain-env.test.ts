@@ -98,7 +98,7 @@ describe('chain built from the environment', () => {
 
   it('optional Groq first: Groq quota → OpenRouter (Haiku), cooldown remembered across requests', async () => {
     const v = vendors((url, body) => {
-      if (url.includes('groq.com'))
+      if (new URL(url).hostname.endsWith('groq.com'))
         return new Response(
           JSON.stringify({ error: { message: 'Limit reached: tokens per day (TPD)' } }),
           { status: 429 },
@@ -255,7 +255,7 @@ describe('chain built from the environment', () => {
 
   it('free models: only for sensitive:false requests and only with ALLOW_MAY_LOG=true', async () => {
     const v = vendors((url, body) => {
-      if (url.includes('groq.com')) return new Response('{}', { status: 503 });
+      if (new URL(url).hostname.endsWith('groq.com')) return new Response('{}', { status: 503 });
       return chatOk(body.model as string);
     });
     const handle = createHandler({ fetch: v.fetch });

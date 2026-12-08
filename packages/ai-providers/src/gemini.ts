@@ -14,6 +14,7 @@ import {
   userText,
   type VendorAnswer,
   vendorSchema,
+  stripTrailingSlashes,
 } from './json-provider.js';
 
 export const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
@@ -51,7 +52,7 @@ export class GeminiProvider extends JsonProvider {
 
   constructor(opts: JsonProviderOptions) {
     super(opts);
-    this.baseUrl = (opts.baseUrl ?? GEMINI_BASE_URL).replace(/\/+$/, '');
+    this.baseUrl = stripTrailingSlashes(opts.baseUrl ?? GEMINI_BASE_URL);
   }
 
   protected async send(

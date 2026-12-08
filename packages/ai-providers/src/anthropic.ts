@@ -13,6 +13,7 @@ import {
   userText,
   type VendorAnswer,
   vendorSchema,
+  stripTrailingSlashes,
 } from './json-provider.js';
 
 export const ANTHROPIC_BASE_URL = 'https://api.anthropic.com/v1';
@@ -41,7 +42,7 @@ export class AnthropicProvider extends JsonProvider {
 
   constructor(opts: AnthropicOptions) {
     super(opts);
-    this.baseUrl = (opts.baseUrl ?? ANTHROPIC_BASE_URL).replace(/\/+$/, '');
+    this.baseUrl = stripTrailingSlashes(opts.baseUrl ?? ANTHROPIC_BASE_URL);
     this.effort = opts.effort ?? 'low';
     this.reserve = opts.thinkingReserveTokens ?? 1024;
   }

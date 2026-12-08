@@ -1,6 +1,12 @@
 import { DEFAULT_ALLOWED_ORIGINS } from './config.js';
 
-const clean = (s: string): string => s.trim().replace(/\/+$/, '').toLowerCase();
+const stripSlashes = (s: string): string => {
+  let e = s.length;
+  while (e > 0 && s[e - 1] === '/') e--;
+  return s.slice(0, e);
+};
+
+const clean = (s: string): string => stripSlashes(s.trim()).toLowerCase();
 
 /** An exact `https://host[:port]` (or `http://localhost[:port]` for local tests) origin. */
 const ORIGIN_RE = /^(?:https:\/\/[a-z0-9.-]+|http:\/\/(?:localhost|127\.0\.0\.1))(?::\d{1,5})?$/;

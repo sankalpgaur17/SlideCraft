@@ -63,11 +63,26 @@ for (const file of pages) {
 // The tools' Web Workers (which make the AI calls) run under the `/_next/static/*` policy of
 // `_headers`: let the configured gateway origin through there too, and nothing else.
 const headersFile = join(root, '_headers');
-if (existsSync(headersFile)) {
-  const text = readFileSync(headersFile, 'utf8');
-  const workerCsp =
-    /^(\/_next\/static\/\*\n(?:[ \t]+.*\n)*?[ \t]+Content-Security-Policy:.*connect-src 'self' data: blob:)(.*)$/m;
-  if (!workerCsp.test(text))
+let headersText;
+try {
+  headersText = readFileSync(headersFile, 'utf8');
+} catch {
+  headersText = null;
+}
+if (headersText !== null) {
+  const text = headersText;
+  // Line based (no backtracking regex): the CSP line inside the `/_next/static/*` block.
+  const lines = text.split('\n');
+  const start = lines.indexOf('/_next/static/*');
+  let cspLine = -1;
+  for (let i = start + 1; start >= 0 && i < lines.length && /^[ \t]/.test(lines[i]); i++)
+    if (
+      lines[i].includes('Content-Security-Policy:') &&
+      lines[i].includes("connect-src 'self' data: blob:")
+    )
+      cspLine = i;
+  const workerCsp = { test: () => cspLine >= 0 };
+  if (!workerCsp.test())
     problems.push('_headers: no worker policy with connect-src for /_next/static/*');
   else if (
     AI_GATEWAY_ORIGIN &&
@@ -75,7 +90,13 @@ if (existsSync(headersFile)) {
   )
     writeFileSync(
       headersFile,
-      text.replace(workerCsp, (_, head, tail) => `${head} ${AI_GATEWAY_ORIGIN}${tail}`),
+      lines
+        .map((l, i) =>
+          i === cspLine
+            ? l.replace("connect-src 'self' data: blob:", `$& ${AI_GATEWAY_ORIGIN}`)
+            : l,
+        )
+        .join('\n'),
     );
 }
 

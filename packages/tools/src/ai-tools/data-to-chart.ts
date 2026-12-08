@@ -88,6 +88,7 @@ export function parseCellNumber(raw: string): ParsedNumber | null {
     negative = true;
     t = t.slice(1);
   }
+  if (t.length > 64) return null;
   const m = /^(\d[\d,]*)(?:\.(\d+))?(.*)$/.exec(t) ?? /^()\.(\d+)(.*)$/.exec(t);
   if (!m) return null;
   const whole = m[1]!;
@@ -179,7 +180,15 @@ export function readTable(s: Shape): TableData | { reason: TableKeptReason; deta
     };
   const grid: string[][] = Array.from({ length: t.rows }, () => Array<string>(t.cols).fill(''));
   for (const c of t.cells)
-    if (c.row < t.rows && c.col < t.cols) grid[c.row]![c.col] = cellText(c.paragraphs);
+    if (
+      Number.isInteger(c.row) &&
+      Number.isInteger(c.col) &&
+      c.row >= 0 &&
+      c.col >= 0 &&
+      c.row < t.rows &&
+      c.col < t.cols
+    )
+      grid[c.row]![c.col] = cellText(c.paragraphs);
   const parsed: ParsedNumber[] = [];
   const values: number[][] = [];
   for (let r = 1; r < t.rows; r++) {

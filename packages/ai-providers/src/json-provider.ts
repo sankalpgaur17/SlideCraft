@@ -63,14 +63,22 @@ export function retryAfterFromHeaders(headers: Headers, now = Date.now()): numbe
   return Number.isNaN(at) ? undefined : Math.max(0, at - now);
 }
 
+/** Removes trailing slashes (a loop, not a regex, so long inputs stay linear). */
+export function stripTrailingSlashes(s: string): string {
+  let e = s.length;
+  while (e > 0 && s[e - 1] === '/') e--;
+  return s.slice(0, e);
+}
+
 /** A wait written in a message: "try again in 1m30.5s", "in 450ms", or a duration "12s". */
 export function retryAfterFromText(text: string): number | undefined {
-  const m = /(?:try again in|retry in|retryDelay"?:\s*"?)\s*((?:\d+(?:\.\d+)?(?:h|ms|m|s))+)/i.exec(
-    text,
-  );
+  const m =
+    /(?:try again in|retry in|retryDelay"?:[ \t]{0,3}"?)[ \t]{0,3}((?:\d{1,9}(?:\.\d{1,9})?(?:h|ms|m|s)){1,8})/i.exec(
+      text.slice(0, 2000),
+    );
   if (!m?.[1]) return undefined;
   let ms = 0;
-  for (const [, n, unit] of m[1].matchAll(/(\d+(?:\.\d+)?)(h|ms|m|s)/g)) {
+  for (const [, n, unit] of m[1].matchAll(/(\d{1,9}(?:\.\d{1,9})?)(h|ms|m|s)/g)) {
     const v = Number(n);
     ms += unit === 'h' ? v * 3_600_000 : unit === 'm' ? v * 60_000 : unit === 's' ? v * 1000 : v;
   }
@@ -130,8 +138,12 @@ export function vendorSchema(schema: JsonSchema): JsonSchema {
 
 /** Parses an answer as JSON (a ```json fence around it is tolerated). */
 export function parseJsonText(text: string): { value?: unknown; error?: string } {
-  const fenced = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i.exec(text);
-  const body = (fenced?.[1] ?? text).trim();
+  let body = text.trim();
+  if (body.startsWith('```') && body.endsWith('```') && body.length >= 6) {
+    body = body.slice(3, -3);
+    if (/^json/i.test(body)) body = body.slice(4);
+    body = body.trim();
+  }
   if (!body) return { error: 'empty answer' };
   try {
     return { value: JSON.parse(body) as unknown };
