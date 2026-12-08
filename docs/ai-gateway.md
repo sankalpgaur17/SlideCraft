@@ -11,11 +11,11 @@ Code: `apps/ai-gateway` (Worker), `packages/ai-providers` (vendor adapters + pro
 
 ## Routes
 
-| Route               | What it does                                                                                 |
-| ------------------- | -------------------------------------------------------------------------------------------- |
-| `POST /v1/complete` | Body: an `AiRequest` (JSON). Answer: `{ output, usage, model, provider }`.                   |
+| Route               | What it does                                                                                    |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| `POST /v1/complete` | Body: an `AiRequest` (JSON). Answer: `{ output, usage, model, provider }`.                      |
 | `GET /v1/health`    | `{ ok, mode, ready }`; with the right `X-Dev-Token` also `allowMayLog`, `origins`, `providers`. |
-| `OPTIONS`           | CORS preflight for allowed origins only.                                                     |
+| `OPTIONS`           | CORS preflight for allowed origins only.                                                        |
 
 Checks on `POST /v1/complete`, in order: origin, mode, per-IP rate limit, dev token, body size,
 request shape, entitlement (pass mode), then the provider chain. The rate limit comes before the
@@ -118,22 +118,22 @@ environment with the variables below. Task tiers are in `packages/ai-providers/s
 Plain variables go in `wrangler.jsonc` (`vars`, per environment: environments do not inherit
 `vars`). Secrets go in with `wrangler secret put` and never into the repo.
 
-| Name                                                                                               | Kind   | Default / notes                                                                                        |
-| -------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------ |
-| `AI_MODE`                                                                                          | var    | `closed`                                                                                               |
-| `AI_CHAIN`                                                                                         | var    | `openrouter-free,openrouter`                                                                           |
-| `ALLOW_MAY_LOG`                                                                                    | var    | `false`; `true` lets `may_log` steps answer `sensitive: false` requests                                |
-| `ALLOWED_ORIGINS`                                                                                  | var    | extra **exact** origins, added to `https://slidedeck.in,https://www.slidedeck.in` (no wildcards)        |
-| `MAX_BODY_BYTES`                                                                                   | var    | `4194304` (4 MB)                                                                                       |
-| `RATE_LIMIT_PER_MINUTE`                                                                            | var    | `30` per IP                                                                                            |
-| `QUOTA_RESET_UTC_HOUR`                                                                             | var    | `0`                                                                                                    |
-| `OPENROUTER_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                     | var    | override the paid OpenRouter models                                                                    |
-| `OPENROUTER_FREE_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                | var    | override the free models                                                                               |
-| `GROQ_MODEL_FAST` / `_STRONG`, `GEMINI_MODEL_FAST` / `_STRONG`, `ANTHROPIC_MODEL_FAST` / `_STRONG` | var    | optional adapters' models                                                                              |
-| `GEMINI_NO_RETENTION`, `GROQ_NO_RETENTION`                                                         | var    | `false`; `true` only for a paid / zero-retention account (else the adapter is `may_log`)               |
-| `OPENROUTER_API_KEY`                                                                               | secret | the one key the default chain needs                                                                    |
-| `DEV_TOKEN`                                                                                        | secret | long random string; only for `dev` mode                                                                |
-| `GROQ_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`                                              | secret | only for the optional adapters                                                                         |
+| Name                                                                                               | Kind   | Default / notes                                                                                  |
+| -------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------ |
+| `AI_MODE`                                                                                          | var    | `closed`                                                                                         |
+| `AI_CHAIN`                                                                                         | var    | `openrouter-free,openrouter`                                                                     |
+| `ALLOW_MAY_LOG`                                                                                    | var    | `false`; `true` lets `may_log` steps answer `sensitive: false` requests                          |
+| `ALLOWED_ORIGINS`                                                                                  | var    | extra **exact** origins, added to `https://slidedeck.in,https://www.slidedeck.in` (no wildcards) |
+| `MAX_BODY_BYTES`                                                                                   | var    | `4194304` (4 MB)                                                                                 |
+| `RATE_LIMIT_PER_MINUTE`                                                                            | var    | `30` per IP                                                                                      |
+| `QUOTA_RESET_UTC_HOUR`                                                                             | var    | `0`                                                                                              |
+| `OPENROUTER_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                     | var    | override the paid OpenRouter models                                                              |
+| `OPENROUTER_FREE_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                | var    | override the free models                                                                         |
+| `GROQ_MODEL_FAST` / `_STRONG`, `GEMINI_MODEL_FAST` / `_STRONG`, `ANTHROPIC_MODEL_FAST` / `_STRONG` | var    | optional adapters' models                                                                        |
+| `GEMINI_NO_RETENTION`, `GROQ_NO_RETENTION`                                                         | var    | `false`; `true` only for a paid / zero-retention account (else the adapter is `may_log`)         |
+| `OPENROUTER_API_KEY`                                                                               | secret | the one key the default chain needs                                                              |
+| `DEV_TOKEN`                                                                                        | secret | long random string; only for `dev` mode                                                          |
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`                                              | secret | only for the optional adapters                                                                   |
 
 Origins: only `https://slidedeck.in` and `https://www.slidedeck.in` are allowed by default. There
 is no wildcard (a `*.workers.dev` pattern would trust subdomains we may not own). Add a staging
@@ -206,9 +206,13 @@ settings) before relying on them, and again before switching `pass` mode on.
   `NEXT_PUBLIC_AI_GATEWAY_URL`, and `scripts/finalize-static.mjs` adds exactly that origin to the
   page CSP `connect-src` and to the `/_next/static/*` worker policy in `out/_headers`.
 - **Who calls:** the tools' Web Worker (`src/features/ai-tools/gateway.ts`, `GatewayProvider`),
-  `POST <url>/v1/complete` with the `AiRequest`, no cookies, no referrer. It never logs. 402 (and
-  401 without a dev token) shows the calm "coming soon" panel, 429 "busy, try again in a minute",
-  a network error a plain "couldn't reach our AI"; the file is never changed in those cases.
+  `POST <url>/v1/complete` with the `AiRequest`, no cookies, no referrer. It never logs. Before its
+  first request it asks `GET <url>/v1/health` (with the dev token, if set) and sends **no deck
+  text** unless `ready` is true. Not ready (closed, or no or a wrong dev token) shows the calm
+  "coming soon" panel, 429 (after one wait for its `Retry-After`) "busy, try again in a minute",
+  a network error a plain "couldn't reach our AI"; the file is never changed in those cases. When
+  the gateway fails part-way, the answers already received are kept and the rest is listed under
+  "Need your call".
 - **Dev token (our own testing on previews):** in the browser console on the site,
   `localStorage.setItem('slidedeck.devToken', '<DEV_TOKEN>')`; it is sent as `X-Dev-Token`.
   Harmless in production (a closed or pass-mode gateway ignores it). Remove it with
@@ -223,11 +227,15 @@ settings) before relying on them, and again before switching `pass` mode on.
   theme, Alignment & spacing, Stretched images, Slide numbers & footer, 4:3 to 16:9, Fix
   Canva/Google exports, Accessibility, Spelling & consistency and Brand compliance have an "AI
   check" switch ("Let our AI decide the unclear items"). It is shown only when a gateway is
-  configured (otherwise the pages are rules-only, exactly as before, and call nothing), is on by
-  default and remembered in `localStorage['slidedeck.aiCheck']` (`off` / `on`). When on, the
-  page sends `gateway` with the job and the worker passes an `AiCheckProvider`
-  (`src/features/ai-check/engine.ts`: every request `sensitive: true`; after a 402, 429 or
-  network error the rest of the run fails at once without asking again) to the tool. If the AI
+  configured (otherwise the pages are rules-only, exactly as before, and call nothing) and
+  `GET /v1/health` says it is ready for this browser; when it is not (closed, no or a wrong dev
+  token, unreachable) the page shows a calm line instead ("our AI is not switched on yet, so this
+  page uses our rules only") and sends nothing. The switch is on by default and remembered in
+  `localStorage['slidedeck.aiCheck']` (`off` / `on`). When on, the page sends `gateway` with the
+  job and the worker passes an `AiCheckProvider` (`src/features/ai-check/engine.ts`: every
+  request `sensitive: true`; after a 402 or network error the rest of the run fails at once; a
+  429 is asked again once after its retry-after, at most 10 s, and a second 429 ends the asking)
+  to the tool. If the AI
   layer failed, the tool runs again rules-only and the page shows "AI check was not available,
   rules only" instead of an error. Results show "AI looked at N items, kept M", the decisions
   with the AI's reasons (also inside the Fixed / Kept / Left for review groups), for Make it

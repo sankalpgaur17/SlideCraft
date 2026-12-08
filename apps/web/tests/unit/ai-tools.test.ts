@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { loadDeck, openPackage, readChartData, verifyPackage } from '@slidecraft/pptx-core';
 import type { AiEdit, AiRequest, ChartPlan, FixReport } from '@slidecraft/tools';
 import { gatewayConfig } from '@/features/ai-tools/config';
-import { codeForStatus, GatewayError, GatewayProvider } from '@/features/ai-tools/gateway';
+import {
+  codeForStatus,
+  GatewayError,
+  GatewayProvider,
+  gatewayReady,
+  retryAfterMs,
+} from '@/features/ai-tools/gateway';
+import type { GatewayConfig } from '@/features/ai-tools/gateway';
 import { slidesOption } from '@/features/ai-tools/engine';
 import {
   accepted,
@@ -18,7 +25,7 @@ import type { EngineDeps } from '@/features/file-tools/engine';
 import type { AiChoices } from '@/features/ai-tools/protocol';
 import type { ToolResult } from '@/features/file-tools/protocol';
 import { nodeCodec } from '../../../../packages/tools/test/helpers/node-codec';
-import { buildAiDeck, buildChartDeck, mockAnswer, NOTE5, TEXT } from './ai-mock';
+import { buildAiDeck, buildChartDeck, healthy, mockAnswer, NOTE5, TEXT } from './ai-mock';
 
 const REQ: AiRequest = {
   task: 'tightenText',
@@ -34,6 +41,10 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
     headers: { 'content-type': 'application/json', ...headers },
   });
 
+/** A provider whose gateway says it is ready on /v1/health; `fetch` sees only the rest. */
+const gp = (config: GatewayConfig, fetch: (url: string, init: RequestInit) => Promise<Response>) =>
+  new GatewayProvider(config, healthy(fetch));
+
 describe('GatewayProvider', () => {
   it('posts the request to <url>/v1/complete and returns the answer', async () => {
     const fetch = vi.fn(async () =>
@@ -44,7 +55,7 @@ describe('GatewayProvider', () => {
         provider: 'p',
       }),
     );
-    const res = await new GatewayProvider({ url: 'https://ai.example' }, fetch).complete(REQ);
+    const res = await gp({ url: 'https://ai.example' }, fetch).complete(REQ);
     expect(res).toEqual({
       output: { items: [] },
       usage: { inputTokens: 5, outputTokens: 2 },
@@ -61,10 +72,7 @@ describe('GatewayProvider', () => {
 
   it('sends the dev token only when one is set', async () => {
     const fetch = vi.fn(async () => json(200, { output: {}, usage: {}, model: 'm' }));
-    const res = await new GatewayProvider(
-      { url: 'https://ai.example', devToken: 't0k' },
-      fetch,
-    ).complete(REQ);
+    const res = await gp({ url: 'https://ai.example', devToken: 't0k' }, fetch).complete(REQ);
     expect(res.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
     expect(res).not.toHaveProperty('provider');
     expect((fetch.mock.calls[0]! as unknown as [string, RequestInit])[1].headers).toEqual({
@@ -84,9 +92,7 @@ describe('GatewayProvider', () => {
     [403, 'ORIGIN_NOT_ALLOWED', 'AI_UNAVAILABLE'],
     [400, 'BAD_REQUEST', 'AI_UNAVAILABLE'],
   ])('maps %i %s to %s and remembers it', async (status, error, code) => {
-    const provider = new GatewayProvider({ url: 'https://ai.example' }, async () =>
-      json(status, { error }),
-    );
+    const provider = gp({ url: 'https://ai.example' }, async () => json(status, { error }));
     const err = await provider.complete(REQ).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(GatewayError);
     expect((err as GatewayError).code).toBe(code);
@@ -96,18 +102,16 @@ describe('GatewayProvider', () => {
   });
 
   it('maps a network failure and an unreadable answer', async () => {
-    const offline = new GatewayProvider({ url: 'https://ai.example' }, async () => {
+    const offline = gp({ url: 'https://ai.example' }, async () => {
       throw new TypeError('Failed to fetch');
     });
     await expect(offline.complete(REQ)).rejects.toMatchObject({ code: 'AI_NETWORK', status: null });
-    const html = new GatewayProvider(
+    const html = gp(
       { url: 'https://ai.example' },
       async () => new Response('<html>', { status: 200 }),
     );
     await expect(html.complete(REQ)).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
-    const noOutput = new GatewayProvider({ url: 'https://ai.example' }, async () =>
-      json(200, { usage: {} }),
-    );
+    const noOutput = gp({ url: 'https://ai.example' }, async () => json(200, { usage: {} }));
     await expect(noOutput.complete(REQ)).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
   });
 
@@ -116,11 +120,11 @@ describe('GatewayProvider', () => {
       vi.spyOn(console, m).mockImplementation(() => {}),
     );
     const secret = { ...REQ, input: { items: [{ id: 'a', text: 'TOP SECRET plan' }] } };
-    const ok = new GatewayProvider({ url: 'https://ai.example' }, async () =>
+    const ok = gp({ url: 'https://ai.example' }, async () =>
       json(200, { output: {}, usage: {}, model: 'm' }),
     );
     await ok.complete(secret);
-    const bad = new GatewayProvider({ url: 'https://ai.example' }, async () =>
+    const bad = gp({ url: 'https://ai.example' }, async () =>
       json(503, { error: 'AI_UNAVAILABLE' }),
     );
     const err = (await bad.complete(secret).catch((e: unknown) => e)) as Error;
@@ -129,6 +133,94 @@ describe('GatewayProvider', () => {
       expect(s).not.toHaveBeenCalled();
       s.mockRestore();
     }
+  });
+});
+
+describe('gateway readiness (GET /v1/health)', () => {
+  const health = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+    vi.fn(async (url: string) => {
+      if (!url.endsWith('/v1/health')) throw new Error(`unexpected call to ${url}`);
+      return json(status, body, headers);
+    });
+
+  it('asks health first (with the dev token), once per provider, then posts', async () => {
+    const calls: [string, RequestInit][] = [];
+    const fetch = vi.fn(async (url: string, init: RequestInit) => {
+      calls.push([url, init]);
+      return url.endsWith('/v1/health')
+        ? json(200, { ok: true, mode: 'dev', ready: true })
+        : json(200, { output: {}, usage: {}, model: 'm' });
+    });
+    const p = new GatewayProvider({ url: 'https://ai.example', devToken: 't0k' }, fetch);
+    await p.complete(REQ);
+    await p.complete(REQ);
+    expect(calls.map(([u, i]) => [u, i.method])).toEqual([
+      ['https://ai.example/v1/health', 'GET'],
+      ['https://ai.example/v1/complete', 'POST'],
+      ['https://ai.example/v1/complete', 'POST'],
+    ]);
+    expect(calls[0]![1]).toMatchObject({
+      headers: { 'x-dev-token': 't0k' },
+      credentials: 'omit',
+      cache: 'no-store',
+    });
+    expect(calls[0]![1].body).toBeUndefined();
+  });
+
+  it.each<[string, ReturnType<typeof health> | (() => Promise<Response>), string]>([
+    ['closed', health(200, { ok: true, mode: 'closed', ready: false }), 'AI_NOT_SWITCHED_ON'],
+    [
+      'dev without the token',
+      health(200, { ok: true, mode: 'dev', ready: false }),
+      'AI_NOT_SWITCHED_ON',
+    ],
+    [
+      'an old gateway (no ready field)',
+      health(200, { ok: true, mode: 'dev' }),
+      'AI_NOT_SWITCHED_ON',
+    ],
+    ['404', health(404, { error: 'NOT_FOUND' }), 'AI_NOT_SWITCHED_ON'],
+    ['busy', health(429, { error: 'RATE_LIMITED' }, { 'retry-after': '3' }), 'AI_BUSY'],
+    ['failing', health(503, { error: 'X' }), 'AI_UNAVAILABLE'],
+    [
+      'offline',
+      async () => {
+        throw new TypeError('Failed to fetch');
+      },
+      'AI_NETWORK',
+    ],
+  ])('%s: no deck text is sent', async (_name, fetch, code) => {
+    const p = new GatewayProvider({ url: 'https://ai.example' }, fetch);
+    await expect(p.complete(REQ)).rejects.toMatchObject({ code });
+    expect(p.lastError?.code).toBe(code);
+    const ready = await gatewayReady({ url: 'https://ai.example' }, fetch);
+    expect(ready?.code).toBe(code);
+  });
+
+  it('a busy health answer keeps its wait and is asked again next time', async () => {
+    let n = 0;
+    const fetch = vi.fn(async (url: string) => {
+      if (url.endsWith('/v1/health'))
+        return ++n === 1
+          ? json(429, { error: 'RATE_LIMITED' }, { 'retry-after': '3' })
+          : json(200, { ready: true });
+      return json(200, { output: {}, usage: {}, model: 'm' });
+    });
+    const p = new GatewayProvider({ url: 'https://ai.example' }, fetch);
+    await expect(p.complete(REQ)).rejects.toMatchObject({ code: 'AI_BUSY', retryAfterMs: 3000 });
+    await expect(p.complete(REQ)).resolves.toMatchObject({ model: 'm' });
+  });
+
+  it('reads Retry-After in seconds or as a date; keeps it on a 429 answer', async () => {
+    expect(retryAfterMs(null)).toBeUndefined();
+    expect(retryAfterMs('2')).toBe(2000);
+    expect(retryAfterMs('soon')).toBeUndefined();
+    expect(retryAfterMs(new Date(10_000).toUTCString(), 4000)).toBe(6000);
+    expect(retryAfterMs(new Date(0).toUTCString(), 4000)).toBe(0);
+    const p = gp({ url: 'https://ai.example' }, async () =>
+      json(429, { error: 'RATE_LIMITED' }, { 'retry-after': '7' }),
+    );
+    await expect(p.complete(REQ)).rejects.toMatchObject({ code: 'AI_BUSY', retryAfterMs: 7000 });
   });
 });
 
@@ -233,13 +325,17 @@ const mockFetch = (status = 200) =>
   vi.fn(async (_url: string, init: RequestInit) =>
     status === 200
       ? json(200, mockAnswer(JSON.parse(init.body as string) as AiRequest))
-      : json(status, { error: status === 402 ? 'AI_NOT_SWITCHED_ON' : 'X' }),
+      : json(
+          status,
+          { error: status === 402 ? 'AI_NOT_SWITCHED_ON' : 'X' },
+          status === 429 ? { 'retry-after': '0' } : {},
+        ),
   );
 
 const deps = (fetch: NonNullable<EngineDeps['fetch']>): EngineDeps => ({
   codec: () => nodeCodec,
   renderPdf: async () => [],
-  fetch,
+  fetch: healthy(fetch),
 });
 
 const gateway = { url: 'https://ai.example' };
@@ -423,7 +519,10 @@ describe('AI jobs in the worker engine', () => {
         () => {},
       );
     await expect(run(mockFetch(402))).rejects.toMatchObject({ code: 'AI_NOT_SWITCHED_ON' });
-    await expect(run(mockFetch(429))).rejects.toMatchObject({ code: 'AI_BUSY' });
+    // busy: asked again once after its retry-after, then given up
+    const busy = mockFetch(429);
+    await expect(run(busy)).rejects.toMatchObject({ code: 'AI_BUSY' });
+    expect(busy).toHaveBeenCalledTimes(2);
     await expect(
       run(async () => {
         throw new TypeError('offline');

@@ -12,7 +12,7 @@ import {
   madeDecisions,
   revertedLine,
 } from './messages';
-import { AI_CHECK_CONSENT } from './state';
+import { AI_CHECK_CONSENT, aiCheckOffLine } from './state';
 import type { AiCheckState } from './state';
 
 /** Decisions listed in the card; the rest are counted. */
@@ -20,11 +20,20 @@ const MAX_DECISIONS = 100;
 
 /**
  * The "AI check" switch of a fix or check page, with the consent line while it is on. Renders
- * nothing when no gateway is configured (the page is rules-only and calls nothing).
+ * nothing when no gateway is configured (the page is rules-only and calls nothing), and a calm
+ * line instead of the switch when the gateway is not open for this browser.
  */
 export function AiCheckSwitch({ ai }: { ai: AiCheckState | null | undefined }) {
   const id = useId();
   if (!ai?.available) return null;
+  if (ai.status === 'off')
+    return (
+      <div className="border-t border-line pt-4" data-testid="ai-check">
+        <p className="text-sm text-muted" data-testid="ai-check-off">
+          {aiCheckOffLine(ai.offCode)}
+        </p>
+      </div>
+    );
   return (
     <div className="flex flex-col gap-2 border-t border-line pt-4" data-testid="ai-check">
       <div className="flex items-start gap-3">

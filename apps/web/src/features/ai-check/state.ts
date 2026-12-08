@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { gatewayConfig } from '../ai-tools/config';
-import type { GatewayConfig } from '../ai-tools/gateway';
+import { gatewayReady } from '../ai-tools/gateway';
+import type { GatewayConfig, GatewayErrorCode } from '../ai-tools/gateway';
 
 /** The visitor's choice for the AI check on the fix and check pages (absent: on). */
 export const AI_CHECK_KEY = 'slidedeck.aiCheck';
@@ -39,30 +40,69 @@ export function writeAiCheck(on: boolean, storage: Store = store()): void {
   }
 }
 
+/** `checking`: asking the gateway; `ready`: it is open for this browser; `off`: it is not. */
+export type AiCheckStatus = 'checking' | 'ready' | 'off';
+
 export interface AiCheckState {
-  /** A gateway is configured: the switch is shown. */
+  /** A gateway is configured: the AI check section is shown (a switch, or the calm off line). */
   available: boolean;
+  /** What `GET /v1/health` said (`off`: closed, no or a wrong dev token, or unreachable). */
+  status: AiCheckStatus;
+  /** Why it is `off` (null otherwise). */
+  offCode: GatewayErrorCode | null;
   on: boolean;
   setOn: (on: boolean) => void;
-  /** Where the AI calls go for this run, or null (switched off or not available). */
+  /** Where the AI calls go for this run, or null (switched off, not available or not open). */
   gateway: GatewayConfig | null;
 }
 
 /**
  * The AI check switch of one page. Without a configured gateway it is unavailable: no switch,
- * no network, the page runs rules-only exactly as before. Read after mount (the static pages
- * are rendered without storage).
+ * no network, the page runs rules-only exactly as before. With one, the page asks
+ * `GET /v1/health` once (no deck content) and offers the switch only when the gateway is open
+ * for this browser; otherwise it shows a calm line and runs rules-only. (The worker asks health
+ * again before its first request, so no deck text is ever sent to a gateway that would refuse
+ * it.) Read after mount (the static pages are rendered without storage).
  */
 export function useAiCheck(): AiCheckState {
   const [config, setConfig] = useState<GatewayConfig | null>(null);
+  const [status, setStatus] = useState<AiCheckStatus>('checking');
+  const [offCode, setOffCode] = useState<GatewayErrorCode | null>(null);
   const [on, setOnState] = useState(true);
   useEffect(() => {
-    setConfig(gatewayConfig());
+    const c = gatewayConfig();
+    setConfig(c);
     setOnState(readAiCheck());
+    if (!c) return;
+    let live = true;
+    void gatewayReady(c).then(
+      (err) => {
+        if (!live) return;
+        setStatus(err ? 'off' : 'ready');
+        setOffCode(err?.code ?? null);
+      },
+      () => live && setStatus('off'),
+    );
+    return () => {
+      live = false;
+    };
   }, []);
   const setOn = useCallback((v: boolean) => {
     setOnState(v);
     writeAiCheck(v);
   }, []);
-  return { available: config !== null, on, setOn, gateway: config && on ? config : null };
+  return {
+    available: config !== null,
+    status,
+    offCode,
+    on,
+    setOn,
+    gateway: config && on && status !== 'off' ? config : null,
+  };
 }
+
+/** The calm line shown instead of the switch when the gateway is not open for this browser. */
+export const aiCheckOffLine = (code: GatewayErrorCode | null): string =>
+  code === 'AI_NOT_SWITCHED_ON'
+    ? 'AI check: our AI is not switched on yet, so this page uses our rules only.'
+    : 'AI check is not available right now, so this page uses our rules only.';

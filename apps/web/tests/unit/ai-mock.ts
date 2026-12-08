@@ -214,3 +214,19 @@ export function buildChartDeck(): Uint8Array {
     ],
   });
 }
+
+/** What a gateway open to this browser answers on `GET /v1/health`. */
+export const READY = { ok: true, mode: 'dev', ready: true };
+
+type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/** A fetch that answers `GET /v1/health` with `health` and passes every other call to `inner`. */
+export function healthy(inner: Fetch, health: unknown = READY): Fetch {
+  return async (url, init) =>
+    url.endsWith('/v1/health')
+      ? new Response(JSON.stringify(health), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      : inner(url, init);
+}

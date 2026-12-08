@@ -12,8 +12,8 @@ export interface AiCheckOutcome {
 
 /**
  * Gateway answers that will not change within one run: later calls fail at once. A busy answer
- * (429) is not sticky: the tools wait for its retry-after once per batch (at most 10 s for the
- * AI check) and ask again.
+ * (429) is asked again once (the tools wait for its retry-after, at most 10 s for the AI check);
+ * a second busy answer in a row ends the asking too.
  */
 const STICKY: ReadonlySet<GatewayErrorCode> = new Set(['AI_NOT_SWITCHED_ON', 'AI_NETWORK']);
 
@@ -25,6 +25,8 @@ const STICKY: ReadonlySet<GatewayErrorCode> = new Set(['AI_NOT_SWITCHED_ON', 'AI
  */
 export class AiCheckProvider implements AiProvider {
   private readonly inner: GatewayProvider;
+  /** Busy answers in a row: the second one ends the asking for this run. */
+  private busy = 0;
 
   constructor(
     config: GatewayConfig,
@@ -37,10 +39,17 @@ export class AiCheckProvider implements AiProvider {
     return this.inner.lastError;
   }
 
-  complete(req: AiRequest): Promise<AiResponse> {
+  async complete(req: AiRequest): Promise<AiResponse> {
     const last = this.inner.lastError;
-    if (last && STICKY.has(last.code)) return Promise.reject(last);
-    return this.inner.complete({ ...req, sensitive: true });
+    if (last && (STICKY.has(last.code) || (last.code === 'AI_BUSY' && this.busy >= 2))) throw last;
+    try {
+      const res = await this.inner.complete({ ...req, sensitive: true });
+      this.busy = 0;
+      return res;
+    } catch (e) {
+      if (e instanceof GatewayError && e.code === 'AI_BUSY') this.busy++;
+      throw e;
+    }
   }
 }
 

@@ -190,7 +190,7 @@ test.describe('AI tools', () => {
   for (const [slug, run, deck] of TOOLS)
     for (const [mode, heading] of STATES)
       test(`${slug}: a ${mode} gateway shows "${heading}"`, async ({ page }) => {
-        await mockGateway(page, mode);
+        const seen = await mockGateway(page, mode);
         await page.goto(`/tools/${slug}`);
         await upload(page, deck());
         await page.getByRole('button', { name: run }).click();
@@ -198,5 +198,7 @@ test.describe('AI tools', () => {
         if (mode === 'closed') await expect(page.getByTestId('ai-coming-soon')).toBeVisible();
         else await expect(page.getByTestId('error')).toContainText(/(not|Nothing was) changed/);
         await expect(page.getByTestId('download')).toHaveCount(0);
+        // a closed gateway gets no deck text at all (the page asked /v1/health first)
+        if (mode === 'closed') expect(seen).toEqual([]);
       });
 });

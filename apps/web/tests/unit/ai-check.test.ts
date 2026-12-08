@@ -39,19 +39,27 @@ const file = (bytes: Uint8Array, name = 'Deck.pptx') => ({ name, bytes });
 
 type Mode = 'ok' | 'closed' | 'busy' | 'offline';
 
-/** A scripted gateway as a `fetch` (the e2e mock's answers), recording the requests. */
+/**
+ * A scripted gateway as a `fetch` (the e2e mock's answers): `GET /v1/health` says ready unless
+ * closed (an unreachable one answers nothing); `seen` records the completions it received.
+ */
 function gateway(mode: Mode = 'ok') {
   const seen: AiRequest[] = [];
-  const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    if (mode === 'offline') throw new TypeError('Failed to fetch');
+    if (url.endsWith('/v1/health'))
+      return new Response(JSON.stringify({ ok: true, mode: 'dev', ready: mode !== 'closed' }));
     const req = JSON.parse(init.body as string) as AiRequest;
     seen.push(req);
-    if (mode === 'offline') throw new TypeError('Failed to fetch');
     const status = mode === 'closed' ? 402 : mode === 'busy' ? 429 : 200;
     const body =
       mode === 'ok'
         ? mockAnswer(req)
         : { error: mode === 'closed' ? 'AI_NOT_SWITCHED_ON' : 'RATE_LIMITED' };
-    return new Response(JSON.stringify(body), { status });
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: mode === 'busy' ? { 'retry-after': '0' } : {},
+    });
   });
   return { fetch, seen };
 }
@@ -165,15 +173,24 @@ describe('AiCheckProvider', () => {
 
   it.each<[Mode, string]>([
     ['closed', 'AI_NOT_SWITCHED_ON'],
-    ['busy', 'AI_BUSY'],
     ['offline', 'AI_NETWORK'],
-  ])('stops asking once the gateway is %s', async (mode, code) => {
+  ])('sends nothing and stops asking once the gateway is %s', async (mode, code) => {
     const g = gateway(mode);
     const p = new AiCheckProvider(GATEWAY, g.fetch);
     await expect(p.complete(REQ)).rejects.toMatchObject({ code });
     await expect(p.complete(REQ)).rejects.toMatchObject({ code });
+    // one health question, no completion
     expect(g.fetch).toHaveBeenCalledTimes(1);
+    expect(g.seen).toEqual([]);
     expect(p.lastError?.code).toBe(code);
+  });
+
+  it('a busy gateway is asked once more, then no more in this run', async () => {
+    const g = gateway('busy');
+    const p = new AiCheckProvider(GATEWAY, g.fetch);
+    for (let i = 0; i < 3; i++)
+      await expect(p.complete(REQ)).rejects.toMatchObject({ code: 'AI_BUSY' });
+    expect(g.seen).toHaveLength(2);
   });
 
   it('asks again after an answer that may change (502, unreadable)', async () => {
@@ -248,8 +265,9 @@ describe('fix and check jobs with the AI check', () => {
       expect(r.aiCheck, tool).toEqual({ status: 'fallback', code });
       expect(shape(r), tool).toEqual(shape(rules));
       expect(aiReportOf(r.summary), tool).toBeUndefined();
-      // the first refusal ends the asking
-      expect(g.fetch, tool).toHaveBeenCalledTimes(1);
+      // closed or offline: one health question and nothing sent; busy: asked twice, then no more
+      expect(g.fetch, tool).toHaveBeenCalledTimes(mode === 'busy' ? 3 : 1);
+      expect(g.seen.length, tool).toBe(mode === 'busy' ? 2 : 0);
     }
   });
 

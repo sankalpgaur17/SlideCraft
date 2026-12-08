@@ -60,10 +60,10 @@ export function watchRequests(page: Page, o: { ai?: boolean } = {}) {
       if (u.protocol === 'blob:' || u.protocol === 'data:') return false;
       const gateway =
         (AI_GATEWAY_ORIGIN && u.origin === AI_GATEWAY_ORIGIN) ||
-        (o.ai &&
-          u.origin === 'http://localhost:3100' &&
-          u.pathname === `${MOCK_GATEWAY_PATH}/v1/complete`);
-      if (gateway && method === 'POST') return false;
+        (o.ai && u.origin === 'http://localhost:3100' && u.pathname.startsWith(MOCK_GATEWAY_PATH));
+      // completions (POST) and the readiness question (GET /v1/health, no content)
+      if (gateway && method === 'POST' && u.pathname.endsWith('/v1/complete')) return false;
+      if (gateway && method === 'GET' && u.pathname.endsWith('/v1/health')) return false;
       const sameOrigin = u.origin === 'http://localhost:3100';
       // the static export prefetches pages as `<page>/__next.*.txt` (GET) and probes them (HEAD)
       const asset =

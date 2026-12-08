@@ -8,14 +8,22 @@ export type GatewayMode = 'ok' | 'closed' | 'busy' | 'offline';
 /**
  * Points the AI pages at a mock gateway on the site's own origin (the same-origin test hook in
  * `features/ai-tools/config.ts`) and answers `POST /v1/complete` with the scripted answers of
- * `tests/unit/ai-mock.ts`, or with a closed (402), busy (429) or unreachable gateway. Returns the
- * requests the gateway received.
+ * `tests/unit/ai-mock.ts`, or with a closed (402), busy (429, retry after 1 s) or unreachable
+ * gateway. `GET /v1/health` says ready, except for a closed gateway (not ready: the pages send
+ * nothing) and an unreachable one. Returns the completions the gateway received.
  */
 export async function mockGateway(page: Page, mode: GatewayMode = 'ok') {
   const seen: AiRequest[] = [];
   await page.addInitScript((path) => {
     localStorage.setItem('slidedeck.aiGatewayTest', path);
   }, MOCK_GATEWAY_PATH);
+  await page.context().route(`**${MOCK_GATEWAY_PATH}/v1/health`, async (route: Route) => {
+    if (mode === 'offline') return route.abort('internetdisconnected');
+    return route.fulfill({
+      status: 200,
+      json: { ok: true, mode: mode === 'closed' ? 'closed' : 'dev', ready: mode !== 'closed' },
+    });
+  });
   await page.context().route(`**${MOCK_GATEWAY_PATH}/v1/complete`, async (route: Route) => {
     const req = JSON.parse(route.request().postData() ?? '{}') as AiRequest;
     seen.push(req);
@@ -25,7 +33,7 @@ export async function mockGateway(page: Page, mode: GatewayMode = 'ok') {
     if (mode === 'busy')
       return route.fulfill({
         status: 429,
-        headers: { 'retry-after': '60' },
+        headers: { 'retry-after': '1' },
         json: { error: 'RATE_LIMITED' },
       });
     return route.fulfill({ status: 200, json: mockAnswer(req) });

@@ -70,7 +70,7 @@ const devHeaders = (config: GatewayConfig): Record<string, string> =>
  * Asks `GET <url>/v1/health` whether this browser may use AI right now (`ready`: the gateway is
  * open for it, with the dev token in `dev` mode). Returns null when ready, else why not
  * (`AI_NOT_SWITCHED_ON` for a closed gateway or a missing or wrong dev token, `AI_NETWORK`,
- * `AI_BUSY`). Sends no deck content.
+ * `AI_BUSY`, `AI_UNAVAILABLE` for a 5xx). Sends no deck content.
  */
 export async function gatewayReady(
   config: GatewayConfig,
@@ -93,6 +93,13 @@ export async function gatewayReady(
       'AI_BUSY',
       429,
       'The AI service is busy',
+      retryAfterMs(res.headers.get('retry-after')),
+    );
+  if (res.status >= 500)
+    return new GatewayError(
+      'AI_UNAVAILABLE',
+      res.status,
+      `The AI service answered ${res.status}`,
       retryAfterMs(res.headers.get('retry-after')),
     );
   let body: unknown = null;
@@ -138,8 +145,8 @@ export class GatewayProvider implements AiProvider {
     this.ready ??= gatewayReady(this.config, this.fetchFn);
     const notReady = await this.ready;
     if (notReady) {
-      // a busy health answer may clear: ask again next time
-      if (notReady.code === 'AI_BUSY') this.ready = null;
+      // a busy or failing health answer may clear: ask again next time
+      if (notReady.code === 'AI_BUSY' || notReady.code === 'AI_UNAVAILABLE') this.ready = null;
       return this.fail(notReady);
     }
     const headers: Record<string, string> = {

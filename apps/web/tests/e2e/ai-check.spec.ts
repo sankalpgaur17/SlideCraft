@@ -117,22 +117,26 @@ test.describe('AI check on the fix and check pages', () => {
     expect(offending()).toEqual([]);
   });
 
-  test('402: falls back to the rules-only result with a calm note', async ({ page }) => {
+  test('closed gateway: a calm line instead of the switch, nothing sent, rules only', async ({
+    page,
+  }) => {
     const c = bySlug('font-sizes');
     await toOptions(page, c);
     await runPage(page, c);
     const rules = await page.getByTestId('result-title').textContent();
 
     const seen = await mockGateway(page, 'closed');
+    const offending = watchRequests(page, { ai: true });
     await toOptions(page, c);
+    await expect(page.getByTestId('ai-check-off')).toContainText('not switched on yet');
+    await expect(aiSwitch(page)).toHaveCount(0);
+    await expect(page.getByTestId('ai-consent')).toHaveCount(0);
     await runPage(page, c);
     await expect(page.getByTestId('result-title')).toHaveText(rules!);
-    const note = page.getByTestId('ai-check-result');
-    await expect(note).toHaveAttribute('data-status', 'fallback');
-    await expect(note).toContainText(FALLBACK);
-    await expect(note).toContainText('not switched on yet');
+    await expect(page.getByTestId('ai-check-result')).toHaveCount(0);
     await expect(page.getByTestId('error')).toHaveCount(0);
-    expect(seen.length).toBe(1);
+    expect(seen).toEqual([]);
+    expect(offending()).toEqual([]);
     checkDeck((await download(page)).bytes);
   });
 
@@ -147,17 +151,21 @@ test.describe('AI check on the fix and check pages', () => {
     await expect(note).toContainText(FALLBACK);
     await expect(note).toContainText('busy');
     await expect(page.getByTestId('ai-summary')).toHaveCount(0);
-    expect(seen.length).toBe(1);
+    // asked once more after the retry-after, then no more for this run
+    expect(seen.length).toBe(2);
     checkDeck((await download(page)).bytes);
   });
 
-  test('network error: Fix fonts falls back to rules only', async ({ page }) => {
-    await mockGateway(page, 'offline');
+  test('unreachable gateway: Fix fonts shows the calm line and runs rules only', async ({
+    page,
+  }) => {
+    const seen = await mockGateway(page, 'offline');
     const c = bySlug('fix-fonts');
     await toOptions(page, c);
+    await expect(page.getByTestId('ai-check-off')).toContainText('not available right now');
     await runPage(page, c);
-    await expect(page.getByTestId('ai-check-result')).toContainText(FALLBACK);
-    await expect(page.getByTestId('ai-check-result')).toContainText('could not reach');
+    await expect(page.getByTestId('ai-check-result')).toHaveCount(0);
+    expect(seen).toEqual([]);
   });
 
   test('reasons shown in the groups (Font sizes)', async ({ page }) => {
