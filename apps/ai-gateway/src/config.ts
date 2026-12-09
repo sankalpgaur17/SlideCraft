@@ -16,7 +16,7 @@ export const OPENROUTER_FREE_MODELS = {
   // text, pictures and translation
   general: 'google/gemma-4-31b-it:free',
   // hard text cases
-  strong: 'nvidia/nemotron-3-ultra:free',
+  strong: 'nvidia/nemotron-3-ultra-550b-a55b:free',
   // slide screenshots and pictures
   vision: 'nvidia/nemotron-3.5-super-vl:free',
 } as const;
