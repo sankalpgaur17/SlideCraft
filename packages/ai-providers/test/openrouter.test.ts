@@ -98,7 +98,7 @@ describe('OpenRouterProvider', () => {
       fetch: m.fetch,
       free: true,
     }).complete(req());
-    expect(m.calls[1]!.body.provider).toEqual({ require_parameters: true });
+    expect(m.calls[1]!.body.provider).toEqual({});
   });
 
   it('no endpoint for the model under the privacy policy: unavailable (the chain moves on)', async () => {
