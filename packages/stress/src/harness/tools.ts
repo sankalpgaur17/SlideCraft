@@ -335,23 +335,28 @@ function fixerSpecs(): ToolSpec[] {
         };
       },
     );
-  add('spellFix', 'first', { textChange: true, idempotent: false }, async (b) => {
-    const check = checkSpelling(b, { speller: enGB, variant: 'en-GB' });
-    const item = check.items.find((i) => i.fix && i.suggestions.length);
-    if (!item)
+  add(
+    'spellFix',
+    'first',
+    { textChange: true, notesChange: true, idempotent: false },
+    async (b) => {
+      const check = checkSpelling(b, { speller: enGB, variant: 'en-GB' });
+      const item = check.items.find((i) => i.fix && i.suggestions.length);
+      if (!item)
+        return {
+          outputs: [{ name: 'out.pptx', bytes: b.slice() }],
+          summary: { items: check.items.length, applied: false },
+          fixed: 0,
+        };
+      const r = applySpellingFix(b, item.fix!, item.suggestions[0]!.replacement);
       return {
-        outputs: [{ name: 'out.pptx', bytes: b.slice() }],
-        summary: { items: check.items.length, applied: false },
-        fixed: 0,
+        outputs: [{ name: 'out.pptx', bytes: r.bytes }],
+        summary: { items: check.items.length, applied: item.id, replaced: r.replaced },
+        fixed: r.replaced,
+        items: items(r.report),
       };
-    const r = applySpellingFix(b, item.fix!, item.suggestions[0]!.replacement);
-    return {
-      outputs: [{ name: 'out.pptx', bytes: r.bytes }],
-      summary: { items: check.items.length, applied: item.id, replaced: r.replaced },
-      fixed: r.replaced,
-      items: items(r.report),
-    };
-  });
+    },
+  );
   return out;
 }
 
@@ -376,7 +381,8 @@ function aiSpecs(): ToolSpec[] {
     add('generateSpeakerNotes', v, { textChange: false, notesChange: true }, (b) =>
       fixRun(generateSpeakerNotes({ deck: b, provider: mk() })),
     );
-    add('dataToChart', v, { textChange: false, shapesChange: true }, (b) =>
+    // the fixed item is the source table, which stays as it is (the chart is new)
+    add('dataToChart', v, { textChange: false, shapesChange: true, honest: false }, (b) =>
       fixRun(dataToChart({ deck: b, provider: mk() })),
     );
   }

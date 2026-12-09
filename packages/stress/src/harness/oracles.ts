@@ -42,6 +42,7 @@ export function integrity(
   input: DeckFacts,
   outBytes: Uint8Array,
   label: string,
+  map?: (outSlide: number) => number | undefined,
 ): { facts: DeckFacts | null; findings: Finding[] } {
   let facts: DeckFacts;
   try {
@@ -60,12 +61,14 @@ export function integrity(
     out.push(f('O2', 'P0', 'integrity', `${label}: ${short(newProblems, 3)}`));
   const newXml = missing(facts.malformedXml, input.malformedXml);
   if (newXml.length) out.push(f('O2', 'P0', 'xml', `${label}: malformed XML: ${short(newXml, 2)}`));
-  const dupIn = new Set(
-    input.slides.flatMap((s) => s.duplicateIds.map((id) => `${s.index}:${id}`)),
-  );
-  const dupOut = facts.slides
-    .flatMap((s) => s.duplicateIds.map((id) => `${s.index}:${id}`))
-    .filter((k) => !dupIn.has(k));
+  // which input slide each output slide came from (0: none, so no baseline; undefined: skip)
+  const from = map ?? ((i: number) => i);
+  const dupOut = facts.slides.flatMap((s) => {
+    const src = from(s.index);
+    if (src === undefined) return [];
+    const base = new Set(src ? (input.slides[src - 1]?.duplicateIds ?? []) : []);
+    return s.duplicateIds.filter((id) => !base.has(id)).map((id) => `${s.index}:${id}`);
+  });
   if (dupOut.length)
     out.push(f('O2', 'P0', 'dupIds', `${label}: duplicate shape ids (slide:id) ${short(dupOut)}`));
   return { facts, findings: out };
@@ -288,10 +291,8 @@ export function determinism(a: Uint8Array, b: Uint8Array): Finding[] {
 
 function fingerprint(deck: Deck, id: string): string | null {
   try {
-    if (/^slide:\d+$/.test(id)) {
-      const s = deck.slides[Number(id.slice(6)) - 1];
-      return s ? sha1(deck.partBytes(s.partName)) : 'gone';
-    }
+    // slide-level items (missing title, slide fitted) cannot be told apart from other edits
+    if (/^slide:\d+$/.test(id)) return null;
     if (id.includes('#') || id.startsWith('/') || id.startsWith('ppt/')) return null;
     try {
       const r = deck.getRun(id);
@@ -322,6 +323,7 @@ function fingerprint(deck: Deck, id: string): string | null {
         r.rotation,
         s.paragraphs.map((p) => p.runs.map((x) => x.text).join('')),
         s.kind === 'picture' ? deck.pictureInfo(id) : null,
+        s.kind === 'table' ? deck.tableHeaderRow(id) : null,
       ]);
     } catch {
       return 'gone';

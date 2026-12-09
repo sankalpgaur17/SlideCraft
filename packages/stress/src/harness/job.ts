@@ -156,12 +156,24 @@ export async function runJob(job: JobSpec): Promise<JobResult> {
 
   // O2 / O4 / O5 / O10
   const outFacts: DeckFacts[] = [];
+  const inCount = inFacts?.slideCount ?? 0;
+  const visible = inFacts?.slides.filter((s) => !s.hidden).map((s) => s.index) ?? [];
+  const slideMap =
+    (k: number) =>
+    (i: number): number | undefined => {
+      if (spec.slides === 'split') return first.r.parts?.[k]?.[i - 1];
+      if (spec.slides === 'merge') return i <= inCount ? i : undefined;
+      if (spec.slides === 'fewer') return visible[i - 1];
+      if (spec.slides === 'picture') return 0;
+      return i;
+    };
   if (inFacts) {
     for (const [k, o] of first.r.outputs.entries()) {
       const { facts, findings } = integrity(
         inFacts,
         o.bytes,
         first.r.outputs.length > 1 ? `output ${k + 1}` : 'output',
+        slideMap(k),
       );
       fail(findings);
       if (facts) outFacts.push(facts);
