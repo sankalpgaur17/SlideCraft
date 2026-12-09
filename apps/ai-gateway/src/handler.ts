@@ -9,7 +9,7 @@ import {
 } from './config.js';
 import { denyAll, type Entitlements } from './entitlements.js';
 import { allowedOrigins, originMatcher } from './origins.js';
-import { allowMayLog, buildChain, chainSignature, configured } from './providers.js';
+import { allowMayLog, betaFreeOnly, buildChain, chainSignature, configured } from './providers.js';
 import { TokenBucketLimiter } from './rate-limit.js';
 import { parseAiRequest } from './validate-request.js';
 
@@ -218,7 +218,11 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     }
 
     try {
-      const res = await chainFor(env).complete(parsed.request);
+      // beta: free models answer everything (they may log prompts), so nothing is "sensitive"
+      const aiRequest = betaFreeOnly(env)
+        ? { ...parsed.request, sensitive: false }
+        : parsed.request;
+      const res = await chainFor(env).complete(aiRequest);
       return json(200, {
         output: res.output,
         usage: res.usage,

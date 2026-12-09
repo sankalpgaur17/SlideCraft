@@ -94,6 +94,11 @@ export interface Env {
    * `sensitive: false`. Default false: they are never used.
    */
   ALLOW_MAY_LOG?: string;
+  /**
+   * `true` (beta): only the free OpenRouter models answer, for every request (they may log prompts),
+   * and paid models are never called. Overrides `AI_CHAIN` and `ALLOW_MAY_LOG`.
+   */
+  BETA_FREE_ONLY?: string;
   /** `true`: the Gemini key is on a paid (billed) account that does not use prompts; else `may_log`. */
   GEMINI_NO_RETENTION?: string;
   /** `true`: the Groq account has zero data retention; else `may_log`. */
