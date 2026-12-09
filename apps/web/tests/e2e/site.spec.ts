@@ -1,3 +1,4 @@
+import { AI_GATEWAY_ORIGIN } from '../../scripts/ai-gateway-config.mjs';
 import { expect, test } from './fixtures';
 
 test.describe('site', () => {
@@ -120,7 +121,9 @@ test.describe('site', () => {
       await page.goto(`/tools/${slug}`);
       await page.waitForLoadState('networkidle');
     }
-    expect([...hosts]).toEqual(['localhost:3100']);
+    // the only other host allowed is the configured AI gateway (asked if AI is ready, no content)
+    const gatewayHost = AI_GATEWAY_ORIGIN ? new URL(AI_GATEWAY_ORIGIN).host : '';
+    expect([...hosts].filter((h) => h !== gatewayHost)).toEqual(['localhost:3100']);
   });
 
   for (const path of [
