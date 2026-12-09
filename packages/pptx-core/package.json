@@ -29,7 +29,7 @@
     "saxes": "^6.0.0"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
+    "@types/node": "^26.6.11",
     "@types/pngjs": "^6.0.5",
     "@vitest/coverage-v8": "^5.0.0",
     "jpeg-js": "^0.4.4",
