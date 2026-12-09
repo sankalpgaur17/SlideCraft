@@ -112,12 +112,38 @@ describe('fit guard: Font sizes', () => {
     expect(regressed(input, r.bytes)).toEqual([]);
   });
 
-  it('leaves out shapes it is asked to, silently', () => {
+  it('leaves out shapes it is asked to, and keeps boxes drawn like them alike', () => {
     const input = buildRoomyDeck();
     const r = fixFontSizes(input, { exclude: new Set(['s1-2']) });
-    expect(runOf(reopen(r.bytes), 'Quarterly review').size.value).toBe(20);
-    expect(runOf(reopen(r.bytes), 'Next steps').size.value).toBe(32);
+    const after = reopen(r.bytes);
+    // the excluded title stays, and so does the other slide's title in the same kind of box
+    expect(runOf(after, 'Quarterly review').size.value).toBe(20);
+    expect(runOf(after, 'Next steps').size.value).toBe(20);
     expect(r.report.fixed.some((f) => f.text === 'Quarterly review')).toBe(false);
+    expect(r.report.kept.find((k) => k.text === 'Next steps')).toMatchObject({ reason: 'alike' });
+    // body text is still sized
+    expect(
+      runOf(
+        after,
+        'Margins held steady while we kept investing in the products our customers ask for',
+      ).size.value,
+    ).toBe(20);
+  });
+
+  it('gives alike boxes one size even when their roles differ', () => {
+    const tight = 'wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"';
+    const card = (id: number, x: number, t: string) =>
+      tbox(id, { x, y: 200, w: 122, h: 115 }, para(run(t, ' sz="1300"')), tight);
+    const input = bytesOf([
+      card(
+        5,
+        40,
+        'Excel to notebook to SOP Phases A to D. Month-end freeze dates typed into code.',
+      ) + card(6, 200, 'Requests come to the team. Excel breaks above ten lakh rows.'),
+    ]);
+    const after = reopen(fixFontSizes(input).bytes);
+    const a = after.resolveRun('s1-5/p0/r0').size.value;
+    expect(after.resolveRun('s1-6/p0/r0').size.value).toBe(a);
   });
 });
 

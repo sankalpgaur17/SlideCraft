@@ -22,9 +22,10 @@ Known gaps after the fit guard (`packages/tools/src/fit/`, branch `claude/fit-gu
    renders the generated fixture decks and compares text boxes would catch layout regressions
    the estimator misses.
 6. **Font sizes roles.** Short body text in cards can be classed as a caption (12 pt) while a
-   longer one next to it is body text, so card texts in one row can end up at different sizes
-   (pre-existing; the guard only limits growth). Grouping alike boxes before assigning roles
-   would keep a row consistent.
+   longer one next to it is body text. Boxes drawn alike (same box size, starting size, font,
+   weight and paragraph position) now end at one size, the smallest any of them takes, which
+   can shrink a row slightly (13 to 12 pt on the real deck). Classing roles per group of alike
+   boxes, before targets are set, would be cleaner.
 7. **Pipeline re-run path.** The per-step re-run with `exclude` and the final fallback to an
    earlier state rarely trigger, because each tool's own guard already keeps its output clean;
    they are covered by the generated-deck property tests only indirectly.

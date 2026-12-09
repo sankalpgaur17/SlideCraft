@@ -348,7 +348,9 @@ function sameSizeForAlikeBoxes(deck: Deck, analysis: FontSizeAnalysis): void {
     if (!b || (p.status === 'skip' && p.reason !== 'excluded')) return null;
     const run = deck.resolveRun(p.runIds[0]!);
     const box = `${Math.round(b.cx / 12700)}x${Math.round(b.cy / 12700)}`;
-    return `${box}|${p.sizes.join(',')}|${run.effectiveFont.value}|${run.bold.value}`;
+    // the same paragraph of boxes with as many paragraphs (never two paragraphs of one box)
+    const at = `${shape.paragraphs.length}/${p.paragraphId.slice(p.paragraphId.lastIndexOf('/'))}`;
+    return `${box}|${at}|${p.sizes.join(',')}|${run.effectiveFont.value}|${run.bold.value}`;
   };
   const groups = new Map<string, ParagraphSizeInfo[]>();
   for (const p of analysis.paragraphs) {
