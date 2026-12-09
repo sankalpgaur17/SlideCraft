@@ -179,13 +179,15 @@ export class Pkg {
   }
 
   /** Deterministic ZIP: [Content_Types].xml first, fixed timestamps. */
-  bytes(opts: { store?: boolean } = {}): Uint8Array {
+  /** `store` keeps every entry uncompressed; `storeMedia` stores only already-compressed media. */
+  bytes(opts: { store?: boolean; storeMedia?: boolean } = {}): Uint8Array {
     const ordered: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = {};
     const ct = this.files.get('[Content_Types].xml');
     if (ct) ordered['[Content_Types].xml'] = ct;
     for (const [k, v] of this.files) {
       if (k === '[Content_Types].xml') continue;
-      ordered[k] = opts.store ? [v, { level: 0 }] : v;
+      const keep = opts.store || (opts.storeMedia && /\.(png|jpe?g|gif|mp4|wav|xlsx)$/i.test(k));
+      ordered[k] = keep ? [v, { level: 0 }] : v;
     }
     return zipSync(ordered, { mtime: ZIP_MTIME, level: 6 });
   }
@@ -221,6 +223,15 @@ export async function blank(
 }
 
 function normalise(pkg: Pkg): void {
+  // pptxgenjs writes an Override for slideMasterN per slide although only one master exists.
+  pkg.set(
+    '[Content_Types].xml',
+    pkg
+      .text('[Content_Types].xml')
+      .replace(/<Override PartName="\/([^"]+)"[^>]*\/>/g, (m, name: string) =>
+        pkg.has(name) ? m : '',
+      ),
+  );
   if (pkg.has('docProps/core.xml'))
     pkg.set(
       'docProps/core.xml',

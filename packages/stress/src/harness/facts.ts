@@ -74,7 +74,6 @@ export function flat(shapes: readonly Shape[], out: Shape[] = []): Shape[] {
 
 const sha1 = (b: Uint8Array): string => createHash('sha1').update(b).digest('hex');
 
-const XML_TYPE = /xml/i;
 
 function slideFacts(deck: Deck, pkg: PptxPackage, i: number): SlideFacts {
   const slide = deck.slides[i]!;
@@ -149,7 +148,8 @@ export function deckFacts(bytes: Uint8Array): DeckFacts {
   const malformedXml: string[] = [];
   for (const part of pkg.listParts()) {
     const type = pkg.contentType(part) ?? '';
-    if (!XML_TYPE.test(type) && !part.endsWith('.rels') && !part.endsWith('.xml')) continue;
+    const xml = /\+xml$/.test(type) || type === 'application/xml' || type === 'text/xml';
+    if (!xml && !part.endsWith('.rels') && !part.endsWith('.xml')) continue;
     try {
       pkg.getXml(part);
     } catch (e) {
