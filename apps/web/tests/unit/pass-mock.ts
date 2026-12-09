@@ -51,6 +51,8 @@ export function createPassMock(o: PassMockOptions = {}): PassMock {
   const calls: PassMock['calls'] = [];
   let pending = o.pendingClaims ?? 0;
   let claimed = false;
+  // a checkout that carried this browser's key extends that pass: the claim answers without a token
+  let extending = false;
   let n = 0;
   let devices = [
     {
@@ -101,6 +103,9 @@ export function createPassMock(o: PassMockOptions = {}): PassMock {
               ok: true,
               mode: o.mode ?? 'pass',
               ready: o.mode === 'dev' || (o.mode !== 'closed' && authed && !o.expired),
+              ...((o.mode ?? 'pass') === 'pass'
+                ? { pass: authed ? (o.expired ? 'expired' : 'active') : 'none' }
+                : {}),
             },
           };
         case 'POST /v1/checkout':
@@ -108,6 +113,7 @@ export function createPassMock(o: PassMockOptions = {}): PassMock {
             return { status: 503, json: { error: 'PAYMENTS_UNAVAILABLE' } };
           if (typeof b.email !== 'string' || !b.email.includes('@'))
             return { status: 400, json: { error: 'BAD_REQUEST' } };
+          extending = authed;
           return {
             status: 200,
             json: {
@@ -123,6 +129,7 @@ export function createPassMock(o: PassMockOptions = {}): PassMock {
           if (o.claimDeviceLimit) return { status: 409, json: { error: 'DEVICE_LIMIT' } };
           if (claimed) return { status: 409, json: { error: 'ALREADY_CLAIMED' } };
           claimed = true;
+          if (extending) return { status: 200, json: { extended: true, status: status() } };
           return { status: 200, json: { token: issue(), status: status() } };
         case 'POST /v1/pass/link/request':
           return { status: 200, json: { ok: true } };

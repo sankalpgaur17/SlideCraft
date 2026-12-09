@@ -386,6 +386,86 @@ test.describe('paywall', () => {
   });
 });
 
+test.describe('one pass per purchase', () => {
+  test('buying from a browser that holds a pass extends it: same key, "extended" shown', async ({
+    page,
+  }) => {
+    const mock = await mockPass(page, { pricing: ON, signedIn: true, plan: 'max' });
+    await page.goto('/pricing');
+    await expect(
+      page.getByText(/creates a separate pass; to extend a pass, buy from/),
+    ).toBeAttached();
+    await page.getByTestId('choose-max').click();
+    await page.getByPlaceholder('you@example.com').fill('buyer@example.in');
+    await page.getByTestId('buy').click();
+    await expect(page).toHaveURL(/\/pass\/welcome/);
+    await expect(page.getByTestId('pass-ready-title')).toHaveText('Your pass was extended', {
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId('pass-ready')).toContainText('now valid until');
+    expect(mock.calls.find((c) => c.path === '/v1/checkout')?.token).toBe(MOCK_TOKEN);
+    expect(await page.evaluate(() => localStorage.getItem('slidedeck.pass'))).toBe(MOCK_TOKEN);
+    expect(await page.content()).not.toMatch(LONG_DASH);
+  });
+
+  test('buying from a browser without a pass sends no key and makes a new pass', async ({
+    page,
+  }) => {
+    const mock = await mockPass(page, { pricing: ON });
+    await page.goto('/pricing');
+    await page.getByTestId('choose-max').click();
+    await page.getByPlaceholder('you@example.com').fill('buyer@example.in');
+    await page.getByTestId('buy').click();
+    await expect(page.getByTestId('pass-ready-title')).toHaveText(/pass is ready/, {
+      timeout: 15_000,
+    });
+    expect(mock.calls.find((c) => c.path === '/v1/checkout')?.token).toBeNull();
+  });
+
+  test('manage: an ended pass asks to renew, and says where to buy', async ({ page }) => {
+    await mockPass(page, { signedIn: true, expired: true });
+    await page.goto('/pass');
+    await expect(page.getByTestId('pass-renew')).toBeVisible();
+    await expect(
+      page.getByTestId('pass-renew').getByRole('link', { name: 'Renew my pass' }),
+    ).toHaveAttribute('href', '/pricing');
+    await expect(page.getByTestId('pass-separate-note')).toContainText(
+      'to extend a pass, buy from a browser that holds it',
+    );
+    expect(await page.content()).not.toMatch(LONG_DASH);
+  });
+
+  test('manage: an active pass shows no renew prompt; no pass still shows the note', async ({
+    page,
+  }) => {
+    await mockPass(page, { signedIn: true });
+    await page.goto('/pass');
+    await expect(page.getByTestId('pass-status')).toBeVisible();
+    await expect(page.getByTestId('pass-renew')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Disconnect this browser' }).click();
+    await expect(page.getByTestId('no-pass')).toBeVisible();
+    await expect(page.getByTestId('pass-separate-note')).toBeVisible();
+  });
+
+  test('upgrade dialog: an ended pass gets a renew prompt', async ({ page }) => {
+    await mockPass(page, { pricing: ON, signedIn: true, expired: true });
+    await fixFonts(page);
+    await page.getByTestId('unlock-download').click();
+    await expect(page.getByTestId('upgrade-renew')).toContainText('Buy here to renew it');
+  });
+
+  test('AI: too many failed runs today', async ({ page }) => {
+    await mockPass(page, { signedIn: true, limitReached: 'failures' });
+    await page.goto('/tools/tighten-text');
+    await upload(page, DECKS.ai());
+    await page.getByRole('button', { name: 'Tighten text' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Too many failed AI runs today' }),
+    ).toBeVisible();
+    await expect(page.getByText(/try again tomorrow/)).toBeVisible();
+  });
+});
+
 test.describe('launch offer', () => {
   test('home: the offer block is above the fold and the bar closes for the session', async ({
     page,

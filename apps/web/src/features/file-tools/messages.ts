@@ -55,6 +55,12 @@ export function problemFor(code: string | null, message = ''): Problem {
           'A change didn’t come out as asked, so nothing was changed. Your original file is untouched.',
       };
     case 'LIMIT_REACHED': {
+      if (passDetails(message).limit === 'failures')
+        return {
+          title: 'Too many failed AI runs today',
+          detail:
+            'To keep things fair, AI runs stop after too many failures in a day. Please try again tomorrow. Nothing was changed.',
+        };
       const at = passDetails(message).resetsAt;
       const t = at ? Date.parse(at) : NaN;
       const when = Number.isFinite(t)

@@ -9,7 +9,7 @@ import { usePricing } from '@/components/pricing/use-pricing';
 import { currentPrice, discountPercent, formatPrice, PLAN_LABEL, PLANS } from '@/lib/pricing';
 import type { Period, Plan, Tier } from '@/lib/pricing';
 import { tierCovers, toolForPath } from '@/lib/tools';
-import { useAccess } from './access';
+import { passClient, useAccess } from './access';
 
 /** The plan the current tool page needs (free outside tool pages). */
 export function usePagePlan(): Tier {
@@ -39,6 +39,18 @@ export function UpgradeDialog({
   const { pricing, currency, setCurrency, now } = usePricing();
   const [period, setPeriod] = useState<Period>('month');
   const [plan, setPlan] = useState<Plan>(need === 'max' ? 'max' : 'premium');
+  // a pass that ended in this browser: buying here renews it (the checkout sends its key)
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const c = passClient();
+    if (!c?.token()) return;
+    let live = true;
+    void c.health().then((h) => live && setExpired(h.pass === 'expired'));
+    return () => {
+      live = false;
+    };
+  }, [open]);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -83,6 +95,15 @@ export function UpgradeDialog({
           {title}
         </h2>
         <p className="mt-1 text-sm text-muted">{lead}</p>
+        {expired && (
+          <p
+            className="mt-3 rounded-md bg-warn-soft px-3 py-2 text-sm text-ink"
+            data-testid="upgrade-renew"
+          >
+            Your pass has ended. Buy here to renew it: the new time goes on the pass in this
+            browser.
+          </p>
+        )}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <PeriodTabs value={period} onChange={setPeriod} compact />
           <CurrencySwitch value={currency} onChange={setCurrency} />

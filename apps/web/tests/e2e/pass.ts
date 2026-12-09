@@ -16,8 +16,8 @@ export interface MockPassOptions extends PassMockOptions {
   signedIn?: boolean;
   /** A status this browser saw earlier (`slidedeck.passLast`). */
   lastStatus?: Record<string, unknown>;
-  /** `/v1/complete` answers 429 LIMIT_REACHED. */
-  limitReached?: boolean;
+  /** `/v1/complete` answers 429 LIMIT_REACHED (`failures`: the cap on failed runs a day). */
+  limitReached?: boolean | 'failures';
 }
 
 /**
@@ -67,7 +67,11 @@ export async function mockPass(page: Page, o: MockPassOptions = {}) {
       if (o.limitReached)
         return route.fulfill({
           status: 429,
-          json: { error: 'LIMIT_REACHED', limit: 15, resetsAt: '2026-12-10T00:00:00.000Z' },
+          json: {
+            error: 'LIMIT_REACHED',
+            limit: o.limitReached === 'failures' ? 'failures' : 15,
+            resetsAt: '2026-12-10T00:00:00.000Z',
+          },
         });
       return route.fulfill({ status: 200, json: mockAnswer(body as AiRequest) });
     }

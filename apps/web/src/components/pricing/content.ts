@@ -99,7 +99,7 @@ export const PRICING_FAQ = [
   },
   {
     q: 'Does it renew on its own?',
-    a: 'No. Every pass is a one-time payment for a fixed time (24 hours, 30 days or 365 days). Nothing is charged again unless you buy a new pass, which adds its time to your current one.',
+    a: 'No. Every pass is a one-time payment for a fixed time (24 hours, 30 days or 365 days). Nothing is charged again unless you buy again. A purchase from a browser that does not hold your pass creates a separate pass; to extend a pass, buy from a browser that holds it.',
   },
   {
     q: 'What about refunds?',

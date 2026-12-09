@@ -45,10 +45,12 @@ export class PassError extends Error {
   readonly needed: Plan | undefined;
   /** LIMIT_REACHED: when the day's allowance starts again (ISO). */
   readonly resetsAt: string | undefined;
+  /** LIMIT_REACHED: which limit (`failures`: too many failed AI runs today). */
+  readonly limit: string | undefined;
   constructor(
     code: PassErrorCode,
     status: number | null,
-    extra: { needed?: Plan; resetsAt?: string } = {},
+    extra: { needed?: Plan; resetsAt?: string; limit?: string } = {},
   ) {
     super(code);
     this.name = 'PassError';
@@ -56,6 +58,7 @@ export class PassError extends Error {
     this.status = status;
     this.needed = extra.needed;
     this.resetsAt = extra.resetsAt;
+    this.limit = extra.limit;
   }
 }
 
@@ -75,6 +78,9 @@ export interface PassStatus {
     resetsAt: string;
   };
 }
+
+/** This browser's pass as `/v1/health` reports it in pass mode. */
+export type PassState = 'active' | 'expired' | 'none';
 
 export interface PassDevice {
   id: string;
@@ -109,6 +115,7 @@ export function passErrorFor(status: number, body: unknown): PassError {
   const extra = {
     ...(isPlan(o.needed) ? { needed: o.needed } : {}),
     ...(typeof o.resetsAt === 'string' ? { resetsAt: o.resetsAt } : {}),
+    ...(typeof o.limit === 'string' ? { limit: o.limit } : {}),
   };
   const code: PassErrorCode =
     (named as PassErrorCode | null) ??
@@ -226,14 +233,14 @@ export class PassClient {
 
   private async call(
     path: string,
-    o: { method?: 'GET' | 'POST'; body?: unknown; auth?: boolean } = {},
+    o: { method?: 'GET' | 'POST'; body?: unknown; auth?: boolean | 'ifHeld' } = {},
   ): Promise<{ status: number; body: unknown }> {
     const headers: Record<string, string> = {};
     if (o.body !== undefined) headers['content-type'] = 'application/json';
     if (o.auth) {
       const t = this.token();
-      if (!t) throw new PassError('PASS_REQUIRED', null);
-      headers['x-pass-token'] = t;
+      if (t) headers['x-pass-token'] = t;
+      else if (o.auth === true) throw new PassError('PASS_REQUIRED', null);
     }
     let res: Response;
     try {
@@ -258,14 +265,18 @@ export class PassClient {
     return { status: res.status, body };
   }
 
-  /** Starts a checkout; returns the payment page to send the browser to. */
+  /**
+   * Starts a checkout; returns the payment page to send the browser to. With a pass in this
+   * browser its token goes along, so the purchase extends that pass; without one every purchase
+   * is a separate pass.
+   */
   async checkout(o: {
     plan: Plan;
     period: Period;
     currency: Currency;
     email: string;
   }): Promise<string> {
-    const { body } = await this.call('/v1/checkout', { body: o });
+    const { body } = await this.call('/v1/checkout', { body: o, auth: 'ifHeld' });
     const origin = typeof location === 'undefined' ? '' : location.origin;
     const url = safeCheckoutUrl((body as { url?: unknown } | null)?.url, origin);
     if (!url) throw new PassError('UNAVAILABLE', 200);
@@ -276,12 +287,21 @@ export class PassClient {
   async claim(
     session: string,
     label?: string,
-  ): Promise<{ pending: true } | { pending: false; status: PassStatus | null }> {
+  ): Promise<{ pending: true } | { pending: false; status: PassStatus | null; extended: boolean }> {
     const { status, body } = await this.call('/v1/pass/claim', {
       body: label ? { session, label } : { session },
     });
     if (status === 202) return { pending: true };
-    return { pending: false, status: this.keep(body) };
+    // an extension of the pass this browser already holds: no new token, keep ours
+    if ((body as { extended?: unknown } | null)?.extended === true) {
+      const s = parseStatus((body as { status?: unknown }).status);
+      if (s) {
+        writeStatusCache(s);
+        writeLastStatus(s);
+      }
+      return { pending: false, status: s, extended: true };
+    }
+    return { pending: false, status: this.keep(body), extended: false };
   }
 
   /**
@@ -366,21 +386,37 @@ export class PassClient {
     writePassToken(t);
   }
 
-  /** The gateway's mode (`dev`, `pass`, `closed`...) from `/v1/health`, or null if unknown. */
-  async mode(devToken?: string): Promise<string | null> {
+  /**
+   * The gateway's mode (`dev`, `pass`, `closed`...) and, in pass mode, this browser's pass
+   * (`active`, `expired` or `none`) from `/v1/health`; nulls when unknown.
+   */
+  async health(devToken?: string): Promise<{ mode: string | null; pass: PassState | null }> {
+    const t = this.token();
     try {
       const res = await this.fetchFn(`${this.url}/v1/health`, {
         method: 'GET',
-        headers: devToken ? { 'x-dev-token': devToken } : {},
+        headers: {
+          ...(devToken ? { 'x-dev-token': devToken } : {}),
+          ...(t ? { 'x-pass-token': t } : {}),
+        },
         credentials: 'omit',
         cache: 'no-store',
         referrerPolicy: 'no-referrer',
       });
-      const body = (await res.json()) as { mode?: unknown } | null;
-      return typeof body?.mode === 'string' ? body.mode : null;
+      const body = (await res.json()) as { mode?: unknown; pass?: unknown } | null;
+      const pass = body?.pass;
+      return {
+        mode: typeof body?.mode === 'string' ? body.mode : null,
+        pass: pass === 'active' || pass === 'expired' || pass === 'none' ? pass : null,
+      };
     } catch {
-      return null;
+      return { mode: null, pass: null };
     }
+  }
+
+  /** The gateway's mode only (see `health`). */
+  async mode(devToken?: string): Promise<string | null> {
+    return (await this.health(devToken)).mode;
   }
 
   /** Forgets the pass in this browser only (nothing is sent). */
@@ -434,6 +470,12 @@ export function passMessage(e: unknown): { title: string; detail: string } {
         detail: 'Get a new pass to keep using the paid tools. Nothing renews on its own.',
       };
     case 'LIMIT_REACHED':
+      if ((e as PassError).limit === 'failures')
+        return {
+          title: 'Too many failed AI runs today',
+          detail:
+            'To keep things fair, AI runs stop after too many failures in a day. Please try again tomorrow.',
+        };
       return {
         title: 'You have used today’s AI runs',
         detail: `Your pass allows a fixed number of AI runs a day. They start again at ${fmtTime((e as PassError).resetsAt)}.`,

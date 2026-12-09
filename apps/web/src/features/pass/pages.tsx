@@ -8,7 +8,7 @@ import { validEmail } from '@/components/pricing/BuyPanel';
 import { PlanChip } from '@/components/PlanChip';
 import { PLAN_LABEL } from '@/lib/pricing';
 import { deviceLabel, PassError, passMessage } from './client';
-import type { PassClient, PassDevice, PassStatus } from './client';
+import type { PassClient, PassDevice, PassState, PassStatus } from './client';
 import { passClient } from './access';
 
 const btnPrimary =
@@ -142,6 +142,28 @@ export function daysLeft(expiresAt: string, now = Date.now()): string {
   return `${d} ${d === 1 ? 'day' : 'days'} left`;
 }
 
+/** One pass per browser: where to buy so a purchase extends a pass (shown on /pass). */
+export const SEPARATE_PASS_NOTE =
+  'A purchase from a browser that does not hold your pass creates a separate pass; to extend a pass, buy from a browser that holds it.';
+
+/** Shown on /pass when this browser's pass has ended: buying here renews that same pass. */
+function RenewPrompt() {
+  return (
+    <Card testId="pass-renew">
+      <h2 className="text-lg font-semibold text-ink">Renew your pass</h2>
+      <p className="mt-1 text-muted">
+        Your pass has ended. Buy a new one from this browser and its time goes on this same pass,
+        with your browsers still connected.
+      </p>
+      <p className="mt-4">
+        <Link href="/pricing" className={btnPrimary}>
+          Renew my pass
+        </Link>
+      </p>
+    </Card>
+  );
+}
+
 function StatusCard({ status }: { status: PassStatus }) {
   const { usage } = status;
   return (
@@ -190,13 +212,6 @@ function StatusCard({ status }: { status: PassStatus }) {
       {usage.resetsAt && (
         <p className="mt-2 text-xs text-muted">
           Today’s allowance starts again {fmtDate(usage.resetsAt)}.
-        </p>
-      )}
-      {!status.active && (
-        <p className="mt-4">
-          <Link href="/pricing" className={btnPrimary}>
-            Get a new pass
-          </Link>
         </p>
       )}
     </Card>
@@ -279,6 +294,16 @@ export function PassManager() {
     [client],
   );
   useEffect(() => load(true), [load]);
+  // the gateway's own word on this browser's pass (`expired` asks to renew)
+  const [health, setHealth] = useState<PassState | null>(null);
+  useEffect(() => {
+    if (!client) return;
+    let live = true;
+    void client.health().then((h) => live && setHealth(h.pass));
+    return () => {
+      live = false;
+    };
+  }, [client]);
 
   if (client === undefined) return <p className="text-muted">Loading…</p>;
   if (client === null) return <NotOpen />;
@@ -297,6 +322,7 @@ export function PassManager() {
   return (
     <div className="flex flex-col gap-4">
       {problem && <Problem problem={problem} />}
+      {((status && !status.active) || health === 'expired') && <RenewPrompt />}
       {status ? (
         <>
           <StatusCard status={status} />
@@ -353,6 +379,9 @@ export function PassManager() {
           </div>
         </Card>
       )}
+      <p className="text-sm text-muted" data-testid="pass-separate-note">
+        {SEPARATE_PASS_NOTE}
+      </p>
     </div>
   );
 }
@@ -390,9 +419,12 @@ export const CLAIM_POLL_TRIES = 30;
 function Success({
   status,
   connected = false,
+  extended = false,
   children,
 }: {
   status: PassStatus | null;
+  /** The payment added its time to the pass this browser already holds. */
+  extended?: boolean;
   /** Connected with an emailed link (not straight after a payment). */
   connected?: boolean;
   children?: ReactNode;
@@ -408,13 +440,30 @@ function Success({
         tabIndex={-1}
         className="mt-1 text-2xl font-bold text-ink focus:outline-none"
         data-focus-heading
+        data-testid="pass-ready-title"
       >
-        {status ? `Your ${PLAN_LABEL[status.plan]} pass is ready` : 'Your pass is ready'}
+        {extended
+          ? 'Your pass was extended'
+          : status
+            ? `Your ${PLAN_LABEL[status.plan]} pass is ready`
+            : 'Your pass is ready'}
       </h2>
       <p className="mt-2 text-muted">
-        This browser is connected and remembers your pass.
-        {connected ? '' : ' To use it on another device, open the link in the email we sent you.'}
-        {status ? ` Valid until ${fmtDate(status.expiresAt)}.` : ''}
+        {extended ? (
+          <>
+            The new time went on the pass this browser already holds
+            {status ? `, now valid until ${fmtDate(status.expiresAt)}` : ''}. Your other browsers
+            stay connected.
+          </>
+        ) : (
+          <>
+            This browser is connected and remembers your pass.
+            {connected
+              ? ''
+              : ' To use it on another device, open the link in the email we sent you.'}
+            {status ? ` Valid until ${fmtDate(status.expiresAt)}.` : ''}
+          </>
+        )}
       </p>
       {children}
       <div className="mt-5 flex flex-col gap-2 sm:flex-row">
@@ -434,7 +483,7 @@ export function WelcomeClaim({ wait = CLAIM_POLL_MS }: { wait?: number }) {
   const client = useClient();
   const [state, setState] = useState<
     | { s: 'waiting' }
-    | { s: 'done'; status: PassStatus | null }
+    | { s: 'done'; status: PassStatus | null; extended?: boolean }
     | { s: 'timeout' }
     | { s: 'missing' }
     | { s: 'notPaid' }
@@ -461,7 +510,7 @@ export function WelcomeClaim({ wait = CLAIM_POLL_MS }: { wait?: number }) {
       try {
         const r = await client.claim(id, label);
         if (!live) return;
-        if (!r.pending) return setState({ s: 'done', status: r.status });
+        if (!r.pending) return setState({ s: 'done', status: r.status, extended: r.extended });
         if (n + 1 >= CLAIM_POLL_TRIES) return setState({ s: 'timeout' });
         timer = setTimeout(() => void ask(n + 1), wait);
       } catch (e) {
@@ -481,7 +530,7 @@ export function WelcomeClaim({ wait = CLAIM_POLL_MS }: { wait?: number }) {
                 ? {
                     title: 'This pass is already in 3 browsers',
                     detail:
-                      'Your payment went through and your pass was extended. To use it here, remove a browser on the Your pass page of one of them, then open the link in the email we sent you.',
+                      'Your payment went through and your pass is safe. To use it here, remove a browser on the Your pass page of one of them, then open the link in the email we sent you.',
                   }
                 : passMessage(e),
           });
@@ -500,7 +549,9 @@ export function WelcomeClaim({ wait = CLAIM_POLL_MS }: { wait?: number }) {
         {state.s === 'waiting'
           ? 'Confirming your payment…'
           : state.s === 'done'
-            ? 'Your pass is ready.'
+            ? state.extended
+              ? 'Your pass was extended.'
+              : 'Your pass is ready.'
             : ''}
       </p>
       {state.s === 'waiting' && (
@@ -514,7 +565,7 @@ export function WelcomeClaim({ wait = CLAIM_POLL_MS }: { wait?: number }) {
           </p>
         </Card>
       )}
-      {state.s === 'done' && <Success status={state.status} />}
+      {state.s === 'done' && <Success status={state.status} extended={state.extended === true} />}
       {state.s === 'timeout' && (
         <Card testId="claim-timeout">
           <h2 className="text-lg font-semibold text-ink">Your payment is still being confirmed</h2>

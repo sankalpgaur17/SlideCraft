@@ -1,5 +1,5 @@
 import type { AiDeadline, AiProvider, AiReport, AiRequest, AiResponse } from '@slidecraft/tools';
-import { GatewayError, GatewayProvider } from '../ai-tools/gateway';
+import { GatewayError, GatewayProvider, passDetails } from '../ai-tools/gateway';
 import type { GatewayConfig, GatewayErrorCode } from '../ai-tools/gateway';
 
 /** How the AI check of one run went (on `ToolResult.aiCheck` when it was switched on). */
@@ -8,6 +8,8 @@ export interface AiCheckOutcome {
   status: 'used' | 'fallback';
   /** Why the AI was not available (`fallback` only; null when no gateway answer explains it). */
   code: GatewayErrorCode | null;
+  /** LIMIT_REACHED only: `failures` when the cap on failed AI runs a day was reached. */
+  limit?: 'failures';
 }
 
 /**
@@ -80,7 +82,12 @@ export async function withAiCheck<R>(
   const ai = aiOf(first);
   if (ai && !ai.failed) return { result: first, aiCheck: { status: 'used', code: null } };
   const code = provider.lastError?.code ?? null;
-  return { result: await run(undefined), aiCheck: { status: 'fallback', code } };
+  const limit =
+    code === 'LIMIT_REACHED' ? passDetails(provider.lastError?.message ?? '').limit : undefined;
+  return {
+    result: await run(undefined),
+    aiCheck: { status: 'fallback', code, ...(limit ? { limit } : {}) },
+  };
 }
 
 /** "AI looked at N items, kept M" counts of a report (decisions the AI actually made). */

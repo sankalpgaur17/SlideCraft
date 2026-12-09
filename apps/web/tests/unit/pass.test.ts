@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import raw from '../../pricing.json';
 import { validEmail } from '@/components/pricing/BuyPanel';
-import { COMPARE, PLAN_COPY, toolsOf } from '@/components/pricing/content';
+import { COMPARE, PLAN_COPY, PRICING_FAQ, toolsOf } from '@/components/pricing/content';
 import { gatewayConfig } from '@/features/ai-tools/config';
 import {
   codeForStatus,
@@ -25,7 +25,13 @@ import {
   isTransient,
 } from '@/features/pass/client';
 import type { PassErrorCode } from '@/features/pass/client';
-import { daysLeft, paymentFailed, sessionFromQuery, tokenFromHash } from '@/features/pass/pages';
+import {
+  daysLeft,
+  paymentFailed,
+  SEPARATE_PASS_NOTE,
+  sessionFromQuery,
+  tokenFromHash,
+} from '@/features/pass/pages';
 import {
   PASS_KEY,
   readPassToken,
@@ -618,6 +624,111 @@ describe('AI calls in pass mode', () => {
       passToken: 'p'.repeat(43),
     });
     expect(gatewayConfig({ ...env, passToken: null })).toEqual({ url: URL_ });
+  });
+});
+
+describe('one pass per purchase', () => {
+  const client = (o: Parameters<typeof createPassMock>[0] = {}) => {
+    const mock = createPassMock(o);
+    return { mock, c: new PassClient(URL_, passFetch(mock, URL_)) };
+  };
+  const BUY = { plan: 'max', period: 'month', currency: 'INR', email: 'a@b.in' } as const;
+  const checkoutUrl = 'https://checkout.dodopayments.com/session/cks_1';
+
+  it('sends the pass key with a checkout only when this browser holds a pass', async () => {
+    const { mock, c } = client({ checkoutUrl });
+    await c.checkout(BUY);
+    expect(mock.calls[0]?.token).toBeNull();
+    const t = 'k'.repeat(43);
+    writePassToken(t);
+    mock.tokens.add(t);
+    await c.checkout(BUY);
+    expect(mock.calls[1]?.token).toBe(t);
+  });
+
+  it('keeps the held key when a claim says the pass was extended', async () => {
+    const { mock, c } = client({ plan: 'max', checkoutUrl });
+    const t = 'k'.repeat(43);
+    writePassToken(t);
+    mock.tokens.add(t);
+    await c.checkout(BUY);
+    const r = await c.claim(MOCK_SESSION, 'Chrome on Mac');
+    expect(r).toMatchObject({ pending: false, extended: true, status: { plan: 'max' } });
+    expect(c.token()).toBe(t);
+    // the new status is cached: no status request
+    expect(await c.status()).toMatchObject({ active: true, plan: 'max' });
+    expect(mock.calls.filter((x) => x.path === '/v1/pass/status')).toHaveLength(0);
+    // a browser without a pass gets a separate one with its own key
+    writePassToken(null);
+    const fresh = client({ checkoutUrl });
+    await fresh.c.checkout(BUY);
+    expect(await fresh.c.claim(MOCK_SESSION)).toMatchObject({ extended: false });
+    expect(fresh.c.token()).toMatch(/^tok_/);
+  });
+
+  it('reads the pass state from health', async () => {
+    const t = 'k'.repeat(43);
+    for (const [o, held, want] of [
+      [{}, false, 'none'],
+      [{}, true, 'active'],
+      [{ expired: true }, true, 'expired'],
+      [{ mode: 'dev' as const }, true, null],
+    ] as const) {
+      writePassToken(held ? t : null);
+      const { mock, c } = client(o);
+      mock.tokens.add(t);
+      expect((await c.health()).pass).toBe(want);
+    }
+    const down = new PassClient(URL_, async () => {
+      throw new TypeError('offline');
+    });
+    expect(await down.health()).toEqual({ mode: null, pass: null });
+  });
+
+  it('reads an expired pass from health as PASS_EXPIRED for the AI', async () => {
+    const p = new GatewayProvider({ url: URL_, passToken: 'tok' }, async () =>
+      Response.json({ ok: true, mode: 'pass', ready: false, pass: 'expired' }),
+    );
+    const REQ = {
+      task: 'tightenText',
+      system: 's',
+      input: {},
+      outputSchema: {},
+    } as unknown as Parameters<GatewayProvider['complete']>[0];
+    await expect(p.complete(REQ)).rejects.toMatchObject({ code: 'PASS_EXPIRED' });
+  });
+
+  it('says "too many failed runs today" for the failures limit', async () => {
+    const e = passErrorFor(429, { error: 'LIMIT_REACHED', limit: 'failures' });
+    expect(e).toMatchObject({ code: 'LIMIT_REACHED', limit: 'failures' });
+    expect(passMessage(e).title).toMatch(/Too many failed AI runs today/);
+    expect(passMessage(e).detail).toMatch(/try again tomorrow/);
+    const p = new GatewayProvider({ url: URL_, passToken: 'tok' }, async (u: string) =>
+      u.endsWith('/v1/health')
+        ? Response.json({ ok: true, mode: 'pass', ready: true })
+        : Response.json(
+            { error: 'LIMIT_REACHED', limit: 'failures', resetsAt: '2026-12-10T00:00:00.000Z' },
+            { status: 429 },
+          ),
+    );
+    const err = (await p
+      .complete({ task: 'tightenText', system: 's', input: {}, outputSchema: {} } as never)
+      .catch((x: unknown) => x)) as GatewayError;
+    expect(passDetails(err.message)).toMatchObject({ limit: 'failures' });
+    expect(problemFor('LIMIT_REACHED', err.message).title).toMatch(/Too many failed AI runs/);
+    expect(problemFor('LIMIT_REACHED', err.message).detail).toMatch(/try again tomorrow/);
+    expect(fallbackDetail('LIMIT_REACHED', 'failures')).toMatch(
+      /Too many failed AI runs today, try again tomorrow/,
+    );
+    // PROMPT_NOT_ALLOWED stays a generic problem
+    expect(problemFor('PROMPT_NOT_ALLOWED').title).toBe(problemFor(null).title);
+  });
+
+  it('tells where to buy so a purchase extends a pass', () => {
+    const faq = PRICING_FAQ.map((f) => f.a).join(' ');
+    expect(faq).toMatch(/does not hold your pass creates a separate pass/);
+    expect(SEPARATE_PASS_NOTE).toMatch(/buy from a browser that holds it/);
+    expect(faq + SEPARATE_PASS_NOTE).not.toMatch(/[\u2013\u2014]/);
   });
 });
 

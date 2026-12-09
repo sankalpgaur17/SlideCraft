@@ -111,14 +111,24 @@ function passSuffix(obj: Record<string, unknown> | null): string {
   if (obj.needed === 'premium' || obj.needed === 'max') parts.push(`needed=${obj.needed}`);
   if (typeof obj.resetsAt === 'string' && /^[\dT:.+Z-]{10,40}$/.test(obj.resetsAt))
     parts.push(`resets=${obj.resetsAt}`);
+  if (obj.limit === 'failures') parts.push('limit=failures');
   return parts.length ? ` ${parts.join(' ')}` : '';
 }
 
 /** The pass details of a gateway error message (see `passSuffix`). */
-export function passDetails(message: string): { needed?: 'premium' | 'max'; resetsAt?: string } {
+export function passDetails(message: string): {
+  needed?: 'premium' | 'max';
+  resetsAt?: string;
+  limit?: 'failures';
+} {
   const needed = /\bneeded=(premium|max)\b/.exec(message)?.[1] as 'premium' | 'max' | undefined;
   const resetsAt = /\bresets=(\S+)/.exec(message)?.[1];
-  return { ...(needed ? { needed } : {}), ...(resetsAt ? { resetsAt } : {}) };
+  const failures = /\blimit=failures\b/.test(message);
+  return {
+    ...(needed ? { needed } : {}),
+    ...(resetsAt ? { resetsAt } : {}),
+    ...(failures ? { limit: 'failures' as const } : {}),
+  };
 }
 
 /**
@@ -169,7 +179,12 @@ export async function gatewayReady(
   // pass mode: open, but not for this browser (no pass, or one that ended)
   if (obj?.mode === 'pass') {
     const error = typeof obj.error === 'string' ? obj.error : null;
-    const code = error && PASS_CODES.has(error) ? (error as GatewayErrorCode) : 'PASS_REQUIRED';
+    const code =
+      error && PASS_CODES.has(error)
+        ? (error as GatewayErrorCode)
+        : obj.pass === 'expired'
+          ? 'PASS_EXPIRED'
+          : 'PASS_REQUIRED';
     return new GatewayError(
       code,
       res.status,
