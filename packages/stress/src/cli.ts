@@ -11,7 +11,7 @@ import { markdown } from './harness/report.js';
 import type { RenderRow, RunData } from './harness/report.js';
 import { renderPass } from './harness/render-pass.js';
 import { webWorkerSafety } from './harness/static-check.js';
-import { TOOLS, toolKey } from './harness/tools.js';
+import { findTool, TOOLS, toolKey } from './harness/tools.js';
 import type { JobResult, JobSpec } from './harness/types.js';
 
 const argv = process.argv.slice(2);
@@ -84,7 +84,7 @@ else writeFileSync(jsonl, '');
 const caseOf = new Map(cases.map((c) => [c.id, c]));
 const pool = new Pool({
   size: jobs,
-  timeoutMs: (j) => (huge(caseOf.get(j.caseId)!) ? 900_000 : 180_000),
+  timeoutMs: (j) => findTool(j.tool).timeoutMs ?? (huge(caseOf.get(j.caseId)!) ? 900_000 : 180_000),
   heapMb: 4096,
 });
 

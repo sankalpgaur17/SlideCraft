@@ -203,7 +203,8 @@ export function visual(
       out.push(
         f(
           'O5',
-          'P1',
+          // a replacement the user typed may legitimately make text longer
+          spec.tokensChange ? 'P2' : 'P1',
           `fit-${r.kind}`,
           `slide ${r.slide} ${r.shapeId} "${r.text.slice(0, 40)}" ${r.kind}${r.other ? ` with ${r.other}` : ''}`,
         ),

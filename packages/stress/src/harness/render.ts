@@ -59,6 +59,8 @@ export async function toPdf(
         } catch {
           // per-file success is checked below
         }
+      // soffice.bin can outlive a killed or finished wrapper: never leave one spinning
+      await run('pkill', ['-9', '-f', `lo-profile-${n}`]).catch(() => undefined);
       for (const f of b) {
         const pdf = f.replace(/\.pptx$/, '.pdf');
         out.set(f, existsSync(pdf) ? pdf : null);

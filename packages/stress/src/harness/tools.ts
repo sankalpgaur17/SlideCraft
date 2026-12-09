@@ -94,6 +94,8 @@ export interface ToolSpec {
   honest?: boolean;
   /** ToolError / PptxError codes that are a fair refusal for a valid deck. */
   allowedCodes?: string[];
+  /** Job timeout override in ms (all runs of the job). */
+  timeoutMs?: number;
   /** Visually near-identical output expected (O6 pixel diff). */
   nearIdentical?: boolean;
 }
@@ -309,6 +311,8 @@ function fixerSpecs(): ToolSpec[] {
         notesChange: true,
         idempotent: false,
         allowedCodes: ['SEARCH_TIMEOUT', 'INVALID_QUERY'],
+        // the runaway pattern is expected to hit the engine budget; a hang is reported at 30 s
+        ...(v === 'runaway' ? { timeoutMs: 30_000 } : {}),
       },
       async (b) => {
         const deck = loadDeck(openPackage(b));

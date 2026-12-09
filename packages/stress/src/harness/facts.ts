@@ -74,7 +74,6 @@ export function flat(shapes: readonly Shape[], out: Shape[] = []): Shape[] {
 
 const sha1 = (b: Uint8Array): string => createHash('sha1').update(b).digest('hex');
 
-
 function slideFacts(deck: Deck, pkg: PptxPackage, i: number): SlideFacts {
   const slide = deck.slides[i]!;
   const xml = new TextDecoder().decode(pkg.getBytes(slide.partName));
