@@ -13,8 +13,8 @@ export const OPENROUTER_GEMINI_FLASH = 'google/gemini-2.5-flash';
  * Free models may keep or train on prompts, so `openrouter-free` is marked `may_log`.
  */
 export const OPENROUTER_FREE_MODELS = {
-  // text, pictures and translation
-  general: 'google/gemma-4-31b-it:free',
+  // text and translation (Gemma 4 31B was rate limited upstream in the first tests; Nemotron answered)
+  general: 'nvidia/nemotron-3-ultra-550b-a55b:free',
   // hard text cases
   strong: 'nvidia/nemotron-3-ultra-550b-a55b:free',
   // slide screenshots and pictures
