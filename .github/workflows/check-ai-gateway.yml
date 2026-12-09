@@ -53,3 +53,11 @@ jobs:
               -d "{\"model\":\"$m\",\"messages\":[{\"role\":\"user\",\"content\":\"Say hi in 3 words.\"}],\"max_tokens\":30}" | cut -c1-500
             echo
           done
+      - name: Free model, gateway-style call
+        env:
+          KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          KEY=$(printf %s "$KEY" | tr -d '\r\n ')
+          curl -s -m 90 https://openrouter.ai/api/v1/chat/completions -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
+            -d '{"model":"nvidia/nemotron-3-ultra-550b-a55b:free","messages":[{"role":"user","content":"Shorten: We are very pleased to announce growth. Answer as JSON."}],"max_tokens":1200,"response_format":{"type":"json_schema","json_schema":{"name":"answer","schema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]},"strict":false}},"reasoning_effort":"low","provider":{"require_parameters":true}}' | cut -c1-700
+          echo
