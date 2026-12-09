@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createPictureDeck, loadDeck, openPackage } from '@slidecraft/pptx-core';
 import {
   applySpellingFix,
@@ -396,7 +397,24 @@ function aiSpecs(): ToolSpec[] {
   return out;
 }
 
-const digestOf = (x: unknown): string => JSON.stringify(x);
+/** Hash of a report, streamed per key so very large reports do not exceed the string limit. */
+const digestOf = (x: unknown): string => {
+  const h = createHash('sha1');
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) {
+      h.update('[');
+      for (const e of v) walk(e);
+      h.update(']');
+    } else if (v && typeof v === 'object') {
+      for (const [k, e] of Object.entries(v)) {
+        h.update(k);
+        walk(e);
+      }
+    } else h.update(`${typeof v}:${String(v)};`);
+  };
+  walk(x);
+  return h.digest('hex');
+};
 
 function checkSpecs(): ToolSpec[] {
   const C = { kind: 'check', slides: 'none' } as const;
