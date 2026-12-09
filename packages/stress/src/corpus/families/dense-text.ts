@@ -23,7 +23,10 @@ function dense(seed: number, o: { slides: number; words: number; overflow?: bool
         else s.addText(title(i), { x: 0.4, y: 0.2, w: 9.2, h: 0.7, fontSize: 26, bold: true });
         const parts: string[] = [];
         let k = 0;
-        while (parts.join(' ').split(/\s+/).length < o.words) parts.push(k % 3 ? sentence(i + k) : wordy(i + k)), k++;
+        while (parts.join(' ').split(/\s+/).length < o.words) {
+          parts.push(k % 3 ? sentence(i + k) : wordy(i + k));
+          k++;
+        }
         const paras = parts.map((t, n) => ({
           text: t,
           options: { bullet: n % 4 !== 0 ? { indent: 15 } : false, indentLevel: n % 4 === 0 ? 0 : (n % 3) as 0 | 1 | 2, breakLine: true },
