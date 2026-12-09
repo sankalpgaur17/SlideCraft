@@ -173,10 +173,11 @@ test.describe('AI check on the fix and check pages', () => {
     const c = bySlug('font-sizes');
     await toOptions(page, c);
     await runPage(page, c);
-    await expect(page.getByTestId('ai-check-line')).toHaveText('AI looked at 6 items, kept 3.');
+    await expect(page.getByTestId('ai-check-line')).toHaveText('AI looked at 6 items, kept 6.');
     await page.getByTestId('group-kept').locator('summary').click();
     await expect(page.getByTestId('group-kept')).toContainText(`Kept: ${KEEP_REASON}`);
-    await expect(page.getByTestId('group-fixed')).toContainText(`(AI: ${APPLY_REASON})`);
+    // boxes drawn like the AI's "apply" items keep one size, so the rules keep them alike
+    await expect(page.getByTestId('group-kept')).toContainText('so they stay alike');
     await page.getByTestId('group-ai').locator('summary').click();
     await expect(page.getByTestId('group-ai')).toContainText(`Kept: ${KEEP_REASON}`);
     await expect(page.getByTestId('group-ai')).toContainText(`Fixed: ${APPLY_REASON}`);

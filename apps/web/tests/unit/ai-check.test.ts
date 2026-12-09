@@ -248,9 +248,14 @@ describe('fix and check jobs with the AI check', () => {
     if (r.summary.tool !== 'fix') throw new Error('wrong summary');
     const { report } = r.summary;
     expect(report.kept.some((k) => k.detail === `Kept: ${KEEP_REASON}`)).toBe(true);
-    expect(report.fixed.some((f) => f.detail.endsWith(`(AI: ${APPLY_REASON})`))).toBe(true);
-    expect(aiCounts(report.ai)).toEqual({ looked: 6, kept: 3 });
-    expect(aiCheckLine(report.ai)).toBe('AI looked at 6 items, kept 3.');
+    // the AI said "apply" for three items, but boxes drawn like them keep one size, so the rules
+    // (which have the last word) keep them alike and say so
+    expect(
+      report.ai?.decisions.filter((d) => d.decision === 'apply' && d.reason === APPLY_REASON),
+    ).toHaveLength(3);
+    expect(report.kept.some((k) => k.reason === 'alike')).toBe(true);
+    expect(aiCounts(report.ai)).toEqual({ looked: 6, kept: 6 });
+    expect(aiCheckLine(report.ai)).toBe('AI looked at 6 items, kept 6.');
   });
 
   it.each<[Mode, string]>([
