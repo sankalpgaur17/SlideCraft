@@ -10,8 +10,17 @@ type Cell = { text: string; options?: Record<string, unknown> };
 const REGIONS = ['North', 'South', 'East', 'West', 'Central', 'Online', 'Export', 'Other'];
 const QUARTERS = ['Q1 FY26', 'Q2 FY26', 'Q3 FY26', 'Q4 FY26', 'Q1 FY27', 'Q2 FY27', 'Q3 FY27'];
 
-function numeric(r: () => number, rows: number, cols: number, fmt: (n: number) => string, boldHead: boolean): Cell[][] {
-  const head: Cell[] = [{ text: 'Region' }, ...QUARTERS.slice(0, cols - 1).map((q) => ({ text: q }))].map((c) => ({
+function numeric(
+  r: () => number,
+  rows: number,
+  cols: number,
+  fmt: (n: number) => string,
+  boldHead: boolean,
+): Cell[][] {
+  const head: Cell[] = [
+    { text: 'Region' },
+    ...QUARTERS.slice(0, cols - 1).map((q) => ({ text: q })),
+  ].map((c) => ({
     ...c,
     options: boldHead ? { bold: true, fill: { color: 'DDEBF7' } } : {},
   }));
@@ -37,7 +46,12 @@ function merged(r: () => number): Cell[][] {
       { text: '' },
       { text: r() > 0.5 ? `$${intIn(r, 1, 90)}M` : '-' },
     ]),
-    [{ text: 'Notes: plan figures exclude FX; see appendix B.', options: { colspan: 5, fontSize: 9, italic: true } }],
+    [
+      {
+        text: 'Notes: plan figures exclude FX; see appendix B.',
+        options: { colspan: 5, fontSize: 9, italic: true },
+      },
+    ],
   ];
 }
 
@@ -45,7 +59,10 @@ function addTable(s: Slide, rows: Cell[][], o: Record<string, unknown>): void {
   s.addTable(rows as never, { border: { type: 'solid', color: 'A6A6A6', pt: 0.75 }, ...o });
 }
 
-function tables(seed: number, o: { slides: number; big?: boolean; merged?: boolean; tiny?: boolean }): DeckCase {
+function tables(
+  seed: number,
+  o: { slides: number; big?: boolean; merged?: boolean; tiny?: boolean },
+): DeckCase {
   return {
     id: `tables-heavy-${seed}`,
     family: 'tables-heavy',
@@ -56,14 +73,23 @@ function tables(seed: number, o: { slides: number; big?: boolean; merged?: boole
       const pres = newPres();
       for (let i = 0; i < o.slides; i++) {
         const s = pres.addSlide();
-        s.addText(`Sales by region, table ${i + 1}`, { x: 0.4, y: 0.2, w: 9.2, h: 0.6, fontSize: 24, bold: true });
+        s.addText(`Sales by region, table ${i + 1}`, {
+          x: 0.4,
+          y: 0.2,
+          w: 9.2,
+          h: 0.6,
+          fontSize: 24,
+          bold: true,
+        });
         const fmt = pick(r, [
           (n: number) => n.toLocaleString('en-US'),
           (n: number) => `₹${n.toLocaleString('en-IN')}`,
           (n: number) => `${(n / 1000).toFixed(1)}%`,
-          (n: number) => (n % 7 === 0 ? `(${n.toLocaleString('en-US')})` : `$${n.toLocaleString('en-US')}`),
+          (n: number) =>
+            n % 7 === 0 ? `(${n.toLocaleString('en-US')})` : `$${n.toLocaleString('en-US')}`,
         ]);
-        if (o.merged && i % 2 === 1) addTable(s, merged(r), { x: 0.4, y: 1.0, w: 9.2, fontSize: 12 });
+        if (o.merged && i % 2 === 1)
+          addTable(s, merged(r), { x: 0.4, y: 1.0, w: 9.2, fontSize: 12 });
         else {
           const rows = o.big ? 8 : intIn(r, 3, 6);
           const cols = o.big ? 8 : intIn(r, 3, 5);
@@ -75,7 +101,11 @@ function tables(seed: number, o: { slides: number; big?: boolean; merged?: boole
             ...(o.tiny ? { colW: Array(cols).fill(6 / cols) } : {}),
           });
         }
-        if (i % 2 === 0) s.addText(`Total: ${intIn(r, 1, 99)},${intIn(r, 100, 999)} units (+${intIn(r, 1, 30)}%)`, { x: 0.4, y: 5.0, w: 9.2, h: 0.4, fontSize: 12 });
+        if (i % 2 === 0)
+          s.addText(
+            `Total: ${intIn(r, 1, 99)},${intIn(r, 100, 999)} units (+${intIn(r, 1, 30)}%)`,
+            { x: 0.4, y: 5.0, w: 9.2, h: 0.4, fontSize: 12 },
+          );
       }
       return finish(pres);
     },

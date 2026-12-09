@@ -22,7 +22,11 @@ const FONTS = [
 const BLUES = ['1F4E79', '1F4E7A', '204F79', '2E75B6', '2E74B5', '4472C4', '4473C5'];
 const GREYS = ['595959', '5A5A5A', '7F7F7F', '808080', '404040'];
 
-function messy(seed: number, slides: number, o: { placeholders?: boolean; fonts?: number } = {}): DeckCase {
+function messy(
+  seed: number,
+  slides: number,
+  o: { placeholders?: boolean; fonts?: number } = {},
+): DeckCase {
   return {
     id: `messy-mixed-fonts-${seed}`,
     family: 'messy-mixed-fonts',
@@ -61,17 +65,27 @@ function messy(seed: number, slides: number, o: { placeholders?: boolean; fonts?
         // side boxes, nearly but not quite aligned
         const n = intIn(r, 1, 3);
         for (let k = 0; k < n; k++)
-          s.addText(bullets([`${sentence(i * 3 + k).slice(0, 40)}`, `Item ${k + 1}: ${intIn(r, 1, 99)}%`]), {
-            x: 6.8 + jx(),
-            y: 1.4 + k * 1.2 + jx(),
-            w: 2.8 + jx(),
-            h: 1.0,
-            fontFace: pick(r, fonts),
-            fontSize: intIn(r, 11, 16),
-            color: pick(r, GREYS),
-            fill: { color: r() > 0.5 ? 'F2F2F2' : 'F3F3F3' },
+          s.addText(
+            bullets([`${sentence(i * 3 + k).slice(0, 40)}`, `Item ${k + 1}: ${intIn(r, 1, 99)}%`]),
+            {
+              x: 6.8 + jx(),
+              y: 1.4 + k * 1.2 + jx(),
+              w: 2.8 + jx(),
+              h: 1.0,
+              fontFace: pick(r, fonts),
+              fontSize: intIn(r, 11, 16),
+              color: pick(r, GREYS),
+              fill: { color: r() > 0.5 ? 'F2F2F2' : 'F3F3F3' },
+            },
+          );
+        if (r() > 0.6)
+          s.addShape('rect', {
+            x: 0.5 + jx(),
+            y: 5.0,
+            w: 9,
+            h: 0.05,
+            fill: { color: pick(r, BLUES) },
           });
-        if (r() > 0.6) s.addShape('rect', { x: 0.5 + jx(), y: 5.0, w: 9, h: 0.05, fill: { color: pick(r, BLUES) } });
         if (r() > 0.5) s.addNotes(`Remember: ${sentence(i)}`);
       }
       return finish(pres);

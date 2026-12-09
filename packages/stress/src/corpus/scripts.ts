@@ -31,7 +31,11 @@ export function scriptCase(
       if (s.rtl) pres.rtlMode = true;
       const font = pick(r, s.fonts);
       const master = o.placeholders ? titleBodyMaster(pres, { w: 10, h: 5.625, font }) : undefined;
-      const base = { fontFace: font, lang: s.lang, ...(s.rtl ? { rtlMode: true, align: 'right' as const } : {}) };
+      const base = {
+        fontFace: font,
+        lang: s.lang,
+        ...(s.rtl ? { rtlMode: true, align: 'right' as const } : {}),
+      };
       for (let i = 0; i < o.slides; i++) {
         const sl = pres.addSlide(master ? { masterName: master } : {});
         const t = s.titles[i % s.titles.length]!;
@@ -42,9 +46,25 @@ export function scriptCase(
           return o.mixLatin && k === 1 ? `${l} (Revenue ${12 + i}% / Acme Corp, www.acme.com)` : l;
         });
         if (master) sl.addText(bullets(lines), { placeholder: 'body', ...base });
-        else sl.addText(bullets(lines), { x: 0.4, y: 1.3, w: s.vertical && i === 1 ? 6 : 9.2, h: 3.2, fontSize: 18, ...base });
+        else
+          sl.addText(bullets(lines), {
+            x: 0.4,
+            y: 1.3,
+            w: s.vertical && i === 1 ? 6 : 9.2,
+            h: 3.2,
+            fontSize: 18,
+            ...base,
+          });
         if (s.vertical && i === 1)
-          sl.addText(s.lines[0]!, { x: 7, y: 1.3, w: 1.2, h: 3.5, fontSize: 18, vert: 'eaVert', ...base });
+          sl.addText(s.lines[0]!, {
+            x: 7,
+            y: 1.3,
+            w: 1.2,
+            h: 3.5,
+            fontSize: 18,
+            vert: 'eaVert',
+            ...base,
+          });
         if (o.table && i === o.slides - 1)
           sl.addTable(
             [

@@ -5,9 +5,20 @@ import { finish, newPres, titleBodyMaster, wordy } from '../kit.js';
 import { intIn, rng } from '../rng.js';
 import type { DeckCase, Family } from '../types.js';
 
-const LONG_URL = 'https://reports.example.com/2026/annual/financial-statements/consolidated-balance-sheet-and-notes-v3-final-final.pdf';
+const LONG_URL =
+  'https://reports.example.com/2026/annual/financial-statements/consolidated-balance-sheet-and-notes-v3-final-final.pdf';
 
-function dense(seed: number, o: { slides: number; words: number; overflow?: boolean; shrink?: boolean; placeholders?: boolean; size?: number }): DeckCase {
+function dense(
+  seed: number,
+  o: {
+    slides: number;
+    words: number;
+    overflow?: boolean;
+    shrink?: boolean;
+    placeholders?: boolean;
+    size?: number;
+  },
+): DeckCase {
   return {
     id: `dense-text-${seed}`,
     family: 'dense-text',
@@ -16,7 +27,9 @@ function dense(seed: number, o: { slides: number; words: number; overflow?: bool
     async build() {
       const r = rng(seed * 313);
       const pres = newPres();
-      const master = o.placeholders ? titleBodyMaster(pres, { w: 10, h: 5.625, bodySize: o.size ?? 14 }) : undefined;
+      const master = o.placeholders
+        ? titleBodyMaster(pres, { w: 10, h: 5.625, bodySize: o.size ?? 14 })
+        : undefined;
       for (let i = 0; i < o.slides; i++) {
         const s = pres.addSlide(master ? { masterName: master } : {});
         if (master) s.addText(title(i), { placeholder: 'title' });
@@ -29,10 +42,19 @@ function dense(seed: number, o: { slides: number; words: number; overflow?: bool
         }
         const paras = parts.map((t, n) => ({
           text: t,
-          options: { bullet: n % 4 !== 0 ? { indent: 15 } : false, indentLevel: n % 4 === 0 ? 0 : (n % 3) as 0 | 1 | 2, breakLine: true },
+          options: {
+            bullet: n % 4 !== 0 ? { indent: 15 } : false,
+            indentLevel: n % 4 === 0 ? 0 : ((n % 3) as 0 | 1 | 2),
+            breakLine: true,
+          },
         }));
-        if (i % 4 === 3) paras.push({ text: `Full report: ${LONG_URL}`, options: { bullet: false, indentLevel: 0, breakLine: true } });
-        if (master) s.addText(paras, { placeholder: 'body', ...(o.shrink ? { fit: 'shrink' } : {}) });
+        if (i % 4 === 3)
+          paras.push({
+            text: `Full report: ${LONG_URL}`,
+            options: { bullet: false, indentLevel: 0, breakLine: true },
+          });
+        if (master)
+          s.addText(paras, { placeholder: 'body', ...(o.shrink ? { fit: 'shrink' } : {}) });
         else
           s.addText(paras, {
             x: 0.4,
@@ -45,10 +67,31 @@ function dense(seed: number, o: { slides: number; words: number; overflow?: bool
           });
         if (o.overflow) {
           // a sidebar that the overflowing body runs into
-          s.addText(sentences(i, 3).join(' '), { x: 6.1, y: 1.0, w: 3.5, h: 1.5, fontSize: 12, fill: { color: 'EEF3FA' } });
-          s.addText('Supercalifragilisticexpialidociousnessandsomemore', { x: 6.1, y: 2.7, w: 1.4, h: 0.4, fontSize: 12 });
+          s.addText(sentences(i, 3).join(' '), {
+            x: 6.1,
+            y: 1.0,
+            w: 3.5,
+            h: 1.5,
+            fontSize: 12,
+            fill: { color: 'EEF3FA' },
+          });
+          s.addText('Supercalifragilisticexpialidociousnessandsomemore', {
+            x: 6.1,
+            y: 2.7,
+            w: 1.4,
+            h: 0.4,
+            fontSize: 12,
+          });
         }
-        if (r() > 0.5) s.addText(`Note ${intIn(r, 1, 9)}: ${sentence(i)}`, { x: 0.4, y: 5.25, w: 9.2, h: 0.3, fontSize: 8, color: '808080' });
+        if (r() > 0.5)
+          s.addText(`Note ${intIn(r, 1, 9)}: ${sentence(i)}`, {
+            x: 0.4,
+            y: 5.25,
+            w: 9.2,
+            h: 0.3,
+            fontSize: 8,
+            color: '808080',
+          });
         s.addNotes(sentences(i, 4).join('\n'));
       }
       return finish(pres);

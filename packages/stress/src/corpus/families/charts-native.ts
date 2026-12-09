@@ -18,8 +18,18 @@ function series(r: () => number, n: number, labels: string[]) {
 
 function addChart(pres: Pres, r: () => number, kind: Kind, i: number, withTable: boolean): void {
   const s = pres.addSlide();
-  s.addText(`Chart ${i + 1}: ${kind} of quarterly volume`, { x: 0.4, y: 0.2, w: 9.2, h: 0.6, fontSize: 24, bold: true });
-  const labels = ['Q1', 'Q2', 'Q3', 'Q4'].slice(0, kind === 'pie' || kind === 'doughnut' ? 4 : intIn(r, 3, 4));
+  s.addText(`Chart ${i + 1}: ${kind} of quarterly volume`, {
+    x: 0.4,
+    y: 0.2,
+    w: 9.2,
+    h: 0.6,
+    fontSize: 24,
+    bold: true,
+  });
+  const labels = ['Q1', 'Q2', 'Q3', 'Q4'].slice(
+    0,
+    kind === 'pie' || kind === 'doughnut' ? 4 : intIn(r, 3, 4),
+  );
   const ct = (pres as unknown as { ChartType: Record<string, string> }).ChartType;
   const data =
     kind === 'scatter'
@@ -28,16 +38,20 @@ function addChart(pres: Pres, r: () => number, kind: Kind, i: number, withTable:
           { name: 'Y1', values: [4, 7, 3, 9, 12] },
         ]
       : series(r, kind === 'pie' || kind === 'doughnut' ? 1 : intIn(r, 1, 3), labels);
-  s.addChart(ct[kind] as never, data as never, {
-    x: 0.4,
-    y: 1.0,
-    w: withTable ? 5.6 : 9.2,
-    h: 4.0,
-    showLegend: true,
-    showTitle: true,
-    title: `Volume ${2024 + (i % 3)} (units)`,
-    showValue: r() > 0.5,
-  } as never);
+  s.addChart(
+    ct[kind] as never,
+    data as never,
+    {
+      x: 0.4,
+      y: 1.0,
+      w: withTable ? 5.6 : 9.2,
+      h: 4.0,
+      showLegend: true,
+      showTitle: true,
+      title: `Volume ${2024 + (i % 3)} (units)`,
+      showValue: r() > 0.5,
+    } as never,
+  );
   if (withTable)
     s.addTable(
       [
@@ -46,7 +60,14 @@ function addChart(pres: Pres, r: () => number, kind: Kind, i: number, withTable:
       ] as never,
       { x: 6.2, y: 1.0, w: 3.4, fontSize: 12 },
     );
-  s.addText(`Source: internal data, ${pick(r, ['March', 'June', 'September'])} 2026.`, { x: 0.4, y: 5.1, w: 9.2, h: 0.3, fontSize: 9, color: '7F7F7F' });
+  s.addText(`Source: internal data, ${pick(r, ['March', 'June', 'September'])} 2026.`, {
+    x: 0.4,
+    y: 5.1,
+    w: 9.2,
+    h: 0.3,
+    fontSize: 9,
+    color: '7F7F7F',
+  });
 }
 
 function charts(seed: number, kinds: Kind[], withTable: boolean): DeckCase {

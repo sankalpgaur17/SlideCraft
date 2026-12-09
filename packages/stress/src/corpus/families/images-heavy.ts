@@ -68,7 +68,12 @@ const SVG = new TextEncoder().encode(
   '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100" fill="#4472c4"/><circle cx="50" cy="50" r="40" fill="#ed7d31"/><text x="110" y="60" font-size="24" fill="#fff">Logo</text></svg>',
 );
 
-function svgPic(id: number, b: { x: number; y: number; cx: number; cy: number }, pngRid: string, svgRid: string): string {
+function svgPic(
+  id: number,
+  b: { x: number; y: number; cx: number; cy: number },
+  pngRid: string,
+  svgRid: string,
+): string {
   return (
     `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Graphic ${id}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>` +
     `<p:blipFill><a:blip r:embed="${pngRid}"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="${svgRid}"/></a:ext></a:extLst></a:blip><a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
@@ -102,19 +107,49 @@ function images(seed: number, v: Variant): DeckCase {
           addTitle(s, `Team photo ${i + 1}`);
           const data = pngUri(400, 300, { seed: seed + i, noise: 30 });
           const f = [1.3, 1.8, 0.5, 3][i]!;
-          s.addImage({ data, x: 0.5, y: 1.0, w: 4 * Math.min(f, 2.2), h: 3 / Math.max(1, f / 2.2) });
-          s.addImage({ data: `data:image/jpeg;base64,${base64(jpegBytes(320, 240, seed + i))}`, x: 6, y: 1.0, w: 3.5, h: 1.2 });
-          s.addText(`Caption: our office in city ${i + 1}, opened 2019.`, { x: 0.5, y: 4.9, w: 9, h: 0.4, fontSize: 12 });
+          s.addImage({
+            data,
+            x: 0.5,
+            y: 1.0,
+            w: 4 * Math.min(f, 2.2),
+            h: 3 / Math.max(1, f / 2.2),
+          });
+          s.addImage({
+            data: `data:image/jpeg;base64,${base64(jpegBytes(320, 240, seed + i))}`,
+            x: 6,
+            y: 1.0,
+            w: 3.5,
+            h: 1.2,
+          });
+          s.addText(`Caption: our office in city ${i + 1}, opened 2019.`, {
+            x: 0.5,
+            y: 4.9,
+            w: 9,
+            h: 0.4,
+            fontSize: 12,
+          });
         }
         return (await pkgOf(pres)).bytes();
       }
       if (v === 'huge') {
         const s = pres.addSlide();
         addTitle(s, 'Hero image');
-        s.addImage({ data: `data:image/png;base64,${base64(png(3000, 2000, { seed, noise: 60 }))}`, x: 1, y: 1, w: 3, h: 2 });
+        s.addImage({
+          data: `data:image/png;base64,${base64(png(3000, 2000, { seed, noise: 60 }))}`,
+          x: 1,
+          y: 1,
+          w: 3,
+          h: 2,
+        });
         const s2 = pres.addSlide();
         addTitle(s2, 'Second photo');
-        s2.addImage({ data: `data:image/jpeg;base64,${base64(jpegBytes(2400, 1600, seed, 95))}`, x: 1, y: 1, w: 2.4, h: 1.6 });
+        s2.addImage({
+          data: `data:image/jpeg;base64,${base64(jpegBytes(2400, 1600, seed, 95))}`,
+          x: 1,
+          y: 1,
+          w: 2.4,
+          h: 1.6,
+        });
         return (await pkgOf(pres)).bytes();
       }
       if (v === 'cropped') {
@@ -129,20 +164,45 @@ function images(seed: number, v: Variant): DeckCase {
             h: 3,
             sizing: { type: i === 0 ? 'crop' : i === 1 ? 'cover' : 'contain', w: 4, h: 3 },
           });
-          s.addText(`Detail ${i + 1}: ${(r() * 100).toFixed(1)}% of screen`, { x: 5, y: 1, w: 4.5, h: 1, fontSize: 16 });
+          s.addText(`Detail ${i + 1}: ${(r() * 100).toFixed(1)}% of screen`, {
+            x: 5,
+            y: 1,
+            w: 4.5,
+            h: 1,
+            fontSize: 16,
+          });
         }
         const pkg = await pkgOf(pres);
         const slide = pkg.slides()[0]!;
         const rid = pkg.addImage(slide, png(500, 500, { seed: 9 }));
-        pkg.appendShapes(slide, pic(pkg.nextId(slide), { x: emu(5), y: emu(2.2), cx: emu(2), cy: emu(2) }, rid, { srcRect: '<a:srcRect l="10000" t="20000" r="5000" b="15000"/>' }));
+        pkg.appendShapes(
+          slide,
+          pic(pkg.nextId(slide), { x: emu(5), y: emu(2.2), cx: emu(2), cy: emu(2) }, rid, {
+            srcRect: '<a:srcRect l="10000" t="20000" r="5000" b="15000"/>',
+          }),
+        );
         return pkg.bytes();
       }
       if (v === 'formats') {
         const s = pres.addSlide();
         addTitle(s, 'Logos and graphics');
-        s.addImage({ data: `data:image/png;base64,${base64(png(300, 300, { seed, alpha: true }))}`, x: 0.5, y: 1.0, w: 2, h: 2 });
-        s.addImage({ data: `data:image/jpeg;base64,${base64(jpegBytes(640, 480, seed))}`, x: 3, y: 1.0, w: 2.67, h: 2 });
-        pres.addSlide().addText('Vector graphics', { x: 0.4, y: 0.15, w: 9.2, h: 0.6, fontSize: 24 });
+        s.addImage({
+          data: `data:image/png;base64,${base64(png(300, 300, { seed, alpha: true }))}`,
+          x: 0.5,
+          y: 1.0,
+          w: 2,
+          h: 2,
+        });
+        s.addImage({
+          data: `data:image/jpeg;base64,${base64(jpegBytes(640, 480, seed))}`,
+          x: 3,
+          y: 1.0,
+          w: 2.67,
+          h: 2,
+        });
+        pres
+          .addSlide()
+          .addText('Vector graphics', { x: 0.4, y: 0.15, w: 9.2, h: 0.6, fontSize: 24 });
         const pkg: Pkg = await pkgOf(pres);
         const slide2 = pkg.slides()[1]!;
         const fallback = pkg.addImage(slide2, png(200, 100, { seed: 3 }));
@@ -150,8 +210,15 @@ function images(seed: number, v: Variant): DeckCase {
         const emfRid = pkg.addImage(slide2, emfBytes(), 'emf');
         pkg.appendShapes(
           slide2,
-          svgPic(pkg.nextId(slide2), { x: emu(0.5), y: emu(1), cx: emu(3), cy: emu(1.5) }, fallback, svgRid) +
-            pic(pkg.nextId(slide2) + 1, { x: emu(4), y: emu(1), cx: emu(2), cy: emu(2) }, emfRid, { name: 'EMF chart' }),
+          svgPic(
+            pkg.nextId(slide2),
+            { x: emu(0.5), y: emu(1), cx: emu(3), cy: emu(1.5) },
+            fallback,
+            svgRid,
+          ) +
+            pic(pkg.nextId(slide2) + 1, { x: emu(4), y: emu(1), cx: emu(2), cy: emu(2) }, emfRid, {
+              name: 'EMF chart',
+            }),
         );
         return pkg.bytes();
       }
@@ -162,8 +229,20 @@ function images(seed: number, v: Variant): DeckCase {
           for (let k = 0; k < 12; k++) {
             const x = 0.4 + (k % 6) * 1.55;
             const y = 1.0 + Math.floor(k / 6) * 2.1;
-            s.addImage({ data: pngUri(160, 120, { seed: seed * 13 + i * 12 + k, noise: 25 }), x, y, w: 1.4, h: 1.05 });
-            s.addText(`Item ${i * 12 + k + 1}: $${(9.99 + k).toFixed(2)}`, { x, y: y + 1.1, w: 1.4, h: 0.4, fontSize: 9 });
+            s.addImage({
+              data: pngUri(160, 120, { seed: seed * 13 + i * 12 + k, noise: 25 }),
+              x,
+              y,
+              w: 1.4,
+              h: 1.05,
+            });
+            s.addText(`Item ${i * 12 + k + 1}: $${(9.99 + k).toFixed(2)}`, {
+              x,
+              y: y + 1.1,
+              w: 1.4,
+              h: 0.4,
+              fontSize: 9,
+            });
           }
         }
         return (await pkgOf(pres)).bytes();
@@ -182,5 +261,7 @@ function images(seed: number, v: Variant): DeckCase {
 
 export const family: Family = {
   name: 'images-heavy',
-  cases: (['stretched', 'huge', 'cropped', 'formats', 'gallery', 'offslide'] as const).map((v, i) => images(100 + i, v)),
+  cases: (['stretched', 'huge', 'cropped', 'formats', 'gallery', 'offslide'] as const).map((v, i) =>
+    images(100 + i, v),
+  ),
 };

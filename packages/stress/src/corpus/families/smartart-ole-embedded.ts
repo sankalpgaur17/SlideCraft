@@ -256,29 +256,27 @@ async function embeddedFonts(): Promise<Uint8Array> {
     /<p:presentation /,
     '<p:presentation embedTrueTypeFonts="1" ',
   );
-  pkg
-    .slides()
-    .forEach((s, i) =>
-      pkg.appendShapes(
-        s,
+  pkg.slides().forEach((s, i) =>
+    pkg.appendShapes(
+      s,
+      sp(
+        2,
+        { x: emu(0.5), y: emu(0.4), cx: emu(9), cy: emu(0.9) },
+        {
+          txBox: true,
+          text: txBody(p(r(title(i), ' sz="3200"', `<a:latin typeface="${fonts[0]}"/>`))),
+        },
+      ) +
         sp(
-          2,
-          { x: emu(0.5), y: emu(0.4), cx: emu(9), cy: emu(0.9) },
+          3,
+          { x: emu(0.5), y: emu(1.5), cx: emu(9), cy: emu(2) },
           {
             txBox: true,
-            text: txBody(p(r(title(i), ' sz="3200"', `<a:latin typeface="${fonts[0]}"/>`))),
+            text: txBody(p(r(sentence(i), ' sz="1800"', `<a:latin typeface="${fonts[1]}"/>`))),
           },
-        ) +
-          sp(
-            3,
-            { x: emu(0.5), y: emu(1.5), cx: emu(9), cy: emu(2) },
-            {
-              txBox: true,
-              text: txBody(p(r(sentence(i), ' sz="1800"', `<a:latin typeface="${fonts[1]}"/>`))),
-            },
-          ),
-      ),
-    );
+        ),
+    ),
+  );
   return pkg.bytes();
 }
 

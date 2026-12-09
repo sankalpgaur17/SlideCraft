@@ -6,12 +6,21 @@ const FONTS = ['Calibri', 'Arial', 'Segoe UI', 'Helvetica'] as const;
 const TOPICS = ['Quarterly review', 'Strategy update', 'Product roadmap', 'Board meeting'];
 
 /** Well-formed, consistent corporate decks: tools should change little and break nothing. */
-function corporate(seed: number, slides: number, o: { placeholders?: boolean; huge?: boolean } = {}): DeckCase {
+function corporate(
+  seed: number,
+  slides: number,
+  o: { placeholders?: boolean; huge?: boolean } = {},
+): DeckCase {
   return {
     id: `corporate-clean-${seed}`,
     family: 'corporate-clean',
     description: `${slides} consistent slides: title, bullets, two-column slides, slide numbers, notes${o.placeholders ? ' (title/body placeholders)' : ''}`,
-    tags: ['clean', 'pptxgenjs', ...(o.huge ? ['huge'] : []), ...(o.placeholders ? ['placeholders'] : [])],
+    tags: [
+      'clean',
+      'pptxgenjs',
+      ...(o.huge ? ['huge'] : []),
+      ...(o.placeholders ? ['placeholders'] : []),
+    ],
     async build() {
       const r = rng(seed);
       const font = pick(r, FONTS);
@@ -19,7 +28,15 @@ function corporate(seed: number, slides: number, o: { placeholders?: boolean; hu
       const master = o.placeholders ? titleBodyMaster(pres, { w: 10, h: 5.625, font }) : undefined;
       const topic = pick(r, TOPICS);
       const t = pres.addSlide();
-      t.addText(topic, { x: 0.6, y: 1.8, w: 8.8, h: 1.2, fontSize: 40, bold: true, fontFace: font });
+      t.addText(topic, {
+        x: 0.6,
+        y: 1.8,
+        w: 8.8,
+        h: 1.2,
+        fontSize: 40,
+        bold: true,
+        fontFace: font,
+      });
       t.addText('Prepared 12 March 2026 | www.example.com', {
         x: 0.6,
         y: 3.1,
@@ -62,9 +79,18 @@ function corporate(seed: number, slides: number, o: { placeholders?: boolean; hu
         } else {
           const items = [`Point one for slide ${i}`, `Point two with ${i * 7} items`, wordy(i)];
           if (master) s.addText(bullets(items), { placeholder: 'body' });
-          else s.addText(bullets(items), { x: 0.6, y: 1.5, w: 8.8, h: 3.2, fontSize: 18, fontFace: font });
+          else
+            s.addText(bullets(items), {
+              x: 0.6,
+              y: 1.5,
+              w: 8.8,
+              h: 3.2,
+              fontSize: 18,
+              fontFace: font,
+            });
         }
-        if (!master) s.addText(`${i + 1}`, { x: 9.0, y: 5.1, w: 0.6, h: 0.4, fontSize: 10, fontFace: font });
+        if (!master)
+          s.addText(`${i + 1}`, { x: 9.0, y: 5.1, w: 0.6, h: 0.4, fontSize: 10, fontFace: font });
         s.addNotes(`Speaker note for slide ${i + 1}: mention ${i * 3}%.`);
       }
       return finish(pres);

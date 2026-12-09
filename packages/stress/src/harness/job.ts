@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { allCases } from '../corpus/index.js';
 import type { DeckCase } from '../corpus/types.js';
@@ -20,10 +20,29 @@ import type { RunResult, ToolCtx, ToolSpec } from './tools.js';
 import type { JobResult, JobSpec } from './types.js';
 
 const cache = new Map<string, Uint8Array>();
+
+/**
+ * Local-only extra decks (e.g. a real user deck) from STRESS_EXTRA_DECKS (paths separated by
+ * ':'); never part of the committed corpus, read from disk at run time only.
+ */
+export function localCases(): DeckCase[] {
+  const env = process.env.STRESS_EXTRA_DECKS;
+  if (!env) return [];
+  return env
+    .split(':')
+    .filter(Boolean)
+    .map((path, i) => ({
+      id: `local-${i + 1}`,
+      family: 'local',
+      description: 'local deck (not committed)',
+      tags: ['local'],
+      build: () => new Uint8Array(readFileSync(path)),
+    }));
+}
 let casesById: Map<string, DeckCase> | null = null;
 
 export function caseById(id: string): DeckCase {
-  casesById ??= new Map(allCases().map((c) => [c.id, c]));
+  casesById ??= new Map([...allCases(), ...localCases()].map((c) => [c.id, c]));
   const c = casesById.get(id);
   if (!c) throw new Error(`unknown case ${id}`);
   return c;

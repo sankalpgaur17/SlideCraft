@@ -28,16 +28,51 @@ function custom(name: Size, slides: number, placeholders: boolean): DeckCase {
       pres.defineLayout({ name: `L_${name}`, width: w, height: h });
       pres.layout = `L_${name}`;
       const m = Math.min(w, h) * 0.06;
-      const master = placeholders ? titleBodyMaster(pres, { w, h, titleSize: Math.round(Math.min(w, h) * 3.5), bodySize: Math.max(10, Math.round(Math.min(w, h) * 2)) }) : undefined;
+      const master = placeholders
+        ? titleBodyMaster(pres, {
+            w,
+            h,
+            titleSize: Math.round(Math.min(w, h) * 3.5),
+            bodySize: Math.max(10, Math.round(Math.min(w, h) * 2)),
+          })
+        : undefined;
       for (let i = 0; i < slides; i++) {
         const s = pres.addSlide(master ? { masterName: master } : {});
         if (master) s.addText(title(i), { placeholder: 'title' });
-        else s.addText(title(i), { x: m, y: m, w: w - 2 * m, h: h * 0.14, fontSize: Math.round(Math.min(w, h) * 3.5), bold: true });
+        else
+          s.addText(title(i), {
+            x: m,
+            y: m,
+            w: w - 2 * m,
+            h: h * 0.14,
+            fontSize: Math.round(Math.min(w, h) * 3.5),
+            bold: true,
+          });
         const items = bullets([sentence(i), sentence(i + 1)]);
         if (master) s.addText(items, { placeholder: 'body' });
-        else s.addText(items, { x: m, y: h * 0.22, w: (w - 2 * m) * 0.6, h: h * 0.6, fontSize: Math.max(9, Math.round(Math.min(w, h) * 2)) });
-        s.addImage({ data: pngUri(300, 200, { seed: i + 3, noise: 20 }), x: w * 0.68, y: h * 0.3, w: w * 0.27, h: w * 0.18 });
-        s.addText(`Page ${i + 1} | 2026`, { x: m, y: h - m - 0.3, w: w - 2 * m, h: 0.3, fontSize: 9, color: '808080' });
+        else
+          s.addText(items, {
+            x: m,
+            y: h * 0.22,
+            w: (w - 2 * m) * 0.6,
+            h: h * 0.6,
+            fontSize: Math.max(9, Math.round(Math.min(w, h) * 2)),
+          });
+        s.addImage({
+          data: pngUri(300, 200, { seed: i + 3, noise: 20 }),
+          x: w * 0.68,
+          y: h * 0.3,
+          w: w * 0.27,
+          h: w * 0.18,
+        });
+        s.addText(`Page ${i + 1} | 2026`, {
+          x: m,
+          y: h - m - 0.3,
+          w: w - 2 * m,
+          h: 0.3,
+          fontSize: 9,
+          color: '808080',
+        });
       }
       return finish(pres);
     },

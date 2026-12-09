@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FAMILIES } from './corpus/index.js';
 import type { DeckCase } from './corpus/types.js';
+import { localCases } from './harness/job.js';
 import { Pool } from './harness/pool.js';
 import { markdown } from './harness/report.js';
 import type { RenderRow, RunData } from './harness/report.js';
@@ -40,7 +41,7 @@ const matches = (key: string, want: string[] | undefined): boolean =>
   !want || want.some((w) => key === w || key.startsWith(`${w}:`) || key.split(':')[0] === w);
 
 const cases: DeckCase[] = [];
-for (const f of FAMILIES) {
+for (const f of [...FAMILIES, { name: 'local', cases: localCases() }]) {
   if (families && !families.includes(f.name)) continue;
   let cs = f.cases.filter((c) => !caseIds || caseIds.includes(c.id));
   if (limit) cs = cs.slice(0, limit);
