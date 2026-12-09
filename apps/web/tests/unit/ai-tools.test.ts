@@ -595,7 +595,7 @@ describe('AI jobs in the worker engine', () => {
 describe('ai-gateway.json', () => {
   it('accepts an https gateway (http only on localhost) and nothing else', async () => {
     const { parseGatewayUrl, AI_GATEWAY_URL } = await import('../../scripts/ai-gateway-config.mjs');
-    expect(AI_GATEWAY_URL).toBe('');
+    expect(AI_GATEWAY_URL).toBe('https://slidedeck-ai-staging.slidedeck.workers.dev');
     expect(parseGatewayUrl('')).toBe('');
     expect(parseGatewayUrl('https://ai.example/')).toBe('https://ai.example');
     expect(parseGatewayUrl('https://ai.example/base/')).toBe('https://ai.example/base');
