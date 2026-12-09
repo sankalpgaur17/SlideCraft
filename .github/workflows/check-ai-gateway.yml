@@ -60,7 +60,7 @@ jobs:
           KEY=$(printf %s "$KEY" | tr -d '\r\n ')
           M=nvidia/nemotron-3-ultra-550b-a55b:free
           MSG='"messages":[{"role":"user","content":"Shorten: We are very pleased to announce growth. Answer as JSON {\"text\":...}."}],"max_tokens":1200'
-          call() { echo "--- $1"; curl -s -m 90 https://openrouter.ai/api/v1/chat/completions -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d "$2" | cut -c1-420; echo; }
+          call() { echo "--- $1"; curl -s -m 90 https://openrouter.ai/api/v1/chat/completions -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d "$2" | jq -c '(.choices[0].message.content // .error.message)' | cut -c1-300; }
           call json_object+require "{\"model\":\"$M\",$MSG,\"response_format\":{\"type\":\"json_object\"},\"provider\":{\"require_parameters\":true}}"
           call json_object "{\"model\":\"$M\",$MSG,\"response_format\":{\"type\":\"json_object\"}}"
           call json_schema_no_require "{\"model\":\"$M\",$MSG,\"response_format\":{\"type\":\"json_schema\",\"json_schema\":{\"name\":\"a\",\"schema\":{\"type\":\"object\"},\"strict\":false}}}"
