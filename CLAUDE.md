@@ -80,24 +80,20 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 
 - 2026-12-09: **Fit guard** (branch `claude/fit-guard`; bug found on a real user deck: Make it professional enlarged 12 pt card headings and swapped Calibri for wider Cambria, so headings wrapped into the text below). `packages/tools/src/fit/`: `estimateFit` (per-font average widths, bold, caps, margin 8%, line height 1.2, spacing, indents, normAutofit, wrap none, anchor), `fitSnapshot`/`fitRegressions` (newly overflowing, one-line text now wrapping, newly overlapping text), `FitGate` (re-run with `exclude`, at most 3 rounds, then unchanged). Font sizes grow text only as far as it fits (`limitSizesToFit`, alike text and alike boxes end at one size, `wouldNotFit` left for review); Fix fonts gives headings the narrower body font or keeps the old font (`wouldNotFit`); Alignment and Fix Canva exports are gated; Make it professional gates every step against the original (re-run with `exclude` or skip the step) and fit-checks the final output (`result.fit`). Engine: `Deck.textBodyProps` (insets, anchor, wrap, vert through the placeholder chain). Render check of a deck: `soffice --headless --convert-to pdf --outdir <dir> <file>` then `pdftoppm -r 50 -png <pdf> <prefix>` and look at every slide before/after. Follow-ups: `docs/superpowers/plans/2026-12-09-fit-guard-followups.md`.
 
-## Monetization (decided with the user, 2026-12-07; growth first, not profit)
+## Monetization (revised 2026-12-09, supersedes the 2026-12-07 tool-level table; growth first, not profit)
 
-No login, guest checkout (see 2026-12-01). Prices in INR incl. GST; international prices in USD to be set with the payment provider (toolkit about $1.49 weekly, $2.49 monthly, $8.99 yearly). Launch prices are locked for early subscribers. A fair-use cap applies to every plan (about 100 decks a day, 150 MB a file). Review AI cost per deck at about 100 paying users and adjust per tool.
+No login, guest checkout (see 2026-12-01). Two paid plans only, three durations (day, month, year). Prices in INR incl. GST; international USD prices to be set with the payment provider. **Max includes everything in Premium.** Early-bird launch prices are shown against real list prices (about 55-60% off) and are locked for early subscribers; the list prices must be the real prices charged after the launch offer ends (no fake reference prices; offer needs a clear end).
 
-| Category                                              | Day               | Weekly | Monthly | Yearly |
-| ----------------------------------------------------- | ----------------- | ------ | ------- | ------ |
-| Free tools                                            | 0                 | 0      | 0       | 0      |
-| Standard (single tool)                                | 39                | 79     | 149     | 499    |
-| Premium / Heavy AI (single tool)                      | 59                | 99     | 199     | 699    |
-| Brand kit builder                                     | -                 | -      | 99      | 549    |
-| Complete toolkit (all paid tools, AI review included) | -                 | 99     | 169     | 899    |
-| Premium template pack (one-time)                      | 79                |        |         |        |
-| Credit pack (Translate or Speaker notes)              | 20 credits for 99 |        |         |        |
+| Plan                                | Day | Month | Year | List (after launch): Day / Month / Year |
+| ----------------------------------- | --- | ----- | ---- | --------------------------------------- |
+| Premium (standard tools + light AI) | 49  | 99    | 399  | 119 / 249 / 999                         |
+| Max (AI heavy, includes Premium)    | 89  | 149   | 649  | 199 / 349 / 1,499                       |
 
-- **Free:** Find & replace, Compress, Merge, Split, Clean file, PDF to PPT, Extract, Quality scan, basic template library, PPT to PDF/images (daily limit, unlimited in the toolkit).
-- **Standard:** Make it professional, Fix fonts, Font sizes, Colours & theme, Alignment & spacing, Stretched images, Slide numbers & footer, 4:3 to 16:9, Fix Canva/Google exports, Accessibility, Spelling & consistency, Tighten text, Tone, Better titles, Alt text.
-- **Premium (Heavy AI):** Translate, Speaker notes, Data to chart, Watermark remover, Brand compliance, Apply to my deck.
-- **Open points:** the fix and check tools stay free and rules-only until the AI layer ships, then move behind the pass (free preview shape to decide); Number Truth not priced; USD prices and payment gateway (Razorpay or Cashfree for India, Paddle or Lemon Squeezy abroad) to decide; GST invoicing to check with an accountant.
+- **Free:** Find & replace, Compress, Merge, Split, Clean file, PDF to PPT, Extract, Quality scan, basic template library, PPT to PDF/images (daily limit).
+- **Premium:** Make it professional, Fix fonts, Font sizes, Colours & theme, Alignment & spacing, Stretched images, Slide numbers & footer, 4:3 to 16:9, Fix Canva/Google exports, Accessibility, Spelling & consistency, Tighten text, Tone, Better titles, Alt text.
+- **Max (adds):** Translate, Speaker notes, Data to chart, Brand compliance, Apply to my deck, Watermark remover (when built), Infographics (when built).
+- **Fair use:** about 100 non-AI decks a day and 150 MB a file on every plan; AI runs are capped per plan (suggested about 20-30 a day on Max, fewer on Premium) so a heavy user cannot cost more than the plan earns on paid models (a full-deck AI run is about Rs 1-2 on Haiku). Beta runs on free models only.
+- **Open points:** the fix and check tools stay free and rules-only until the paywall ships; USD prices and payment gateway (Razorpay or Cashfree for India, Paddle or Lemon Squeezy abroad) to decide; GST invoicing to check with an accountant; premium template pack and credit packs dropped for now.
 
 ## Pending features (to build, in the order agreed)
 
