@@ -309,12 +309,13 @@ export class PassService {
 
   /** Always answers the same; mails links only when the address has an active pass. */
   async requestLink(email: string): Promise<void> {
-    const key = emailKey(email);
-    const per = await this.allow(`mail:${key}`, RATE.emailPerHour, HOUR);
-    if (!per.ok || !this.d.mailer) return;
-    const pass = await this.d.store.activePassByEmail(key, this.d.now());
-    if (!pass) return;
+    // runs after the answer (waitUntil), so it never throws: a failure is only logged
     try {
+      const key = emailKey(email);
+      const per = await this.allow(`mail:${key}`, RATE.emailPerHour, HOUR);
+      if (!per.ok || !this.d.mailer) return;
+      const pass = await this.d.store.activePassByEmail(key, this.d.now());
+      if (!pass) return;
       const connect = await this.newLink(pass.id, 'connect', LINK_TTL_MS);
       const manage = await this.newLink(pass.id, 'manage', LINK_TTL_MS);
       // to the address stored with the pass, never to the one typed
