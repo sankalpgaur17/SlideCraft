@@ -99,12 +99,14 @@ export class Pkg {
 
   override(name: string, contentType: string): this {
     const tag = `<Override PartName="/${name}" ContentType="${contentType}"/>`;
-    return this.edit('[Content_Types].xml', (ct) => {
-      const re = new RegExp(
-        `<Override PartName="/${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*/>`,
-      );
-      return re.test(ct) ? ct.replace(re, tag) : ct.replace('</Types>', `${tag}</Types>`);
-    });
+    const ct = this.text('[Content_Types].xml');
+    const re = new RegExp(
+      `<Override PartName="/${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*/>`,
+    );
+    return this.set(
+      '[Content_Types].xml',
+      re.test(ct) ? ct.replace(re, tag) : ct.replace('</Types>', `${tag}</Types>`),
+    );
   }
 
   defaultType(ext: string, contentType: string): this {
