@@ -248,7 +248,12 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
         'X-Title': title ?? 'SlideDeck',
         ...opts.headers,
       },
-      extraBody: { ...extra, provider: { require_parameters: true, ...asked, ...privacy } },
+      // free endpoints do not advertise structured output, so `require_parameters` would find none
+      // (404); their answers are checked by the tools' validators anyway
+      extraBody: {
+        ...extra,
+        provider: { ...(free === true ? {} : { require_parameters: true }), ...asked, ...privacy },
+      },
     });
     this.free = free === true;
   }

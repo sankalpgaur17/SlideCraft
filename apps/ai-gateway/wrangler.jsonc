@@ -19,6 +19,7 @@
     "AI_MODE": "closed",
     "AI_CHAIN": "openrouter-free,openrouter",
     "ALLOW_MAY_LOG": "false",
+    "BETA_FREE_ONLY": "true",
   },
   "env": {
     "staging": {
@@ -27,6 +28,7 @@
         "AI_MODE": "closed",
         "AI_CHAIN": "openrouter-free,openrouter",
         "ALLOW_MAY_LOG": "false",
+        "BETA_FREE_ONLY": "true",
       },
     },
     "production": {
@@ -35,6 +37,7 @@
         "AI_MODE": "closed",
         "AI_CHAIN": "openrouter-free,openrouter",
         "ALLOW_MAY_LOG": "false",
+        "BETA_FREE_ONLY": "true",
       },
     },
   },

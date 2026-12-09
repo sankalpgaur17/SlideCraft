@@ -13,10 +13,10 @@ export const OPENROUTER_GEMINI_FLASH = 'google/gemini-2.5-flash';
  * Free models may keep or train on prompts, so `openrouter-free` is marked `may_log`.
  */
 export const OPENROUTER_FREE_MODELS = {
-  // text, pictures and translation
-  general: 'google/gemma-4-31b-it:free',
+  // text and translation (Gemma 4 31B was rate limited upstream in the first tests; Nemotron answered)
+  general: 'nvidia/nemotron-3-ultra-550b-a55b:free',
   // hard text cases
-  strong: 'nvidia/nemotron-3-ultra:free',
+  strong: 'nvidia/nemotron-3-ultra-550b-a55b:free',
   // slide screenshots and pictures
   vision: 'nvidia/nemotron-3.5-super-vl:free',
 } as const;
@@ -94,6 +94,11 @@ export interface Env {
    * `sensitive: false`. Default false: they are never used.
    */
   ALLOW_MAY_LOG?: string;
+  /**
+   * `true` (beta): only the free OpenRouter models answer, for every request (they may log prompts),
+   * and paid models are never called. Overrides `AI_CHAIN` and `ALLOW_MAY_LOG`.
+   */
+  BETA_FREE_ONLY?: string;
   /** `true`: the Gemini key is on a paid (billed) account that does not use prompts; else `may_log`. */
   GEMINI_NO_RETENTION?: string;
   /** `true`: the Groq account has zero data retention; else `may_log`. */

@@ -419,3 +419,12 @@ describe('health', () => {
     ).toBe(200);
   });
 });
+
+describe('beta: free models only', () => {
+  it('BETA_FREE_ONLY marks every request not sensitive, so the free models may answer', async () => {
+    const { handle, fake } = setup();
+    const res = await handle(post(aiReq(), devHeaders), { ...DEV, BETA_FREE_ONLY: 'true' });
+    expect(res.status).toBe(200);
+    expect(fake.requests[0]?.sensitive).toBe(false);
+  });
+});

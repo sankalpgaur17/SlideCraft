@@ -33,7 +33,8 @@ export function privacyOf(env: Env, name: ProviderName): 'no_retention' | 'may_l
   return 'no_retention';
 }
 
-export const allowMayLog = (env: Env): boolean => isTrue(env.ALLOW_MAY_LOG);
+export const betaFreeOnly = (env: Env): boolean => isTrue(env.BETA_FREE_ONLY);
+export const allowMayLog = (env: Env): boolean => betaFreeOnly(env) || isTrue(env.ALLOW_MAY_LOG);
 export type ProviderName = (typeof KNOWN_PROVIDERS)[number];
 
 export interface ChainDeps {
@@ -44,6 +45,7 @@ export interface ChainDeps {
 
 /** Provider names in `AI_CHAIN` order (unknown names and repeats dropped). */
 export function chainOrder(env: Env): ProviderName[] {
+  if (betaFreeOnly(env)) return ['openrouter-free'];
   const names = (env.AI_CHAIN?.trim() || DEFAULT_CHAIN)
     .split(',')
     .map((s) => s.trim().toLowerCase())
