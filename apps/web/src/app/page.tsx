@@ -27,7 +27,23 @@ export default function HomePage() {
         <h1 className="text-[28px] leading-tight font-bold tracking-tight text-ink sm:text-[32px]">
           Fix any PowerPoint in seconds
         </h1>
-        <p className="mt-2 text-muted">
+        <p className="mt-3 rounded-md border border-line bg-surface-2 px-4 py-2 text-sm text-ink">
+          <strong>Beta:</strong> SlideDeck is open for everyone and we want your feedback.{' '}
+          <Link
+            href="/feedback"
+            className="font-medium text-brand-text underline-offset-2 hover:underline"
+          >
+            Send feedback
+          </Link>{' '}
+          ·{' '}
+          <Link
+            href="/about"
+            className="font-medium text-brand-text underline-offset-2 hover:underline"
+          >
+            About SlideDeck
+          </Link>
+        </p>
+        <p className="mt-4 text-muted">
           Make a deck look professional in one click, or fix fonts, sizes, colours and alignment;
           compress, merge, split, clean and check. Free, no sign-up.
         </p>

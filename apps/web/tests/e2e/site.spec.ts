@@ -77,6 +77,19 @@ test.describe('site', () => {
     await expect(page.getByRole('link', { name: 'Help and contact' }).first()).toBeVisible();
   });
 
+  test('about and feedback pages, beta labels', async ({ page }) => {
+    await page.goto('/about');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('About SlideDeck');
+    await expect(page.getByText('SlideDeck is in beta.')).toBeVisible();
+    expect(await page.locator('body').innerText()).not.toMatch(/[\u2013\u2014]/);
+    await page.goto('/feedback');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Send feedback');
+    await expect(page.getByLabel('Your feedback')).toBeVisible();
+    await page.goto('/');
+    await expect(page.getByText('Beta:', { exact: false }).first()).toBeVisible();
+    await expect(page.getByTestId('sidebar').getByText('Beta', { exact: true })).toBeVisible();
+  });
+
   test('sitemap and robots', async ({ request }) => {
     const sitemap = await (await request.get('/sitemap.xml')).text();
     expect(sitemap).toContain('<loc>https://slidedeck.in</loc>');

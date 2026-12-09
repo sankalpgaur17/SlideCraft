@@ -12,6 +12,14 @@ export function Footer() {
         </p>
         <p>
           © {new Date().getFullYear()} SlideDeck ·{' '}
+          <Link href="/about" className="underline-offset-2 hover:underline">
+            About
+          </Link>{' '}
+          ·{' '}
+          <Link href="/feedback" className="underline-offset-2 hover:underline">
+            Send feedback
+          </Link>{' '}
+          ·{' '}
           <Link href="/help" className="underline-offset-2 hover:underline">
             Help and contact
           </Link>

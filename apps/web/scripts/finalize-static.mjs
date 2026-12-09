@@ -112,6 +112,8 @@ const required = [
   'favicon.svg',
   'favicon.ico',
   'help.html',
+  'about.html',
+  'feedback.html',
   'social-1200x630.png',
   ...toolSlugs.map((s) => `tools/${s}.html`),
   `${DICT_DIR}/en-US.aff`,
