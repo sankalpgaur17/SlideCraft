@@ -71,6 +71,15 @@ export default function AboutPage() {
         tracking of your slides.
       </p>
 
+      <h2 className={H2}>No sign-up, your browser is your account</h2>
+      <p className="mt-2 text-muted">
+        There is nothing to sign up for and no password to remember. Everything stays in your
+        browser. When the paid plans (Premium and Max) launch, you pay with just an email address.
+        The plan is linked to the browser you bought it in, and we email you a link that connects up
+        to 3 other browsers or devices to the same plan. We do not keep your slides, and we do not
+        collect a profile of what you do on the site.
+      </p>
+
       <h2 className={H2}>Beta</h2>
       <p className="mt-2 text-muted">
         We test on many kinds of decks, but real decks are full of surprises. If a tool breaks
