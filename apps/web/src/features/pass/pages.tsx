@@ -6,7 +6,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { Confetti } from '@/components/pricing/parts';
 import { validEmail } from '@/components/pricing/BuyPanel';
 import { PlanChip } from '@/components/PlanChip';
-import { PERIOD_SPAN, PLAN_LABEL } from '@/lib/pricing';
+import { PLAN_LABEL } from '@/lib/pricing';
 import { deviceLabel, PassError, passMessage } from './client';
 import type { PassClient, PassDevice, PassStatus } from './client';
 import { passClient } from './access';
@@ -135,21 +135,37 @@ export function RequestLink({ client, intro }: { client: PassClient; intro?: str
   );
 }
 
+/** "12 days left", "less than a day left". */
+export function daysLeft(expiresAt: string, now = Date.now()): string {
+  const d = Math.floor((Date.parse(expiresAt) - now) / 86_400_000);
+  if (!Number.isFinite(d) || d < 1) return 'less than a day left';
+  return `${d} ${d === 1 ? 'day' : 'days'} left`;
+}
+
 function StatusCard({ status }: { status: PassStatus }) {
   const { usage } = status;
   return (
     <Card testId="pass-status">
+      {status.stale && (
+        <p
+          role="status"
+          data-testid="pass-stale"
+          className="mb-3 rounded-md bg-warn-soft px-3 py-2 text-sm text-ink"
+        >
+          We could not reach our server, so this is what this browser last saw. Your downloads stay
+          open; try again in a few minutes for today’s numbers.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <PlanChip plan={status.plan} />
         <span className={`text-sm font-medium ${status.active ? 'text-fixed' : 'text-danger'}`}>
           {status.active ? 'Active' : 'Ended'}
         </span>
       </div>
-      <h2 className="mt-2 text-xl font-semibold text-ink">
-        {PLAN_LABEL[status.plan]} pass, {PERIOD_SPAN[status.period]}
-      </h2>
+      <h2 className="mt-2 text-xl font-semibold text-ink">{PLAN_LABEL[status.plan]} pass</h2>
       <p className="mt-1 text-muted" data-testid="pass-expiry">
-        {status.active ? 'Valid until' : 'Ended on'} {fmtDate(status.expiresAt)}. No auto-renewal.
+        {status.active ? 'Valid until' : 'Ended on'} {fmtDate(status.expiresAt)}
+        {status.active ? ` (${daysLeft(status.expiresAt)})` : ''}. No auto-renewal.
       </p>
       <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
         <div>
@@ -357,6 +373,16 @@ export function sessionFromQuery(search: string): string | null {
   return null;
 }
 
+/**
+ * The payment provider's own word on the payment, when it adds one to the return address
+ * (`status=failed`, `cancelled`, ...). Only a clear failure is read; anything else is confirmed
+ * by the claim itself (unverified against Dodo until test keys exist: docs/payments.md).
+ */
+export function paymentFailed(search: string): boolean {
+  const v = new URLSearchParams(search).get('status')?.toLowerCase() ?? '';
+  return /^(failed|failure|cancelled|canceled|declined|expired|abandoned)$/.test(v);
+}
+
 /** How often and how long the welcome page asks whether the payment arrived. */
 export const CLAIM_POLL_MS = 2000;
 export const CLAIM_POLL_TRIES = 30;
@@ -411,17 +437,21 @@ export function WelcomeClaim({ wait = CLAIM_POLL_MS }: { wait?: number }) {
     | { s: 'done'; status: PassStatus | null }
     | { s: 'timeout' }
     | { s: 'missing' }
+    | { s: 'notPaid' }
     | { s: 'error'; problem: { title: string; detail: string } }
   >({ s: 'waiting' });
   const [round, setRound] = useState(0);
   // read once, then taken out of the address bar (it is a secret that binds a browser)
   const session = useRef<string | null | undefined>(undefined);
+  const failed = useRef(false);
   useEffect(() => {
     if (client === undefined) return;
     if (session.current === undefined) {
+      failed.current = paymentFailed(location.search);
       session.current = sessionFromQuery(location.search);
-      if (session.current) history.replaceState(null, '', location.pathname);
+      if (session.current || failed.current) history.replaceState(null, '', location.pathname);
     }
+    if (failed.current) return setState({ s: 'notPaid' });
     const id = session.current;
     if (client === null || !id) return setState({ s: 'missing' });
     let live = true;
@@ -441,6 +471,8 @@ export function WelcomeClaim({ wait = CLAIM_POLL_MS }: { wait?: number }) {
           const status = await client.status(true).catch(() => null);
           if (live && status) return setState({ s: 'done', status });
         }
+        // no paid checkout behind this address (failed, cancelled or never paid)
+        if (e instanceof PassError && e.code === 'NOT_FOUND') return setState({ s: 'notPaid' });
         if (live)
           setState({
             s: 'error',
@@ -501,7 +533,27 @@ export function WelcomeClaim({ wait = CLAIM_POLL_MS }: { wait?: number }) {
             >
               Check again
             </button>
+            <Link href="/pricing" className={btnSecondary}>
+              Back to pricing
+            </Link>
           </p>
+        </Card>
+      )}
+      {state.s === 'notPaid' && (
+        <Card testId="claim-not-paid">
+          <h2 className="text-lg font-semibold text-ink">The payment was not completed</h2>
+          <p className="mt-1 text-muted">
+            Nothing was charged for this checkout, or it was cancelled. You can try again; if money
+            left your account, write to us and we will sort it out.
+          </p>
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+            <Link href="/pricing" className={btnPrimary}>
+              Back to pricing
+            </Link>
+            <Link href="/help" className={btnSecondary}>
+              Write to us
+            </Link>
+          </div>
         </Card>
       )}
       {state.s === 'missing' && (

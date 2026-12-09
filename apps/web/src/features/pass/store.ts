@@ -26,7 +26,15 @@ const session = (): Store | null => {
   }
 };
 
+/**
+ * The last status the gateway gave this browser, kept in localStorage until the pass's own
+ * expiry: used only when the gateway cannot be reached, so an outage never locks a paying user.
+ * Holds no secret (plan, dates, counts).
+ */
+export const LAST_STATUS_KEY = 'slidedeck.passLast';
+
 let memoryToken: string | null = null;
+let memoryLast: string | null = null;
 let memoryStatus: string | null = null;
 
 /** A device token looks like base64url of 32 bytes (43 characters); anything else is ignored. */
@@ -54,6 +62,13 @@ export function writePassToken(token: string | null, storage: Store | null = loc
     // storage blocked: kept in memory for this page view
   }
   clearStatusCache();
+  // a new or no token: what the old one saw no longer applies
+  memoryLast = null;
+  try {
+    storage?.removeItem(LAST_STATUS_KEY);
+  } catch {
+    // nothing kept
+  }
 }
 
 export function readStatusCache<T>(now = Date.now(), storage: Store | null = session()): T | null {
@@ -87,5 +102,38 @@ export function clearStatusCache(storage = session()): void {
     storage?.removeItem(STATUS_KEY);
   } catch {
     // nothing cached
+  }
+}
+
+export function writeLastStatus(
+  status: { expiresAt: string },
+  storage: Store | null = local(),
+): void {
+  memoryLast = JSON.stringify(status);
+  try {
+    storage?.setItem(LAST_STATUS_KEY, memoryLast);
+  } catch {
+    // memory only
+  }
+}
+
+/** The last known status while its pass has not expired (else null). */
+export function readLastStatus<T extends { expiresAt: string }>(
+  now = Date.now(),
+  storage: Store | null = local(),
+): T | null {
+  let v: string | null;
+  try {
+    v = storage?.getItem(LAST_STATUS_KEY) ?? memoryLast;
+  } catch {
+    v = memoryLast;
+  }
+  if (!v) return null;
+  try {
+    const o = JSON.parse(v) as T;
+    const end = Date.parse(o?.expiresAt);
+    return Number.isFinite(end) && end > now ? o : null;
+  } catch {
+    return null;
   }
 }

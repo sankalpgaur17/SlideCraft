@@ -159,19 +159,26 @@ export function DownloadAction({
   className: string;
 }) {
   const need = usePagePlan();
-  const { access } = useAccess(need);
+  const { access, unchecked } = useAccess(need);
   const [open, setOpen] = useState(false);
   if (access === 'open' || need === 'free')
     return (
-      <a
-        href={download.url}
-        download={download.name}
-        className={className}
-        data-testid="download"
-        aria-describedby="download-name"
-      >
-        {label}
-      </a>
+      <>
+        <a
+          href={download.url}
+          download={download.name}
+          className={className}
+          data-testid="download"
+          aria-describedby="download-name"
+        >
+          {label}
+        </a>
+        {unchecked && need !== 'free' && (
+          <p role="status" data-testid="pass-unchecked" className="self-center text-sm text-muted">
+            We could not reach our server to check your pass, so your download stays open.
+          </p>
+        )}
+      </>
     );
   return (
     <>

@@ -5,7 +5,7 @@ import { effectivePricing } from '@/lib/pricing';
 import type { Plan, Pricing, Tier } from '@/lib/pricing';
 import { tierCovers } from '@/lib/tools';
 import { gatewayConfig } from '../ai-tools/config';
-import { PassClient } from './client';
+import { isTransient, PassClient } from './client';
 import type { PassStatus } from './client';
 
 export type Access = 'checking' | 'open' | 'locked';
@@ -17,6 +17,11 @@ export interface AccessInput {
   /** The gateway's mode from `/v1/health` (`dev` keeps everything open for the owner). */
   mode: string | null;
   status: Pick<PassStatus, 'active' | 'plan'> | null;
+  /**
+   * This browser holds a pass but the gateway could not be reached and nothing is known about
+   * it: the gate stays open (it is client-side only; never lock a paying user on an outage).
+   */
+  unreachable?: boolean;
 }
 
 /**
@@ -28,6 +33,7 @@ export interface AccessInput {
  */
 export function decideAccess(need: Tier, i: AccessInput): 'open' | 'locked' {
   if (need === 'free' || i.paywall === 'off' || !i.gateway || i.mode === 'dev') return 'open';
+  if (!i.status && i.unreachable) return 'open';
   return i.status?.active && tierCovers(i.status.plan, need) ? 'open' : 'locked';
 }
 
@@ -47,8 +53,11 @@ let modeCache: Promise<string | null> | null = null;
 export function useAccess(need: Tier): {
   access: Access;
   plan: Plan | null;
+  /** The pass could not be checked just now (open on the last known status, or on trust). */
+  unchecked: boolean;
   refresh: () => void;
 } {
+  const [unchecked, setUnchecked] = useState(false);
   // the build's paywall is off (the default): open from the first render, no flash
   const [access, setAccess] = useState<Access>(() =>
     need === 'free' || effectivePricing().paywall === 'off' ? 'open' : 'checking',
@@ -66,15 +75,20 @@ export function useAccess(need: Tier): {
     }
     const client = new PassClient(config.url);
     modeCache ??= client.mode(config.devToken);
-    void Promise.all([modeCache, client.status().catch(() => null)]).then(([mode, status]) => {
+    const check = client.status().then(
+      (status) => ({ status, unreachable: false }),
+      (e: unknown) => ({ status: null, unreachable: isTransient(e) && !!client.token() }),
+    );
+    void Promise.all([modeCache, check]).then(([mode, { status, unreachable }]) => {
       if (!live) return;
       setPlan(status?.active ? status.plan : null);
-      setAccess(decideAccess(need, { ...base, mode, status }));
+      setUnchecked(unreachable || !!status?.stale);
+      setAccess(decideAccess(need, { ...base, mode, status, unreachable }));
     });
     return () => {
       live = false;
     };
   }, [need, tick]);
   const refresh = useCallback(() => setTick((t) => t + 1), []);
-  return { access, plan, refresh };
+  return { access, plan, unchecked, refresh };
 }

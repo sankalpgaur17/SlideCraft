@@ -138,8 +138,22 @@ test.describe('pass pages', () => {
     await page.goto('/pass/welcome');
     await expect(page.getByTestId('claim-missing')).toBeVisible();
     await page.goto('/pass/welcome?session=unknown_1');
-    await expect(page.getByText('We could not find this payment')).toBeVisible();
+    await expect(page.getByTestId('claim-not-paid')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Back to pricing' })).toHaveAttribute(
+      'href',
+      '/pricing',
+    );
     await expect(page).toHaveURL(/\/pass\/welcome$/);
+  });
+
+  test('welcome: a cancelled payment says so at once and asks nothing', async ({ page }) => {
+    const mock = await mockPass(page);
+    await page.goto(`/pass/welcome?session=${MOCK_SESSION}&status=cancelled`);
+    await expect(
+      page.getByRole('heading', { name: 'The payment was not completed' }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/pass\/welcome$/);
+    expect(mock.calls.filter((c) => c.path === '/v1/pass/claim')).toHaveLength(0);
   });
 
   test('welcome: an extended pass that is already in 3 browsers points to the manage page', async ({
@@ -199,7 +213,8 @@ test.describe('pass pages', () => {
   test('manage: status, browsers, remove one, new key, and the email link', async ({ page }) => {
     const mock = await mockPass(page, { signedIn: true });
     await page.goto('/pass');
-    await expect(page.getByTestId('pass-status')).toContainText('Premium pass, 30 days');
+    await expect(page.getByTestId('pass-status')).toContainText('Premium pass');
+    await expect(page.getByTestId('pass-expiry')).toContainText('days left');
     await expect(page.getByTestId('usage-runs')).toHaveText('2 of 15');
     await expect(page.getByTestId('device')).toHaveCount(2);
     await page.getByRole('button', { name: 'Remove Safari on iOS' }).click();
@@ -279,6 +294,41 @@ test.describe('paywall', () => {
     await expect(page.getByTestId('tool-plan')).toContainText('downloading needs Max');
     await page.goto('/tools/compress');
     await expect(page.getByTestId('tool-plan')).toHaveCount(0);
+  });
+
+  test('on, gateway down: a paying browser keeps its download (last status), with a note', async ({
+    page,
+  }) => {
+    await mockPass(page, {
+      pricing: { paywall: 'on' },
+      signedIn: true,
+      statusDown: true,
+      lastStatus: {
+        active: true,
+        plan: 'premium',
+        period: 'month',
+        expiresAt: '2099-01-01T00:00:00.000Z',
+        devices: { used: 1, max: 3 },
+        usage: { runs: 0, runsLimit: 15, tokens: 0, tokensLimit: 150000, resetsAt: '' },
+      },
+    });
+    await fixFonts(page);
+    await expect(page.getByTestId('download')).toBeVisible();
+    await expect(page.getByTestId('pass-unchecked')).toContainText('could not reach our server');
+    await page.goto('/pass');
+    await expect(page.getByTestId('pass-stale')).toBeVisible();
+    await expect(page.getByTestId('pass-status')).toContainText('Premium pass');
+  });
+
+  test('on, gateway down and nothing known: a held pass stays open, no pass stays locked', async ({
+    page,
+  }) => {
+    await mockPass(page, { pricing: { paywall: 'on' }, signedIn: true, statusDown: true });
+    await fixFonts(page);
+    await expect(page.getByTestId('download')).toBeVisible();
+    await page.evaluate(() => localStorage.removeItem('slidedeck.pass'));
+    await fixFonts(page);
+    await expect(page.getByTestId('unlock-download')).toBeVisible();
   });
 
   test('on, with a Premium pass: the download is open', async ({ page }) => {

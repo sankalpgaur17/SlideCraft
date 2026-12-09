@@ -14,6 +14,8 @@ export interface PassMockOptions {
   signedOut?: number;
   /** The link token is unknown or used. */
   badLink?: boolean;
+  /** `/v1/pass/status` fails with 503 (the gateway or its database is down). */
+  statusDown?: boolean;
   /** The pass has ended. */
   expired?: boolean;
   /** Where checkout sends the browser (default: the welcome page with a session id). */
@@ -136,6 +138,7 @@ export function createPassMock(o: PassMockOptions = {}): PassMock {
             },
           };
         case 'GET /v1/pass/status':
+          if (o.statusDown) return { status: 503, json: { error: 'PASSES_UNAVAILABLE' } };
           return authed
             ? { status: 200, json: status() }
             : { status: 401, json: { error: 'PASS_REQUIRED' } };

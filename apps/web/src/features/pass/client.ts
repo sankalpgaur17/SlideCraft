@@ -1,12 +1,22 @@
 import type { Currency, Period, Plan } from '@/lib/pricing';
 import {
   clearStatusCache,
+  readLastStatus,
   readPassToken,
   readStatusCache,
   validToken,
+  writeLastStatus,
   writePassToken,
   writeStatusCache,
 } from './store';
+
+/** An error that says nothing about the pass: no answer, busy (429) or a server failure (5xx). */
+export const isTransient = (e: unknown): boolean =>
+  !(e instanceof PassError) ||
+  e.code === 'NETWORK' ||
+  e.code === 'BUSY' ||
+  (e.status !== null && e.status >= 500) ||
+  (e.status === null && e.code === 'UNAVAILABLE');
 
 /**
  * Talks to the gateway's pass endpoints (API contract in the passes design). Sends only what each
@@ -51,6 +61,8 @@ export class PassError extends Error {
 
 export interface PassStatus {
   active: boolean;
+  /** Not from the gateway just now: the last status this browser saw (the gateway was unreachable). */
+  stale?: boolean;
   plan: Plan;
   period: Period;
   expiresAt: string;
@@ -143,13 +155,28 @@ export function parseStatus(v: unknown): PassStatus | null {
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
-/** A checkout address the browser may be sent to: https, or this site itself (tests). */
-export function safeCheckoutUrl(url: unknown, origin: string): string | null {
+/**
+ * The only hosts a checkout may send the browser to: Dodo Payments' hosted checkout, live and
+ * test mode. Hosts as given in the payments design; verify against Dodo's docs with the first
+ * test-mode checkout (docs/payments.md) and change them only here.
+ */
+export const CHECKOUT_HOSTS: readonly string[] = [
+  'checkout.dodopayments.com',
+  'test.checkout.dodopayments.com',
+];
+
+/** A checkout address the browser may be sent to: https on a Dodo checkout host, or this site. */
+export function safeCheckoutUrl(
+  url: unknown,
+  origin: string,
+  hosts: readonly string[] = CHECKOUT_HOSTS,
+): string | null {
   if (typeof url !== 'string') return null;
   try {
     const u = origin ? new URL(url, origin) : new URL(url);
-    if (u.protocol === 'https:' && !u.username && !u.password) return u.href;
-    if (u.origin === origin) return u.href;
+    if (u.username || u.password) return null;
+    if (u.protocol === 'https:' && !u.port && hosts.includes(u.hostname)) return u.href;
+    if (origin && u.origin === origin) return u.href;
   } catch {
     // not a URL
   }
@@ -289,13 +316,20 @@ export class PassClient {
     try {
       const { body } = await this.call('/v1/pass/status', { method: 'GET', auth: true });
       const s = parseStatus(body);
-      if (s) writeStatusCache(s);
+      if (s) {
+        writeStatusCache(s);
+        writeLastStatus(s);
+      }
       return s;
     } catch (e) {
+      // a definite "no such pass": forget it here
       if (e instanceof PassError && e.code === 'PASS_REQUIRED') {
         writePassToken(null);
         return null;
       }
+      // unreachable, busy or failing (no answer about the pass): what this browser last saw
+      const last = readLastStatus<PassStatus>();
+      if (last && isTransient(e)) return { ...last, stale: true };
       throw e;
     }
   }
@@ -360,7 +394,10 @@ export class PassClient {
     if (!validToken(o.token)) throw new PassError('UNAVAILABLE', 200);
     writePassToken(o.token);
     const s = parseStatus(o.status);
-    if (s) writeStatusCache(s);
+    if (s) {
+      writeStatusCache(s);
+      writeLastStatus(s);
+    }
     return s;
   }
 }

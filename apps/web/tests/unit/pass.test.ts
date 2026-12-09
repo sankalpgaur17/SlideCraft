@@ -21,9 +21,11 @@ import {
   passErrorFor,
   passMessage,
   safeCheckoutUrl,
+  CHECKOUT_HOSTS,
+  isTransient,
 } from '@/features/pass/client';
 import type { PassErrorCode } from '@/features/pass/client';
-import { sessionFromQuery, tokenFromHash } from '@/features/pass/pages';
+import { daysLeft, paymentFailed, sessionFromQuery, tokenFromHash } from '@/features/pass/pages';
 import {
   PASS_KEY,
   readPassToken,
@@ -32,6 +34,9 @@ import {
   validToken,
   writePassToken,
   writeStatusCache,
+  LAST_STATUS_KEY,
+  readLastStatus,
+  writeLastStatus,
 } from '@/features/pass/store';
 import { OFFER_BAR_KEY, OFFER_BAR_SCRIPT } from '@/lib/offer';
 import {
@@ -215,6 +220,18 @@ describe('access', () => {
     expect(decideAccess('max', { ...base, mode: 'dev' })).toBe('open');
     expect(decideAccess('free', base)).toBe('open');
   });
+  it('locks only on a definite answer: an unreachable gateway keeps a held pass open', () => {
+    expect(decideAccess('max', { ...base, unreachable: true })).toBe('open');
+    expect(decideAccess('max', { ...base, unreachable: false })).toBe('locked');
+    expect(
+      decideAccess('max', {
+        ...base,
+        unreachable: true,
+        status: { active: true, plan: 'premium' },
+      }),
+    ).toBe('locked');
+  });
+
   it('needs an active pass of the plan or higher', () => {
     expect(decideAccess('premium', base)).toBe('locked');
     const premium = { active: true, plan: 'premium' as const };
@@ -271,9 +288,9 @@ describe('PassClient', () => {
   };
 
   it('starts a checkout and returns the payment page', async () => {
-    const { mock, c } = client({ checkoutUrl: 'https://checkout.example/pay/1' });
+    const { mock, c } = client({ checkoutUrl: 'https://checkout.dodopayments.com/session/cks_1' });
     const url = await c.checkout({ plan: 'max', period: 'year', currency: 'INR', email: 'a@b.in' });
-    expect(url).toBe('https://checkout.example/pay/1');
+    expect(url).toBe('https://checkout.dodopayments.com/session/cks_1');
     expect(mock.calls[0]).toMatchObject({
       method: 'POST',
       path: '/v1/checkout',
@@ -288,6 +305,15 @@ describe('PassClient', () => {
       c.checkout({ plan: 'max', period: 'day', currency: 'USD', email: 'a@b.in' }),
     ).rejects.toMatchObject({ code: 'UNAVAILABLE' });
     expect(safeCheckoutUrl('http://evil.example/x', 'https://slidedeck.in')).toBeNull();
+    // only Dodo's checkout hosts (live and test), on https, no other port
+    expect(safeCheckoutUrl('https://evil.example/x', 'https://slidedeck.in')).toBeNull();
+    expect(safeCheckoutUrl('https://checkout.dodopayments.com.evil.example/x', '')).toBeNull();
+    expect(safeCheckoutUrl('http://checkout.dodopayments.com/x', '')).toBeNull();
+    expect(safeCheckoutUrl('https://checkout.dodopayments.com:8443/x', '')).toBeNull();
+    expect(safeCheckoutUrl('https://test.checkout.dodopayments.com/session/1', '')).toBe(
+      'https://test.checkout.dodopayments.com/session/1',
+    );
+    expect(CHECKOUT_HOSTS).toEqual(['checkout.dodopayments.com', 'test.checkout.dodopayments.com']);
     expect(safeCheckoutUrl('https://u:p@pay.example', 'https://slidedeck.in')).toBeNull();
     expect(safeCheckoutUrl(5, 'https://slidedeck.in')).toBeNull();
     expect(safeCheckoutUrl('/pass/welcome?x=1', 'http://localhost:3100')).toBe(
@@ -327,6 +353,52 @@ describe('PassClient', () => {
       code: 'DEVICE_LIMIT',
     });
     expect(full.mock.calls[0]?.body).toEqual({ session: MOCK_SESSION, label: 'Chrome on Mac' });
+  });
+
+  it('uses the last known status when the gateway cannot be reached, never after a no', async () => {
+    const { c } = client({ plan: 'max' });
+    await c.redeem('t'.repeat(20), 'x');
+    expect((await c.status(true))?.stale).toBeUndefined();
+    const token = c.token()!;
+    for (const fail of [
+      async () => {
+        throw new TypeError('offline');
+      },
+      async () => Response.json({ error: 'AI_UNAVAILABLE' }, { status: 503 }),
+      async () => Response.json({ error: 'RATE_LIMITED' }, { status: 429 }),
+      async () => new Response('<html>', { status: 502 }),
+    ]) {
+      const down = new PassClient(URL_, fail);
+      expect(await down.status(true)).toMatchObject({ plan: 'max', active: true, stale: true });
+      expect(down.token()).toBe(token);
+    }
+    // a definite no (401): forgotten, and the last status with it
+    const gone = new PassClient(URL_, async () =>
+      Response.json({ error: 'PASS_REQUIRED' }, { status: 401 }),
+    );
+    expect(await gone.status(true)).toBeNull();
+    expect(gone.token()).toBeNull();
+    writePassToken('w'.repeat(43));
+    await expect(
+      new PassClient(URL_, async () => {
+        throw new TypeError('offline');
+      }).status(true),
+    ).rejects.toMatchObject({ code: 'NETWORK' });
+    expect(isTransient(new PassError('NETWORK', null))).toBe(true);
+    expect(isTransient(new PassError('UNAVAILABLE', 503))).toBe(true);
+    expect(isTransient(new PassError('PASS_EXPIRED', 402))).toBe(false);
+    expect(isTransient(new PassError('BAD_REQUEST', 400))).toBe(false);
+  });
+
+  it('keeps the last status only until the pass expires', () => {
+    const s = mem();
+    writeLastStatus({ expiresAt: '2026-12-10T00:00:00Z' }, s);
+    expect(readLastStatus(Date.parse('2026-12-09T23:00:00Z'), s)).toEqual({
+      expiresAt: '2026-12-10T00:00:00Z',
+    });
+    expect(readLastStatus(Date.parse('2026-12-10T00:00:01Z'), s)).toBeNull();
+    s.setItem(LAST_STATUS_KEY, '{bad');
+    expect(readLastStatus(0, s)).toBeNull();
   });
 
   it('forgets a token the gateway no longer knows', async () => {
@@ -556,6 +628,22 @@ describe('pass pages', () => {
     expect(sessionFromQuery('?session=cks_1234')).toBe('cks_1234');
     expect(sessionFromQuery('?session=<script>')).toBeNull();
     expect(sessionFromQuery('')).toBeNull();
+  });
+
+  it('reads a failed or cancelled payment from the return address', () => {
+    for (const v of ['failed', 'cancelled', 'canceled', 'Expired'])
+      expect(paymentFailed(`?session=x&status=${v}`)).toBe(true);
+    for (const v of ['succeeded', 'processing', ''])
+      expect(paymentFailed(`?session=x&status=${v}`)).toBe(false);
+    expect(paymentFailed('')).toBe(false);
+  });
+
+  it('counts the days left of a pass', () => {
+    const now = Date.parse('2026-12-09T00:00:00Z');
+    expect(daysLeft('2027-12-09T00:00:00Z', now)).toBe('365 days left');
+    expect(daysLeft('2026-12-10T12:00:00Z', now)).toBe('1 day left');
+    expect(daysLeft('2026-12-09T05:00:00Z', now)).toBe('less than a day left');
+    expect(daysLeft('soon', now)).toBe('less than a day left');
   });
 
   it('reads the link token from the fragment only', () => {

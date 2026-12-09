@@ -14,6 +14,8 @@ export interface MockPassOptions extends PassMockOptions {
   pricing?: { paywall?: 'on' | 'off'; paymentsEnabled?: boolean; earlyBirdEndsAt?: string | null };
   /** Start with this browser already holding a pass of `plan`. */
   signedIn?: boolean;
+  /** A status this browser saw earlier (`slidedeck.passLast`). */
+  lastStatus?: Record<string, unknown>;
   /** `/v1/complete` answers 429 LIMIT_REACHED. */
   limitReached?: boolean;
 }
@@ -27,7 +29,11 @@ export async function mockPass(page: Page, o: MockPassOptions = {}) {
   const mock = createPassMock(o);
   if (o.signedIn) mock.tokens.add(MOCK_TOKEN);
   await page.addInitScript(
-    ({ path, pricing, token }) => {
+    ({ path, pricing, token, last }) => {
+      if (last && !sessionStorage.getItem('e2e.last')) {
+        localStorage.setItem('slidedeck.passLast', JSON.stringify(last));
+        sessionStorage.setItem('e2e.last', '1');
+      }
       localStorage.setItem('slidedeck.aiGatewayTest', path);
       if (pricing) localStorage.setItem('slidedeck.pricingTest', JSON.stringify(pricing));
       // once per tab: a later reset or disconnect must stick across navigations
@@ -36,7 +42,12 @@ export async function mockPass(page: Page, o: MockPassOptions = {}) {
         sessionStorage.setItem('e2e.seeded', '1');
       }
     },
-    { path: MOCK_GATEWAY_PATH, pricing: o.pricing ?? null, token: o.signedIn ? MOCK_TOKEN : null },
+    {
+      path: MOCK_GATEWAY_PATH,
+      pricing: o.pricing ?? null,
+      token: o.signedIn ? MOCK_TOKEN : null,
+      last: o.lastStatus ?? null,
+    },
   );
   await page.context().route(`**${MOCK_GATEWAY_PATH}/v1/**`, async (route: Route) => {
     const req = route.request();
