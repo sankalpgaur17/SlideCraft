@@ -29,6 +29,11 @@ import type { FontAnalysis } from './analyse.js';
 import { planWith } from './plan.js';
 import type { FontFixPlan, UnsureItem } from './plan.js';
 import { suggestFonts } from './suggest.js';
+import { FONT_WIDTHS, UNKNOWN_FONT_WIDTH } from '../fit/estimate.js';
+import { FIT_ROUNDS } from '../fit/guard.js';
+import { fitRegressions, fitSnapshot } from '../fit/report.js';
+import type { FitCheck } from '../fit/guard.js';
+import { shapeIdOf } from '../fixers/common.js';
 import type { FontChoice } from './suggest.js';
 
 export interface FontFixResult {
@@ -49,9 +54,13 @@ export interface FontFixResult {
   verify: EditReport;
   /** What the verifier allowed (against the input), so a pipeline can verify the union. */
   expectations: EditExpectations;
+  /** The fit check against the input (runs whose new font would not fit are kept). */
+  fit: FitCheck;
 }
 
 export interface FixFontsOptions {
+  /** Shape ids whose fonts must stay as they are. */
+  exclude?: ReadonlySet<string>;
   choice?: Partial<FontChoice>;
   /** AI provider for the unsure items and the final review (spec §5.5); rules-only without. */
   provider?: AiProvider;
@@ -280,19 +289,71 @@ export async function fixFonts(
     }
   }
 
-  const demoted = new Set<string>();
+  // fit guard: when text would no longer fit (or would wrap or overlap) in the new fonts, all
+  // text that looks like it (same font, size, weight and role, deck-wide, so a grid of card
+  // headings stays alike) first gets the body font when that is narrower, else keeps its fonts
+  const excluded = new Set(
+    analysis.runs.filter((r) => options.exclude?.has(shapeIdOf(r.runId))).map((r) => r.runId),
+  );
+  const fitBefore = fitSnapshot(deck);
+  const lookOf = new Map(
+    analysis.runs.map((r) => {
+      const rr = deck.resolveRun(r.runId);
+      const role = overrides?.get(r.runId) ?? r.role;
+      return [r.runId, `${r.font}|${rr.size.value}|${rr.bold.value}|${role}`] as const;
+    }),
+  );
+  const stage = new Map<string, 'body' | 'keep'>();
+  // runs a trial plan gave another font (only those are kept back and reported)
+  const wouldChange = new Set<string>();
+  const fitKept = new Set<string>();
+  const toBody = new Map<string, ClassifiedRole>();
+  const fitExcluded: FitCheck['excluded'] = [];
+  const narrower =
+    widthOf(choice.body) < widthOf(choice.heading) && !sameFace(choice.body, choice.heading);
   let plan: FontFixPlan;
   let edit: EditSession;
-  for (let attempt = 1; ; attempt++) {
-    plan = planWith(deck, analysis, choice, overrides, demoted);
-    edit = beginEdit(deck);
-    if (plan.ops.length) edit.apply(plan.ops);
-    const missed = [...plan.expectedFonts]
-      .filter(([id, want]) => !atTarget(deck, id, want))
-      .map(([id]) => id);
-    if (!missed.length || attempt === MAX_ATTEMPTS) break;
+  for (let round = 0; ; round++) {
+    const roles = toBody.size ? new Map([...(overrides ?? []), ...toBody]) : overrides;
+    const demoted = new Set<string>();
+    for (let attempt = 1; ; attempt++) {
+      plan = planWith(deck, analysis, choice, roles, demoted, fitKept, excluded);
+      edit = beginEdit(deck);
+      if (plan.ops.length) edit.apply(plan.ops);
+      const missed = [...plan.expectedFonts]
+        .filter(([id, want]) => !atTarget(deck, id, want))
+        .map(([id]) => id);
+      if (!missed.length || attempt === MAX_ATTEMPTS) break;
+      edit.undoAll();
+      for (const id of missed) demoted.add(id);
+    }
+    const regs = fitRegressions(fitBefore, fitSnapshot(deck));
+    if (!regs.length || round === FIT_ROUNDS) break;
+    for (const r of analysis.runs)
+      if (deck.resolveRun(r.runId).effectiveFont.value !== r.font) wouldChange.add(r.runId);
+    const shapes = new Set(regs.map((r) => r.shapeId));
+    let changed = false;
+    for (const r of analysis.runs) {
+      if (!shapes.has(shapeIdOf(r.runId)) || excluded.has(r.runId) || !wouldChange.has(r.runId))
+        continue;
+      const key = lookOf.get(r.runId)!;
+      const now = stage.get(key);
+      if (now === 'keep') continue;
+      const heading = (overrides?.get(r.runId) ?? r.role) === 'heading';
+      stage.set(key, !now && narrower && heading ? 'body' : 'keep');
+      changed = true;
+    }
+    if (!changed) break;
+    toBody.clear();
+    fitKept.clear();
+    for (const r of analysis.runs) {
+      const st = stage.get(lookOf.get(r.runId)!);
+      if (st === 'body') toBody.set(r.runId, 'body');
+      else if (st === 'keep' && wouldChange.has(r.runId)) fitKept.add(r.runId);
+    }
+    for (const r of regs)
+      if (!fitExcluded.some((x) => x.shapeId === r.shapeId)) fitExcluded.push(r);
     edit.undoAll();
-    for (const id of missed) demoted.add(id);
   }
 
   let findings: ReviewFinding[] = [];
@@ -357,5 +418,16 @@ export async function fixFonts(
     },
     verify,
     expectations,
+    fit: {
+      shapes: fitBefore.shapes.size,
+      excluded: fitExcluded,
+      regressions: fitRegressions(fitBefore, fitSnapshot(deck)),
+    },
   };
 }
+
+/** Average width (regular) of a font for the fit guard's "narrower" test. */
+const widthOf = (font: string): number =>
+  (FONT_WIDTHS[font.trim().toLowerCase()] ?? UNKNOWN_FONT_WIDTH).regular;
+const sameFace = (a: string, b: string): boolean =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();

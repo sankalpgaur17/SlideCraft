@@ -27,6 +27,9 @@ import {
   shapeParagraphs,
 } from './common.js';
 import type { FixItem, FixReport, FixResult } from './common.js';
+import { shapeIdOf } from './common.js';
+import { FitGate, unchangedResult } from '../fit/guard.js';
+import type { ExcludeOptions } from '../fit/guard.js';
 import { runJudged } from '../ai/judged.js';
 import type {
   AiOptions,
@@ -36,7 +39,7 @@ import type {
   WithProvider,
 } from '../ai/judged.js';
 
-export interface CanvaOptions extends AiOptions {
+export interface CanvaOptions extends AiOptions, ExcludeOptions {
   /** Font names with a style in them (`Montserrat Bold`) → family + bold/italic; default true. */
   fontNames?: boolean;
   /** Merge per-line text boxes into one box with paragraphs; default true. */
@@ -672,8 +675,27 @@ function canvaCore(
   options: CanvaOptions,
   approved: ReadonlySet<string> = new Set(),
 ): CanvaResult {
+  const guarded = new FitGate(input).guard(
+    (exclude) => canvaOnce(input, options, approved, exclude),
+    options.exclude,
+  );
+  if (guarded) return { ...guarded.result, fit: guarded.fit };
+  return { ...unchangedResult(input, emptyReport()), offThemeFonts: [] };
+}
+
+function canvaOnce(
+  input: Uint8Array,
+  options: CanvaOptions,
+  approved: ReadonlySet<string>,
+  exclude: ReadonlySet<string>,
+): CanvaResult {
   const deck = loadDeck(openPackage(input));
   const a = analyseCanvaExport(deck, options, approved);
+  // shapes the fit guard left out keep their text exactly as it is
+  const out = (id: string) => exclude.has(shapeIdOf(id));
+  a.fontNames = a.fontNames.map((f) => ({ ...f, runs: f.runs.filter((r) => !out(r.id)) }));
+  a.merges = a.merges.filter((m) => !m.ids.some(out));
+  a.titles = a.titles.filter((t) => !out(t.shapeId));
   const report: FixReport = emptyReport();
   const edit = beginEdit(deck);
   const expectedFonts = new Map<string, Partial<Record<FontSlot, string>>>();
