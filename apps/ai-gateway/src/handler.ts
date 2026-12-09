@@ -207,7 +207,7 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     try {
       body = JSON.parse(text);
     } catch {
-      return json(400, { error: 'BAD_JSON', received: text.length, first: text.charCodeAt(0), head: text.slice(0, 70) });
+      return json(400, { error: 'BAD_JSON' });
     }
     const parsed = parseAiRequest(body);
     if ('errors' in parsed) return json(400, { error: 'BAD_REQUEST', details: parsed.errors });

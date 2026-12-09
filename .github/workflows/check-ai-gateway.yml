@@ -23,6 +23,7 @@ jobs:
           DEV_TOKEN: ${{ secrets.DEV_TOKEN }}
         run: |
           set +x
+          DEV_TOKEN=$(printf %s "$DEV_TOKEN" | tr -d "\r\n ")
           case "$URL" in https://*.workers.dev) ;; *) echo "::error::url must be an https workers.dev address"; exit 1;; esac
           echo "--- health without token"
           curl -s -m 30 "$URL/v1/health"; echo
