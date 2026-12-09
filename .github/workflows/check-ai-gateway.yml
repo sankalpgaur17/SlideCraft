@@ -29,7 +29,12 @@ jobs:
           echo "--- health with token"
           curl -s -m 30 -H "X-Dev-Token: $DEV_TOKEN" "$URL/v1/health"; echo
           echo "--- test request"
+          cat > "$RUNNER_TEMP/req.json" <<'JSON'
+          {"task":"tightenText","system":"Shorten the text. Answer as JSON.","input":{"text":"We are very pleased to announce that our quarterly sales have gone up a lot."},"outputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]},"maxOutputTokens":200,"sensitive":false}
+          JSON
+          jq -c . "$RUNNER_TEMP/req.json" > "$RUNNER_TEMP/req-min.json"
+          wc -c "$RUNNER_TEMP/req-min.json"
           curl -s -m 120 -X POST "$URL/v1/complete" \
             -H "X-Dev-Token: $DEV_TOKEN" -H 'content-type: application/json' \
-            -d '{"task":"tightenText","system":"Shorten the text. Answer as JSON.","input":{"text":"We are very pleased to announce that our quarterly sales have gone up a lot."},"outputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]},"maxOutputTokens":200,"sensitive":false}'
+            --data-binary @"$RUNNER_TEMP/req-min.json"
           echo
