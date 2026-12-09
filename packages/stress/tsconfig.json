@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "noEmit": true,
+    "paths": {
+      "@slidecraft/pptx-core": ["../pptx-core/src/index.ts"],
+      "@slidecraft/pptx-core/internal": ["../pptx-core/src/internal.ts"],
+      "@slidecraft/tools": ["../tools/src/index.ts"],
+      "@slidecraft/tools/ai": ["../tools/src/ai/index.ts"]
+    }
+  },
+  "include": ["src", "test", "vitest.config.ts"]
+}
