@@ -321,6 +321,12 @@ describe('PassClient', () => {
     expect(mock.calls.filter((x) => x.path === '/v1/pass/status')).toHaveLength(0);
     await expect(c.claim(MOCK_SESSION)).rejects.toMatchObject({ code: 'ALREADY_CLAIMED' });
     await expect(c.claim('other')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    // the label goes with the claim; an extended pass may be full
+    const full = client({ claimDeviceLimit: true });
+    await expect(full.c.claim(MOCK_SESSION, 'Chrome on Mac')).rejects.toMatchObject({
+      code: 'DEVICE_LIMIT',
+    });
+    expect(full.mock.calls[0]?.body).toEqual({ session: MOCK_SESSION, label: 'Chrome on Mac' });
   });
 
   it('forgets a token the gateway no longer knows', async () => {
@@ -334,8 +340,11 @@ describe('PassClient', () => {
   it('redeems links, with the device limit and bad links mapped', async () => {
     const ok = client();
     expect(await ok.c.redeem('link-token-123456', 'Chrome on Mac')).toMatchObject({
-      plan: 'premium',
+      status: { plan: 'premium' },
+      signedOut: false,
     });
+    writePassToken(null);
+    expect((await client({ signedOut: 2 }).c.redeem('t'.repeat(20), 'x')).signedOut).toBe(2);
     expect(ok.mock.calls[0]?.body).toEqual({ token: 'link-token-123456', label: 'Chrome on Mac' });
     expect(ok.c.token()).not.toBeNull();
     writePassToken(null);
@@ -413,6 +422,7 @@ describe('pass errors in plain words', () => {
     expect(passErrorFor(404, {}).code).toBe('NOT_FOUND');
     expect(passErrorFor(400, {}).code).toBe('BAD_REQUEST');
     expect(passErrorFor(500, { error: 'WHATEVER' }).code).toBe('UNAVAILABLE');
+    expect(passErrorFor(503, { error: 'PASSES_UNAVAILABLE' }).code).toBe('PAYMENTS_UNAVAILABLE');
   });
 
   it('has a message for every code, with no long dashes', () => {
@@ -506,6 +516,9 @@ describe('AI calls in pass mode', () => {
     );
     const err = (await p.complete(REQ).catch((e: unknown) => e)) as GatewayError;
     expect(err.code).toBe('LIMIT_REACHED');
+    // never retried by the tools (they ask a 429 again)
+    expect(err.status).toBeNull();
+    expect(err.retryAfterMs).toBeUndefined();
     expect(passDetails(err.message)).toEqual({ resetsAt: '2026-12-10T00:00:00.000Z' });
     expect(problemFor('LIMIT_REACHED', err.message).detail).toMatch(/10 Dec/);
     expect(problemFor('LIMIT_REACHED', '').detail).toMatch(/tomorrow/);
@@ -538,6 +551,7 @@ describe('AI calls in pass mode', () => {
 
 describe('pass pages', () => {
   it('reads the checkout reference from the return address', () => {
+    expect(sessionFromQuery(`?session=${MOCK_SESSION}`)).toBe(MOCK_SESSION);
     expect(sessionFromQuery('?payment_id=pay_123&status=succeeded')).toBe('pay_123');
     expect(sessionFromQuery('?session=cks_1234')).toBe('cks_1234');
     expect(sessionFromQuery('?session=<script>')).toBeNull();

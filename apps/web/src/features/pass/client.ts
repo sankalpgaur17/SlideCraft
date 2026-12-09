@@ -84,12 +84,16 @@ const KNOWN: ReadonlySet<string> = new Set<PassErrorCode>([
   'PAYMENTS_UNAVAILABLE',
 ]);
 
+/** Other names the gateway uses for a code above. */
+const ALIAS: Record<string, PassErrorCode> = { PASSES_UNAVAILABLE: 'PAYMENTS_UNAVAILABLE' };
+
 const isPlan = (v: unknown): v is Plan => v === 'premium' || v === 'max';
 
 /** A gateway answer as an error code: its `error` field when known, else by status. */
 export function passErrorFor(status: number, body: unknown): PassError {
   const o = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-  const named = typeof o.error === 'string' && KNOWN.has(o.error) ? o.error : null;
+  const named =
+    typeof o.error === 'string' ? (KNOWN.has(o.error) ? o.error : (ALIAS[o.error] ?? null)) : null;
   const extra = {
     ...(isPlan(o.needed) ? { needed: o.needed } : {}),
     ...(typeof o.resetsAt === 'string' ? { resetsAt: o.resetsAt } : {}),
@@ -244,16 +248,27 @@ export class PassClient {
   /** Binds this browser to a paid checkout: `pending` until the payment is confirmed. */
   async claim(
     session: string,
+    label?: string,
   ): Promise<{ pending: true } | { pending: false; status: PassStatus | null }> {
-    const { status, body } = await this.call('/v1/pass/claim', { body: { session } });
+    const { status, body } = await this.call('/v1/pass/claim', {
+      body: label ? { session, label } : { session },
+    });
     if (status === 202) return { pending: true };
     return { pending: false, status: this.keep(body) };
   }
 
-  /** Connects this browser with an emailed link's token. */
-  async redeem(token: string, label: string): Promise<PassStatus | null> {
+  /**
+   * Connects this browser with an emailed link's token. A manage link also signs out every other
+   * browser of the pass (`signedOut`: how many, or true when the gateway gives no count).
+   */
+  async redeem(
+    token: string,
+    label: string,
+  ): Promise<{ status: PassStatus | null; signedOut: number | boolean }> {
     const { body } = await this.call('/v1/pass/link/redeem', { body: { token, label } });
-    return this.keep(body);
+    const s = (body as { signedOut?: unknown } | null)?.signedOut;
+    const signedOut = typeof s === 'number' && s >= 0 ? s : s === true;
+    return { status: this.keep(body), signedOut };
   }
 
   /** Emails a connect link to `email` (the gateway answers the same whether a pass exists). */

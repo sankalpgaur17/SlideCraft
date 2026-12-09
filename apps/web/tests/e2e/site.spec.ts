@@ -18,7 +18,9 @@ test.describe('site', () => {
     await expect(list.getByText('Soon', { exact: true })).toHaveCount(2);
     await expect(list.getByRole('link')).toHaveCount(27);
     await expect(
-      page.getByText('27 tools are live, 20 of them free. The rest are on the way.'),
+      page.getByText(
+        '27 tools are live, 8 of them always free. During the beta every tool is free to use. More are on the way.',
+      ),
     ).toBeVisible();
     // secondary link to Fix fonts under the drop zone
     await expect(page.getByRole('main').getByRole('link', { name: 'Fix fonts' })).toHaveCount(2);

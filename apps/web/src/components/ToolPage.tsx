@@ -1,9 +1,7 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { JsonLd } from '@/components/JsonLd';
-import { PlanChip } from '@/components/PlanChip';
-import { PLAN_LABEL, PRICING } from '@/lib/pricing';
+import { ToolPlanNote } from '@/components/ToolPlanNote';
 import { toolForPath } from '@/lib/tools';
 import { faqJsonLd, pageMetadata, pageTitle, softwareAppJsonLd } from '@/lib/seo';
 
@@ -34,8 +32,6 @@ export function ToolPage({
   children: ReactNode;
 }) {
   const tool = toolForPath(c.path);
-  const plan = tool?.plan ?? 'free';
-  const needs = `${PLAN_LABEL[plan]}${plan === 'premium' ? ' or Max' : ''}`;
   return (
     <>
       <JsonLd
@@ -51,29 +47,7 @@ export function ToolPage({
         <h1 className="text-[28px] leading-tight font-bold tracking-tight text-ink sm:text-[32px]">
           {c.title}
         </h1>
-        {plan !== 'free' && (
-          <p
-            className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted"
-            data-testid="tool-plan"
-          >
-            <PlanChip plan={plan} />
-            {PRICING.paywall === 'off' ? (
-              <span>Free to use during the beta.</span>
-            ) : (
-              <span>
-                {tool?.category === 'ai'
-                  ? `Needs ${needs}.`
-                  : `Run it and see the report for free; downloading needs ${needs}.`}{' '}
-                <Link
-                  href="/pricing"
-                  className="font-medium text-brand-text underline-offset-2 hover:underline"
-                >
-                  See prices
-                </Link>
-              </span>
-            )}
-          </p>
-        )}
+        <ToolPlanNote plan={tool?.plan ?? 'free'} ai={tool?.category === 'ai'} />
         <p className="mt-2 text-muted">{c.lead}</p>
         <div className="mt-6">{children}</div>
       </section>

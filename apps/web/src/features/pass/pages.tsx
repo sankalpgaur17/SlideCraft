@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Confetti } from '@/components/pricing/parts';
 import { validEmail } from '@/components/pricing/BuyPanel';
@@ -361,13 +361,22 @@ export function sessionFromQuery(search: string): string | null {
 export const CLAIM_POLL_MS = 2000;
 export const CLAIM_POLL_TRIES = 30;
 
-function Success({ status, children }: { status: PassStatus | null; children?: ReactNode }) {
+function Success({
+  status,
+  connected = false,
+  children,
+}: {
+  status: PassStatus | null;
+  /** Connected with an emailed link (not straight after a payment). */
+  connected?: boolean;
+  children?: ReactNode;
+}) {
   return (
     <Card testId="pass-ready">
       <Confetti />
       <p className="inline-flex items-center gap-1.5 text-sm text-fixed">
         <span className="h-1.5 w-1.5 rounded-full bg-fixed" aria-hidden="true" />
-        Payment received
+        {connected ? 'Browser connected' : 'Payment received'}
       </p>
       <h2
         tabIndex={-1}
@@ -377,8 +386,8 @@ function Success({ status, children }: { status: PassStatus | null; children?: R
         {status ? `Your ${PLAN_LABEL[status.plan]} pass is ready` : 'Your pass is ready'}
       </h2>
       <p className="mt-2 text-muted">
-        This browser is connected and remembers your pass. To use it on another device, open the
-        link in the email we sent you.
+        This browser is connected and remembers your pass.
+        {connected ? '' : ' To use it on another device, open the link in the email we sent you.'}
         {status ? ` Valid until ${fmtDate(status.expiresAt)}.` : ''}
       </p>
       {children}
@@ -404,31 +413,46 @@ export function WelcomeClaim({ wait = CLAIM_POLL_MS }: { wait?: number }) {
     | { s: 'missing' }
     | { s: 'error'; problem: { title: string; detail: string } }
   >({ s: 'waiting' });
+  const [round, setRound] = useState(0);
+  // read once, then taken out of the address bar (it is a secret that binds a browser)
+  const session = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (client === undefined) return;
-    if (client === null) return setState({ s: 'missing' });
-    const session = sessionFromQuery(location.search);
-    if (!session) return setState({ s: 'missing' });
+    if (session.current === undefined) {
+      session.current = sessionFromQuery(location.search);
+      if (session.current) history.replaceState(null, '', location.pathname);
+    }
+    const id = session.current;
+    if (client === null || !id) return setState({ s: 'missing' });
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const label = deviceLabel(navigator.userAgent);
     const ask = async (n: number) => {
       try {
-        const r = await client.claim(session);
+        const r = await client.claim(id, label);
         if (!live) return;
-        if (!r.pending) {
-          history.replaceState(null, '', location.pathname);
-          return setState({ s: 'done', status: r.status });
-        }
+        if (!r.pending) return setState({ s: 'done', status: r.status });
         if (n + 1 >= CLAIM_POLL_TRIES) return setState({ s: 'timeout' });
         timer = setTimeout(() => void ask(n + 1), wait);
       } catch (e) {
         if (!live) return;
-        // claimed already, by this very browser (a reload after success): show the pass
+        // claimed already, by this very browser: show the pass
         if (e instanceof PassError && e.code === 'ALREADY_CLAIMED' && client.token()) {
           const status = await client.status(true).catch(() => null);
           if (live && status) return setState({ s: 'done', status });
         }
-        if (live) setState({ s: 'error', problem: passMessage(e) });
+        if (live)
+          setState({
+            s: 'error',
+            problem:
+              e instanceof PassError && e.code === 'DEVICE_LIMIT'
+                ? {
+                    title: 'This pass is already in 3 browsers',
+                    detail:
+                      'Your payment went through and your pass was extended. To use it here, remove a browser on the Your pass page of one of them, then open the link in the email we sent you.',
+                  }
+                : passMessage(e),
+          });
       }
     };
     void ask(0);
@@ -436,7 +460,7 @@ export function WelcomeClaim({ wait = CLAIM_POLL_MS }: { wait?: number }) {
       live = false;
       clearTimeout(timer);
     };
-  }, [client, wait]);
+  }, [client, wait, round]);
 
   return (
     <div data-testid="welcome" data-state={state.s}>
@@ -463,11 +487,18 @@ export function WelcomeClaim({ wait = CLAIM_POLL_MS }: { wait?: number }) {
         <Card testId="claim-timeout">
           <h2 className="text-lg font-semibold text-ink">Your payment is still being confirmed</h2>
           <p className="mt-1 text-muted">
-            This can take a minute or two. Reload this page in a moment, or open the link in the
-            email we send you once it is confirmed. You were not charged twice.
+            This can take a minute or two. Check again in a moment, or open the link in the email we
+            send you once it is confirmed. You were not charged twice.
           </p>
           <p className="mt-4">
-            <button type="button" onClick={() => location.reload()} className={btnSecondary}>
+            <button
+              type="button"
+              onClick={() => {
+                setState({ s: 'waiting' });
+                setRound((r) => r + 1);
+              }}
+              className={btnSecondary}
+            >
               Check again
             </button>
           </p>
@@ -519,7 +550,7 @@ export function ConnectLink() {
   const [state, setState] = useState<
     | { s: 'ready' }
     | { s: 'busy' }
-    | { s: 'done'; status: PassStatus | null }
+    | { s: 'done'; status: PassStatus | null; signedOut: number | boolean }
     | { s: 'error'; error: unknown }
   >({ s: 'ready' });
   useEffect(() => {
@@ -532,7 +563,19 @@ export function ConnectLink() {
 
   if (client === undefined || token === undefined) return <p className="text-muted">Loading…</p>;
   if (client === null) return <NotOpen />;
-  if (state.s === 'done') return <Success status={state.status} />;
+  if (state.s === 'done')
+    return (
+      <Success status={state.status} connected>
+        {state.signedOut !== false && state.signedOut !== 0 && (
+          <p className="mt-2 text-sm text-ink" data-testid="signed-out">
+            {typeof state.signedOut === 'number'
+              ? `${state.signedOut} other ${state.signedOut === 1 ? 'browser was' : 'browsers were'} signed out of your pass.`
+              : 'Your other browsers were signed out of your pass.'}{' '}
+            Connect them again with a new link when you need them.
+          </p>
+        )}
+      </Success>
+    );
   if (!token)
     return (
       <Card testId="connect-missing">
@@ -548,8 +591,8 @@ export function ConnectLink() {
     e.preventDefault();
     setState({ s: 'busy' });
     try {
-      const status = await client.redeem(token, label.trim().slice(0, 60) || 'Browser');
-      setState({ s: 'done', status });
+      const r = await client.redeem(token, label.trim().slice(0, 60) || 'Browser');
+      setState({ s: 'done', ...r });
     } catch (err) {
       setState({ s: 'error', error: err });
     }

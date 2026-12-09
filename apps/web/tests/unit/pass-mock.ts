@@ -8,6 +8,10 @@ export interface PassMockOptions {
   pendingClaims?: number;
   /** The link redeem says all 3 browsers are in use. */
   deviceLimit?: boolean;
+  /** The claim says the (extended) pass already has 3 browsers. */
+  claimDeviceLimit?: boolean;
+  /** Redeem signs out the other browsers (a manage link). */
+  signedOut?: number;
   /** The link token is unknown or used. */
   badLink?: boolean;
   /** The pass has ended. */
@@ -34,7 +38,8 @@ export interface PassMock {
 }
 
 export const MOCK_TOKEN = 'tok_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-export const MOCK_SESSION = 'cks_test_123';
+/** The 43-character secret the gateway puts in the return address. */
+export const MOCK_SESSION = 'sess_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
 export const MOCK_EXPIRES = '2027-01-08T10:00:00.000Z';
 export const MOCK_RESETS = '2026-12-10T00:00:00.000Z';
 
@@ -90,7 +95,11 @@ export function createPassMock(o: PassMockOptions = {}): PassMock {
         case 'GET /v1/health':
           return {
             status: 200,
-            json: { ok: true, mode: o.mode ?? 'pass', ready: authed && !o.expired },
+            json: {
+              ok: true,
+              mode: o.mode ?? 'pass',
+              ready: o.mode === 'dev' || (o.mode !== 'closed' && authed && !o.expired),
+            },
           };
         case 'POST /v1/checkout':
           if (o.paymentsUnavailable)
@@ -100,7 +109,7 @@ export function createPassMock(o: PassMockOptions = {}): PassMock {
           return {
             status: 200,
             json: {
-              url: o.checkoutUrl ?? `/pass/welcome?payment_id=${MOCK_SESSION}&status=succeeded`,
+              url: o.checkoutUrl ?? `/pass/welcome?session=${MOCK_SESSION}`,
             },
           };
         case 'POST /v1/pass/claim':
@@ -109,6 +118,7 @@ export function createPassMock(o: PassMockOptions = {}): PassMock {
             pending--;
             return { status: 202, json: { pending: true } };
           }
+          if (o.claimDeviceLimit) return { status: 409, json: { error: 'DEVICE_LIMIT' } };
           if (claimed) return { status: 409, json: { error: 'ALREADY_CLAIMED' } };
           claimed = true;
           return { status: 200, json: { token: issue(), status: status() } };
@@ -117,7 +127,14 @@ export function createPassMock(o: PassMockOptions = {}): PassMock {
         case 'POST /v1/pass/link/redeem':
           if (o.badLink) return { status: 400, json: { error: 'BAD_LINK' } };
           if (o.deviceLimit) return { status: 409, json: { error: 'DEVICE_LIMIT' } };
-          return { status: 200, json: { token: issue(), status: status() } };
+          return {
+            status: 200,
+            json: {
+              token: issue(),
+              status: status(),
+              ...(o.signedOut !== undefined ? { signedOut: o.signedOut } : {}),
+            },
+          };
         case 'GET /v1/pass/status':
           return authed
             ? { status: 200, json: status() }

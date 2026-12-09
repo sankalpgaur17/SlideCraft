@@ -47,6 +47,10 @@ export type GatewayErrorCode =
 
 export class GatewayError extends Error {
   readonly code: GatewayErrorCode;
+  /**
+   * The gateway's HTTP status (null: no answer). Null too for `LIMIT_REACHED`: the tools ask a
+   * 429 again after a wait, and a used-up daily allowance must not be asked again.
+   */
   readonly status: number | null;
   /** The wait the gateway asked for (`Retry-After`), on 429 and 503. */
   readonly retryAfterMs: number | undefined;
@@ -238,12 +242,14 @@ export class GatewayProvider implements AiProvider {
     const obj = body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
     if (!res.ok) {
       const error = typeof obj?.error === 'string' ? obj.error : null;
+      const code = codeForStatus(res.status, error);
+      const final = code === 'LIMIT_REACHED';
       return this.fail(
         new GatewayError(
-          codeForStatus(res.status, error),
-          res.status,
+          code,
+          final ? null : res.status,
           `The AI service answered ${res.status}${error ? ` ${error}` : ''}${passSuffix(obj)}`,
-          retryAfterMs(res.headers.get('retry-after')),
+          final ? undefined : retryAfterMs(res.headers.get('retry-after')),
         ),
       );
     }
