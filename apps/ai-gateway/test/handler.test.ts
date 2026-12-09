@@ -90,7 +90,11 @@ describe('modes', () => {
     expect((await handle(post(aiReq(), { 'x-dev-token': '' }), { AI_MODE: 'dev' })).status).toBe(
       401,
     );
-    const res = await handle(post(aiReq(), devHeaders), { ...DEV, AI_MODE: ' DEV ' });
+    // a pass token sent along (a browser that holds a pass) changes nothing in dev mode
+    const res = await handle(post(aiReq(), { ...devHeaders, 'x-pass-token': 'x'.repeat(43) }), {
+      ...DEV,
+      AI_MODE: ' DEV ',
+    });
     expect(res.status).toBe(200);
     expect(await body(res)).toEqual({
       output: { items: [] },
@@ -195,7 +199,10 @@ describe('origins and CORS', () => {
     expect(ok.status).toBe(204);
     expect(ok.headers.get('access-control-allow-origin')).toBe(SITE);
     expect(ok.headers.get('access-control-allow-methods')).toBe('POST, OPTIONS');
-    expect(ok.headers.get('access-control-allow-headers')).toBe('content-type, x-dev-token');
+    // the same in every mode, so a browser that holds a pass never fails its preflight (I4)
+    expect(ok.headers.get('access-control-allow-headers')).toBe(
+      'content-type, x-dev-token, x-pass-token',
+    );
     expect(ok.headers.get('access-control-max-age')).toBe('600');
     expect((await pre(URL_HEALTH, SITE)).headers.get('access-control-allow-methods')).toBe(
       'GET, OPTIONS',

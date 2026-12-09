@@ -1,3 +1,4 @@
+import { AllProvidersFailed } from '@slidecraft/ai-providers';
 import type { AiRequest, Usage } from '@slidecraft/tools/ai';
 import { linksMail, type Mailer, receiptMail } from '../mail/mailer.js';
 import type { PaymentEvent, PaymentProvider } from '../payments/provider.js';
@@ -5,9 +6,12 @@ import { emailKey, hmacHex, randomId, randomToken, sha256Hex, TOKEN_RE } from '.
 import {
   CLAIM_TTL_MS,
   type Currency,
+  IMAGE_TOKENS,
   LIMITS,
   LINK_TTL_MS,
   MAX_DEVICES,
+  MAX_PASSES_PER_LINK_MAIL,
+  MIN_RESERVE_TOKENS,
   nextUtcMidnight,
   type Period,
   PERIOD_MS,
@@ -19,7 +23,7 @@ import {
   TASK_PLAN,
   utcDay,
 } from './plans.js';
-import type { Device, Pass, PassStore } from './store.js';
+import type { Device, Pass, PassStore, Payment } from './store.js';
 
 export interface PassServiceDeps {
   store: PassStore;
@@ -45,14 +49,42 @@ export interface Session {
   pass: Pass;
 }
 
+/** How an authorized AI call ended: the model's answer, or the error it threw. */
+export type CallOutcome = { usage: Usage } | { error: unknown };
+
 export type Authorization =
-  { ok: false; reply: Reply } | { ok: true; settle(usage: Usage | null): Promise<void> };
+  { ok: false; reply: Reply } | { ok: true; settle(outcome: CallOutcome): Promise<void> };
 
 const reply = (status: number, body: Record<string, unknown>, headers?: Record<string, string>) =>
   headers ? { status, body, headers } : { status, body };
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const PASS_ID_RE = /^pass_[\w-]{1,64}$/;
+
+/**
+ * Chain failures that never reached a model (nothing billed): skipped providers and refusals
+ * before any work. Any other failure (an error after the call went out, bad output, a network
+ * cut) keeps the call's reservation, since the provider may have charged for it.
+ */
+const FREE_FAILURES = new Set([
+  'privacy',
+  'disabled',
+  'cooldown',
+  'unsupported',
+  'deadline',
+  'auth',
+  'quota',
+  'rate_limit',
+  'overloaded',
+  'unavailable',
+  'bad_request',
+]);
+export const isFreeFailure = (e: unknown): boolean =>
+  !(e instanceof AllProvidersFailed) || e.failures.every((f) => FREE_FAILURES.has(f.reason));
+
+const utf8 = new TextEncoder();
 
 /** A device label: printable, at most 60 characters. */
 export const cleanLabel = (v: unknown): string => {
@@ -66,10 +98,17 @@ export const cleanLabel = (v: unknown): string => {
   return s || 'Browser';
 };
 
-/** Rough token count of a request before it is sent: about 3 characters a token. */
+/**
+ * Rough token count of a request before it is sent: about 3 UTF-8 bytes a token (so Chinese,
+ * Japanese and Hindi count more than English), pictures and the output budget on top, and at
+ * least `MIN_RESERVE_TOKENS`.
+ */
 export function estimateTokens(r: AiRequest): number {
-  const chars = r.system.length + JSON.stringify(r.input ?? null).length;
-  return Math.ceil(chars / 3) + (r.images?.length ?? 0) * 1600 + r.maxOutputTokens;
+  const bytes = utf8.encode(r.system).length + utf8.encode(JSON.stringify(r.input ?? null)).length;
+  return Math.max(
+    MIN_RESERVE_TOKENS,
+    Math.ceil(bytes / 3) + (r.images?.length ?? 0) * IMAGE_TOKENS + r.maxOutputTokens,
+  );
 }
 
 /**
@@ -98,8 +137,14 @@ export class PassService {
   ): Promise<{ ok: boolean; retryAfterS: number }> {
     const now = this.d.now();
     const win = Math.floor(now / windowMs) * windowMs;
-    const n = await this.d.store.hit(await hmacHex(this.d.secret, `rate:${key}`), win);
+    const n = await this.d.store.hit(await this.rateKey(key), win);
     return { ok: n <= limit, retryAfterS: Math.max(1, Math.ceil((win + windowMs - now) / 1000)) };
+  }
+  private rateKey(key: string): Promise<string> {
+    return hmacHex(this.d.secret, `rate:${key}`);
+  }
+  private tooMany(status: number, retryAfterS: number): Reply {
+    return reply(status, { error: 'RATE_LIMITED' }, { 'retry-after': String(retryAfterS) });
   }
 
   private connectUrl(token: string): string {
@@ -114,23 +159,32 @@ export class PassService {
       kind,
       expiresAt: this.d.now() + ttl,
       usedAt: null,
+      extend: false,
     });
     return token;
   }
 
   // ── checkout and payments ────────────────────────────────────────────────
 
-  async checkout(a: {
-    plan: Plan;
-    period: Period;
-    currency: Currency;
-    email: string;
-  }): Promise<Reply> {
+  /**
+   * Starts a checkout. A purchase extends a pass only when this browser sends that pass's token
+   * (`X-Pass-Token`) and the pass is active; otherwise it makes a new, separate pass, whatever
+   * the address, so a stranger who types someone's e-mail never reaches their pass. The answer
+   * is the same for every address.
+   */
+  async checkout(
+    a: { plan: Plan; period: Period; currency: Currency; email: string },
+    ip: string,
+    passToken: string | null,
+  ): Promise<Reply> {
     const payments = this.d.payments;
     if (!payments) return reply(503, { error: 'PAYMENTS_UNAVAILABLE' });
+    const perIp = await this.allow(`checkout-ip:${ip}`, RATE.checkoutPerIpHour, HOUR);
+    if (!perIp.ok) return this.tooMany(429, perIp.retryAfterS);
     const per = await this.allow(`checkout:${emailKey(a.email)}`, RATE.checkoutPerEmailHour, HOUR);
-    if (!per.ok)
-      return reply(429, { error: 'RATE_LIMITED' }, { 'retry-after': String(per.retryAfterS) });
+    if (!per.ok) return this.tooMany(429, per.retryAfterS);
+    const held = await this.session(passToken);
+    const extend = held && this.isActive(held.pass) ? held.pass.id : null;
     // the claim secret goes only to the buyer's browser (return address); we keep its HMAC
     const claim = randomToken();
     const claimHash = await this.linkHash(claim);
@@ -140,13 +194,20 @@ export class PassService {
       kind: 'claim',
       expiresAt: this.d.now() + CLAIM_TTL_MS,
       usedAt: null,
+      extend: false,
     });
     try {
       const { url } = await payments.createCheckout({
         ...a,
         email: a.email.trim(),
         returnUrl: `${this.d.siteUrl}/pass/welcome?session=${claim}`,
-        metadata: { plan: a.plan, period: a.period, currency: a.currency, claim: claimHash },
+        metadata: {
+          plan: a.plan,
+          period: a.period,
+          currency: a.currency,
+          claim: claimHash,
+          ...(extend ? { pass: extend } : {}),
+        },
       });
       return reply(200, { url });
     } catch (e) {
@@ -176,60 +237,62 @@ export class PassService {
 
   private async paid(e: Extract<PaymentEvent, { type: 'paid' }>): Promise<void> {
     const now = this.d.now();
-    const key = emailKey(e.email);
-    const duration = PERIOD_MS[e.period];
     const known = await this.d.store.paymentByRef(e.paymentRef);
-    if (known) return;
-    const current = await this.d.store.activePassByEmail(key, now);
-    let pass: Pass;
-    let recorded: boolean;
-    const payment = {
+    // a retry after a failure: the pass is there, the receipt may not be
+    if (known) return this.receipt(known.providerRef);
+    const claimHash = /^[0-9a-f]{64}$/.test(e.metadata.claim ?? '') ? e.metadata.claim! : null;
+    const payment: Omit<Payment, 'passId'> = {
       providerRef: e.paymentRef,
       plan: e.plan,
       period: e.period,
-      durationMs: duration,
-      status: 'paid' as const,
+      durationMs: PERIOD_MS[e.period],
+      status: 'paid',
+      createdAt: now,
+      receiptSentAt: null,
+    };
+    // set by our checkout only for a browser that held this pass (never from the address)
+    const target = e.metadata.pass;
+    if (target && PASS_ID_RE.test(target)) {
+      const r = await this.d.store.extendPass(
+        target,
+        { ...payment, passId: target },
+        claimHash,
+        now,
+      );
+      if (r !== 'inactive') {
+        if (r === 'extended') this.d.log(`pass: payment recorded (extension, ${e.period})`);
+        return this.receipt(e.paymentRef);
+      }
+      // the pass ended before the payment arrived: the purchase gets its own pass
+    }
+    const pass: Pass = {
+      id: randomId('pass'),
+      email: e.email.trim(),
+      emailKey: emailKey(e.email),
+      plan: e.plan,
+      period: e.period,
+      status: 'active',
+      startsAt: now,
+      expiresAt: now + payment.durationMs,
+      provider: this.d.payments?.name ?? 'unknown',
+      providerRef: e.paymentRef,
       createdAt: now,
     };
-    if (current) {
-      // a new purchase extends the active pass; the higher plan wins, remaining time is kept
-      const plan = PLAN_RANK[e.plan] > PLAN_RANK[current.plan] ? e.plan : current.plan;
-      pass = {
-        ...current,
-        plan,
-        period: e.period,
-        expiresAt: Math.max(current.expiresAt, now) + duration,
-      };
-      recorded = await this.d.store.recordPayment(
-        { ...payment, passId: current.id },
-        { update: { id: pass.id, plan, period: e.period, expiresAt: pass.expiresAt } },
-      );
-    } else {
-      pass = {
-        id: randomId('pass'),
-        email: e.email.trim(),
-        emailKey: key,
-        plan: e.plan,
-        period: e.period,
-        status: 'active',
-        startsAt: now,
-        expiresAt: now + duration,
-        provider: this.d.payments?.name ?? 'unknown',
-        providerRef: e.paymentRef,
-        createdAt: now,
-      };
-      recorded = await this.d.store.recordPayment(
-        { ...payment, passId: pass.id },
-        { insert: pass },
-      );
-    }
-    if (!recorded) return;
-    const claim = e.metadata.claim;
-    if (claim && /^[0-9a-f]{64}$/.test(claim)) await this.d.store.attachClaim(claim, pass.id);
-    this.d.log(`pass: payment recorded (${pass.plan}, ${e.period})`);
+    if (await this.d.store.createPass(pass, { ...payment, passId: pass.id }, claimHash))
+      this.d.log(`pass: payment recorded (${pass.plan}, ${e.period})`);
+    return this.receipt(e.paymentRef);
+  }
+
+  /** Sends the receipt of a payment once (a failed mail is sent by the provider's retry). */
+  private async receipt(ref: string): Promise<void> {
     if (!this.d.mailer) return;
+    if (!(await this.d.store.markReceipt(ref, this.d.now()))) return;
+    const payment = await this.d.store.paymentByRef(ref);
+    const pass = payment ? await this.d.store.passById(payment.passId) : null;
+    if (!pass || !this.isActive(pass)) return;
     try {
       const token = await this.newLink(pass.id, 'connect', RECEIPT_LINK_TTL_MS);
+      // to the pass's own address (for an extension, the owner's, not the one typed)
       await this.d.mailer.send(
         receiptMail({
           to: pass.email,
@@ -239,26 +302,22 @@ export class PassService {
         }),
       );
     } catch {
+      await this.d.store.unmarkReceipt(ref);
       this.d.log('pass: receipt mail failed');
     }
   }
 
+  /**
+   * A refund takes the payment out: the pass is recomputed in SQL from the payments still
+   * standing (plan, period, expiry) and ends when none is left. A dispute of any payment
+   * revokes the whole pass. A pass that is no longer active signs out every browser.
+   */
   private async reversed(ref: string, kind: 'refunded' | 'disputed'): Promise<void> {
-    const payment = await this.d.store.paymentByRef(ref);
-    if (!payment || payment.status !== 'paid') return;
-    await this.d.store.setPaymentStatus(ref, kind);
-    const pass = await this.d.store.passById(payment.passId);
-    if (!pass) return;
-    const left = (await this.d.store.paymentsOf(pass.id)).filter((p) => p.status === 'paid');
-    if (left.length === 0) {
-      await this.d.store.updatePass(pass.id, {
-        status: kind === 'refunded' ? 'refunded' : 'revoked',
-      });
-      await this.d.store.revokeDevices(pass.id, this.d.now());
-    } else {
-      // other payments still stand: only this one's time is taken back
-      await this.d.store.updatePass(pass.id, { expiresAt: pass.expiresAt - payment.durationMs });
-    }
+    const passId = await this.d.store.reversePayment(ref, kind);
+    if (!passId) return;
+    if (kind === 'disputed') await this.d.store.setPassStatus(passId, 'revoked');
+    const pass = await this.d.store.passById(passId);
+    if (pass && pass.status !== 'active') await this.d.store.revokeDevices(passId, this.d.now());
     this.d.log(`pass: payment ${kind}`);
   }
 
@@ -299,6 +358,8 @@ export class PassService {
     if (!used) return reply(409, { error: 'ALREADY_CLAIMED' });
     const pass = await this.d.store.passById(used.passId!);
     if (!pass || !this.isActive(pass)) return reply(404, { error: 'NOT_FOUND' });
+    // an extension bought from a browser that holds the pass: that browser has it already
+    if (used.extend) return reply(200, { extended: true, status: await this.statusOf(pass) });
     const token = await this.bind(pass, cleanLabel(label));
     if (!token) {
       await this.d.store.releaseLinkToken(hash);
@@ -307,25 +368,30 @@ export class PassService {
     return reply(200, { token, status: await this.statusOf(pass) });
   }
 
-  /** Always answers the same; mails links only when the address has an active pass. */
+  /** Always answers the same; mails links for each active pass of the address (at most 3). */
   async requestLink(email: string): Promise<void> {
     // runs after the answer (waitUntil), so it never throws: a failure is only logged
     try {
       const key = emailKey(email);
       const per = await this.allow(`mail:${key}`, RATE.emailPerHour, HOUR);
       if (!per.ok || !this.d.mailer) return;
-      const pass = await this.d.store.activePassByEmail(key, this.d.now());
-      if (!pass) return;
-      const connect = await this.newLink(pass.id, 'connect', LINK_TTL_MS);
-      const manage = await this.newLink(pass.id, 'manage', LINK_TTL_MS);
-      // to the address stored with the pass, never to the one typed
-      await this.d.mailer.send(
-        linksMail({
-          to: pass.email,
-          connectUrl: this.connectUrl(connect),
-          manageUrl: this.connectUrl(manage),
-        }),
+      const passes = await this.d.store.activePassesByEmail(
+        key,
+        this.d.now(),
+        MAX_PASSES_PER_LINK_MAIL,
       );
+      for (const pass of passes) {
+        const connect = await this.newLink(pass.id, 'connect', LINK_TTL_MS);
+        const manage = await this.newLink(pass.id, 'manage', LINK_TTL_MS);
+        // to the address stored with the pass, never to the one typed
+        await this.d.mailer.send(
+          linksMail({
+            to: pass.email,
+            connectUrl: this.connectUrl(connect),
+            manageUrl: this.connectUrl(manage),
+          }),
+        );
+      }
     } catch {
       this.d.log('pass: link mail failed');
     }
@@ -432,15 +498,7 @@ export class PassService {
     if (!s) {
       if (token !== null) {
         const guess = await this.allow(`badtoken:${ip}`, RATE.badTokenPerMinute);
-        if (!guess.ok)
-          return {
-            ok: false,
-            reply: reply(
-              429,
-              { error: 'RATE_LIMITED' },
-              { 'retry-after': String(guess.retryAfterS) },
-            ),
-          };
+        if (!guess.ok) return { ok: false, reply: this.tooMany(429, guess.retryAfterS) };
       }
       return { ok: false, reply: reply(401, { error: 'PASS_REQUIRED' }) };
     }
@@ -450,13 +508,21 @@ export class PassService {
     if (PLAN_RANK[pass.plan] < PLAN_RANK[needed])
       return { ok: false, reply: reply(403, { error: 'PLAN_TOO_LOW', needed }) };
     const rate = await this.allow(`device:${device.id}`, perMinute);
-    if (!rate.ok)
-      return {
-        ok: false,
-        reply: reply(429, { error: 'RATE_LIMITED' }, { 'retry-after': String(rate.retryAfterS) }),
-      };
+    if (!rate.ok) return { ok: false, reply: this.tooMany(429, rate.retryAfterS) };
     const now = this.d.now();
     const day = utcDay(now);
+    // failed calls that may have cost us, per pass and UTC day
+    const failKey = await this.rateKey(`failed:${pass.id}`);
+    const dayStart = Math.floor(now / DAY) * DAY;
+    if ((await this.d.store.hits(failKey, dayStart)) >= RATE.failedCallsPerDay)
+      return {
+        ok: false,
+        reply: reply(429, {
+          error: 'LIMIT_REACHED',
+          limit: 'failures',
+          resetsAt: nextUtcMidnight(now),
+        }),
+      };
     const limits = LIMITS[pass.plan];
     const reserved = estimateTokens(r);
     const res = await this.d.store.reserve({
@@ -482,10 +548,19 @@ export class PassService {
     await this.d.store.touchDevice(device.id, now);
     return {
       ok: true,
-      settle: async (usage) => {
-        const used = usage ? Math.max(0, usage.inputTokens) + Math.max(0, usage.outputTokens) : 0;
-        // a failed call gives back its tokens, and its run when it started one
-        await this.d.store.settle(pass.id, day, used - reserved, !usage && res.newRun ? -1 : 0);
+      settle: async (outcome) => {
+        if ('usage' in outcome) {
+          const u = outcome.usage;
+          const used = Math.max(0, u.inputTokens) + Math.max(0, u.outputTokens);
+          // no usage reported: the estimate stands
+          if (used > 0) await this.d.store.settle(pass.id, day, used - reserved, 0);
+        } else if (isFreeFailure(outcome.error)) {
+          // no model was reached: the tokens back, and the run when this call started it
+          await this.d.store.settle(pass.id, day, -reserved, res.newRun ? -1 : 0);
+        } else {
+          // the provider may have billed: the reservation stays, and the day's failures grow
+          await this.d.store.hit(failKey, dayStart);
+        }
       },
     };
   }

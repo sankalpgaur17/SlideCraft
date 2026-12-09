@@ -2,7 +2,7 @@
 -- Times are milliseconds since 1970 (UTC). No slide content is ever stored.
 -- Applied by the deploy workflow: wrangler d1 migrations apply DB --remote --env <env>.
 
--- One pass per buyer e-mail while active; later purchases extend it.
+-- One pass per purchase; a purchase made from a browser that holds a pass extends that pass.
 CREATE TABLE passes (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL,              -- as given, to send receipts and links
@@ -13,7 +13,7 @@ CREATE TABLE passes (
   starts_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
   provider TEXT NOT NULL,
-  provider_ref TEXT NOT NULL UNIQUE, -- the first payment
+  provider_ref TEXT NOT NULL UNIQUE, -- the first payment (one pass per payment at most)
   created_at INTEGER NOT NULL
 );
 CREATE INDEX passes_email_key ON passes (email_key, status, expires_at);
@@ -26,7 +26,8 @@ CREATE TABLE payments (
   period TEXT NOT NULL,
   duration_ms INTEGER NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('paid', 'refunded', 'disputed')),
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  receipt_sent_at INTEGER
 );
 CREATE INDEX payments_pass ON payments (pass_id);
 
@@ -51,12 +52,13 @@ CREATE TABLE usage (
   PRIMARY KEY (pass_id, day)
 );
 
--- Last request per pass, browser and task: requests close together are one AI run.
+-- Start of the current AI run per pass, browser and task: requests within the window from
+-- the run's first request are one run.
 CREATE TABLE run_windows (
   pass_id TEXT NOT NULL,
   device_id TEXT NOT NULL,
   task TEXT NOT NULL,
-  last_at INTEGER NOT NULL,
+  started_at INTEGER NOT NULL,
   PRIMARY KEY (pass_id, device_id, task)
 );
 
@@ -67,7 +69,8 @@ CREATE TABLE link_tokens (
   pass_id TEXT,
   kind TEXT NOT NULL CHECK (kind IN ('claim', 'connect', 'manage')),
   expires_at INTEGER NOT NULL,
-  used_at INTEGER
+  used_at INTEGER,
+  extend INTEGER NOT NULL DEFAULT 0 -- 1: the claim of an extension (no new browser)
 );
 
 -- Webhook ids already handled (idempotency, replay protection).

@@ -28,6 +28,8 @@ export interface Payment {
   durationMs: number;
   status: PaymentStatus;
   createdAt: number;
+  /** When the receipt mail went out (null: not yet, so a retried webhook sends it). */
+  receiptSentAt: number | null;
 }
 
 export interface Device {
@@ -46,10 +48,11 @@ export interface LinkToken {
   kind: LinkKind;
   expiresAt: number;
   usedAt: number | null;
+  /** A claim of a purchase that extended a pass the buying browser holds: no new device. */
+  extend: boolean;
 }
 
-export type PassChange =
-  { insert: Pass } | { update: Pick<Pass, 'id' | 'plan' | 'period' | 'expiresAt'> };
+export type ExtendResult = 'extended' | 'duplicate' | 'inactive';
 
 export type Reservation =
   | { ok: true; newRun: boolean }
@@ -74,22 +77,39 @@ export interface ReserveArgs {
  * (Cloudflare D1). Every method that guards a limit or a one-time use is atomic.
  */
 export interface PassStore {
-  activePassByEmail(emailKey: string, now: number): Promise<Pass | null>;
+  /** Active passes of an address, latest expiry first, at most `limit`. */
+  activePassesByEmail(emailKey: string, now: number, limit: number): Promise<Pass[]>;
   passById(id: string): Promise<Pass | null>;
-  insertPass(pass: Pass): Promise<void>;
-  updatePass(
-    id: string,
-    patch: Partial<Pick<Pass, 'plan' | 'period' | 'expiresAt' | 'status'>>,
-  ): Promise<void>;
+  /** Sets a pass's status (revoked after a dispute). */
+  setPassStatus(id: string, status: PassStatus): Promise<void>;
 
   /**
-   * Records a payment together with the pass it creates or extends, in one transaction; false
-   * (and nothing written) when a payment with this reference exists already.
+   * One transaction: a new pass, its first payment and the checkout's claim (if any). False,
+   * and nothing written, when this payment is known already. Every purchase gets its own pass
+   * unless it extends one the buying browser holds (`extendPass`).
    */
-  recordPayment(payment: Payment, pass: PassChange): Promise<boolean>;
+  createPass(pass: Pass, payment: Payment, claimHash: string | null): Promise<boolean>;
+  /**
+   * One transaction: adds a payment to a pass that is still active at `now`, recomputes the pass
+   * from its payments, and attaches the claim as an extension. `duplicate` when this payment is
+   * known already, `inactive` (nothing written) when the pass ended or does not exist.
+   */
+  extendPass(
+    passId: string,
+    payment: Payment,
+    claimHash: string | null,
+    now: number,
+  ): Promise<ExtendResult>;
+  /**
+   * Marks a paid payment refunded or disputed and recomputes its pass in SQL: expiry from the
+   * payments still standing, the highest plan among them, the period of the longest one, and
+   * status `refunded` when none stands. Returns the pass id, or null when nothing changed.
+   */
+  reversePayment(ref: string, status: Exclude<PaymentStatus, 'paid'>): Promise<string | null>;
   paymentByRef(ref: string): Promise<Payment | null>;
-  setPaymentStatus(ref: string, status: PaymentStatus): Promise<void>;
-  paymentsOf(passId: string): Promise<Payment[]>;
+  /** Claims the receipt for sending (false when already sent or claimed); `unmark` undoes it. */
+  markReceipt(ref: string, now: number): Promise<boolean>;
+  unmarkReceipt(ref: string): Promise<void>;
 
   /** Adds a device unless the pass has `max` active ones already (atomic); false then. */
   addDevice(device: Omit<Device, 'revokedAt'>, max: number): Promise<boolean>;
@@ -106,8 +126,6 @@ export interface PassStore {
   touchDevice(deviceId: string, now: number): Promise<void>;
 
   putLinkToken(token: LinkToken): Promise<void>;
-  /** Gives a pending claim its pass (only while it has none); false otherwise. */
-  attachClaim(hash: string, passId: string): Promise<boolean>;
   linkToken(hash: string): Promise<LinkToken | null>;
   /**
    * Marks an unused, unexpired link of one of `kinds` with a pass as used and returns it
@@ -123,13 +141,18 @@ export interface PassStore {
   unmarkWebhook(id: string): Promise<void>;
 
   usage(passId: string, day: string): Promise<{ runs: number; tokens: number }>;
-  /** Counts a run (when it is a new one) and sets tokens aside, within the limits (atomic). */
+  /**
+   * Counts a run when this browser's last run of the task started more than the window ago,
+   * and sets tokens aside, within the limits (the usage row changes in one conditional upsert).
+   */
   reserve(args: ReserveArgs): Promise<Reservation>;
   /** Corrects a reservation: adds `tokens` (may be negative) and `runs` (0 or -1). */
   settle(passId: string, day: string, tokens: number, runs: number): Promise<void>;
 
   /** Adds one hit to `key` in `window` and returns the count so far. */
   hit(key: string, window: number): Promise<number>;
+  /** The hits of `key` in `window` so far (without adding one). */
+  hits(key: string, window: number): Promise<number>;
   /** Drops old rate-limit windows, run windows, webhook ids and expired links. */
   purge(now: number): Promise<void>;
 }

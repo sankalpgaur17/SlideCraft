@@ -26,6 +26,12 @@ Until you finish these steps nothing can be bought: the website's `pricing.json`
 
 Passes are one-time purchases (a day, 30 days or 365 days), **no auto-renewal**.
 
+**One pass per purchase.** A purchase never joins a pass just because the e-mail matches (anyone
+can type anyone's address). It extends an existing pass only when it is bought **from a browser
+that is already connected to that pass** (the site sends that browser's pass token with the
+checkout); then the time is added and the plan is the higher one. Otherwise it is a new,
+separate pass. "E-mail me a link" sends links for each active pass of the address.
+
 ## 1. Dodo Payments account
 
 1. Go to dodopayments.com and sign up with the business e-mail.
@@ -99,43 +105,77 @@ Dodo dashboard, Developer (or Settings), API Keys: create a key. Copy it once; i
 ## 5. GitHub secrets
 
 GitHub, the repository, Settings, Secrets and variables, Actions, **New repository secret**, one
-by one. Names exactly as written:
+by one. Names exactly as written. There are two sets: one for the **payments-test** gateway (Dodo
+test mode, step 6) and one for **production** (real money, step 7). The **staging** gateway, which
+the live beta site uses, never gets pass or payment secrets: the deploy refuses mode `pass` there,
+so a test can never lock the beta.
+
+Test set (payments-test gateway):
+
+| Secret                     | Value                                                                   |
+| -------------------------- | ----------------------------------------------------------------------- |
+| `PASS_TEST_SIGNING_SECRET` | a long random string, 32 characters or more (different from production) |
+| `DODO_TEST_API_KEY`        | the **test mode** key from step 3                                       |
+| `DODO_TEST_WEBHOOK_SECRET` | from step 6 (starts with `whsec_`)                                      |
+| `DODO_TEST_PRODUCT_IDS`    | the JSON text from step 2 with the **test mode** product ids            |
+| `RESEND_API_KEY`           | from step 4 (shared)                                                    |
+| `MAIL_FROM`                | from step 4 (shared)                                                    |
+
+And the repository **variable** (Variables tab, not Secrets) `AI_GATEWAY_TEST_ORIGIN`: the address
+of a website preview you will test on, for example `https://pr-42-slidedeck.<...>.workers.dev`
+(one exact https address, no path). The payments-test gateway accepts only that origin and sends
+its e-mail links and the checkout return there.
+
+Production set (step 7):
 
 | Secret                | Value                                                                                                                                     |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `PASS_SIGNING_SECRET` | a long random string, 32 characters or more (a password manager can generate one). Never change it later: links already sent stop working |
 | `DODO_API_KEY`        | from step 3                                                                                                                               |
 | `DODO_WEBHOOK_SECRET` | from step 6 (starts with `whsec_`)                                                                                                        |
-| `DODO_ENV`            | `test` now, `live` at launch                                                                                                              |
+| `DODO_ENV`            | `live` (or `test` for a last check of production before going live)                                                                       |
 | `DODO_PRODUCT_IDS`    | the JSON text from step 2                                                                                                                 |
 | `RESEND_API_KEY`      | from step 4                                                                                                                               |
 | `MAIL_FROM`           | from step 4                                                                                                                               |
 
 `CLOUDFLARE_API_TOKEN` is already there. It now also needs the permission **D1 Edit**:
 Cloudflare dashboard, My Profile, API Tokens, edit the token, add "Account, D1, Edit", save. (The
-deploy creates the pass database `slidedeck-passes-staging` or `-production` itself.)
+deploy creates the pass database `slidedeck-passes-payments-test` or `-production` itself.)
 
-## 6. Webhook and a test purchase (test mode)
+The deploy uploads the secrets together with the new code (`wrangler deploy --secrets-file`), so a
+new version never runs without them; secrets not in the file stay as they were.
 
-1. GitHub, Actions, **Deploy AI gateway**, Run workflow: environment `staging`, mode `closed`.
-   The run creates the database and shows the gateway address and the line
-   "Dodo webhook address: https://slidedeck-ai-staging.<...>.workers.dev/v1/webhooks/dodo".
-2. Dodo dashboard (test mode), Developer, Webhooks, Add endpoint: paste that address. Events:
+## 6. Webhook and a test purchase (test mode, on the payments-test gateway)
+
+Never switch the staging gateway (the one `slidedeck.in` uses now) to `pass` for a test: the live
+beta would ask everyone for a pass. Test on the separate **payments-test** gateway with a website
+preview instead.
+
+1. Open a pull request that points `apps/web/ai-gateway.json` at
+   `https://slidedeck-ai-payments-test.<...>.workers.dev` and sets `paymentsEnabled: true` in
+   `pricing.json` (do not merge it). Its preview address goes into `AI_GATEWAY_TEST_ORIGIN`.
+2. GitHub, Actions, **Deploy AI gateway**, Run workflow: environment `payments-test`, mode
+   `closed`. The run creates the database and shows the gateway address and the line
+   "Dodo webhook address: https://slidedeck-ai-payments-test.<...>.workers.dev/v1/webhooks/dodo".
+3. Dodo dashboard (test mode), Developer, Webhooks, Add endpoint: paste that address. Events:
    `payment.succeeded`, `refund.succeeded`, `dispute.opened` (all events is fine too; others are
    ignored). Save, then copy the endpoint's **signing secret** into the GitHub secret
-   `DODO_WEBHOOK_SECRET`.
-3. Run **Deploy AI gateway** again: `staging`, mode `pass` (this pushes the new secret).
-4. Run **Check AI gateway** with the staging address: it must print `401` for both pass lines
-   (passes and payments on).
-5. On a site preview that uses the staging gateway (`apps/web/ai-gateway.json`) with
-   `paymentsEnabled: true` in `pricing.json`, buy a Premium day pass with Dodo's test card
-   (Dodo's docs list the test card numbers). Check:
-   - you come back to `/pass/welcome` and it says the browser is connected;
+   `DODO_TEST_WEBHOOK_SECRET`.
+4. Run **Deploy AI gateway** again: `payments-test`, mode `pass` (this uploads the new secret
+   with the deploy).
+5. Run **Check AI gateway** with the payments-test address: it must print `401` for both pass
+   lines (passes and payments on).
+6. On the preview, buy a Premium day pass with Dodo's test card (Dodo's docs list the test card
+   numbers). Check:
+   - you come back to `/pass/welcome` and it says the browser is connected (the address in that
+     link works for 2 hours, once);
    - the receipt e-mail arrives, and its link connects a second browser (it works once);
    - an AI tool runs; Translate says it needs Max;
    - `/pass` shows the plan, the expiry, today's use and the browsers;
+   - buying again **from the same browser** adds the time to this pass (no new pass); buying in
+     a private window with the same e-mail makes a second, separate pass;
    - in Dodo's dashboard, the webhook delivery shows status 200.
-6. Refund that test payment in Dodo (step 8): within a minute the pass ends and the browsers are
+7. Refund that test payment in Dodo (step 8): within a minute the pass ends and the browsers are
    signed out.
 
 If a step fails, run Check AI gateway and look at the webhook delivery in Dodo (status code and
@@ -148,7 +188,8 @@ answer); share those with Claude (never the keys).
    ids), a live API key and a live webhook endpoint for the **production** gateway address.
 3. Update the GitHub secrets: `DODO_API_KEY` (live key), `DODO_WEBHOOK_SECRET` (live endpoint's
    secret), `DODO_ENV` = `live`, `DODO_PRODUCT_IDS` (live ids).
-4. Deploy AI gateway: `production`, mode `pass`. Run Check AI gateway on the production address.
+4. Deploy AI gateway: `production`, mode `pass` (the deploy uploads the secrets with the code).
+   Run Check AI gateway on the production address.
 5. In the website: `apps/web/ai-gateway.json` points at the production gateway, `pricing.json`
    gets `paymentsEnabled: true` and `paywall: "on"`; merge and deploy the site.
 6. Make one real purchase of the cheapest pass yourself, then refund it.
@@ -159,11 +200,14 @@ To stop selling at any time: deploy the gateway with mode `closed` (AI off, pass
 ## 8. Refunds and disputes
 
 - Refund in the Dodo dashboard: Payments (or Transactions), open the payment, Refund. Dodo sends
-  `refund.succeeded`; the gateway takes that payment's time off the pass, and if it was the only
-  payment, ends the pass and signs out its browsers.
+  `refund.succeeded`; the gateway takes that payment out and works the pass out again from the
+  payments still standing: the expiry is the start plus their days, the plan is the highest of
+  them (refunding a Max upgrade drops the pass back to Premium), the period is that of the
+  longest. If none is left, the pass ends and its browsers are signed out.
 - Make full refunds only: a partial refund is treated like a full one for that payment.
-- A dispute (chargeback) opened by the bank revokes the pass at once. If you win the dispute, ask
-  Claude to restore the pass by hand (not automated).
+- A dispute (chargeback) of **any** payment of a pass revokes the whole pass at once and signs
+  out its browsers. If you win the dispute, ask Claude to restore the pass by hand (not
+  automated).
 - The refund policy text on the pricing page is a placeholder: decide it (for example "full
   refund within 7 days if the AI tools did not work for you") and tell Claude.
 

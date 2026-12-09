@@ -53,12 +53,12 @@ export async function passRoute(service: PassService, c: PassCall): Promise<Repl
       case '/v1/checkout':
         if (!isPlan(b.plan) || !isPeriod(b.period) || !isCurrency(b.currency) || !isEmail(b.email))
           return r(400, { error: 'BAD_REQUEST' });
-        return service.checkout({
-          plan: b.plan,
-          period: b.period,
-          currency: b.currency,
-          email: b.email,
-        });
+        // a browser that holds a pass sends its token: the purchase then extends that pass
+        return service.checkout(
+          { plan: b.plan, period: b.period, currency: b.currency, email: b.email },
+          c.ip,
+          c.token,
+        );
       case '/v1/pass/claim':
         return service.claim(b.session, b.label);
       case '/v1/pass/link/request':

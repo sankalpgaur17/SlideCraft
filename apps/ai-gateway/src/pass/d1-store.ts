@@ -2,10 +2,10 @@ import { PURGE } from './memory-store.js';
 import type { Period, Plan } from './plans.js';
 import type {
   Device,
+  ExtendResult,
   LinkKind,
   LinkToken,
   Pass,
-  PassChange,
   PassStatus,
   PassStore,
   Payment,
@@ -56,6 +56,7 @@ const toPayment = (r: Row): Payment => ({
   durationMs: num(r.duration_ms),
   status: str(r.status) as PaymentStatus,
   createdAt: num(r.created_at),
+  receiptSentAt: numOrNull(r.receipt_sent_at),
 });
 const toDevice = (r: Row): Device => ({
   id: str(r.id),
@@ -72,6 +73,7 @@ const toLink = (r: Row): LinkToken => ({
   kind: str(r.kind) as LinkKind,
   expiresAt: num(r.expires_at),
   usedAt: numOrNull(r.used_at),
+  extend: num(r.extend ?? 0) === 1,
 });
 
 const changed = (r: D1Result): number => r.meta?.changes ?? 0;
@@ -88,111 +90,155 @@ export class D1PassStore implements PassStore {
     return this.db.prepare(sql).bind(...values);
   }
 
-  async activePassByEmail(emailKey: string, now: number): Promise<Pass | null> {
+  async activePassesByEmail(emailKey: string, now: number, limit: number): Promise<Pass[]> {
     const r = await this.q(
       `SELECT * FROM passes WHERE email_key = ? AND status = 'active' AND expires_at > ?
-       ORDER BY expires_at DESC LIMIT 1`,
+       ORDER BY expires_at DESC LIMIT ?`,
       emailKey,
       now,
-    ).first();
-    return r ? toPass(r) : null;
+      limit,
+    ).all();
+    return (r.results ?? []).map(toPass);
   }
   async passById(id: string): Promise<Pass | null> {
     const r = await this.q('SELECT * FROM passes WHERE id = ?', id).first();
     return r ? toPass(r) : null;
   }
-  async insertPass(p: Pass): Promise<void> {
-    await this.q(
-      `INSERT INTO passes (id, email, email_key, plan, period, status, starts_at, expires_at,
-       provider, provider_ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      p.id,
-      p.email,
-      p.emailKey,
-      p.plan,
-      p.period,
-      p.status,
-      p.startsAt,
-      p.expiresAt,
-      p.provider,
-      p.providerRef,
-      p.createdAt,
-    ).run();
-  }
-  async updatePass(
-    id: string,
-    patch: Partial<Pick<Pass, 'plan' | 'period' | 'expiresAt' | 'status'>>,
-  ): Promise<void> {
-    // fixed column names only; values are bound
-    await this.q(
-      `UPDATE passes SET plan = COALESCE(?, plan), period = COALESCE(?, period),
-       expires_at = COALESCE(?, expires_at), status = COALESCE(?, status) WHERE id = ?`,
-      patch.plan ?? null,
-      patch.period ?? null,
-      patch.expiresAt ?? null,
-      patch.status ?? null,
-      id,
-    ).run();
+  async setPassStatus(id: string, status: PassStatus): Promise<void> {
+    await this.q('UPDATE passes SET status = ? WHERE id = ?', status, id).run();
   }
 
-  async recordPayment(p: Payment, change: PassChange): Promise<boolean> {
-    // one transaction: the pass is written only while the payment is new, then the payment
-    const fresh = 'NOT EXISTS (SELECT 1 FROM payments WHERE provider_ref = ?)';
-    const passStmt =
-      'insert' in change
-        ? this.q(
-            `INSERT INTO passes (id, email, email_key, plan, period, status, starts_at, expires_at,
-             provider, provider_ref, created_at)
-             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${fresh}`,
-            change.insert.id,
-            change.insert.email,
-            change.insert.emailKey,
-            change.insert.plan,
-            change.insert.period,
-            change.insert.status,
-            change.insert.startsAt,
-            change.insert.expiresAt,
-            change.insert.provider,
-            change.insert.providerRef,
-            change.insert.createdAt,
-            p.providerRef,
-          )
-        : this.q(
-            `UPDATE passes SET plan = ?, period = ?, expires_at = ? WHERE id = ? AND ${fresh}`,
-            change.update.plan,
-            change.update.period,
-            change.update.expiresAt,
-            change.update.id,
-            p.providerRef,
-          );
-    const [, pay] = await this.db.batch([
-      passStmt,
+  /** Recomputes a pass from its standing payments, in SQL (no read-modify-write). */
+  private recompute(passId: string): D1PreparedStatement {
+    const paid = "FROM payments WHERE pass_id = passes.id AND status = 'paid'";
+    return this.q(
+      `UPDATE passes SET
+         expires_at = starts_at + COALESCE((SELECT SUM(duration_ms) ${paid}), 0),
+         plan = COALESCE((SELECT plan ${paid}
+           ORDER BY CASE plan WHEN 'max' THEN 2 ELSE 1 END DESC LIMIT 1), plan),
+         period = COALESCE((SELECT period ${paid} ORDER BY duration_ms DESC LIMIT 1), period),
+         status = CASE WHEN status = 'active' AND NOT EXISTS (SELECT 1 ${paid})
+           THEN 'refunded' ELSE status END
+       WHERE id = ?`,
+      passId,
+    );
+  }
+  /** Gives the checkout's claim its pass, only once this payment is recorded on that pass. */
+  private attach(hash: string, passId: string, ref: string, extend: boolean): D1PreparedStatement {
+    return this.q(
+      `UPDATE link_tokens SET pass_id = ?, extend = ? WHERE token_hash = ? AND kind = 'claim'
+       AND pass_id IS NULL
+       AND EXISTS (SELECT 1 FROM payments WHERE provider_ref = ? AND pass_id = ?)`,
+      passId,
+      extend ? 1 : 0,
+      hash,
+      ref,
+      passId,
+    );
+  }
+  private insertPayment(p: Payment, passId: string, guard: string, ...guardValues: unknown[]) {
+    return this.q(
+      `INSERT INTO payments (provider_ref, pass_id, plan, period, duration_ms, status, created_at,
+       receipt_sent_at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard}
+       ON CONFLICT (provider_ref) DO NOTHING`,
+      p.providerRef,
+      passId,
+      p.plan,
+      p.period,
+      p.durationMs,
+      p.status,
+      p.createdAt,
+      p.receiptSentAt,
+      ...guardValues,
+    );
+  }
+
+  async createPass(pass: Pass, payment: Payment, claimHash: string | null): Promise<boolean> {
+    // one transaction; the UNIQUE provider_ref of passes refuses a second pass for this payment
+    const stmts = [
       this.q(
-        `INSERT INTO payments (provider_ref, pass_id, plan, period, duration_ms, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (provider_ref) DO NOTHING`,
-        p.providerRef,
-        p.passId,
-        p.plan,
-        p.period,
-        p.durationMs,
-        p.status,
-        p.createdAt,
+        `INSERT INTO passes (id, email, email_key, plan, period, status, starts_at, expires_at,
+         provider, provider_ref, created_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE NOT EXISTS (SELECT 1 FROM payments WHERE provider_ref = ?)
+         ON CONFLICT DO NOTHING`,
+        pass.id,
+        pass.email,
+        pass.emailKey,
+        pass.plan,
+        pass.period,
+        pass.status,
+        pass.startsAt,
+        pass.expiresAt,
+        pass.provider,
+        pass.providerRef,
+        pass.createdAt,
+        payment.providerRef,
       ),
-    ]);
-    return changed(pay ?? {}) === 1;
+      this.insertPayment(
+        payment,
+        pass.id,
+        'EXISTS (SELECT 1 FROM passes WHERE id = ? AND provider_ref = ?)',
+        pass.id,
+        payment.providerRef,
+      ),
+    ];
+    if (claimHash) stmts.push(this.attach(claimHash, pass.id, payment.providerRef, false));
+    const [made] = await this.db.batch(stmts);
+    return changed(made ?? {}) === 1;
+  }
+  async extendPass(
+    passId: string,
+    payment: Payment,
+    claimHash: string | null,
+    now: number,
+  ): Promise<ExtendResult> {
+    const stmts = [
+      this.insertPayment(
+        payment,
+        passId,
+        `NOT EXISTS (SELECT 1 FROM payments WHERE provider_ref = ?)
+         AND EXISTS (SELECT 1 FROM passes WHERE id = ? AND status = 'active' AND expires_at > ?)`,
+        payment.providerRef,
+        passId,
+        now,
+      ),
+      this.recompute(passId),
+    ];
+    if (claimHash) stmts.push(this.attach(claimHash, passId, payment.providerRef, true));
+    const [pay] = await this.db.batch(stmts);
+    if (changed(pay ?? {}) === 1) return 'extended';
+    return (await this.paymentByRef(payment.providerRef)) ? 'duplicate' : 'inactive';
+  }
+  async reversePayment(
+    ref: string,
+    status: Exclude<PaymentStatus, 'paid'>,
+  ): Promise<string | null> {
+    const r = await this.q(
+      `UPDATE payments SET status = ? WHERE provider_ref = ? AND status = 'paid'
+       RETURNING pass_id`,
+      status,
+      ref,
+    ).first();
+    if (!r) return null;
+    const passId = str(r.pass_id);
+    await this.recompute(passId).run();
+    return passId;
   }
   async paymentByRef(ref: string): Promise<Payment | null> {
     const r = await this.q('SELECT * FROM payments WHERE provider_ref = ?', ref).first();
     return r ? toPayment(r) : null;
   }
-  async setPaymentStatus(ref: string, status: PaymentStatus): Promise<void> {
-    await this.q('UPDATE payments SET status = ? WHERE provider_ref = ?', status, ref).run();
-  }
-  async paymentsOf(passId: string): Promise<Payment[]> {
+  async markReceipt(ref: string, now: number): Promise<boolean> {
     const r = await this.q(
-      'SELECT * FROM payments WHERE pass_id = ? ORDER BY created_at',
-      passId,
-    ).all();
-    return (r.results ?? []).map(toPayment);
+      'UPDATE payments SET receipt_sent_at = ? WHERE provider_ref = ? AND receipt_sent_at IS NULL',
+      now,
+      ref,
+    ).run();
+    return changed(r) === 1;
+  }
+  async unmarkReceipt(ref: string): Promise<void> {
+    await this.q('UPDATE payments SET receipt_sent_at = NULL WHERE provider_ref = ?', ref).run();
   }
 
   async addDevice(d: Omit<Device, 'revokedAt'>, max: number): Promise<boolean> {
@@ -258,23 +304,15 @@ export class D1PassStore implements PassStore {
 
   async putLinkToken(t: LinkToken): Promise<void> {
     await this.q(
-      `INSERT INTO link_tokens (token_hash, pass_id, kind, expires_at, used_at)
-       VALUES (?, ?, ?, ?, ?)`,
+      `INSERT INTO link_tokens (token_hash, pass_id, kind, expires_at, used_at, extend)
+       VALUES (?, ?, ?, ?, ?, ?)`,
       t.tokenHash,
       t.passId,
       t.kind,
       t.expiresAt,
       t.usedAt,
+      t.extend ? 1 : 0,
     ).run();
-  }
-  async attachClaim(hash: string, passId: string): Promise<boolean> {
-    const r = await this.q(
-      `UPDATE link_tokens SET pass_id = ? WHERE token_hash = ? AND kind = 'claim'
-       AND pass_id IS NULL`,
-      passId,
-      hash,
-    ).run();
-    return changed(r) === 1;
   }
   async linkToken(hash: string): Promise<LinkToken | null> {
     const r = await this.q('SELECT * FROM link_tokens WHERE token_hash = ?', hash).first();
@@ -322,12 +360,12 @@ export class D1PassStore implements PassStore {
   }
   async reserve(a: ReserveArgs): Promise<Reservation> {
     const w = await this.q(
-      'SELECT last_at FROM run_windows WHERE pass_id = ? AND device_id = ? AND task = ?',
+      'SELECT started_at FROM run_windows WHERE pass_id = ? AND device_id = ? AND task = ?',
       a.passId,
       a.deviceId,
       a.task,
     ).first();
-    const newRun = !w || a.now - num(w.last_at) > a.runWindowMs;
+    const newRun = !w || a.now - num(w.started_at) > a.runWindowMs;
     const runs = newRun ? 1 : 0;
     // one conditional upsert: a fresh row must fit, an existing one only grows within limits
     const r =
@@ -351,14 +389,17 @@ export class D1PassStore implements PassStore {
       const limit = u.runs + runs > a.maxRuns ? 'runs' : 'tokens';
       return { ok: false, limit, ...u };
     }
-    await this.q(
-      `INSERT INTO run_windows (pass_id, device_id, task, last_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT (pass_id, device_id, task) DO UPDATE SET last_at = excluded.last_at`,
-      a.passId,
-      a.deviceId,
-      a.task,
-      a.now,
-    ).run();
+    // the window counts from the run's first request (it does not slide); two concurrent first
+    // requests can both count a run, which only overcounts
+    if (newRun)
+      await this.q(
+        `INSERT INTO run_windows (pass_id, device_id, task, started_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (pass_id, device_id, task) DO UPDATE SET started_at = excluded.started_at`,
+        a.passId,
+        a.deviceId,
+        a.task,
+        a.now,
+      ).run();
     return { ok: true, newRun };
   }
   async settle(passId: string, day: string, tokens: number, runs: number): Promise<void> {
@@ -381,10 +422,18 @@ export class D1PassStore implements PassStore {
     ).first();
     return r ? num(r.count) : 1;
   }
+  async hits(key: string, window: number): Promise<number> {
+    const r = await this.q(
+      'SELECT count FROM rate_limits WHERE key = ? AND win = ?',
+      key,
+      window,
+    ).first();
+    return r ? num(r.count) : 0;
+  }
   async purge(now: number): Promise<void> {
     await this.db.batch([
       this.q('DELETE FROM rate_limits WHERE win < ?', now - PURGE.rateWindowMs),
-      this.q('DELETE FROM run_windows WHERE last_at < ?', now - PURGE.runWindowMs),
+      this.q('DELETE FROM run_windows WHERE started_at < ?', now - PURGE.runWindowMs),
       this.q('DELETE FROM webhook_events WHERE received_at < ?', now - PURGE.webhookMs),
       this.q('DELETE FROM link_tokens WHERE expires_at < ?', now - PURGE.linkMs),
     ]);

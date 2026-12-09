@@ -42,14 +42,14 @@ export const LIMITS: Record<Plan, { runs: number; tokens: number }> = {
   max: { runs: 40, tokens: 500_000 },
 };
 
-/** Requests of one task from one browser this close together count as one AI run. */
+/** Requests of one task from one browser within this time of the run's first request are one AI run. */
 export const RUN_WINDOW_MS = 20 * 60 * 1000;
 
 /** Browsers per pass. */
 export const MAX_DEVICES = 3;
 
-/** Link lifetimes. Claim: from checkout until the thank-you page binds the browser. */
-export const CLAIM_TTL_MS = 2 * DAY_MS;
+/** Link lifetimes. Claim: from checkout until the thank-you page binds the browser (single use). */
+export const CLAIM_TTL_MS = 2 * 60 * 60 * 1000;
 /** A connect or manage link asked for by email. */
 export const LINK_TTL_MS = 30 * 60 * 1000;
 /** The connect link in the receipt email sent after a payment. */
@@ -64,8 +64,19 @@ export const RATE = {
   /** Link emails per address and hour (silently dropped beyond, still answers 200). */
   emailPerHour: 3,
   /** Checkouts per address and hour. */
-  checkoutPerEmailHour: 10,
+  checkoutPerEmailHour: 3,
+  /** Checkouts per IP and hour. */
+  checkoutPerIpHour: 10,
+  /** Failed AI calls that still cost (the provider may have billed) per pass and UTC day. */
+  failedCallsPerDay: 20,
 } as const;
+
+/** Tokens set aside for every AI call at least (charged when a call fails after it reached a model). */
+export const MIN_RESERVE_TOKENS = 1000;
+/** Tokens counted for one image in a request. */
+export const IMAGE_TOKENS = 1600;
+/** Active passes of one address that a link request mails links for. */
+export const MAX_PASSES_PER_LINK_MAIL = 3;
 
 export const isPlan = (v: unknown): v is Plan => (PLANS as readonly unknown[]).includes(v);
 export const isPeriod = (v: unknown): v is Period => (PERIODS as readonly unknown[]).includes(v);

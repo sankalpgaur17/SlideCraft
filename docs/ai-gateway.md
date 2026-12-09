@@ -13,13 +13,13 @@ Code: `apps/ai-gateway` (Worker), `packages/ai-providers` (vendor adapters + pro
 
 ## Routes
 
-| Route                        | What it does                                                                                    |
-| ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| `POST /v1/complete`          | Body: an `AiRequest` (JSON). Answer: `{ output, usage, model, provider }`.                      |
-| `GET /v1/health`             | `{ ok, mode, ready }`; with the right `X-Dev-Token` also `allowMayLog`, `origins`, `providers`. |
-| `OPTIONS`                    | CORS preflight for allowed origins only.                                                        |
-| `/v1/checkout`, `/v1/pass/*` | Passes: checkout, claim, status, links, devices, reset (see "Passes"). Allowed origin required. |
-| `POST /v1/webhooks/dodo`     | Payment provider deliveries (Standard Webhooks signature; no CORS).                             |
+| Route                        | What it does                                                                                                                                                           |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /v1/complete`          | Body: an `AiRequest` (JSON). Answer: `{ output, usage, model, provider }`.                                                                                             |
+| `GET /v1/health`             | `{ ok, mode, ready }` (pass mode also `pass`: `active`, `expired` or `none`); with the right `X-Dev-Token` also `allowMayLog`, `origins`, `providers`.                 |
+| `OPTIONS`                    | CORS preflight for allowed origins only; allows `content-type, x-dev-token, x-pass-token` in every mode (a pass token sent in `dev` or `closed` mode changes nothing). |
+| `/v1/checkout`, `/v1/pass/*` | Passes: checkout, claim, status, links, devices, reset (see "Passes"). Allowed origin required.                                                                        |
+| `POST /v1/webhooks/dodo`     | Payment provider deliveries (Standard Webhooks signature; no CORS).                                                                                                    |
 
 Checks on `POST /v1/complete`, in order: origin, mode, per-IP rate limit, dev token, body size,
 request shape, entitlement (pass mode), then the provider chain. The rate limit comes before the
@@ -40,21 +40,21 @@ up on an answer the gateway is still producing. One request may ask for at most
 long for one answer under "Need your call" before any call (long Translate notes are sent by
 groups of paragraphs and joined back).
 
-| Status | `error`                   | When                                                                  |
-| ------ | ------------------------- | --------------------------------------------------------------------- |
-| 402    | `AI_NOT_SWITCHED_ON`      | mode `closed` (the default)                                           |
-| 401    | `DEV_TOKEN_REQUIRED`      | mode `dev` without the right `X-Dev-Token` header                     |
-| 401    | `PASS_REQUIRED`           | mode `pass` without a valid `X-Pass-Token` (402 while passes are off) |
-| 402    | `PASS_EXPIRED`            | mode `pass`, the pass ended, was refunded or revoked                  |
-| 403    | `PLAN_TOO_LOW`            | mode `pass`, the task needs `needed` (`max`)                          |
-| 429    | `LIMIT_REACHED`           | mode `pass`, the day's runs or tokens are used (`limit`, `resetsAt`)  |
-| 400    | `PROMPT_NOT_ALLOWED`      | mode `pass`, the system prompt or schema is not one of the tools'     |
-| 403    | `ORIGIN_NOT_ALLOWED`      | an `Origin` not on the list (or no origin in `pass` mode)             |
-| 429    | `RATE_LIMITED`            | over the per-IP limit (`Retry-After` header)                          |
-| 413    | `TOO_LARGE`               | body over the cap (pictures count)                                    |
-| 400    | `BAD_JSON`, `BAD_REQUEST` | not JSON, or not a valid `AiRequest` (`details` lists the problems)   |
-| 503    | `AI_UNAVAILABLE`          | every provider failed or was skipped (`providers` lists the reasons)  |
-| 502    | `AI_REQUEST_REFUSED`      | a vendor refused the request itself (for example moderation)          |
+| Status | `error`                   | When                                                                                                             |
+| ------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 402    | `AI_NOT_SWITCHED_ON`      | mode `closed` (the default)                                                                                      |
+| 401    | `DEV_TOKEN_REQUIRED`      | mode `dev` without the right `X-Dev-Token` header                                                                |
+| 401    | `PASS_REQUIRED`           | mode `pass` without a valid `X-Pass-Token` (402 while passes are off)                                            |
+| 402    | `PASS_EXPIRED`            | mode `pass`, the pass ended, was refunded or revoked                                                             |
+| 403    | `PLAN_TOO_LOW`            | mode `pass`, the task needs `needed` (`max`)                                                                     |
+| 429    | `LIMIT_REACHED`           | mode `pass`, the day's runs, tokens or failed calls are used (`limit`: `runs`, `tokens`, `failures`; `resetsAt`) |
+| 400    | `PROMPT_NOT_ALLOWED`      | mode `pass`, the system prompt or schema is not one of the tools'                                                |
+| 403    | `ORIGIN_NOT_ALLOWED`      | an `Origin` not on the list (or no origin in `pass` mode)                                                        |
+| 429    | `RATE_LIMITED`            | over the per-IP limit (`Retry-After` header)                                                                     |
+| 413    | `TOO_LARGE`               | body over the cap (pictures count)                                                                               |
+| 400    | `BAD_JSON`, `BAD_REQUEST` | not JSON, or not a valid `AiRequest` (`details` lists the problems)                                              |
+| 503    | `AI_UNAVAILABLE`          | every provider failed or was skipped (`providers` lists the reasons)                                             |
+| 502    | `AI_REQUEST_REFUSED`      | a vendor refused the request itself (for example moderation)                                                     |
 
 Every answer has `Cache-Control: no-store`.
 
@@ -70,6 +70,9 @@ Every answer has `Cache-Control: no-store`.
   does not check (our own testing).
 - **Per-pass budget:** daily AI runs and tokens per plan (`src/pass/plans.ts`), reserved before
   the call and settled with the real count.
+- **Task shape:** the allow-list also says which model tier each prompt uses and whether pictures
+  may go with it (only Alt text). In `pass` mode the gateway sets the tier itself (the caller's is
+  ignored) and refuses pictures with any other prompt (`PROMPT_NOT_ALLOWED`).
 - **Durable rate limits** (D1, fixed windows) per browser on completions and per IP on the open
   pass endpoints and on wrong tokens. The in-memory per-IP bucket stays as a first, cheap limit.
 
@@ -211,20 +214,20 @@ a memory and a D1 implementation, `PassService`, routes), `src/payments/` (`Paym
 Dodo adapter, Standard Webhooks check, fake), `src/mail/` (`Mailer`, Resend, fake), tables in
 `migrations/`.
 
-| Route                          | Body / header                     | Answers                                                                                     |
-| ------------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------- |
-| `POST /v1/checkout`            | `{plan, period, currency, email}` | 200 `{url}`, 400 `BAD_REQUEST`, 429, 503 `PAYMENTS_UNAVAILABLE`                             |
-| `POST /v1/pass/claim`          | `{session, label?}`               | 200 `{token, status}`, 202 `{pending}`, 404, 409 `ALREADY_CLAIMED` / `DEVICE_LIMIT`         |
-| `GET /v1/pass/status`          | `X-Pass-Token`                    | 200 status (also `active: false` when it ended), 401                                        |
-| `POST /v1/pass/link/request`   | `{email}`                         | always 200 `{ok}` (400 for a malformed address)                                             |
-| `POST /v1/pass/link/redeem`    | `{token, label?}`                 | 200 `{token, status}` (+ `signedOut` for a manage link), 400 `BAD_LINK`, 409 `DEVICE_LIMIT` |
-| `GET /v1/pass/devices`         | `X-Pass-Token`                    | 200 `{devices: [{id, label, createdAt, lastSeenAt, current}]}`                              |
-| `POST /v1/pass/devices/revoke` | `{id}`, `X-Pass-Token`            | 200 `{ok}`, 404 (not a device of this pass)                                                 |
-| `POST /v1/pass/reset`          | `X-Pass-Token`                    | 200 `{token}` (this browser's new token; the old one stops working)                         |
-| `POST /v1/webhooks/dodo`       | Standard Webhooks headers         | 200, 401 `BAD_SIGNATURE`, 500 (the provider retries)                                        |
+| Route                          | Body / header                                                                            | Answers                                                                                                                                                              |
+| ------------------------------ | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /v1/checkout`            | `{plan, period, currency, email}`, `X-Pass-Token` (optional: extend this browser's pass) | 200 `{url}`, 400 `BAD_REQUEST`, 429, 503 `PAYMENTS_UNAVAILABLE`                                                                                                      |
+| `POST /v1/pass/claim`          | `{session, label?}`                                                                      | 200 `{token, status}`, or 200 `{extended: true, status}` (no token: this browser has the pass already), 202 `{pending}`, 404, 409 `ALREADY_CLAIMED` / `DEVICE_LIMIT` |
+| `GET /v1/pass/status`          | `X-Pass-Token`                                                                           | 200 status (also `active: false` when it ended), 401                                                                                                                 |
+| `POST /v1/pass/link/request`   | `{email}`                                                                                | always 200 `{ok}` (400 for a malformed address)                                                                                                                      |
+| `POST /v1/pass/link/redeem`    | `{token, label?}`                                                                        | 200 `{token, status}` (+ `signedOut` for a manage link), 400 `BAD_LINK`, 409 `DEVICE_LIMIT`                                                                          |
+| `GET /v1/pass/devices`         | `X-Pass-Token`                                                                           | 200 `{devices: [{id, label, createdAt, lastSeenAt, current}]}`                                                                                                       |
+| `POST /v1/pass/devices/revoke` | `{id}`, `X-Pass-Token`                                                                   | 200 `{ok}`, 404 (not a device of this pass)                                                                                                                          |
+| `POST /v1/pass/reset`          | `X-Pass-Token`                                                                           | 200 `{token}` (this browser's new token; the old one stops working)                                                                                                  |
+| `POST /v1/webhooks/dodo`       | Standard Webhooks headers                                                                | 200, 401 `BAD_SIGNATURE`, 500 (the provider retries)                                                                                                                 |
 
 - **Claim:** `/v1/checkout` makes a random claim secret, keeps only its HMAC (`link_tokens`, kind
-  `claim`, 2 days) and sends the buyer back to `https://slidedeck.in/pass/welcome?session=<secret>`;
+  `claim`, 2 hours, single use) and sends the buyer back to `https://slidedeck.in/pass/welcome?session=<secret>`;
   the HMAC also goes into the payment's metadata. The payment webhook ties the claim to the pass;
   the thank-you page then claims once (202 until the webhook arrived). The page should remove the
   secret from the address bar after reading it (`history.replaceState`).
@@ -235,14 +238,33 @@ Dodo adapter, Standard Webhooks check, fake), `src/mail/` (`Mailer`, Resend, fak
   the browser and signs out all others (for someone with all 3 browsers lost).
 - **Limits:** up to 3 browsers per pass (one atomic insert, so racing claims cannot pass it);
   runs and tokens per UTC day (Premium 15 runs and 150k tokens, Max 40 and 500k). Requests of one
-  task from one browser less than 20 minutes apart count as one run. A failed AI call gives its
-  tokens back, and its run when it started one.
+  task from one browser within 20 minutes of the run's **first** request are one run (the window
+  does not slide, so a long session counts a run every 20 minutes). Before the call the gateway
+  reserves an estimate: UTF-8 bytes of the system prompt and input divided by 3, 1600 per
+  picture, plus the output budget, at least 1000. A success is charged the provider's reported
+  input plus output (the estimate when it reports none). A failure that never reached a model
+  (privacy, disabled, cooldown, unsupported, deadline, auth, quota, rate limit, overloaded,
+  unavailable, bad request) gives the tokens back, and the run when it started one; any other
+  failure (an error after the call went out, bad output, a network cut) keeps the reservation,
+  since the provider may have billed it, and counts toward 20 such failures per pass and day
+  (then 429 `LIMIT_REACHED`, `limit: "failures"`).
+- **Checkouts:** 3 an hour per address and 10 an hour per IP (besides the per-minute IP limit).
 - **Webhooks:** the signature (`webhook-id`, `webhook-timestamp`, `webhook-signature` over
   `id.timestamp.body`) is checked in constant time, deliveries older or newer than 5 minutes are
-  refused, each delivery id is handled once (kept 7 days), and each payment reference once. A
-  purchase on an active pass of the same address extends it (the higher plan wins, remaining
-  time kept). A refund takes that payment's time back; refunding the last one ends the pass and
-  signs out its browsers; a dispute revokes it.
+  refused, each delivery id is handled once (kept 7 days), and each payment reference once.
+  **One pass per purchase:** a purchase extends a pass only when the checkout came from a browser
+  connected to that active pass (the checkout's `X-Pass-Token`; the pass id then goes into the
+  payment metadata, which only our checkout sets). A matching e-mail alone never binds or extends
+  anything, and no answer says whether an address has a pass. The extension is one D1 batch:
+  the payment row is inserted only while the pass is active, and the pass is recomputed in SQL
+  (`expires_at = starts_at + SUM(duration of paid payments)`, the highest plan, the period of the
+  longest), so two extensions at once both count. A new pass and its first payment are one batch
+  too, and `passes.provider_ref` is unique, so a payment can never make two passes. If the pass
+  ended before the payment arrived, the payment makes a new pass. The receipt is marked sent per
+  payment; a webhook retried after a failure sends it if it was not sent, never twice.
+  A refund marks that payment refunded and recomputes the pass from the payments still standing
+  (none left: status `refunded`, browsers signed out). A dispute of any payment revokes the
+  whole pass and signs out its browsers.
 - **Privacy in logs:** only event names and failure kinds; never e-mails, tokens, ids or content.
   Rate-limit keys are HMACs (no raw IPs or addresses in D1).
 - **Daily cron** (`17 3 * * *`): drops old rate-limit rows, run windows, webhook ids and links.
@@ -268,8 +290,8 @@ settings) before relying on them, and again before switching `pass` mode on.
 ## Deploying from GitHub (no local tools)
 
 1. Repository Settings, Secrets and variables, Actions: add `OPENROUTER_API_KEY` (the vendor key) and `DEV_TOKEN` (a long random string only you know). `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are already there from the website deploy. For passes, also the secrets in docs/payments.md.
-2. Actions, **Deploy AI gateway**, Run workflow: environment `staging`, mode `closed` first (AI off for everyone), then `dev` to test with your token, and `pass` only at launch (docs/payments.md). With `PASS_SIGNING_SECRET` set the run creates the D1 database `slidedeck-passes-<environment>` if missing and applies the migrations (the Cloudflare API token needs "D1 Edit").
-3. The run pushes the secrets to the Worker without printing them and shows the Worker URL in its summary.
+2. Actions, **Deploy AI gateway**, Run workflow: environment `staging`, mode `closed` first (AI off for everyone), then `dev` to test with your token. Staging is the gateway the live beta uses: mode `pass` is refused there and it gets no pass or payment secrets. Passes are tested on the separate `payments-test` environment (with a website preview, `AI_GATEWAY_TEST_ORIGIN`) and run for real on `production` (docs/payments.md). With that environment's pass signing secret set the run creates the D1 database `slidedeck-passes-<environment>` if missing and applies the migrations (the Cloudflare API token needs "D1 Edit").
+3. The run uploads the secrets together with the code (`wrangler deploy --secrets-file`, so a new version never runs without them; secrets left out stay as they were), never prints them, and shows the Worker URL in its summary.
 4. Keys never go in the repo or in chat. Rotate a key by changing the repository secret and re-running the workflow.
 
 ## Website side (`apps/web`)

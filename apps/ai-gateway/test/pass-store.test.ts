@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { D1PassStore } from '../src/pass/d1-store.js';
 import { MemoryPassStore } from '../src/pass/memory-store.js';
-import type { Pass, PassStore } from '../src/pass/store.js';
+import type { Pass, PassStore, Payment } from '../src/pass/store.js';
 import { sqliteD1 } from './helpers/sqlite-d1.js';
 
 const DAY = 86_400_000;
@@ -17,6 +17,17 @@ const pass = (over: Partial<Pass> = {}): Pass => ({
   provider: 'fake',
   providerRef: 'pay_1',
   createdAt: 0,
+  ...over,
+});
+const payment = (over: Partial<Payment> = {}): Payment => ({
+  providerRef: 'pay_1',
+  passId: 'pass_1',
+  plan: 'premium',
+  period: 'month',
+  durationMs: 30 * DAY,
+  status: 'paid',
+  createdAt: 0,
+  receiptSentAt: null,
   ...over,
 });
 const device = (id: string, passId = 'pass_1', t = 1) => ({
@@ -46,66 +57,116 @@ const impls: [string, () => PassStore][] = [
 ];
 
 describe.each(impls)('PassStore contract (%s)', (_, make) => {
-  it('passes: insert, find active by e-mail key, update, unique provider ref', async () => {
+  it('passes: one per payment (atomic, unique), active ones by e-mail key, status', async () => {
     const s = make();
-    await s.insertPass(pass());
-    await s.insertPass(pass({ id: 'pass_old', providerRef: 'pay_0', expiresAt: 10 }));
-    expect((await s.activePassByEmail('ana@example.com', 100))?.id).toBe('pass_1');
-    expect(await s.activePassByEmail('ana@example.com', 31 * DAY)).toBeNull();
-    expect(await s.activePassByEmail('other@example.com', 100)).toBeNull();
-    await s.updatePass('pass_1', { plan: 'max', expiresAt: 40 * DAY });
+    expect(await s.createPass(pass(), payment(), null)).toBe(true);
+    // the same payment never makes a second pass, whatever the pass id
+    expect(await s.createPass(pass({ id: 'pass_x' }), payment(), null)).toBe(false);
+    expect(await s.passById('pass_x')).toBeNull();
+    // a second pass for the same address is separate
+    expect(
+      await s.createPass(
+        pass({ id: 'pass_2', providerRef: 'pay_2', expiresAt: 40 * DAY }),
+        payment({ providerRef: 'pay_2', passId: 'pass_2' }),
+        null,
+      ),
+    ).toBe(true);
+    expect(
+      await s.createPass(
+        pass({ id: 'pass_old', providerRef: 'pay_0', expiresAt: 10 }),
+        payment({ providerRef: 'pay_0', passId: 'pass_old' }),
+        null,
+      ),
+    ).toBe(true);
+    expect((await s.activePassesByEmail('ana@example.com', 100, 5)).map((p) => p.id)).toEqual([
+      'pass_2',
+      'pass_1',
+    ]);
+    expect((await s.activePassesByEmail('ana@example.com', 100, 1)).map((p) => p.id)).toEqual([
+      'pass_2',
+    ]);
+    expect(await s.activePassesByEmail('ana@example.com', 41 * DAY, 5)).toEqual([]);
+    expect(await s.activePassesByEmail('other@example.com', 100, 5)).toEqual([]);
+    await s.setPassStatus('pass_2', 'revoked');
+    expect((await s.activePassesByEmail('ana@example.com', 100, 5)).map((p) => p.id)).toEqual([
+      'pass_1',
+    ]);
+    expect(await s.passById('nope')).toBeNull();
+    expect(await s.paymentByRef('pay_1')).toEqual(payment());
+    expect(await s.paymentByRef('nope')).toBeNull();
+  });
+
+  it('extensions add time in one transaction, only to an active pass, once per payment', async () => {
+    const s = make();
+    await s.createPass(pass(), payment(), null);
+    const ext = (ref: string, over: Partial<Payment> = {}) =>
+      payment({ providerRef: ref, plan: 'max', period: 'day', durationMs: DAY, ...over });
+    // two at once: both count (no read-modify-write)
+    expect(
+      await Promise.all([
+        s.extendPass('pass_1', ext('pay_2'), null, 5),
+        s.extendPass('pass_1', ext('pay_3'), null, 5),
+      ]),
+    ).toEqual(['extended', 'extended']);
     expect(await s.passById('pass_1')).toMatchObject({
       plan: 'max',
       period: 'month',
-      expiresAt: 40 * DAY,
+      expiresAt: 32 * DAY,
     });
-    await s.updatePass('pass_1', { status: 'refunded' });
-    expect(await s.activePassByEmail('ana@example.com', 100)).toBeNull();
-    expect(await s.passById('nope')).toBeNull();
-    await expect(s.insertPass(pass({ id: 'pass_2' }))).rejects.toThrow();
+    expect(await s.extendPass('pass_1', ext('pay_2'), null, 5)).toBe('duplicate');
+    expect(await s.extendPass('pass_1', ext('pay_1'), null, 5)).toBe('duplicate');
+    expect(await s.extendPass('nope', ext('pay_4'), null, 5)).toBe('inactive');
+    expect(await s.extendPass('pass_1', ext('pay_4'), null, 33 * DAY)).toBe('inactive');
+    expect(await s.paymentByRef('pay_4')).toBeNull();
+    await s.setPassStatus('pass_1', 'revoked');
+    expect(await s.extendPass('pass_1', ext('pay_5'), null, 5)).toBe('inactive');
   });
 
-  it('payments: recorded once with the pass they create or extend', async () => {
+  it('reversals recompute plan, period and expiry from the payments still standing', async () => {
     const s = make();
-    const pay = {
-      providerRef: 'pay_1',
-      passId: 'pass_1',
-      plan: 'premium' as const,
-      period: 'month' as const,
-      durationMs: 30 * DAY,
-      status: 'paid' as const,
-      createdAt: 5,
-    };
-    expect(await s.recordPayment(pay, { insert: pass() })).toBe(true);
-    expect(
-      await s.recordPayment(pay, { insert: pass({ id: 'pass_x', providerRef: 'pay_x' }) }),
-    ).toBe(false);
-    expect(await s.passById('pass_x')).toBeNull();
-    const ext = { id: 'pass_1', plan: 'max' as const, period: 'day' as const, expiresAt: 31 * DAY };
-    expect(
-      await s.recordPayment({ ...pay, providerRef: 'pay_2', createdAt: 6 }, { update: ext }),
-    ).toBe(true);
-    expect(
-      await s.recordPayment(
-        { ...pay, providerRef: 'pay_2' },
-        { update: { ...ext, expiresAt: 99 * DAY } },
-      ),
-    ).toBe(false);
+    await s.createPass(pass(), payment(), null);
+    await s.extendPass(
+      'pass_1',
+      payment({ providerRef: 'pay_2', plan: 'max', period: 'day', durationMs: DAY }),
+      null,
+      5,
+    );
+    expect(await s.passById('pass_1')).toMatchObject({ plan: 'max', expiresAt: 31 * DAY });
+    expect(await s.reversePayment('pay_2', 'refunded')).toBe('pass_1');
     expect(await s.passById('pass_1')).toMatchObject({
-      plan: 'max',
-      period: 'day',
-      expiresAt: 31 * DAY,
+      plan: 'premium',
+      period: 'month',
+      expiresAt: 30 * DAY,
+      status: 'active',
     });
-    await s.setPaymentStatus('pay_1', 'refunded');
-    expect((await s.paymentByRef('pay_1'))?.status).toBe('refunded');
-    expect(await s.paymentByRef('nope')).toBeNull();
-    expect((await s.paymentsOf('pass_1')).map((p) => p.providerRef)).toEqual(['pay_1', 'pay_2']);
+    expect((await s.paymentByRef('pay_2'))?.status).toBe('refunded');
+    // twice, or unknown: nothing
+    expect(await s.reversePayment('pay_2', 'disputed')).toBeNull();
+    expect(await s.reversePayment('nope', 'refunded')).toBeNull();
+    // the last one: no time left, refunded
+    expect(await s.reversePayment('pay_1', 'disputed')).toBe('pass_1');
+    expect(await s.passById('pass_1')).toMatchObject({ status: 'refunded', expiresAt: 0 });
+  });
+
+  it('receipts are claimed once; unmark lets a retry send it', async () => {
+    const s = make();
+    await s.createPass(pass(), payment(), null);
+    expect(await s.markReceipt('pay_1', 7)).toBe(true);
+    expect(await s.markReceipt('pay_1', 8)).toBe(false);
+    expect((await s.paymentByRef('pay_1'))?.receiptSentAt).toBe(7);
+    await s.unmarkReceipt('pay_1');
+    expect(await s.markReceipt('pay_1', 9)).toBe(true);
+    expect(await s.markReceipt('nope', 9)).toBe(false);
   });
 
   it('devices: the limit holds, revoke is scoped to the pass, tokens rotate', async () => {
     const s = make();
-    await s.insertPass(pass());
-    await s.insertPass(pass({ id: 'pass_2', providerRef: 'pay_2', emailKey: 'b@x.com' }));
+    await s.createPass(pass(), payment(), null);
+    await s.createPass(
+      pass({ id: 'pass_2', providerRef: 'pay_2', emailKey: 'b@x.com' }),
+      payment({ providerRef: 'pay_2', passId: 'pass_2' }),
+      null,
+    );
     expect(await s.addDevice(device('d1', 'pass_1', 1), 2)).toBe(true);
     expect(await s.addDevice(device('d2', 'pass_1', 2), 2)).toBe(true);
     expect(await s.addDevice(device('d3', 'pass_1', 3), 2)).toBe(false);
@@ -130,35 +191,60 @@ describe.each(impls)('PassStore contract (%s)', (_, make) => {
     expect(await s.rotateDeviceToken('d2', 'h_new', 'x')).toBe(false);
   });
 
-  it('link tokens: claim attaches once, use is one-time and checks kind and expiry', async () => {
+  it('link tokens: a claim gets its pass with the payment, use is one-time, kind and expiry', async () => {
     const s = make();
-    await s.putLinkToken({
-      tokenHash: 'c1',
+    const claim = (h: string) => ({
+      tokenHash: h,
       passId: null,
-      kind: 'claim',
+      kind: 'claim' as const,
       expiresAt: 100,
       usedAt: null,
+      extend: false,
     });
+    await s.putLinkToken(claim('c1'));
+    await s.putLinkToken(claim('c2'));
     expect(await s.useLinkToken('c1', ['claim'], 10)).toBeNull(); // no pass yet
-    expect(await s.attachClaim('c1', 'pass_1')).toBe(true);
-    expect(await s.attachClaim('c1', 'pass_2')).toBe(false);
+    expect(await s.createPass(pass(), payment(), 'c1')).toBe(true);
+    // a duplicate payment does not move the claim
+    expect(await s.createPass(pass({ id: 'pass_9' }), payment(), 'c2')).toBe(false);
+    expect((await s.linkToken('c2'))?.passId).toBeNull();
     expect(await s.useLinkToken('c1', ['connect'], 10)).toBeNull();
     expect(await s.useLinkToken('c1', ['claim'], 10)).toMatchObject({
       passId: 'pass_1',
       usedAt: 10,
+      extend: false,
     });
     expect(await s.useLinkToken('c1', ['claim'], 11)).toBeNull();
     await s.releaseLinkToken('c1');
     expect((await s.linkToken('c1'))?.usedAt).toBeNull();
     expect(await s.useLinkToken('c1', ['claim'], 100)).toBeNull(); // expired
+    // an extension marks its claim; an extension that does not happen leaves it alone
+    expect(await s.extendPass('pass_1', payment({ providerRef: 'pay_2' }), 'c2', 5)).toBe(
+      'extended',
+    );
+    expect(await s.linkToken('c2')).toMatchObject({ passId: 'pass_1', extend: true });
+    await s.putLinkToken(claim('c3'));
+    expect(await s.extendPass('pass_1', payment({ providerRef: 'pay_3' }), 'c3', 99 * DAY)).toBe(
+      'inactive',
+    );
+    expect((await s.linkToken('c3'))?.passId).toBeNull();
+    // only claims are attached
     await s.putLinkToken({
       tokenHash: 'k1',
       passId: 'pass_1',
       kind: 'manage',
       expiresAt: 50,
       usedAt: null,
+      extend: false,
     });
-    expect(await s.attachClaim('k1', 'pass_2')).toBe(false);
+    expect(
+      await s.createPass(
+        pass({ id: 'pass_3', providerRef: 'pay_4' }),
+        payment({ providerRef: 'pay_4', passId: 'pass_3' }),
+        'k1',
+      ),
+    ).toBe(true);
+    expect((await s.linkToken('k1'))?.passId).toBe('pass_1');
     expect((await s.useLinkToken('k1', ['connect', 'manage'], 1))?.kind).toBe('manage');
     expect(await s.linkToken('none')).toBeNull();
   });
@@ -209,10 +295,20 @@ describe.each(impls)('PassStore contract (%s)', (_, make) => {
       ok: false,
       limit: 'runs',
     });
-    // after the window a new run starts
-    expect(
-      await s.reserve(reserveArgs({ day: '1970-01-04', now: 1000 + 70_000, maxRuns: 5 })),
-    ).toEqual({ ok: true, newRun: true });
+    // the window counts from the run's first request (1000), it does not slide with the
+    // later ones (2000, 5000): at 61 500 a new run starts
+    expect(await s.reserve(reserveArgs({ day: '1970-01-04', now: 61_500, maxRuns: 5 }))).toEqual({
+      ok: true,
+      newRun: true,
+    });
+    expect(await s.reserve(reserveArgs({ day: '1970-01-04', now: 100_000, maxRuns: 5 }))).toEqual({
+      ok: true,
+      newRun: false,
+    });
+    expect(await s.reserve(reserveArgs({ day: '1970-01-04', now: 121_600, maxRuns: 5 }))).toEqual({
+      ok: true,
+      newRun: true,
+    });
   });
 
   it('rate limits count per key and window; purge drops old rows', async () => {
@@ -221,6 +317,8 @@ describe.each(impls)('PassStore contract (%s)', (_, make) => {
     expect(await s.hit('k', 0)).toBe(2);
     expect(await s.hit('k', 60_000)).toBe(1);
     expect(await s.hit('j', 0)).toBe(1);
+    expect(await s.hits('k', 0)).toBe(2);
+    expect(await s.hits('x', 0)).toBe(0);
     await s.markWebhook('w', 0);
     await s.putLinkToken({
       tokenHash: 'old',
@@ -228,6 +326,7 @@ describe.each(impls)('PassStore contract (%s)', (_, make) => {
       kind: 'connect',
       expiresAt: 0,
       usedAt: null,
+      extend: false,
     });
     await s.reserve(reserveArgs({ now: 0 }));
     const later = 30 * DAY;

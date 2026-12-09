@@ -36,6 +36,18 @@
         "BETA_FREE_ONLY": "true",
       },
     },
+    // a separate gateway to test passes and payments (Dodo test mode) with a website preview;
+    // the live beta site never points at it (docs/payments.md, section 6)
+    "payments-test": {
+      "name": "slidedeck-ai-payments-test",
+      "triggers": { "crons": ["17 3 * * *"] },
+      "vars": {
+        "AI_MODE": "closed",
+        "AI_CHAIN": "openrouter-free,openrouter",
+        "ALLOW_MAY_LOG": "false",
+        "BETA_FREE_ONLY": "true",
+      },
+    },
     "production": {
       "name": "slidedeck-ai-production",
       "triggers": { "crons": ["17 3 * * *"] },

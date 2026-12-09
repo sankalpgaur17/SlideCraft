@@ -24,9 +24,12 @@ class Statement implements D1PreparedStatement {
   all<T>(): Promise<D1Result<T>> {
     return Promise.resolve({ results: this.db.prepare(this.sql).all(...this.args()) as T[] });
   }
-  run(): Promise<D1Result> {
+  runSync(): D1Result {
     const r = this.db.prepare(this.sql).run(...this.args());
-    return Promise.resolve({ meta: { changes: Number(r.changes) } });
+    return { meta: { changes: Number(r.changes) } };
+  }
+  run(): Promise<D1Result> {
+    return Promise.resolve(this.runSync());
   }
 }
 
@@ -39,16 +42,16 @@ export function sqliteD1(): D1Database & { raw: DatabaseSync } {
   return {
     raw: db,
     prepare: (sql) => new Statement(db, sql),
-    batch: async (stmts) => {
+    // like D1: the whole batch is one transaction, with nothing else in between
+    batch: (stmts) => {
       db.exec('BEGIN');
       try {
-        const out: D1Result[] = [];
-        for (const s of stmts) out.push(await s.run());
+        const out = stmts.map((s) => (s as Statement).runSync());
         db.exec('COMMIT');
-        return out;
+        return Promise.resolve(out);
       } catch (e) {
         db.exec('ROLLBACK');
-        throw e;
+        return Promise.reject(e instanceof Error ? e : new Error(String(e)));
       }
     },
   };

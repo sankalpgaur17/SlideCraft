@@ -1,6 +1,6 @@
 import { AllProvidersFailed, type FetchLike, ProviderError } from '@slidecraft/ai-providers';
 import type { AiProvider, AiResponse } from '@slidecraft/tools/ai';
-import { isAllowedPrompt } from './allowlist.js';
+import { allowedPrompt } from './allowlist.js';
 import {
   DEFAULT_MAX_BODY_BYTES,
   DEFAULT_RATE_LIMIT_PER_MINUTE,
@@ -14,7 +14,7 @@ import { denyAll, type Entitlements } from './entitlements.js';
 import { passesFromEnv } from './pass/from-env.js';
 import { PASS_ROUTES, passRoute, WEBHOOK_ROUTE, webhookRoute } from './pass/routes.js';
 import { RATE } from './pass/plans.js';
-import type { PassService } from './pass/service.js';
+import type { CallOutcome, PassService } from './pass/service.js';
 import { allowedOrigins, originMatcher } from './origins.js';
 import { allowMayLog, betaFreeOnly, buildChain, chainSignature, configured } from './providers.js';
 import { TokenBucketLimiter } from './rate-limit.js';
@@ -227,10 +227,8 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
           'cache-control': 'no-store',
           'access-control-allow-methods':
             route === '/v1/complete' ? 'POST, OPTIONS' : 'GET, OPTIONS',
-          'access-control-allow-headers':
-            mode === 'pass'
-              ? 'content-type, x-dev-token, x-pass-token'
-              : 'content-type, x-dev-token',
+          // the same in every mode: a browser that holds a pass sends its token everywhere
+          'access-control-allow-headers': 'content-type, x-dev-token, x-pass-token',
           'access-control-max-age': '600',
         },
       });
@@ -245,15 +243,21 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
             { 'retry-after': String(Math.ceil(take.retryAfterMs / 1000)) },
           );
     };
-    const passReady = async (req: Request, e: Env): Promise<boolean> => {
-      if (deps.entitlements) return (await deps.entitlements.ready?.(req)) ?? false;
+    /** Pass mode: whether this browser's pass may use AI, and why not (none, expired). */
+    const passState = async (
+      req: Request,
+      e: Env,
+    ): Promise<{ ready: boolean; pass?: 'active' | 'expired' | 'none' }> => {
+      if (deps.entitlements) return { ready: (await deps.entitlements.ready?.(req)) ?? false };
       const service = passesFor(e);
-      if (!service) return false;
+      if (!service) return { ready: false };
       const passToken = req.headers.get('x-pass-token');
       const s = await service.session(passToken);
       // a wrong token counts as a guess, like on the other endpoints (only ready: false shows)
       if (!s && passToken !== null) await service.allow(`badtoken:${ip}`, RATE.badTokenPerMinute);
-      return !!s && s.pass.status === 'active' && s.pass.expiresAt > now();
+      if (!s) return { ready: false, pass: 'none' };
+      const active = s.pass.status === 'active' && s.pass.expiresAt > now();
+      return { ready: active, pass: active ? 'active' : 'expired' };
     };
     const token = env.DEV_TOKEN?.trim();
     const given = request.headers.get('x-dev-token');
@@ -267,13 +271,16 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
         const busy = limited();
         if (busy) return busy;
       }
-      const ready =
+      const state =
         mode === 'dev'
-          ? tokenOk
+          ? { ready: tokenOk }
           : mode === 'pass'
-            ? originOk && (await passReady(request, env))
-            : false;
-      if (!tokenOk) return json(200, { ok: true, mode, ready });
+            ? originOk
+              ? await passState(request, env)
+              : { ready: false }
+            : { ready: false };
+      const ready = state.ready;
+      if (!tokenOk) return json(200, { ok: true, mode, ...state });
       const states = new Map(
         (mode === 'closed' ? [] : (chainFor(env).status?.() ?? [])).map((s) => [s.name, s.state]),
       );
@@ -311,16 +318,22 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     const parsed = parseAiRequest(body);
     if ('errors' in parsed) return json(400, { error: 'BAD_REQUEST', details: parsed.errors });
 
-    let settle: ((usage: AiResponse['usage'] | null) => Promise<void>) | undefined;
+    let settle: ((outcome: CallOutcome) => Promise<void>) | undefined;
+    let request1 = parsed.request;
     const service = mode === 'pass' && !deps.entitlements ? passesFor(env) : null;
     if (mode === 'pass' && service) {
-      // only the tools' own prompts, so the gateway is no general model proxy
-      if (!(await isAllowedPrompt(parsed.request)))
+      // only the tools' own prompts, so the gateway is no general model proxy; pictures only
+      // with the prompts that send them, and the model tier the tool uses (never the caller's)
+      const entry = await allowedPrompt(parsed.request);
+      if (!entry || (parsed.request.images?.length && !entry.images))
         return json(400, { error: 'PROMPT_NOT_ALLOWED' });
+      const { tier: _asked, ...rest } = parsed.request;
+      void _asked;
+      request1 = entry.tier ? { ...rest, tier: entry.tier } : rest;
       const auth = await service.authorize(
         request.headers.get('x-pass-token'),
         ip,
-        parsed.request,
+        request1,
         intVar(env.RATE_LIMIT_PER_MINUTE, DEFAULT_RATE_LIMIT_PER_MINUTE),
       );
       if (!auth.ok) return json(auth.reply.status, auth.reply.body, auth.reply.headers);
@@ -335,7 +348,7 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
       // never in pass mode: paying users' decks always stay with no-retention providers
       const aiRequest =
         mode === 'pass'
-          ? { ...parsed.request, sensitive: true }
+          ? { ...request1, sensitive: true }
           : betaFreeOnly(env)
             ? { ...parsed.request, sensitive: false }
             : parsed.request;
@@ -344,10 +357,10 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
       try {
         res = await chainFor(chainEnv).complete(aiRequest);
       } catch (e) {
-        await settle?.(null);
+        await settle?.({ error: e });
         throw e;
       }
-      await settle?.(res.usage);
+      await settle?.({ usage: res.usage });
       return json(200, {
         output: res.output,
         usage: res.usage,

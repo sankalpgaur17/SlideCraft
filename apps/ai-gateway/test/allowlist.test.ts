@@ -1,12 +1,35 @@
 import { describe, expect, it } from 'vitest';
 import { promptCatalogue } from '../../../packages/tools/src/ai-tools/prompt-catalogue.js';
-import { canonicalJson, isAllowedPrompt, promptHash } from '../src/allowlist.js';
+import {
+  type AllowedPrompt,
+  allowedPrompt,
+  canonicalJson,
+  isAllowedPrompt,
+  promptHash,
+} from '../src/allowlist.js';
 import { PROMPT_ALLOWLIST } from '../src/prompt-allowlist.gen.js';
 
 describe('prompt allow-list', () => {
   it('is up to date with the tools (run pnpm --filter @slidecraft/ai-gateway gen:allowlist)', async () => {
-    const hashes = [...new Set(await Promise.all(promptCatalogue().map(promptHash)))].sort();
-    expect([...PROMPT_ALLOWLIST]).toEqual(hashes);
+    const want: Record<string, AllowedPrompt> = {};
+    for (const e of promptCatalogue())
+      want[await promptHash(e)] = {
+        ...(e.tier ? { tier: e.tier } : {}),
+        ...(e.images ? { images: true as const } : {}),
+      };
+    expect(PROMPT_ALLOWLIST).toEqual(want);
+    expect(Object.keys(PROMPT_ALLOWLIST)).toEqual(Object.keys(want).sort());
+  });
+
+  it('gives the tier and whether pictures may go with the prompt', async () => {
+    const alt = promptCatalogue().find((e) => e.task === 'altText')!;
+    expect(await allowedPrompt(alt)).toEqual({ tier: 'fast', images: true });
+    const tight = promptCatalogue().find((e) => e.task === 'tightenText')!;
+    expect(await allowedPrompt(tight)).toEqual({ tier: 'fast' });
+    const fonts = promptCatalogue().find((e) => e.task === 'classifyFontRoles')!;
+    expect(await allowedPrompt(fonts)).toEqual({});
+    // an own property only (no prototype keys)
+    expect(await allowedPrompt(tight, Object.create({ x: 1 }) as Record<string, never>)).toBe(null);
   });
 
   it('accepts the tools prompts whatever the key order, refuses anything else', async () => {

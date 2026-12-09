@@ -1,9 +1,11 @@
+import { PLAN_RANK } from './plans.js';
 import type {
   Device,
+  ExtendResult,
   LinkKind,
   LinkToken,
   Pass,
-  PassChange,
+  PassStatus,
   PassStore,
   Payment,
   PaymentStatus,
@@ -14,9 +16,9 @@ import type {
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
-/** Purge ages, shared with the D1 store. */
+/** Purge ages, shared with the D1 store (daily failure counters need two days). */
 export const PURGE = {
-  rateWindowMs: 2 * HOUR,
+  rateWindowMs: 2 * DAY,
   runWindowMs: DAY,
   webhookMs: 7 * DAY,
   linkMs: 7 * DAY,
@@ -33,57 +35,92 @@ export class MemoryPassStore implements PassStore {
   readonly runWindows = new Map<string, number>();
   readonly rates = new Map<string, number>();
 
-  activePassByEmail(emailKey: string, now: number): Promise<Pass | null> {
-    const list = [...this.passes.values()]
-      .filter((p) => p.emailKey === emailKey && p.status === 'active' && p.expiresAt > now)
-      .sort((a, b) => b.expiresAt - a.expiresAt);
-    return Promise.resolve(list[0] ? { ...list[0] } : null);
+  activePassesByEmail(emailKey: string, now: number, limit: number): Promise<Pass[]> {
+    return Promise.resolve(
+      [...this.passes.values()]
+        .filter((p) => p.emailKey === emailKey && p.status === 'active' && p.expiresAt > now)
+        .sort((a, b) => b.expiresAt - a.expiresAt)
+        .slice(0, limit)
+        .map((p) => ({ ...p })),
+    );
   }
   passById(id: string): Promise<Pass | null> {
     const p = this.passes.get(id);
     return Promise.resolve(p ? { ...p } : null);
   }
-  insertPass(pass: Pass): Promise<void> {
-    if (
-      this.passes.has(pass.id) ||
-      [...this.passes.values()].some((p) => p.providerRef === pass.providerRef)
-    )
-      return Promise.reject(new Error('UNIQUE constraint failed: passes'));
-    this.passes.set(pass.id, { ...pass });
-    return Promise.resolve();
-  }
-  updatePass(
-    id: string,
-    patch: Partial<Pick<Pass, 'plan' | 'period' | 'expiresAt' | 'status'>>,
-  ): Promise<void> {
+  setPassStatus(id: string, status: PassStatus): Promise<void> {
     const p = this.passes.get(id);
-    if (p) Object.assign(p, patch);
+    if (p) p.status = status;
     return Promise.resolve();
   }
 
-  async recordPayment(payment: Payment, change: PassChange): Promise<boolean> {
-    if (this.payments.has(payment.providerRef)) return false;
-    if ('insert' in change) await this.insertPass(change.insert);
-    else await this.updatePass(change.update.id, change.update);
-    this.payments.set(payment.providerRef, { ...payment });
-    return true;
+  private attach(hash: string | null, passId: string, extend: boolean): void {
+    const t = hash ? this.links.get(hash) : undefined;
+    if (t && t.kind === 'claim' && t.passId === null) {
+      t.passId = passId;
+      t.extend = extend;
+    }
+  }
+  /** Same rules as the SQL in the D1 store. */
+  private recompute(passId: string): void {
+    const p = this.passes.get(passId);
+    if (!p) return;
+    const paid = [...this.payments.values()].filter(
+      (x) => x.passId === passId && x.status === 'paid',
+    );
+    p.expiresAt = p.startsAt + paid.reduce((n, x) => n + x.durationMs, 0);
+    if (paid.length) {
+      p.plan = paid.reduce(
+        (a, x) => (PLAN_RANK[x.plan] > PLAN_RANK[a] ? x.plan : a),
+        paid[0]!.plan,
+      );
+      p.period = [...paid].sort((a, b) => b.durationMs - a.durationMs)[0]!.period;
+    } else if (p.status === 'active') p.status = 'refunded';
+  }
+
+  createPass(pass: Pass, payment: Payment, claimHash: string | null): Promise<boolean> {
+    if (this.payments.has(payment.providerRef) || this.passes.has(pass.id))
+      return Promise.resolve(false);
+    this.passes.set(pass.id, { ...pass });
+    this.payments.set(payment.providerRef, { ...payment, passId: pass.id });
+    this.attach(claimHash, pass.id, false);
+    return Promise.resolve(true);
+  }
+  extendPass(
+    passId: string,
+    payment: Payment,
+    claimHash: string | null,
+    now: number,
+  ): Promise<ExtendResult> {
+    if (this.payments.has(payment.providerRef)) return Promise.resolve('duplicate');
+    const p = this.passes.get(passId);
+    if (!p || p.status !== 'active' || p.expiresAt <= now) return Promise.resolve('inactive');
+    this.payments.set(payment.providerRef, { ...payment, passId });
+    this.recompute(passId);
+    this.attach(claimHash, passId, true);
+    return Promise.resolve('extended');
+  }
+  reversePayment(ref: string, status: Exclude<PaymentStatus, 'paid'>): Promise<string | null> {
+    const pay = this.payments.get(ref);
+    if (!pay || pay.status !== 'paid') return Promise.resolve(null);
+    pay.status = status;
+    this.recompute(pay.passId);
+    return Promise.resolve(pay.passId);
   }
   paymentByRef(ref: string): Promise<Payment | null> {
     const p = this.payments.get(ref);
     return Promise.resolve(p ? { ...p } : null);
   }
-  setPaymentStatus(ref: string, status: PaymentStatus): Promise<void> {
+  markReceipt(ref: string, now: number): Promise<boolean> {
     const p = this.payments.get(ref);
-    if (p) p.status = status;
-    return Promise.resolve();
+    if (!p || p.receiptSentAt !== null) return Promise.resolve(false);
+    p.receiptSentAt = now;
+    return Promise.resolve(true);
   }
-  paymentsOf(passId: string): Promise<Payment[]> {
-    return Promise.resolve(
-      [...this.payments.values()]
-        .filter((p) => p.passId === passId)
-        .sort((a, b) => a.createdAt - b.createdAt)
-        .map((p) => ({ ...p })),
-    );
+  unmarkReceipt(ref: string): Promise<void> {
+    const p = this.payments.get(ref);
+    if (p) p.receiptSentAt = null;
+    return Promise.resolve();
   }
 
   private active(passId: string): Device[] {
@@ -136,12 +173,6 @@ export class MemoryPassStore implements PassStore {
     this.links.set(token.tokenHash, { ...token });
     return Promise.resolve();
   }
-  attachClaim(hash: string, passId: string): Promise<boolean> {
-    const t = this.links.get(hash);
-    if (!t || t.kind !== 'claim' || t.passId !== null) return Promise.resolve(false);
-    t.passId = passId;
-    return Promise.resolve(true);
-  }
   linkToken(hash: string): Promise<LinkToken | null> {
     const t = this.links.get(hash);
     return Promise.resolve(t ? { ...t } : null);
@@ -175,8 +206,8 @@ export class MemoryPassStore implements PassStore {
   }
   reserve(a: ReserveArgs): Promise<Reservation> {
     const wkey = `${a.passId}|${a.deviceId}|${a.task}`;
-    const last = this.runWindows.get(wkey);
-    const newRun = last === undefined || a.now - last > a.runWindowMs;
+    const started = this.runWindows.get(wkey);
+    const newRun = started === undefined || a.now - started > a.runWindowMs;
     const key = `${a.passId}|${a.day}`;
     const u = this.usageRows.get(key) ?? { runs: 0, tokens: 0 };
     const runs = u.runs + (newRun ? 1 : 0);
@@ -184,7 +215,8 @@ export class MemoryPassStore implements PassStore {
     if (runs > a.maxRuns) return Promise.resolve({ ok: false, limit: 'runs', ...u });
     if (tokens > a.maxTokens) return Promise.resolve({ ok: false, limit: 'tokens', ...u });
     this.usageRows.set(key, { runs, tokens });
-    this.runWindows.set(wkey, a.now);
+    // the window counts from the run's first request, it does not slide
+    if (newRun) this.runWindows.set(wkey, a.now);
     return Promise.resolve({ ok: true, newRun });
   }
   settle(passId: string, day: string, tokens: number, runs: number): Promise<void> {
@@ -201,6 +233,9 @@ export class MemoryPassStore implements PassStore {
     const n = (this.rates.get(k) ?? 0) + 1;
     this.rates.set(k, n);
     return Promise.resolve(n);
+  }
+  hits(key: string, window: number): Promise<number> {
+    return Promise.resolve(this.rates.get(`${key}|${window}`) ?? 0);
   }
   purge(now: number): Promise<void> {
     for (const k of this.rates.keys()) {

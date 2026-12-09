@@ -4,16 +4,17 @@
 // Used by the deploy workflow once it knows the database id (the id is not a secret, but it
 // differs per Cloudflare account, so it is not committed).
 //
-//   node scripts/with-d1.mjs <staging|production> <database_name> <database_id>
+//   node scripts/with-d1.mjs <payments-test|production> <database_name> <database_id>
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const [envName, dbName, dbId] = process.argv.slice(2);
 if (
-  !['staging', 'production'].includes(envName) ||
+  // never staging: the live beta site uses the staging gateway
+  !['payments-test', 'production'].includes(envName) ||
   !/^[a-z0-9-]{1,64}$/.test(dbName ?? '') ||
   !/^[0-9a-f-]{36}$/.test(dbId ?? '')
 ) {
-  console.error('usage: with-d1.mjs <staging|production> <database_name> <database_id>');
+  console.error('usage: with-d1.mjs <payments-test|production> <database_name> <database_id>');
   process.exit(1);
 }
 
