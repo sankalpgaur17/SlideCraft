@@ -239,6 +239,29 @@ function normalise(pkg: Pkg): void {
         .text('docProps/core.xml')
         .replace(/(<dcterms:(?:created|modified)[^>]*>)[^<]*(<\/dcterms:)/g, `$1${FIXED_DATE}$2`),
     );
+  renumber(pkg, /^ppt\/charts\/chart(\d+)\.xml$/, 'chart', '.xml');
+  renumber(
+    pkg,
+    /^ppt\/embeddings\/Microsoft_Excel_Worksheet(\d+)\.xlsx$/,
+    'Microsoft_Excel_Worksheet',
+    '.xlsx',
+  );
+  for (const name of [...pkg.files.keys()])
+    if (name.endsWith('.xlsx')) {
+      // Embedded workbooks carry JSZip timestamps: re-zip them with fixed ones.
+      const inner = unzipSync(pkg.files.get(name)!);
+      for (const k of Object.keys(inner)) {
+        if (k.endsWith('/') && inner[k]!.length === 0) delete inner[k];
+        else if (k === 'docProps/core.xml')
+          inner[k] = strToU8(
+            strFromU8(inner[k]!).replace(
+              /(<dcterms:(?:created|modified)[^>]*>)[^<]*(<\/dcterms:)/g,
+              `$1${FIXED_DATE}$2`,
+            ),
+          );
+      }
+      pkg.set(name, zipSync(inner, { mtime: ZIP_MTIME }));
+    }
   let n = 0;
   for (const name of pkg.files.keys()) {
     if (!name.endsWith('.xml')) continue;
@@ -252,6 +275,33 @@ function normalise(pkg: Pkg): void {
       ),
     );
   }
+}
+
+/**
+ * pptxgenjs numbers charts and their workbooks with a process-wide counter: rename them to 1..n
+ * (by their current number) and rewrite every reference, so a deck's bytes do not depend on what
+ * was built before it.
+ */
+function renumber(pkg: Pkg, re: RegExp, stem: string, ext: string): void {
+  const nums = [...pkg.files.keys()]
+    .map((k) => re.exec(k)?.[1])
+    .filter((x): x is string => x !== undefined)
+    .map(Number)
+    .sort((a, b) => a - b);
+  if (nums.length === 0 || nums.every((v, i) => v === i + 1)) return;
+  const map = new Map(nums.map((v, i) => [v, i + 1]));
+  const ref = new RegExp(`${stem}(\\d+)${ext.replace('.', '\\.')}`, 'g');
+  const fix = (s: string): string =>
+    s.replace(ref, (m, d: string) =>
+      map.has(Number(d)) ? `${stem}${map.get(Number(d))}${ext}` : m,
+    );
+  const next = new Map<string, Uint8Array>();
+  for (const [k, v] of pkg.files) {
+    const name = fix(k);
+    next.set(name, /\.(xml|rels)$/.test(k) ? strToU8(fix(strFromU8(v))) : v);
+  }
+  pkg.files.clear();
+  for (const [k, v] of next) pkg.files.set(k, v);
 }
 
 /** A deterministic GUID body from a counter. */
