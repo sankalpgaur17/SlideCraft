@@ -729,7 +729,6 @@ async function contest(c: Contest): Promise<Uint8Array> {
       y: 1.05,
       w: 1.9,
       h: 3.8,
-      sizing: undefined,
     });
     s4.addText(`Screen ${k + 1}: ${['Scan', 'Result', 'History'][k]}`, {
       x: 0.5 + k * 3,
