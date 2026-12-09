@@ -84,7 +84,8 @@ export interface ParagraphSizeInfo {
    */
   status: 'fix' | 'ok' | 'kept' | 'unsure' | 'skip';
   /**
-   * kept: `display` (heading larger than the title size), `wordart`, `unknownSize`;
+   * kept: `display` (heading larger than the title size), `wordart`, `unknownSize`, `alike`
+   * (stays at the size of the boxes drawn like it);
    * unsure: `role` (heading or body could not be told), `mixedSizes`, `wouldNotFit` (the
    * larger size would not fit its box); skip: `excluded` (the caller asked to leave it).
    */
@@ -332,6 +333,43 @@ export function limitSizesToFit(
       p.target = null;
     } else p.target = size;
   }
+  sameSizeForAlikeBoxes(deck, analysis);
+}
+
+/**
+ * Boxes drawn alike (same box size, starting size, font and weight, e.g. the sub texts of a
+ * row of cards) end at one size: the smallest any of them ends at, so a card whose text was
+ * classed as a caption and one classed as body text do not end up at different sizes.
+ */
+function sameSizeForAlikeBoxes(deck: Deck, analysis: FontSizeAnalysis): void {
+  const keyOf = (p: ParagraphSizeInfo): string | null => {
+    const shape = deck.getShape(p.shapeId);
+    const b = shape.kind === 'shape' ? deck.resolveShape(p.shapeId).bounds.value : undefined;
+    if (!b || (p.status === 'skip' && p.reason !== 'excluded')) return null;
+    const run = deck.resolveRun(p.runIds[0]!);
+    const box = `${Math.round(b.cx / 12700)}x${Math.round(b.cy / 12700)}`;
+    return `${box}|${p.sizes.join(',')}|${run.effectiveFont.value}|${run.bold.value}`;
+  };
+  const groups = new Map<string, ParagraphSizeInfo[]>();
+  for (const p of analysis.paragraphs) {
+    const k = keyOf(p);
+    if (k) groups.set(k, [...(groups.get(k) ?? []), p]);
+  }
+  const cur = (p: ParagraphSizeInfo) => Math.max(...p.sizes);
+  const endOf = (p: ParagraphSizeInfo) => (p.status === 'fix' ? p.target! : cur(p));
+  for (const list of groups.values()) {
+    if (list.length < 2 || !list.some((p) => p.status === 'fix')) continue;
+    const size = Math.min(...list.map(endOf));
+    for (const p of list) {
+      if (p.status !== 'fix' || Math.abs(p.target! - size) < 0.005) continue;
+      if (Math.abs(size - cur(p)) < 0.005) {
+        p.status = 'kept';
+        p.reason = 'alike';
+        p.wanted = p.target!;
+        p.target = null;
+      } else p.target = size;
+    }
+  }
 }
 
 export interface FontSizePlan {
@@ -432,6 +470,7 @@ function reportOf(deck: Deck, analysis: FontSizeAnalysis): FixReport {
     display: 'Large display text (bigger than the title size) is kept as designed',
     wordart: 'Styled text (WordArt-like) keeps its size',
     unknownSize: 'Its size cannot be read, so it is left as it is',
+    alike: 'Kept at the size of the text boxes drawn like it, so they stay alike',
   };
   const UNSURE: Record<string, string> = {
     role: 'Could not tell whether this is a heading or body text',
