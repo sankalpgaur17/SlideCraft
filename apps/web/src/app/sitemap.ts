@@ -7,6 +7,8 @@ export const dynamic = 'force-static';
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: absoluteUrl('/'), changeFrequency: 'weekly', priority: 1 },
+    { url: absoluteUrl('/about'), changeFrequency: 'monthly', priority: 0.6 },
+    { url: absoluteUrl('/feedback'), changeFrequency: 'monthly', priority: 0.3 },
     { url: absoluteUrl('/help'), changeFrequency: 'monthly', priority: 0.4 },
     ...LIVE_TOOLS.map((t) => ({
       url: absoluteUrl(toolHref(t)),

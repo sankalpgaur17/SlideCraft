@@ -1,0 +1,93 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { isAiTool, LIVE_TOOLS } from '@/lib/tools';
+import { pageMetadata, pageTitle } from '@/lib/seo';
+
+export const metadata: Metadata = pageMetadata({
+  title: pageTitle('About SlideDeck'),
+  description:
+    'SlideDeck is a set of tools that fix, clean and check existing PowerPoint decks, right in your browser. Free tools, AI tools in beta, no sign-up.',
+  path: '/about',
+});
+
+const H2 = 'mt-10 text-xl font-semibold tracking-tight text-ink';
+
+export default function AboutPage() {
+  const free = LIVE_TOOLS.filter((t) => !isAiTool(t)).length;
+  const ai = LIVE_TOOLS.filter(isAiTool).length;
+  return (
+    <article>
+      <h1 className="text-[28px] leading-tight font-bold tracking-tight text-ink sm:text-[32px]">
+        About SlideDeck
+      </h1>
+      <p className="mt-2 text-muted">
+        SlideDeck is a toolkit for the PowerPoint decks you already have: fix what looks wrong,
+        clean what is messy, check what matters, and get a normal, editable .pptx back.
+      </p>
+
+      <p className="mt-4 rounded-md border border-line bg-surface-2 px-4 py-3 text-sm text-ink">
+        <strong>SlideDeck is in beta.</strong> It is open for everyone and we want your feedback.{' '}
+        <Link
+          href="/feedback"
+          className="font-medium text-brand-text underline-offset-2 hover:underline"
+        >
+          Tell us what works and what does not
+        </Link>
+        .
+      </p>
+
+      <h2 className={H2}>What it does</h2>
+      <p className="mt-2 text-muted">
+        Most decks are not built from scratch: they are copied, merged, exported from Canva or
+        Google Slides and passed around until fonts, sizes, colours and spacing drift apart.
+        SlideDeck reads your deck, finds those problems and fixes them, keeping your content and
+        your own choices. There are {LIVE_TOOLS.length} tools live today: {free} that run entirely
+        in your browser and {ai} AI tools for writing and data.
+      </p>
+
+      <h2 className={H2}>How it works</h2>
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
+        <li>You drop in a .pptx file. Your original is never changed; you get a new file.</li>
+        <li>
+          A rule-based engine measures the deck and applies safe changes. Every change is checked
+          against the original before you can download it.
+        </li>
+        <li>
+          Each tool tells you what it fixed, what it kept on purpose and what it left for you to
+          look at. If it is not sure, it leaves things as they are.
+        </li>
+        <li>
+          Numbers, dates, names, currency and links are always kept. The result is a native,
+          editable PowerPoint file.
+        </li>
+      </ul>
+
+      <h2 className={H2}>Your files and privacy</h2>
+      <p className="mt-2 text-muted">
+        The fix, check and file tools run inside your browser: your file is not uploaded. The AI
+        tools send only the text they work on (or the picture, for Alt text) to our AI, and nothing
+        is stored by us. During the beta the AI uses free models, which may keep what they receive,
+        so please do not use confidential decks with the AI tools. There is no sign-up and no
+        tracking of your slides.
+      </p>
+
+      <h2 className={H2}>Beta</h2>
+      <p className="mt-2 text-muted">
+        We test on many kinds of decks, but real decks are full of surprises. If a tool breaks
+        something, looks wrong or misses something obvious, please tell us. Every report helps.
+      </p>
+      <p className="mt-4">
+        <Link
+          href="/feedback"
+          className="font-medium text-brand-text underline-offset-2 hover:underline"
+        >
+          Send feedback
+        </Link>
+        {' · '}
+        <Link href="/" className="font-medium text-brand-text underline-offset-2 hover:underline">
+          Back to all tools
+        </Link>
+      </p>
+    </article>
+  );
+}

@@ -22,6 +22,7 @@ export const metadata: Metadata = {
       { url: '/favicon.ico', sizes: 'any' },
       { url: '/favicon.svg', type: 'image/svg+xml' },
       { url: '/favicon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icon-app-192.png', sizes: '192x192', type: 'image/png' },
     ],
     apple: [{ url: '/icon-app-180.png', sizes: '180x180' }],
   },
