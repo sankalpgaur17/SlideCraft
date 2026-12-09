@@ -1,0 +1,125 @@
+// Every default of the gateway in one place. Vendor models, limits and prices change often:
+// check each vendor's console before relying on these (docs/ai-gateway.md).
+
+/**
+ * OpenRouter's Gemini Flash slug, used for Translate and for every picture task. VERIFY it on
+ * https://openrouter.ai/models before going live (slugs change when Google ships a new Flash).
+ */
+export const OPENROUTER_GEMINI_FLASH = 'google/gemini-2.5-flash';
+
+/**
+ * OpenRouter free (`:free`) models. UNVERIFIED slugs: check each on https://openrouter.ai/models
+ * (free models come and go; a removed one answers 404 and is skipped until the daily reset).
+ * Free models may keep or train on prompts, so `openrouter-free` is marked `may_log`.
+ */
+export const OPENROUTER_FREE_MODELS = {
+  // text, pictures and translation
+  general: 'google/gemma-4-31b-it:free',
+  // hard text cases
+  strong: 'nvidia/nemotron-3-ultra:free',
+  // slide screenshots and pictures
+  vision: 'nvidia/nemotron-3.5-super-vl:free',
+} as const;
+
+/** OpenRouter's Claude Haiku slug: every paid text task, both tiers (no Sonnet, user decision). */
+export const OPENROUTER_HAIKU = 'anthropic/claude-haiku-5.5';
+
+export const DEFAULT_MODELS = {
+  // OpenRouter (the default, one key): text tasks on Haiku for both tiers; Translate and
+  // pictures on Gemini Flash. Change `strong` here to move hard cases to another model.
+  openrouter: {
+    fast: OPENROUTER_HAIKU,
+    strong: OPENROUTER_HAIKU,
+    vision: OPENROUTER_GEMINI_FLASH,
+    translate: OPENROUTER_GEMINI_FLASH,
+  },
+  'openrouter-free': {
+    fast: OPENROUTER_FREE_MODELS.general,
+    strong: OPENROUTER_FREE_MODELS.strong,
+    vision: OPENROUTER_FREE_MODELS.vision,
+    translate: OPENROUTER_FREE_MODELS.general,
+  },
+  // optional adapters, only used when listed in AI_CHAIN and given a key
+  // Groq: text only (never sent pictures or Alt text)
+  groq: { fast: 'openai/gpt-oss-20b', strong: 'openai/gpt-oss-120b' },
+  gemini: { fast: 'gemini-2.5-flash-lite', strong: 'gemini-2.5-flash-lite' },
+  anthropic: { fast: 'claude-haiku-5-5', strong: 'claude-haiku-5-5' },
+} as const;
+
+export const DEFAULT_CHAIN = 'openrouter-free,openrouter';
+
+/**
+ * The production site, always allowed. Other origins (a staging site) are added one by one, as
+ * exact origins, with `ALLOWED_ORIGINS`; there is no wildcard.
+ */
+export const DEFAULT_ALLOWED_ORIGINS = 'https://slidedeck.in,https://www.slidedeck.in';
+
+export const DEFAULT_MAX_BODY_BYTES = 4 * 1024 * 1024;
+export const DEFAULT_RATE_LIMIT_PER_MINUTE = 30;
+/** Largest `maxOutputTokens` a request may ask for (shared with the tools, which clamp to it). */
+export { MAX_OUTPUT_TOKENS } from '@slidecraft/tools/ai';
+export const MAX_SYSTEM_CHARS = 20_000;
+export const MAX_IMAGES = 4;
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+/** Worker environment: plain vars plus secrets (`*_API_KEY`, `DEV_TOKEN`). All optional. */
+export interface Env {
+  /** `closed` (default), `dev` or `pass`. */
+  AI_MODE?: string;
+  DEV_TOKEN?: string;
+  /**
+   * Provider order, comma separated (default `openrouter-free,openrouter`; `groq`, `gemini` and
+   * `anthropic` are optional adapters with their own keys).
+   */
+  AI_CHAIN?: string;
+  /** Extra exact origins (comma separated), added to `DEFAULT_ALLOWED_ORIGINS`. */
+  ALLOWED_ORIGINS?: string;
+  GROQ_API_KEY?: string;
+  OPENROUTER_API_KEY?: string;
+  GEMINI_API_KEY?: string;
+  ANTHROPIC_API_KEY?: string;
+  GROQ_MODEL_FAST?: string;
+  GROQ_MODEL_STRONG?: string;
+  OPENROUTER_MODEL_FAST?: string;
+  OPENROUTER_MODEL_STRONG?: string;
+  /** Model for pictures and picture tasks (Alt text). */
+  OPENROUTER_MODEL_VISION?: string;
+  OPENROUTER_MODEL_TRANSLATE?: string;
+  OPENROUTER_FREE_MODEL_FAST?: string;
+  OPENROUTER_FREE_MODEL_STRONG?: string;
+  OPENROUTER_FREE_MODEL_VISION?: string;
+  OPENROUTER_FREE_MODEL_TRANSLATE?: string;
+  /**
+   * `true` lets providers that may keep prompts (`openrouter-free`) answer requests marked
+   * `sensitive: false`. Default false: they are never used.
+   */
+  ALLOW_MAY_LOG?: string;
+  /** `true`: the Gemini key is on a paid (billed) account that does not use prompts; else `may_log`. */
+  GEMINI_NO_RETENTION?: string;
+  /** `true`: the Groq account has zero data retention; else `may_log`. */
+  GROQ_NO_RETENTION?: string;
+  GEMINI_MODEL_FAST?: string;
+  GEMINI_MODEL_STRONG?: string;
+  ANTHROPIC_MODEL_FAST?: string;
+  ANTHROPIC_MODEL_STRONG?: string;
+  MAX_BODY_BYTES?: string;
+  RATE_LIMIT_PER_MINUTE?: string;
+  /** UTC hour at which daily vendor quotas count as reset (default 0). */
+  QUOTA_RESET_UTC_HOUR?: string;
+}
+
+export type AiMode = 'closed' | 'dev' | 'pass';
+
+/** Unknown or missing → `closed`. */
+export function modeOf(env: Env): AiMode {
+  const m = env.AI_MODE?.trim().toLowerCase();
+  return m === 'dev' || m === 'pass' ? m : 'closed';
+}
+
+/** A positive integer from a var, else the fallback. */
+export function intVar(value: string | undefined, fallback: number, min = 1): number {
+  const n = Number(value);
+  return value !== undefined && value.trim() !== '' && Number.isInteger(n) && n >= min
+    ? n
+    : fallback;
+}

@@ -24,12 +24,19 @@ import {
   scanReportMarkdown,
   splitDeck,
 } from '@slidecraft/tools';
-import type { FixResult, FooterOptions, ImageCodec, Speller } from '@slidecraft/tools';
+import type { AiProvider, FixResult, FooterOptions, ImageCodec, Speller } from '@slidecraft/tools';
+import { AiCheckProvider, withAiCheck } from '../ai-check/engine';
+import { runDeadline } from '../ai-tools/gateway';
+import { runAiJob } from '../ai-tools/engine';
+import { AI_SUFFIX } from '../ai-tools/names';
 import { brandReportMarkdown } from '../check-tools/reports';
 import { summariseAnalysis } from '../fix-fonts/engine';
 import { mimeFor } from '../fix-fonts/messages';
 import { PDF_MAX_PAGES_LOW_MEMORY } from './device';
+import { aiReportOf } from './ai-report';
+import { AI_CHECK_TOOLS } from './protocol';
 import type {
+  AiCheckTool,
   ColourChoices,
   DeckInfo,
   FixerName,
@@ -88,6 +95,10 @@ export interface EngineDeps {
   renderPdf: PdfRenderer;
   /** Loads a spelling dictionary (from `/dict/` on the site); absent: consistency only. */
   speller?: (dictionary: 'en-US' | 'en-GB') => Promise<Speller>;
+  /** The AI tools' gateway calls (tests pass a mock; the worker uses the global `fetch`). */
+  fetch?: (input: string, init: RequestInit) => Promise<Response>;
+  /** The clock of an AI run's soft deadline (tests pass a fake one; default `Date.now`). */
+  now?: () => number;
 }
 
 type Progress = (done: number, total: number, label: string) => void;
@@ -182,8 +193,8 @@ export function outName(name: string, suffix: string): string {
 }
 
 /** Footer choices → `fixFooter` options (`keep` leaves an element out). */
-export function footerOptions(c: FooterChoices): FooterOptions {
-  const o: FooterOptions = { skipTitleSlides: c.skipTitleSlides };
+export function footerOptions(c: FooterChoices): Omit<FooterOptions, 'provider'> {
+  const o: Omit<FooterOptions, 'provider'> = { skipTitleSlides: c.skipTitleSlides };
   if (c.slideNumber !== 'keep') o.slideNumber = c.slideNumber === 'add';
   if (c.date !== 'keep') o.date = c.date === 'add';
   if (c.footer === 'remove') o.footerText = null;
@@ -236,12 +247,40 @@ const many = (
   };
 };
 
-/** Runs one tool job. Throws typed errors (`PptxError`, `ToolError`, `WebToolError`). */
+const isAiCheckTool = (tool: string): tool is AiCheckTool =>
+  (AI_CHECK_TOOLS as readonly string[]).includes(tool);
+
+/**
+ * Runs one tool job. Throws typed errors (`PptxError`, `ToolError`, `WebToolError`). With a
+ * `gateway` on a tool that takes the AI check, the AI decides the unclear items; when it is not
+ * available (closed, busy, offline, failed) the rules-only result comes back with `aiCheck`
+ * saying so, never an error.
+ */
 export async function runJob(
   job: ToolJob,
   deps: EngineDeps,
   progress: Progress,
 ): Promise<ToolResult> {
+  if (job.gateway && isAiCheckTool(job.tool)) {
+    const provider = new AiCheckProvider(job.gateway, deps.fetch, runDeadline(deps.now));
+    const { result, aiCheck } = await withAiCheck(
+      provider,
+      (p) => runTool(job, deps, progress, p),
+      (r) => aiReportOf(r.summary),
+    );
+    return { ...result, aiCheck };
+  }
+  return runTool(job, deps, progress, undefined);
+}
+
+async function runTool(
+  job: ToolJob,
+  deps: EngineDeps,
+  progress: Progress,
+  provider: AiProvider | undefined,
+): Promise<ToolResult> {
+  // without a provider every tool runs rules-only, exactly as before
+  const ai = { provider, ...(provider ? { sensitive: true } : {}) };
   switch (job.tool) {
     case 'inspect': {
       const pkg = openPackage(job.file.bytes);
@@ -272,7 +311,7 @@ export async function runJob(
       return fixed(
         'fontSizes',
         job.file,
-        fixFontSizes(job.file.bytes, {
+        await fixFontSizes(job.file.bytes, {
           floor,
           scale: {
             title: sizes.title,
@@ -282,31 +321,51 @@ export async function runJob(
             body3: Math.max(floor, sizes.body - 4),
             caption: sizes.caption,
           },
+          ...ai,
         }),
       );
     }
     case 'colours':
-      return fixed('colours', job.file, fixColours(job.file.bytes, colourOptions(job.options)));
+      return fixed(
+        'colours',
+        job.file,
+        await fixColours(job.file.bytes, { ...colourOptions(job.options), ...ai }),
+      );
     case 'alignment':
       return fixed(
         'alignment',
         job.file,
-        fixAlignment(job.file.bytes, { tolerance: Math.round(job.options.tolerance * 914400) }),
+        await fixAlignment(job.file.bytes, {
+          tolerance: Math.round(job.options.tolerance * 914400),
+          ...ai,
+        }),
       );
     case 'stretched':
       return fixed(
         'stretched',
         job.file,
-        fixStretchedImages(job.file.bytes, job.options.flagLowResolution ? {} : { minPpi: 1 }),
+        await fixStretchedImages(
+          job.file.bytes,
+          job.options.flagLowResolution ? ai : { minPpi: 1, ...ai },
+        ),
       );
     case 'footer':
-      return fixed('footer', job.file, fixFooter(job.file.bytes, footerOptions(job.options)));
+      return fixed(
+        'footer',
+        job.file,
+        await fixFooter(job.file.bytes, { ...footerOptions(job.options), ...ai }),
+      );
     case 'slideSize':
-      return fixed('slideSize', job.file, convertSlideSize(job.file.bytes, job.options), {
-        suffix: job.options.to === '16:9' ? '16x9' : '4x3',
-      });
+      return fixed(
+        'slideSize',
+        job.file,
+        await convertSlideSize(job.file.bytes, { ...job.options, ...ai }),
+        {
+          suffix: job.options.to === '16:9' ? '16x9' : '4x3',
+        },
+      );
     case 'canva': {
-      const r = fixCanvaExport(job.file.bytes, job.options);
+      const r = await fixCanvaExport(job.file.bytes, { ...job.options, ...ai });
       return fixed('canva', job.file, r, { offThemeFonts: r.offThemeFonts });
     }
     case 'pro': {
@@ -315,6 +374,7 @@ export async function runJob(
       const r = await makeProfessional(job.file.bytes, {
         steps,
         ...(heading || body ? { fonts } : {}),
+        ...ai,
         onProgress: (done, total, step) =>
           progress(
             done,
@@ -334,7 +394,7 @@ export async function runJob(
       };
     }
     case 'a11y': {
-      const r = checkAccessibility(job.file.bytes, job.options);
+      const r = await checkAccessibility(job.file.bytes, { ...job.options, ...ai });
       return {
         summary: { tool: 'a11y', report: r.report, issues: r.issues },
         ...(r.report.fixed.length
@@ -351,7 +411,7 @@ export async function runJob(
         );
       const kit = job.reference ? brandKitFromDeck(job.reference.bytes) : job.kit!;
       progress(1, 2, 'Checking slides…');
-      const result = checkBrand(job.file.bytes, kit);
+      const result = await checkBrand(job.file.bytes, kit, ai);
       const md = new TextEncoder().encode(brandReportMarkdown(result, kit, job.file.name));
       return {
         summary: { tool: 'brand', result, kit, from },
@@ -377,7 +437,11 @@ export async function runJob(
         }
         progress(1, 2, 'Checking spelling…');
       }
-      const result = checkSpelling(job.file.bytes, { speller, variant: job.options.variant });
+      const result = await checkSpelling(job.file.bytes, {
+        speller,
+        variant: job.options.variant,
+        ...ai,
+      });
       return {
         summary: {
           tool: 'spelling',
@@ -460,6 +524,20 @@ export async function runJob(
       const { out, summary } = await pdfToDeck(job.file, job.options, deps, progress);
       return { summary: { tool: 'pdf', summary }, ...single(out) };
     }
+    case 'ai':
+    case 'aiApply':
+    case 'chartApply': {
+      const { summary, bytes } = await runAiJob(job, deps, progress);
+      if (!bytes) return { summary, download: null, files: [] };
+      return {
+        summary,
+        ...single({
+          name: outName(job.file.name, AI_SUFFIX[summary.aiTool]),
+          mime: PPTX_MIME,
+          bytes,
+        }),
+      };
+    }
     default:
       throw new WebToolError('UNKNOWN_TOOL', 'Unknown tool');
   }
@@ -492,3 +570,5 @@ export async function handleRequest(
     );
   }
 }
+
+export { aiReportOf };

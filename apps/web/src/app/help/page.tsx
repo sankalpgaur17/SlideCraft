@@ -13,7 +13,7 @@ export const metadata: Metadata = pageMetadata({
 const FAQ = [
   {
     q: 'Is my file uploaded?',
-    a: 'No. Every tool runs inside your browser, so your presentation never leaves your device.',
+    a: 'No. Every tool runs inside your browser, so your presentation stays on your device. The AI tools (marked AI) send only the text they work on, or the pictures for Alt text, to our AI; it is not stored. The optional AI check on the fix and check tools works the same way: it sends short pieces of slide text and you can switch it off.',
   },
   {
     q: 'Is the original file changed?',

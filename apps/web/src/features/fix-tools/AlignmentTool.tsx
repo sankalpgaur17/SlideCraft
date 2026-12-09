@@ -16,13 +16,14 @@ const TOLERANCES = [
 export function AlignmentTool() {
   return (
     <SingleFileTool<AlignmentChoices>
+      aiCheck
       testId="alignment-tool"
       initialOptions={ALIGNMENT_DEFAULTS}
       toJob={(file, options) => ({ tool: 'alignment', file, options })}
       busyLabel="Lining things up…"
       doneStatus="Alignment fixed. Your file is ready to download."
       privacy="Your file never leaves your device - it is fixed right here in your browser."
-      renderOptions={({ file, info, options, setOptions, start, reset }) => (
+      renderOptions={({ file, info, options, setOptions, start, reset, ai }) => (
         <OptionsCard
           file={file}
           info={info}
@@ -30,6 +31,7 @@ export function AlignmentTool() {
           startLabel="Fix alignment"
           start={start}
           reset={reset}
+          ai={ai}
           testId="alignment-options"
         >
           <Choice

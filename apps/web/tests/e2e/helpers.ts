@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { AI_GATEWAY_ORIGIN } from '../../scripts/ai-gateway-config.mjs';
 import { mixedDeck, pptxgenDeck } from '../unit/decks';
 
 export const PPTX_MIME =
@@ -41,18 +42,28 @@ export async function dropFile(
     await page.dispatchEvent(selector, type, { dataTransfer: dt });
 }
 
+/** Path of the mocked AI gateway on the site's own origin (see `mockGateway`). */
+export const MOCK_GATEWAY_PATH = '/__e2e-ai';
+
 /**
  * Records every request after this call. Returns the requests that are not same-origin GETs of
  * static assets (pages, scripts, styles, fonts, images, the worker) - i.e. anything that could
- * carry deck data off the device.
+ * carry deck data off the device. AI calls are allowed only to the configured gateway
+ * (`ai-gateway.json`, when set) and, with `ai`, to the e2e mock gateway.
  */
-export function watchRequests(page: Page) {
+export function watchRequests(page: Page, o: { ai?: boolean } = {}) {
   const seen: { method: string; url: string }[] = [];
   page.on('request', (r) => seen.push({ method: r.method(), url: r.url() }));
   return () =>
     seen.filter(({ method, url }) => {
       const u = new URL(url);
       if (u.protocol === 'blob:' || u.protocol === 'data:') return false;
+      const gateway =
+        (AI_GATEWAY_ORIGIN && u.origin === AI_GATEWAY_ORIGIN) ||
+        (o.ai && u.origin === 'http://localhost:3100' && u.pathname.startsWith(MOCK_GATEWAY_PATH));
+      // completions (POST) and the readiness question (GET /v1/health, no content)
+      if (gateway && method === 'POST' && u.pathname.endsWith('/v1/complete')) return false;
+      if (gateway && method === 'GET' && u.pathname.endsWith('/v1/health')) return false;
       const sameOrigin = u.origin === 'http://localhost:3100';
       // the static export prefetches pages as `<page>/__next.*.txt` (GET) and probes them (HEAD)
       const asset =

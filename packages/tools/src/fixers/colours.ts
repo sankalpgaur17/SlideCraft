@@ -22,11 +22,19 @@ import {
   shapeLabel,
   shapeParagraphs,
 } from './common.js';
-import type { FixReport, FixResult } from './common.js';
+import type { FixItem, FixReport, FixResult } from './common.js';
+import { runJudged } from '../ai/judged.js';
+import type {
+  AiOptions,
+  JudgeCandidate,
+  MaybeProvider,
+  NoProvider,
+  WithProvider,
+} from '../ai/judged.js';
 import { COLOUR_PALETTES } from './palettes.js';
 import type { ColourPalette } from './palettes.js';
 
-export interface ColourOptions {
+export interface ColourOptions extends AiOptions {
   /** Map off-theme colours to the nearest theme colour (default true). */
   map?: boolean;
   /** Largest CIEDE2000 distance that is mapped (default 12). */
@@ -72,6 +80,9 @@ export interface ColourAnalysis {
   threshold: number;
 }
 
+/** Judgement id of a colour candidate. */
+const colourKey = (t: ColourTarget): string => `${t.kind}:${t.id}`;
+
 const chroma = (hex: string): number => {
   const [, a, b] = hexToLab(hex);
   return Math.hypot(a, b);
@@ -103,7 +114,11 @@ const plainLiteral = (c: ResolvedColour): boolean =>
  * Finds every literal (non-theme) colour of text runs, shape fills and outlines (pictures are
  * never touched) and classifies it against the nearest theme colour (dk1/lt1/dk2/lt2, accents).
  */
-export function analyseColours(deck: Deck, options: ColourOptions = {}): ColourAnalysis {
+export function analyseColours(
+  deck: Deck,
+  options: ColourOptions = {},
+  approved: ReadonlySet<string> = new Set(),
+): ColourAnalysis {
   const threshold = options.threshold ?? DEFAULT_DELTA_E;
   checkNumber('threshold', threshold, 0, 100);
   const candidates: ColourCandidate[] = [];
@@ -132,6 +147,7 @@ export function analyseColours(deck: Deck, options: ColourOptions = {}): ColourA
     if (!plainLiteral(c)) push('kept', 'transformed');
     else if (chroma(c.rgb) < NEUTRAL_CHROMA) push('kept', 'neutral');
     else if (!nearest) push('kept', 'noTheme');
+    else if (approved.has(colourKey(target))) push('map', null);
     else if (nearest.deltaE > threshold) push('unsure', 'offPalette');
     else if (target.kind !== 'runText' && shape.parentId !== null) push('unsure', 'inGroup');
     else push('map', null);
@@ -420,10 +436,59 @@ function reportOf(analysis: ColourAnalysis, plan: ColourPlan, mapping: boolean):
  * worse), then optionally swaps the theme accents for a palette. Never mutates `input`; the
  * output is verified (only the planned colours and, with a palette, theme colours change).
  */
-export function fixColours(input: Uint8Array, options: ColourOptions = {}): FixResult {
+export function fixColours(
+  input: Uint8Array,
+  options: ColourOptions & WithProvider,
+): Promise<FixResult>;
+export function fixColours(
+  input: Uint8Array,
+  options: ColourOptions & MaybeProvider,
+): FixResult | Promise<FixResult>;
+export function fixColours(input: Uint8Array, options?: ColourOptions & NoProvider): FixResult;
+export function fixColours(
+  input: Uint8Array,
+  options: ColourOptions = {},
+): FixResult | Promise<FixResult> {
+  if (!options.provider) return coloursCore(input, options);
+  const candidates: JudgeCandidate[] = [];
+  if (options.map ?? true)
+    for (const c of analyseColours(loadDeck(openPackage(input)), options).candidates) {
+      if (c.status !== 'unsure' || !c.nearest) continue;
+      const own = (item: FixItem, group: 'fixed' | 'unsure' | 'kept') =>
+        item.id === c.target.id &&
+        (group === 'fixed'
+          ? item.reason === c.target.kind
+          : item.reason === c.reason &&
+            (item as { signals?: { rgb?: string } }).signals?.rgb === c.rgb);
+      candidates.push({
+        id: colourKey(c.target),
+        kind: 'colourAccent',
+        slide: c.slide,
+        text: c.text,
+        facts: {
+          what: c.target.kind,
+          text: c.text,
+          rgb: c.rgb,
+          nearest: `${c.nearest.slot} #${c.nearest.rgb}`,
+          deltaE: Math.round(c.nearest.deltaE * 10) / 10,
+          inGroup: c.reason === 'inGroup',
+        },
+        match: own,
+      });
+    }
+  return runJudged(options as ColourOptions & WithProvider, candidates, (approved) =>
+    coloursCore(input, options, new Set(approved.keys())),
+  );
+}
+
+function coloursCore(
+  input: Uint8Array,
+  options: ColourOptions,
+  approved: ReadonlySet<string> = new Set(),
+): FixResult {
   const pkg = openPackage(input);
   const deck = loadDeck(pkg);
-  const analysis = analyseColours(deck, options);
+  const analysis = analyseColours(deck, options, approved);
   const plan = planColours(deck, analysis, options);
   const edit = beginEdit(deck);
   if (plan.ops.length) edit.apply(plan.ops);

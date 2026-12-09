@@ -22,6 +22,9 @@ import type {
   SplitPart,
   TextFormat,
 } from '@slidecraft/tools';
+import type { AiCheckOutcome } from '../ai-check/engine';
+import type { GatewayConfig } from '../ai-tools/gateway';
+import type { AiJob, AiSummary } from '../ai-tools/protocol';
 
 /** Messages between the file-tool pages and their Web Worker. Bytes are transferred, not copied. */
 export interface InFile {
@@ -139,7 +142,24 @@ export interface SpellingChoices {
 /** Extra facts the options of some tools show. */
 export type InspectExtra = 'fonts' | 'footer' | 'slideSize';
 
-export type ToolJob =
+/** Tools that take the optional AI check (`gateway` set: the AI decides the unclear items). */
+export const AI_CHECK_TOOLS = [
+  'fontSizes',
+  'colours',
+  'alignment',
+  'stretched',
+  'footer',
+  'slideSize',
+  'canva',
+  'pro',
+  'a11y',
+  'brand',
+  'spelling',
+] as const;
+
+export type AiCheckTool = (typeof AI_CHECK_TOOLS)[number];
+
+type BaseJob =
   | { tool: 'inspect'; file: InFile; extras?: InspectExtra[] }
   | { tool: 'fontSizes'; file: InFile; options: FontSizeChoices }
   | { tool: 'colours'; file: InFile; options: ColourChoices }
@@ -159,7 +179,14 @@ export type ToolJob =
   | { tool: 'compress'; file: InFile; options: CompressChoices }
   | { tool: 'merge'; files: InFile[] }
   | { tool: 'scan'; file: InFile }
-  | { tool: 'pdf'; file: InFile; options: PdfChoices };
+  | { tool: 'pdf'; file: InFile; options: PdfChoices }
+  | AiJob;
+
+/**
+ * One job for the worker. `gateway` switches the AI check on for the tools in `AI_CHECK_TOOLS`
+ * (ignored by the others; required by the AI tools' own `ai` job).
+ */
+export type ToolJob = BaseJob & { gateway?: GatewayConfig };
 
 export type ToolName = ToolJob['tool'];
 
@@ -221,7 +248,8 @@ export type Summary =
   | { tool: 'compress'; report: CompressReport }
   | { tool: 'merge'; report: MergeDecksReport }
   | { tool: 'scan'; result: ScanResult }
-  | { tool: 'pdf'; summary: PdfSummary };
+  | { tool: 'pdf'; summary: PdfSummary }
+  | AiSummary;
 
 export interface ToolResult {
   summary: Summary;
@@ -229,6 +257,8 @@ export interface ToolResult {
   download: OutFile | null;
   /** Every file the tool produced (inside the ZIP when there are several). */
   files: { name: string; size: number }[];
+  /** Present when the AI check was switched on: whether the AI decided, or rules only. */
+  aiCheck?: AiCheckOutcome;
 }
 
 export type WorkerResponse =

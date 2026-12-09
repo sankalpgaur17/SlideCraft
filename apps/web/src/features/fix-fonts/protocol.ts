@@ -1,9 +1,12 @@
-import type { FontChoice } from '@slidecraft/tools';
+import type { AiReport, FontChoice } from '@slidecraft/tools';
+import type { AiCheckOutcome } from '../ai-check/engine';
+import type { GatewayConfig } from '../ai-tools/gateway';
 
 /** Messages between the Fix fonts UI and its Web Worker. Bytes are transferred, not copied. */
 export type WorkerRequest =
   | { id: number; type: 'analyse'; bytes: Uint8Array }
-  | { id: number; type: 'fix'; bytes: Uint8Array; choice: FontChoice };
+  /** `gateway`: the AI check decides the runs the rules are unsure about and reviews the fix. */
+  | { id: number; type: 'fix'; bytes: Uint8Array; choice: FontChoice; gateway?: GatewayConfig };
 
 export interface FontUse {
   font: string;
@@ -28,6 +31,8 @@ export interface ReportItem {
   slide: number;
   font: string | null;
   reason: string;
+  /** The AI check's reason for this run, when it decided it. */
+  ai?: string;
 }
 
 export interface FixSummary {
@@ -38,6 +43,10 @@ export interface FixSummary {
   kept: ReportItem[];
   unsure: ReportItem[];
   choice: FontChoice;
+  /** Present when the AI check was on: whether the AI decided, or rules only. */
+  aiCheck?: AiCheckOutcome;
+  /** What the AI check did (with `aiCheck.status` `used`). */
+  ai?: AiReport;
 }
 
 export type WorkerResponse =

@@ -13,7 +13,24 @@ export { planFontFix } from './font-fixer/plan.js';
 export type { FontFixPlan, UnsureItem } from './font-fixer/plan.js';
 export { fixFonts } from './font-fixer/fix.js';
 export type { FixFontsOptions, FontFixResult } from './font-fixer/fix.js';
-export type { AiProvider, AiRequest, AiResponse, JsonSchema, Usage } from './ai/provider.js';
+export {
+  AI_CALL_TIMEOUT_MS,
+  AI_TASKS,
+  GATEWAY_DEADLINE_MS,
+  MAX_OUTPUT_TOKENS,
+  pastDeadline,
+} from './ai/provider.js';
+export type {
+  AiDeadline,
+  AiImage,
+  AiProvider,
+  AiRequest,
+  AiResponse,
+  AiTask,
+  AiTier,
+  JsonSchema,
+  Usage,
+} from './ai/provider.js';
 export type { ReviewFinding } from './ai/review.js';
 export { FakeProvider } from './ai/fake-provider.js';
 export { cleanFile } from './file-tools/clean.js';
@@ -153,6 +170,7 @@ export type {
   MakeProfessionalOptions,
   MakeProfessionalReport,
   MakeProfessionalResult,
+  ProAiReport,
   ProStep,
   ProStepReport,
 } from './fixers/make-professional.js';
@@ -230,3 +248,34 @@ export type {
   SpellRule,
   SpellSuggestion,
 } from './checks/spelling.js';
+// AI writing tools (each takes an injected AiProvider; the deck bytes are never modified)
+export { tightenText, changeTone, betterTitles } from './ai-tools/rewrite.js';
+export type {
+  TightenOptions,
+  TightenStrength,
+  Tone,
+  ToneOptions,
+  TitleOptions,
+} from './ai-tools/rewrite.js';
+export { notesParts, translateDeck } from './ai-tools/translate.js';
+export type { TranslateOptions } from './ai-tools/translate.js';
+export { generateAltText } from './ai-tools/alt-text.js';
+export type { AltTextOptions } from './ai-tools/alt-text.js';
+export { generateSpeakerNotes, NOTES_LIMITS } from './ai-tools/speaker-notes.js';
+export type { NotesLength, SpeakerNotesOptions } from './ai-tools/speaker-notes.js';
+export { applyAiEdits, fitScale, textWidth } from './ai-tools/apply.js';
+export type { AiEdit, ApplyOptions, ApplyResult } from './ai-tools/apply.js';
+export type { AiCommonOptions, AiToolInput, AiToolResult } from './ai-tools/common.js';
+export type { AiRunInfo } from './ai-tools/run.js';
+export * from './ai-tools/data-to-chart.js';
+export {
+  AI_LANGUAGES,
+  LANGUAGE_NAMES,
+  LANGUAGE_TAGS,
+  MAX_ALT_TEXT,
+  protectedTokens,
+} from './ai-tools/validate.js';
+export type { AiLanguage, Rejection, RejectReason, Token, TokenKind } from './ai-tools/validate.js';
+export { JUDGE_KINDS, judgeItems, MAX_JUDGE_ITEMS } from './ai/judge.js';
+export type { JudgeDecision, JudgeItem, JudgeKind, JudgeOptions, JudgeResult } from './ai/judge.js';
+export type { AiDecisionRecord, AiOptions, AiReport } from './ai/judged.js';

@@ -1,0 +1,94 @@
+name: Deploy AI gateway
+
+# Manual deploy of the AI gateway Worker (apps/ai-gateway, config: wrangler.jsonc).
+# Actions -> Deploy AI gateway -> Run workflow. Needs the same CLOUDFLARE_API_TOKEN and
+# CLOUDFLARE_ACCOUNT_ID repository secrets as the website deploy. Optional repository secrets,
+# pushed to the Worker as secrets on every run (values never printed):
+#   OPENROUTER_API_KEY  the vendor key
+#   DEV_TOKEN           your private test token (sent as the X-Dev-Token header)
+# `mode` closed = AI refuses everyone (safe default); dev = works only with the dev token.
+# Optional repository variable (Settings -> Secrets and variables -> Actions -> Variables):
+#   AI_GATEWAY_STAGING_ORIGIN  one exact origin (for example https://staging.example.com) that
+#                              the staging gateway accepts besides slidedeck.in; no wildcards
+# Guide: docs/ai-gateway.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Which gateway
+        type: choice
+        options: [staging, production]
+        default: staging
+      mode:
+        description: AI mode (closed = off for everyone, dev = only with your test token)
+        type: choice
+        options: [closed, dev]
+        default: closed
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_VERSION: 4.171.0
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  deploy:
+    name: deploy gateway (${{ inputs.environment }}, ${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: deploy-ai-gateway-${{ inputs.environment }}
+      cancel-in-progress: false
+    steps:
+      - name: Check Cloudflare secrets
+        env:
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != true ] || [ "$HAS_ACCOUNT" != true ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must be set in the repository secrets"; exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Test the gateway
+        run: pnpm --filter @slidecraft/ai-gateway test
+      - name: Deploy
+        working-directory: apps/ai-gateway
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          MODE: ${{ inputs.mode }}
+          STAGING_ORIGIN: ${{ vars.AI_GATEWAY_STAGING_ORIGIN }}
+        run: |
+          EXTRA=()
+          if [ "$ENVIRONMENT" = staging ] && [ -n "$STAGING_ORIGIN" ]; then
+            if ! printf '%s' "$STAGING_ORIGIN" | grep -Eq '^https://[a-z0-9.-]+(:[0-9]{1,5})?$'; then
+              echo "::error::AI_GATEWAY_STAGING_ORIGIN must be one exact https origin, without wildcards or paths"; exit 1
+            fi
+            EXTRA=(--var "ALLOWED_ORIGINS:$STAGING_ORIGIN")
+          fi
+          npx --yes "wrangler@$WRANGLER_VERSION" deploy --env "$ENVIRONMENT" --var "AI_MODE:$MODE" "${EXTRA[@]}" | tee wrangler.log
+          URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' wrangler.log | head -1)
+          echo "### Gateway ($ENVIRONMENT, $MODE): ${URL:-see log}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Set Worker secrets
+        working-directory: apps/ai-gateway
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          DEV_TOKEN: ${{ secrets.DEV_TOKEN }}
+        run: |
+          set +x
+          jq -n --arg k "$OPENROUTER_API_KEY" --arg d "$DEV_TOKEN" \
+            '{} + (if $k != "" then {OPENROUTER_API_KEY: $k} else {} end) + (if $d != "" then {DEV_TOKEN: $d} else {} end)' > "$RUNNER_TEMP/secrets.json"
+          if [ "$(jq 'length' "$RUNNER_TEMP/secrets.json")" -eq 0 ]; then
+            echo "::notice title=No secrets pushed::OPENROUTER_API_KEY / DEV_TOKEN are not set in the repository secrets"; exit 0
+          fi
+          NAMES=$(jq -r 'keys | join(", ")' "$RUNNER_TEMP/secrets.json")
+          npx --yes "wrangler@$WRANGLER_VERSION" secret bulk "$RUNNER_TEMP/secrets.json" --env "$ENVIRONMENT" > /dev/null
+          rm -f "$RUNNER_TEMP/secrets.json"
+          echo "Secrets updated: $NAMES (values hidden)"

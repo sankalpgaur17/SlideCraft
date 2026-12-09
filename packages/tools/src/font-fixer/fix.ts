@@ -16,8 +16,10 @@ import type {
   EditSession,
   FontSlot,
 } from '@slidecraft/pptx-core';
+import { AI_CALL_TIMEOUT_MS } from '../ai/provider.js';
 import type { AiProvider, Usage } from '../ai/provider.js';
 import { classifyUnsure } from '../ai/classify.js';
+import type { AiDecisionRecord, AiReport } from '../ai/judged.js';
 import type { ClassifiedRole } from '../ai/classify.js';
 import { buildFixBrief, reviewFix } from '../ai/review.js';
 import type { ReviewFinding } from '../ai/review.js';
@@ -41,6 +43,8 @@ export interface FontFixResult {
     aiNotes: string[];
     findings: ReviewFinding[];
     usage: Usage & { calls: number };
+    /** What the AI layer did; only present when a provider was given. */
+    ai?: AiReport;
   };
   verify: EditReport;
   /** What the verifier allowed (against the input), so a pipeline can verify the union. */
@@ -50,13 +54,19 @@ export interface FontFixResult {
 export interface FixFontsOptions {
   choice?: Partial<FontChoice>;
   /** AI provider for the unsure items and the final review (spec §5.5); rules-only without. */
+  provider?: AiProvider;
+  /** Older name of `provider` (still accepted; `provider` wins). */
   ai?: AiProvider;
-  /** Longest wait for one AI call in ms (default 60 000); a timeout counts as a provider error. */
+  /** Passed on to the provider (absent: sensitive). */
+  sensitive?: boolean;
+  /** Run the AI review of the fix (default true; Make it professional reviews once at the end). */
+  review?: boolean;
+  /** Longest wait for one AI call in ms (default `AI_CALL_TIMEOUT_MS`); a timeout counts as a provider error. */
   aiTimeoutMs?: number;
 }
 
 const MAX_ATTEMPTS = 3;
-const DEFAULT_AI_TIMEOUT_MS = 60_000;
+const DEFAULT_AI_TIMEOUT_MS = AI_CALL_TIMEOUT_MS;
 
 /** Timers exist in browsers and Node alike; typed here as the libs include neither DOM nor Node. */
 const timers = globalThis as unknown as {
@@ -64,17 +74,34 @@ const timers = globalThis as unknown as {
   clearTimeout(id: unknown): void;
 };
 
-/** A provider whose calls reject when the wrapped provider does not answer within `ms`. */
-function withTimeout(provider: AiProvider, ms: number): AiProvider {
+/**
+ * A provider whose calls reject when the wrapped provider does not answer within `ms`; it sets
+ * `sensitive` when given and records the providers and models that answered.
+ */
+function withTimeout(
+  provider: AiProvider,
+  ms: number,
+  sensitive?: boolean,
+  seen?: { providers: string[]; models: string[] },
+): AiProvider {
   return {
-    complete(req) {
+    complete(r) {
+      const req = sensitive === undefined ? r : { ...r, sensitive };
       let timer: unknown;
       const timeout = new Promise<never>((_, reject) => {
         timer = timers.setTimeout(() => reject(new Error(`AI call timed out after ${ms} ms`)), ms);
       });
       // start the call inside the chain so a synchronous throw still clears the timer
       const call = Promise.resolve().then(() => provider.complete(req));
-      return Promise.race([call, timeout]).finally(() => timers.clearTimeout(timer));
+      return Promise.race([call, timeout])
+        .then((res) => {
+          if (seen && typeof res?.provider === 'string' && !seen.providers.includes(res.provider))
+            seen.providers.push(res.provider);
+          if (seen && typeof res?.model === 'string' && !seen.models.includes(res.model))
+            seen.models.push(res.model);
+          return res;
+        })
+        .finally(() => timers.clearTimeout(timer));
     },
   };
 }
@@ -221,7 +248,10 @@ export async function fixFonts(
     body: options.choice?.body ?? suggested.body,
     scripts: { ...suggested.scripts, ...options.choice?.scripts },
   };
-  const ai = options.ai && withTimeout(options.ai, timeoutMs);
+  const given = options.provider ?? options.ai;
+  const seen = { providers: [] as string[], models: [] as string[] };
+  const ai = given && withTimeout(given, timeoutMs, options.sensitive, seen);
+  const decisions: AiDecisionRecord[] = [];
   const tally = new AiTally();
   const original = new Map(analysis.runs.map((r) => [r.runId, fontView(deck.resolveRun(r.runId))]));
 
@@ -232,6 +262,21 @@ export async function fixFonts(
       const classified = await classifyUnsure(ai, unsure);
       tally.add(classified);
       if (classified.roles.size) overrides = classified.roles;
+      for (const u of unsure) {
+        const role = classified.roles.get(u.id);
+        decisions.push({
+          id: u.id,
+          kind: 'fontRole',
+          slide: u.slide,
+          text: u.text.slice(0, 60),
+          decision: role && role !== 'keep' ? 'apply' : 'keep',
+          ...(role && role !== 'keep' ? { choice: role } : {}),
+          reason:
+            classified.reasons.get(u.id) ?? 'No usable AI answer, so the run was left as it is',
+          source: role ? 'ai' : 'default',
+          outcome: role === 'keep' ? 'kept' : role ? 'fixed' : 'unsure',
+        });
+      }
     }
   }
 
@@ -253,7 +298,7 @@ export async function fixFonts(
   let findings: ReviewFinding[] = [];
   let expectedFonts = plan.expectedFonts;
   let reverted: string[] = [];
-  if (ai) {
+  if (ai && options.review !== false) {
     const brief = buildFixBrief({
       runs: briefRuns(deck, analysis, overrides, plan),
       kept: plan.kept.map((k) => k.runId),
@@ -292,6 +337,23 @@ export async function fixFonts(
       aiNotes: tally.notes,
       findings,
       usage: tally.usage,
+      ...(given
+        ? {
+            ai: {
+              used: tally.usage.calls > 0,
+              calls: tally.usage.calls,
+              usage: {
+                inputTokens: tally.usage.inputTokens,
+                outputTokens: tally.usage.outputTokens,
+              },
+              providers: seen.providers,
+              models: seen.models,
+              failed: tally.notes.some((n) => /provider|timed out/i.test(n)),
+              notes: [...tally.notes],
+              decisions,
+            },
+          }
+        : {}),
     },
     verify,
     expectations,

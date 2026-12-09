@@ -45,13 +45,14 @@ function CanvaResult(p: ResultProps) {
 export function CanvaTool() {
   return (
     <SingleFileTool<CanvaChoices>
+      aiCheck
       testId="canva-tool"
       initialOptions={CANVA_DEFAULTS}
       toJob={(file, options) => ({ tool: 'canva', file, options })}
       busyLabel="Fixing export problems…"
       doneStatus="Export problems fixed. Your file is ready to download."
       privacy="Your file never leaves your device - it is fixed right here in your browser."
-      renderOptions={({ file, info, options, setOptions, start, reset }) => (
+      renderOptions={({ file, info, options, setOptions, start, reset, ai }) => (
         <OptionsCard
           file={file}
           info={info}
@@ -59,6 +60,7 @@ export function CanvaTool() {
           startLabel="Fix export problems"
           start={start}
           reset={reset}
+          ai={ai}
           testId="canva-options"
           disabled={!canvaReady(options)}
         >

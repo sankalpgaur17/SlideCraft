@@ -1,0 +1,41 @@
+// AI gateway Worker: proxies AI calls from the website to the vendor chain (docs/ai-gateway.md).
+// No secrets here: keys are Worker secrets (`wrangler secret put OPENROUTER_API_KEY --env staging`).
+// Not deployed by CI. No routes yet: only `<name>.<subdomain>.workers.dev`.
+{
+  "name": "slidedeck-ai",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // bundle the workspace packages from source (no build step needed before deploy)
+  "alias": {
+    "@slidecraft/ai-providers": "../../packages/ai-providers/src/index.ts",
+    "@slidecraft/tools/ai": "../../packages/tools/src/ai/index.ts",
+  },
+  // request bodies are never logged; logs only name a provider and why it failed
+  "observability": { "enabled": false },
+  // `vars` are not inherited by environments, so each one lists its own
+  "vars": {
+    "AI_MODE": "closed",
+    "AI_CHAIN": "openrouter-free,openrouter",
+    "ALLOW_MAY_LOG": "false",
+  },
+  "env": {
+    "staging": {
+      "name": "slidedeck-ai-staging",
+      "vars": {
+        "AI_MODE": "closed",
+        "AI_CHAIN": "openrouter-free,openrouter",
+        "ALLOW_MAY_LOG": "false",
+      },
+    },
+    "production": {
+      "name": "slidedeck-ai-production",
+      "vars": {
+        "AI_MODE": "closed",
+        "AI_CHAIN": "openrouter-free,openrouter",
+        "ALLOW_MAY_LOG": "false",
+      },
+    },
+  },
+}

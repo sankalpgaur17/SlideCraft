@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useId } from 'react';
-import { TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
+import { isAiTool, TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
+import { AiTag } from './ToolList';
 
 /**
  * Tool categories with their tools, for the sidebar and the mobile drawer. Live tools are
@@ -45,13 +46,14 @@ export function ToolNav({ onNavigate }: { onNavigate?: () => void }) {
                       href={href}
                       aria-current={active ? 'page' : undefined}
                       onClick={() => onNavigate?.()}
-                      className={`relative block rounded-md px-3 py-1.5 text-sm ${
+                      className={`relative flex items-baseline justify-between gap-2 rounded-md px-3 py-1.5 text-sm ${
                         active
                           ? 'bg-surface-2 font-medium text-ink before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-brand'
                           : 'text-ink hover:bg-surface-2'
                       }`}
                     >
-                      {tool.name}
+                      <span>{tool.name}</span>
+                      {isAiTool(tool) && <AiTag />}
                     </Link>
                   </li>
                 );

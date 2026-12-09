@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { AI_GATEWAY_ORIGIN } from './ai-gateway-config.mjs';
 import { DICT_DIR, PDFJS_DIR } from './asset-paths.mjs';
 
 const root = resolve(process.argv[2] ?? 'out');
@@ -21,7 +22,8 @@ const PAGE_CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  "connect-src 'self'",
+  // the AI gateway (ai-gateway.json) only when one is configured
+  `connect-src 'self'${AI_GATEWAY_ORIGIN ? ` ${AI_GATEWAY_ORIGIN}` : ''}`,
   "worker-src 'self'",
   "manifest-src 'self'",
   "media-src 'none'",
@@ -56,6 +58,46 @@ for (const file of pages) {
   }
   html = html.replace('<meta charSet="utf-8"/>', `<meta charSet="utf-8"/>${meta}`);
   writeFileSync(file, html);
+}
+
+// The tools' Web Workers (which make the AI calls) run under the `/_next/static/*` policy of
+// `_headers`: let the configured gateway origin through there too, and nothing else.
+const headersFile = join(root, '_headers');
+let headersText;
+try {
+  headersText = readFileSync(headersFile, 'utf8');
+} catch {
+  headersText = null;
+}
+if (headersText !== null) {
+  const text = headersText;
+  // Line based (no backtracking regex): the CSP line inside the `/_next/static/*` block.
+  const lines = text.split('\n');
+  const start = lines.indexOf('/_next/static/*');
+  let cspLine = -1;
+  for (let i = start + 1; start >= 0 && i < lines.length && /^[ \t]/.test(lines[i]); i++)
+    if (
+      lines[i].includes('Content-Security-Policy:') &&
+      lines[i].includes("connect-src 'self' data: blob:")
+    )
+      cspLine = i;
+  const workerCsp = { test: () => cspLine >= 0 };
+  if (!workerCsp.test())
+    problems.push('_headers: no worker policy with connect-src for /_next/static/*');
+  else if (
+    AI_GATEWAY_ORIGIN &&
+    !text.includes(`connect-src 'self' data: blob: ${AI_GATEWAY_ORIGIN}`)
+  )
+    writeFileSync(
+      headersFile,
+      lines
+        .map((l, i) =>
+          i === cspLine
+            ? l.replace("connect-src 'self' data: blob:", `$& ${AI_GATEWAY_ORIGIN}`)
+            : l,
+        )
+        .join('\n'),
+    );
 }
 
 const toolSlugs = readdirSync(join(root, '..', 'src', 'app', 'tools'), { withFileTypes: true })

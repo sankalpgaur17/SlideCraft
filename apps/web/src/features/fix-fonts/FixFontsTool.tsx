@@ -6,6 +6,9 @@ import type { FontChoice } from '@slidecraft/tools';
 import { DropZone } from '@/components/DropZone';
 import { takePendingFile } from '@/lib/pending-file';
 import { useWindowFileDrop } from '@/lib/use-window-file-drop';
+import { AiCheckResult, AiCheckSwitch } from '../ai-check/AiCheck';
+import { useAiCheck } from '../ai-check/state';
+import type { AiCheckState } from '../ai-check/state';
 import { createFixFontsClient, EngineError } from './client';
 import type { FixFontsClient } from './client';
 import {
@@ -47,6 +50,7 @@ export function FixFontsTool() {
   const url = useRef<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const first = useRef(true);
+  const ai = useAiCheck();
 
   const getClient = () => (client.current ??= createFixFontsClient());
   const dropUrl = () => {
@@ -71,7 +75,7 @@ export function FixFontsTool() {
   const fix = async (s: Extract<State, { step: 'report' }>) => {
     setState({ step: 'fixing', name: s.name });
     try {
-      const { summary, bytes } = await getClient().fix(s.bytes, s.choice);
+      const { summary, bytes } = await getClient().fix(s.bytes, s.choice, ai.gateway);
       const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mimeFor(s.name) });
       dropUrl();
       url.current = URL.createObjectURL(blob);
@@ -136,6 +140,7 @@ export function FixFontsTool() {
       {state.step === 'report' && (
         <Report
           state={state}
+          ai={ai}
           onChoice={(choice) => setState({ ...state, choice })}
           onFix={() => void fix(state)}
           onReset={reset}
@@ -223,11 +228,13 @@ function FontSelect({
 
 function Report({
   state,
+  ai,
   onChoice,
   onFix,
   onReset,
 }: {
   state: Extract<State, { step: 'report' }>;
+  ai: AiCheckState;
   onChoice: (c: FontChoice) => void;
   onFix: () => void;
   onReset: () => void;
@@ -300,6 +307,9 @@ function Report({
               onChange={(v) => onChoice({ ...choice, scripts: { ...choice.scripts, [script]: v } })}
             />
           ))}
+        </div>
+        <div className="mt-4">
+          <AiCheckSwitch ai={ai} />
         </div>
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           <button type="button" onClick={onFix} className={btnPrimary}>
@@ -381,6 +391,7 @@ function Items({
           <p className="text-muted">
             Slide {it.slide}
             {it.font ? ` · ${it.font}` : ''} · {describe(it.reason)}
+            {it.ai ? ` (AI: ${it.ai})` : ''}
           </p>
         </li>
       ))}
@@ -469,6 +480,7 @@ function Result({
       >
         <Items items={summary.unsure} describe={unsureReason} empty="Nothing needs your call." />
       </Group>
+      <AiCheckResult outcome={summary.aiCheck} report={summary.ai} />
     </div>
   );
 }

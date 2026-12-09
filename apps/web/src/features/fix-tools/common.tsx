@@ -2,6 +2,8 @@
 
 import { useId } from 'react';
 import type { ReactNode } from 'react';
+import { AiCheckSwitch } from '../ai-check/AiCheck';
+import type { AiCheckState } from '../ai-check/state';
 import { formatSize, plural } from '../file-tools/messages';
 import type { DeckInfo, ToolResult } from '../file-tools/protocol';
 import type { Download } from '../file-tools/SingleFileTool';
@@ -30,8 +32,11 @@ export function OptionsCard({
   reset,
   testId,
   disabled = false,
+  ai = null,
 }: {
   disabled?: boolean;
+  /** The page's AI check switch (shown only when a gateway is configured). */
+  ai?: AiCheckState | null;
   file: { name: string; size: number };
   info: DeckInfo | null;
   heading: string;
@@ -47,6 +52,7 @@ export function OptionsCard({
       <StepHeading className="mt-3 text-lg font-semibold text-ink">{heading}</StepHeading>
       <div className="mt-4 flex flex-col gap-4" data-testid={testId}>
         {children}
+        <AiCheckSwitch ai={ai} />
       </div>
       <p className="mt-4 text-sm text-muted">
         You get a copy; your original file is never changed. Every change is checked before you can

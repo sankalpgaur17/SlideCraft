@@ -65,6 +65,7 @@ export function FooterTool() {
   const textId = useId();
   return (
     <SingleFileTool<FooterChoices>
+      aiCheck
       testId="footer-tool"
       inspectExtras={['footer']}
       initialOptions={FOOTER_DEFAULTS}
@@ -72,7 +73,7 @@ export function FooterTool() {
       busyLabel="Updating slide numbers and footers…"
       doneStatus="Slide numbers and footers updated. Your file is ready to download."
       privacy="Your file never leaves your device - it is fixed right here in your browser."
-      renderOptions={({ file, info, options, setOptions, start, reset }) => {
+      renderOptions={({ file, info, options, setOptions, start, reset, ai }) => {
         const n = info?.slides ?? 0;
         const f = info?.footer;
         const now = (count: number | undefined) =>
@@ -85,6 +86,7 @@ export function FooterTool() {
             startLabel="Update slides"
             start={start}
             reset={reset}
+            ai={ai}
             testId="footer-options"
             disabled={!footerReady(options)}
           >

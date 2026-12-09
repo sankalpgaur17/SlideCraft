@@ -565,3 +565,208 @@ export const CHECK_PAGES = {
     ],
   },
 } as const satisfies Record<string, ToolPageContent>;
+
+const AI_PRIVATE = {
+  q: 'Is my PowerPoint file uploaded?',
+  a: 'No. Your file stays on your device and is read in your browser. Only the slide text the tool works on is sent to our AI to write the suggestions, and it is not stored.',
+};
+const AI_REVIEW = {
+  q: 'Can I check the changes first?',
+  a: 'Yes. Every suggestion is shown before and after, and you untick the ones you do not want. Only the ones you keep are applied, each is checked again, and you download a copy: your original is never changed.',
+};
+const AI_SAFE = {
+  q: 'Can the AI change my numbers?',
+  a: 'No. Numbers, dates, amounts, percentages, names and web addresses are checked automatically: a suggestion that changes, drops or adds one is refused and listed with the reason, and that text stays as it was.',
+};
+
+/** Copy for the AI writing tools (text, notes, alt text and charts proposed by our AI). */
+export const AI_PAGES = {
+  'tighten-text': {
+    ai: true,
+    title: 'Shorten PowerPoint text with AI',
+    description:
+      'Make wordy slide text shorter and clearer with AI: light, medium or strong, with numbers, names and links kept exactly. Review every change before it is applied; your file stays on your device.',
+    path: '/tools/tighten-text',
+    lead: 'Shorter, clearer bullets. You see every change before it is made.',
+    howTitle: 'How to tighten slide text',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Choose how much shorter (light, medium or strong) and which slides.',
+      'Press Tighten text, untick any suggestion you do not want, then apply and download your deck.',
+    ],
+    faq: [
+      AI_PRIVATE,
+      AI_SAFE,
+      AI_REVIEW,
+      {
+        q: 'What text is rewritten?',
+        a: 'Body paragraphs of 8 words or more. Titles, footers, tables, code and paragraphs with mixed formatting (such as a bold lead-in) are kept as they are and listed.',
+      },
+    ],
+  },
+  tone: {
+    ai: true,
+    title: 'Change the tone of a PowerPoint with AI',
+    description:
+      'Rewrite slide text to sound formal, friendly, persuasive or neutral with AI, with the facts kept exactly. Review every change before it is applied; your file stays on your device.',
+    path: '/tools/tone',
+    lead: 'Formal, friendly, persuasive or neutral: same facts, new voice.',
+    howTitle: 'How to change the tone of a deck',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Choose the tone and which slides.',
+      'Press Change tone, keep the rewrites you like, then apply and download your deck.',
+    ],
+    faq: [
+      AI_PRIVATE,
+      AI_SAFE,
+      AI_REVIEW,
+      {
+        q: 'Will the text still fit?',
+        a: 'Rewrites stay close to the original length; one that grows too much is refused. The formatting of each paragraph is kept.',
+      },
+    ],
+  },
+  'better-titles': {
+    ai: true,
+    title: 'Better PowerPoint slide titles with AI',
+    description:
+      'Turn vague slide titles into action titles that state the point of each slide, written by AI from that slide only. Review every title before it is applied; your file stays on your device.',
+    path: '/tools/better-titles',
+    lead: 'Titles that say the point of each slide, from what is on the slide.',
+    howTitle: 'How to improve slide titles',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Choose which slides.',
+      'Press Suggest better titles, keep the ones you like, then apply and download your deck.',
+    ],
+    faq: [
+      AI_PRIVATE,
+      AI_REVIEW,
+      {
+        q: 'Can a title get a number that is not on the slide?',
+        a: 'No. A new title may only use numbers that appear on that slide; anything else is refused and the old title stays.',
+      },
+      {
+        q: 'Will the new titles fit?',
+        a: 'Each title may grow by about a fifth at most, so it stays inside its box. Empty titles are listed for you to write.',
+      },
+    ],
+  },
+  translate: {
+    ai: true,
+    title: 'Translate a PowerPoint with AI',
+    description:
+      'Translate a PowerPoint into Hindi, Arabic, Chinese, Japanese, French, Spanish, German, Portuguese, Italian or English with AI, layout kept, speaker notes and alt text included. Your file stays on your device.',
+    path: '/tools/translate',
+    lead: 'Ten languages, with the layout, numbers and names kept.',
+    howTitle: 'How to translate a PowerPoint',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Choose the language, whether to include speaker notes and alt text, and which slides.',
+      'Press Translate, check the translations, then apply and download your translated deck.',
+    ],
+    faq: [
+      {
+        q: 'Is my PowerPoint file uploaded?',
+        a: 'No. Your file stays on your device and is read in your browser. Only the text to translate (slide text, notes and alt text) is sent to our AI, and it is not stored.',
+      },
+      {
+        q: 'Which languages are supported?',
+        a: 'English, Hindi, Arabic, Chinese (Simplified), Japanese, French, Spanish, German, Portuguese and Italian. Arabic text is set right to left.',
+      },
+      {
+        q: 'What happens to the layout?',
+        a: 'Boxes keep their size and place. Longer text is shrunk to fit, never below 60%; a box that would need more stays in the original language and is listed.',
+      },
+      AI_SAFE,
+    ],
+  },
+  'alt-text': {
+    ai: true,
+    title: 'Add alt text to PowerPoint pictures with AI',
+    description:
+      'Write alt text for every picture, chart and diagram in a PowerPoint with AI, and mark decorative pictures, so screen readers can describe your slides. Review each description first; your file stays on your device.',
+    path: '/tools/alt-text',
+    lead: 'Descriptions for pictures, charts and diagrams, for people using screen readers.',
+    howTitle: 'How to add alt text in PowerPoint',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Choose the language, whether to replace existing alt text, and which slides.',
+      'Press Write alt text, check each description, then apply and download your deck.',
+    ],
+    faq: [
+      {
+        q: 'Is my PowerPoint file uploaded?',
+        a: 'No. Your file stays on your device. Each picture to describe (shrunk first when large) and its slide text are sent to our AI, and they are not stored. Charts are described from their data and diagrams from their text.',
+      },
+      {
+        q: 'Which pictures get alt text?',
+        a: 'Pictures, charts and diagrams without alt text, or all of them if you choose to replace it. Tiny pictures can only be marked decorative; linked pictures and EMF or SVG files are listed for you.',
+      },
+      AI_REVIEW,
+      {
+        q: 'What does decorative mean?',
+        a: 'A picture that only decorates the slide (a line, a background shape) is marked decorative, so screen readers skip it instead of reading a description.',
+      },
+    ],
+  },
+  'speaker-notes': {
+    ai: true,
+    title: 'Write PowerPoint speaker notes with AI',
+    description:
+      'Draft speaker notes for every slide with AI, short, medium or detailed, from what is on each slide. Existing notes are kept unless you choose to replace them; your file stays on your device.',
+    path: '/tools/speaker-notes',
+    lead: 'What to say on each slide, drafted from the slide itself.',
+    howTitle: 'How to add speaker notes to a PowerPoint',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Choose the length, the language, whether to replace existing notes, and which slides.',
+      'Press Write speaker notes, keep the notes you like, then apply and download your deck.',
+    ],
+    faq: [
+      AI_PRIVATE,
+      AI_REVIEW,
+      {
+        q: 'Will it change my slides?',
+        a: 'No. Only the notes are written; the slides themselves stay exactly the same. Slides that already have notes keep them unless you tick Replace existing notes.',
+      },
+      {
+        q: 'Can the notes contain numbers that are not on the slide?',
+        a: 'No. Notes may only use numbers from that slide; notes with other numbers are refused and listed.',
+      },
+    ],
+  },
+  'data-to-chart': {
+    ai: true,
+    title: 'Turn a PowerPoint table into a chart with AI',
+    description:
+      'Turn tables of numbers in a PowerPoint into native, editable charts: AI picks the chart type and title, every number comes from your table. Preview each chart first; your file stays on your device.',
+    path: '/tools/data-to-chart',
+    lead: 'Tables of numbers become clean, editable PowerPoint charts.',
+    howTitle: 'How to make a chart from a table in PowerPoint',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Choose whether the chart replaces the table or goes next to it, and which slides.',
+      'Press Suggest charts, look at each preview, keep the ones you like, then add them and download your deck.',
+    ],
+    faq: [
+      {
+        q: 'Is my PowerPoint file uploaded?',
+        a: 'No. Your file stays on your device. Only each table’s labels and numbers are sent to our AI to choose a chart, and they are not stored.',
+      },
+      {
+        q: 'Can the AI change my numbers?',
+        a: 'No. The AI only chooses the chart type and a title. Every number is taken straight from your table, and the chart is checked against it before you download.',
+      },
+      {
+        q: 'Can I edit the chart afterwards?',
+        a: 'Yes. It is a native PowerPoint chart with its data in an embedded sheet, in your theme colours and fonts.',
+      },
+      {
+        q: 'Which tables can become charts?',
+        a: 'Tables with labels and numbers. Tables with merged or empty cells, text instead of numbers or mixed units are listed and kept as they are.',
+      },
+    ],
+  },
+} as const satisfies Record<string, ToolPageContent>;

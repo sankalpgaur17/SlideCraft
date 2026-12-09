@@ -28,7 +28,10 @@ const HINTS: Record<ProStep, string> = {
 
 function stepLine(s: ProStepReport) {
   const label = PRO_STEP_LABELS[s.tool];
-  if (s.status === 'off') return `${label}: off`;
+  if (s.status === 'off')
+    return s.notes.some((n) => n.startsWith('Undone after the AI review'))
+      ? `${label}: undone after the AI review`
+      : `${label}: off`;
   if (s.status === 'failed') return `${label}: skipped - this step couldn’t run on your deck`;
   const parts = [`${s.fixed.length} fixed`];
   if (s.kept.length) parts.push(`${s.kept.length} kept`);
@@ -81,6 +84,7 @@ function StepGroup({
 export function ProfessionalTool() {
   return (
     <SingleFileTool<ProChoices>
+      aiCheck
       testId="professional-tool"
       inspectExtras={['fonts']}
       takePending
@@ -89,7 +93,7 @@ export function ProfessionalTool() {
       busyLabel="Making your deck professional…"
       doneStatus="Your deck is fixed. Your file is ready to download."
       privacy="Your file never leaves your device - it is fixed right here in your browser."
-      renderOptions={({ file, info, options, setOptions, start, reset }) => {
+      renderOptions={({ file, info, options, setOptions, start, reset, ai }) => {
         const fonts = info?.fonts;
         const fontOptions = (which: 'heading' | 'body') => [
           { value: '', label: `Suggested: ${fonts?.suggested[which] ?? 'from your deck'}` },
@@ -104,6 +108,7 @@ export function ProfessionalTool() {
             startLabel="Make it professional"
             start={start}
             reset={reset}
+            ai={ai}
             testId="pro-options"
             disabled={!anyOn}
           >

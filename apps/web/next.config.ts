@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { AI_GATEWAY_URL } from './scripts/ai-gateway-config.mjs';
 import { DICT_DIR, PDFJS_DIR } from './scripts/asset-paths.mjs';
 
 /**
@@ -17,6 +18,8 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_PDFJS_BASE: `/${PDFJS_DIR}/`,
     NEXT_PUBLIC_DICT_BASE: `/${DICT_DIR}`,
+    // the AI gateway from ai-gateway.json ('' = AI tools show "coming soon" and call nothing)
+    NEXT_PUBLIC_AI_GATEWAY_URL: AI_GATEWAY_URL,
   },
   // The engine packages are TypeScript workspace packages shared with Node; bundle them for the browser.
   transpilePackages: ['@slidecraft/pptx-core', '@slidecraft/tools'],

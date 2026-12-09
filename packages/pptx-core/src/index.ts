@@ -55,6 +55,7 @@ export type {
   Operation,
   PlaceholderBinding,
   SrcRect,
+  TextFit,
   ThemeColourName,
 } from './ops/types.js';
 export {
@@ -65,6 +66,17 @@ export {
   resizedBounds,
 } from './ops/apply-layout.js';
 export type { ResizeHow } from './ops/apply-layout.js';
+export {
+  chartWorkbook,
+  columnLetters,
+  readChartData,
+  readWorkbookCells,
+  showsLabels,
+  showsLegend,
+} from './ops/apply-chart.js';
+export type { ChartData } from './ops/apply-chart.js';
+export type { ChartExpect } from './ops/verify-chart.js';
+export type { ChartSpec, ChartType } from './ops/types.js';
 export { validateOperation } from './ops/validate.js';
 export type { OpError, ValidationResult } from './ops/validate.js';
 export { beginEdit } from './ops/session.js';

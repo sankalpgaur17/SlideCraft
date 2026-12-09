@@ -32,7 +32,7 @@ export const otherShape = (info: DeckInfo | null): SlideAspect =>
   info?.slideSize?.aspect === '16:9' ? '4:3' : '16:9';
 
 function SizeOptions(p: OptionsProps<SlideSizeChoices>) {
-  const { file, info, options, setOptions, start, reset } = p;
+  const { file, info, options, setOptions, start, reset, ai } = p;
   const name = useId();
   const picked = useRef<DeckInfo | null>(null);
   useEffect(() => {
@@ -50,6 +50,7 @@ function SizeOptions(p: OptionsProps<SlideSizeChoices>) {
       startLabel={`Change to ${options.to}`}
       start={start}
       reset={reset}
+      ai={ai}
       testId="slide-size-options"
     >
       {currentShape(info) && <p className="text-sm text-muted">{currentShape(info)}</p>}
@@ -85,6 +86,7 @@ function SizeOptions(p: OptionsProps<SlideSizeChoices>) {
 export function SlideSizeTool() {
   return (
     <SingleFileTool<SlideSizeChoices>
+      aiCheck
       testId="slide-size-tool"
       inspectExtras={['slideSize']}
       initialOptions={SLIDE_SIZE_DEFAULTS}

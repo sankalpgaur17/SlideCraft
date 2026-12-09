@@ -10,6 +10,11 @@ import type {
   SpellRule,
 } from '@slidecraft/tools';
 import { DropZone } from '@/components/DropZone';
+import { AiCheckResult } from '../ai-check/AiCheck';
+import type { AiCheckOutcome } from '../ai-check/engine';
+import { aiItemNote } from '../ai-check/messages';
+import { carryAi } from '../ai-check/spelling';
+import { useAiCheck } from '../ai-check/state';
 import { useWindowFileDrop } from '@/lib/use-window-file-drop';
 import { checkDeck, plural } from '../file-tools/messages';
 import type { Problem } from '../file-tools/messages';
@@ -66,6 +71,8 @@ interface Checked {
   result: SpellingResult;
   dictionary: 'en-US' | 'en-GB' | null;
   note: string | null;
+  /** How the AI check of the first check went (absent: it was off). */
+  aiCheck?: AiCheckOutcome;
 }
 
 type State =
@@ -119,6 +126,7 @@ export function SpellingTool() {
   const [state, setState] = useState<State>({ step: 'idle' });
   const [options, setOptions] = useState<SpellingChoices>(SPELLING_DEFAULTS);
   const { run, urlFor, release } = useToolClient();
+  const ai = useAiCheck();
   const root = useStepFocus(state.step);
   const mounted = useRef(true);
   useEffect(
@@ -129,14 +137,24 @@ export function SpellingTool() {
   );
 
   const check = useCallback(
-    async (file: InFile, choices: SpellingChoices): Promise<Checked> => {
-      const r = await run({ tool: 'spelling', file, options: choices });
+    async (
+      file: InFile,
+      choices: SpellingChoices,
+      gateway: ReturnType<typeof useAiCheck>['gateway'],
+    ): Promise<Checked> => {
+      const r = await run({
+        tool: 'spelling',
+        file,
+        options: choices,
+        ...(gateway ? { gateway } : {}),
+      });
       if (r.summary.tool !== 'spelling') throw new Error('unexpected reply');
       return {
         file,
         result: r.summary.result,
         dictionary: r.summary.dictionary,
         note: r.summary.dictionaryNote ?? null,
+        ...(r.aiCheck ? { aiCheck: r.aiCheck } : {}),
       };
     },
     [run],
@@ -161,7 +179,7 @@ export function SpellingTool() {
       label: options.dictionary ? 'Loading the dictionary and checking…' : 'Checking…',
     });
     try {
-      const checked = await check(file, options);
+      const checked = await check(file, options, ai.gateway);
       if (!mounted.current) return;
       setState({
         step: 'result',
@@ -189,7 +207,13 @@ export function SpellingTool() {
       });
       if (r.summary.tool !== 'spellFix' || !r.download) throw new Error('unexpected reply');
       const next: InFile = { name: prev.checked.file.name, bytes: r.download.bytes };
-      const checked = await check(next, options);
+      // re-checked by the rules only; the AI's views of the items still there are kept
+      const again = await check(next, options, null);
+      const checked: Checked = {
+        ...again,
+        result: carryAi(prev.checked.result, again.result),
+        ...(prev.checked.aiCheck ? { aiCheck: prev.checked.aiCheck } : {}),
+      };
       if (!mounted.current) return;
       release();
       setState({
@@ -251,6 +275,7 @@ export function SpellingTool() {
           start={() => void start(state.file)}
           reset={reset}
           testId="spelling-options"
+          ai={ai}
         >
           <Choice
             legend="English"
@@ -331,7 +356,7 @@ function SpellingResultView({
                 key={item.id}
                 slide={item.slide}
                 text={item.text}
-                detail={item.detail}
+                detail={`${item.detail}${aiItemNote(item.ai)}`}
                 testId="spell-item"
                 fix={
                   <ItemActions
@@ -350,6 +375,7 @@ function SpellingResultView({
           <Lines items={itemLines(state.applied)} empty="" />
         </Group>
       )}
+      <AiCheckResult outcome={state.checked.aiCheck} report={result.ai} />
     </div>
   );
 }
