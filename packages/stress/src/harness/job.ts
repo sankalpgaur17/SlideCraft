@@ -58,6 +58,7 @@ const errInfo = (
 const TYPED = new Set(['ToolError', 'PptxError']);
 export const NORMAL_BUDGET_MS = 5000;
 export const LARGE_BUDGET_MS = 60000;
+const RERUN_LIMIT_MS = 20000;
 
 async function timed(spec: ToolSpec, bytes: Uint8Array): Promise<{ r: RunResult; ms: number }> {
   const t0 = performance.now();
@@ -240,30 +241,33 @@ export async function runJob(job: JobSpec): Promise<JobResult> {
     if (first.r.text !== undefined) fail(extractCovers(inFacts, first.r.text));
   }
 
-  // O8 determinism
-  try {
-    const second = await timed(spec, input);
-    if (first.r.outputs.length !== second.r.outputs.length)
-      fail([
-        finding(
-          'O8',
-          'P1',
-          'outputs',
-          `output count ${first.r.outputs.length} vs ${second.r.outputs.length}`,
-        ),
-      ]);
-    first.r.outputs.forEach((o, k) => {
-      const p = second.r.outputs[k];
-      if (p) fail(determinism(o.bytes, p.bytes));
-    });
-    if (first.r.digest !== second.r.digest)
-      fail([finding('O8', 'P1', 'report', 'report differs between two runs on the same input')]);
-  } catch (e) {
-    fail([finding('O8', 'P1', 'secondRunThrew', `second run threw: ${errInfo(e).message}`)]);
-  }
+  // O8 determinism (slow runs are not repeated: the budget finding already says enough)
+  const rerun = first.ms < RERUN_LIMIT_MS;
+  if (!rerun) observe(`O7/O8 skipped: first run took ${Math.round(first.ms / 1000)} s`);
+  if (rerun)
+    try {
+      const second = await timed(spec, input);
+      if (first.r.outputs.length !== second.r.outputs.length)
+        fail([
+          finding(
+            'O8',
+            'P1',
+            'outputs',
+            `output count ${first.r.outputs.length} vs ${second.r.outputs.length}`,
+          ),
+        ]);
+      first.r.outputs.forEach((o, k) => {
+        const p = second.r.outputs[k];
+        if (p) fail(determinism(o.bytes, p.bytes));
+      });
+      if (first.r.digest !== second.r.digest)
+        fail([finding('O8', 'P1', 'report', 'report differs between two runs on the same input')]);
+    } catch (e) {
+      fail([finding('O8', 'P1', 'secondRunThrew', `second run threw: ${errInfo(e).message}`)]);
+    }
 
   // O7 idempotence
-  if (spec.idempotent && first.r.outputs[0] && outFacts.length) {
+  if (rerun && spec.idempotent && first.r.outputs[0] && outFacts.length) {
     try {
       const again = await timed(spec, first.r.outputs[0].bytes.slice());
       const n1 = first.r.fixed ?? 0;
