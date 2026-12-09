@@ -23,13 +23,19 @@ jobs:
           DEV_TOKEN: ${{ secrets.DEV_TOKEN }}
         run: |
           set +x
+          DEV_TOKEN=$(printf %s "$DEV_TOKEN" | tr -d "\r\n ")
           case "$URL" in https://*.workers.dev) ;; *) echo "::error::url must be an https workers.dev address"; exit 1;; esac
           echo "--- health without token"
           curl -s -m 30 "$URL/v1/health"; echo
           echo "--- health with token"
           curl -s -m 30 -H "X-Dev-Token: $DEV_TOKEN" "$URL/v1/health"; echo
           echo "--- test request"
+          cat > "$RUNNER_TEMP/req.json" <<'JSON'
+          {"task":"tightenText","system":"Shorten the text. Answer as JSON.","input":{"text":"We are very pleased to announce that our quarterly sales have gone up a lot."},"outputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]},"maxOutputTokens":200,"sensitive":false}
+          JSON
+          jq -c . "$RUNNER_TEMP/req.json" > "$RUNNER_TEMP/req-min.json"
+          wc -c "$RUNNER_TEMP/req-min.json"
           curl -s -m 120 -X POST "$URL/v1/complete" \
             -H "X-Dev-Token: $DEV_TOKEN" -H 'content-type: application/json' \
-            -d '{"task":"tightenText","system":"Shorten the text. Answer as JSON.","input":{"text":"We are very pleased to announce that our quarterly sales have gone up a lot."},"outputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]},"maxOutputTokens":200,"sensitive":false}'
+            --data-binary @"$RUNNER_TEMP/req-min.json"
           echo
