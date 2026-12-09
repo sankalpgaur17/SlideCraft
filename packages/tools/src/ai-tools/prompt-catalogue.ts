@@ -1,6 +1,6 @@
 import { CLASSIFY_OUTPUT_SCHEMA, CLASSIFY_SYSTEM } from '../ai/classify.js';
 import { JUDGE_BATCH_ITEMS, JUDGE_ITEM_SCHEMA, JUDGE_SYSTEM } from '../ai/judge.js';
-import type { AiTask, JsonSchema } from '../ai/provider.js';
+import type { AiTask, AiTier, JsonSchema } from '../ai/provider.js';
 import { REVIEW_OUTPUT_SCHEMA, REVIEW_SYSTEM } from '../ai/review.js';
 import { PRO_REVIEW_SCHEMA, PRO_REVIEW_SYSTEM } from '../fixers/make-professional.js';
 import { ALT_BATCH_ITEMS, ALT_ITEM_SCHEMA, ALT_SYSTEM } from './alt-text.js';
@@ -30,7 +30,26 @@ export interface PromptEntry {
   task: AiTask;
   system: string;
   outputSchema: JsonSchema;
+  /** The model tier the tool asks for (absent: the provider's default for the task). */
+  tier?: AiTier;
+  /** Whether the tool may attach pictures (only Alt text). */
+  images: boolean;
 }
+
+/** Tier and pictures per task, exactly as the tools send them (checked by a test). */
+export const TASK_SHAPE: Record<AiTask, { tier?: AiTier; images: boolean }> = {
+  tightenText: { tier: 'fast', images: false },
+  changeTone: { tier: 'fast', images: false },
+  betterTitles: { tier: 'fast', images: false },
+  altText: { tier: 'fast', images: true },
+  speakerNotes: { tier: 'fast', images: false },
+  translate: { tier: 'strong', images: false },
+  dataToChart: { tier: 'strong', images: false },
+  judgeItems: { tier: 'strong', images: false },
+  reviewFix: { tier: 'strong', images: false },
+  classifyFontRoles: { images: false },
+  reviewFontFix: { images: false },
+};
 
 const STRENGTHS: readonly TightenStrength[] = ['light', 'medium', 'strong'];
 const TONES: readonly Tone[] = ['formal', 'friendly', 'persuasive', 'neutral'];
@@ -45,7 +64,7 @@ const LENGTHS: readonly NotesLength[] = ['short', 'medium', 'detailed'];
 export function promptCatalogue(): PromptEntry[] {
   const out: PromptEntry[] = [];
   const add = (task: AiTask, system: string, outputSchema: JsonSchema) =>
-    out.push({ task, system, outputSchema });
+    out.push({ task, system, outputSchema, ...TASK_SHAPE[task] });
   const textItems = itemsOutputSchema(TEXT_ITEM_SCHEMA, REWRITE_BATCH_ITEMS);
   for (const s of STRENGTHS)
     for (const keep of [false, true]) add('tightenText', TIGHTEN_SYSTEM(s, keep), textItems);

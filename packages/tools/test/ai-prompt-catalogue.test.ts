@@ -33,8 +33,13 @@ const canon = (v: unknown): string =>
 const keyOf = (r: { task: string; system: string; outputSchema: unknown }) =>
   `${r.task}\n${r.system}\n${canon(r.outputSchema)}`;
 
-const catalogue = new Set(promptCatalogue().map(keyOf));
-const notListed = (p: FakeProvider) => p.requests.filter((r) => !catalogue.has(keyOf(r)));
+const catalogue = new Map(promptCatalogue().map((e) => [keyOf(e), e]));
+/** Requests not in the catalogue, or sent with another tier or with pictures not allowed. */
+const notListed = (p: FakeProvider) =>
+  p.requests.filter((r) => {
+    const e = catalogue.get(keyOf(r));
+    return !e || e.tier !== r.tier || (!e.images && (r.images?.length ?? 0) > 0);
+  });
 
 /** Records every request and answers nothing useful (the tools then stop or keep the items). */
 const recorder = () =>
@@ -74,6 +79,7 @@ describe('promptCatalogue', () => {
     expect([...tasks].sort()).toEqual(
       ['altText', 'betterTitles', 'changeTone', 'speakerNotes', 'tightenText', 'translate'].sort(),
     );
+    expect(p.requests.some((r) => r.task === 'altText' && (r.images?.length ?? 0) > 0)).toBe(true);
     expect(notListed(p)).toEqual([]);
   });
 

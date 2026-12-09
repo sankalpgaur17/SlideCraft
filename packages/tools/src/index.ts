@@ -248,7 +248,7 @@ export type {
   SpellRule,
   SpellSuggestion,
 } from './checks/spelling.js';
-export { promptCatalogue } from './ai-tools/prompt-catalogue.js';
+export { promptCatalogue, TASK_SHAPE } from './ai-tools/prompt-catalogue.js';
 export type { PromptEntry } from './ai-tools/prompt-catalogue.js';
 // AI writing tools (each takes an injected AiProvider; the deck bytes are never modified)
 export { tightenText, changeTone, betterTitles } from './ai-tools/rewrite.js';
