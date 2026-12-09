@@ -243,7 +243,7 @@ export interface ChartAnswer {
   reason: string;
 }
 
-const ANSWER_SCHEMA: JsonSchema = {
+export const CHART_ANSWER_SCHEMA: JsonSchema = {
   type: 'object',
   properties: {
     id: { type: 'string' },
@@ -257,6 +257,9 @@ const ANSWER_SCHEMA: JsonSchema = {
   required: ['id', 'suitable', 'chartType', 'grouping', 'title', 'categoriesIn', 'reason'],
   additionalProperties: false,
 };
+
+/** Tables per request. */
+export const CHART_BATCH_ITEMS = 4;
 
 export const DATA_TO_CHART_SYSTEM = [
   'You decide whether a table from a presentation slide reads better as a chart, and which chart.',
@@ -459,8 +462,8 @@ export async function dataToChart(
           task: 'dataToChart',
           tier: 'strong',
           system: DATA_TO_CHART_SYSTEM,
-          itemSchema: ANSWER_SCHEMA,
-          maxItems: 4,
+          itemSchema: CHART_ANSWER_SCHEMA,
+          maxItems: CHART_BATCH_ITEMS,
           maxChars: 12000,
           outputTokens: (list) => 200 + 150 * list.length,
           check: (item, a) => checkAnswer(byId.get(item.id)!.data, a, context.get(item.id)!),

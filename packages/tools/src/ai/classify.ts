@@ -17,7 +17,7 @@ export const CLASSIFY_SYSTEM = [
   'Use only ids from the input, each at most once. If previousErrors is present, fix those errors.',
 ].join(' ');
 
-const OUTPUT_SCHEMA: JsonSchema = {
+export const CLASSIFY_OUTPUT_SCHEMA: JsonSchema = {
   type: 'object',
   properties: {
     items: {
@@ -81,7 +81,7 @@ export async function classifyUnsure(
           signals: i.signals,
         })),
       },
-      outputSchema: OUTPUT_SCHEMA,
+      outputSchema: CLASSIFY_OUTPUT_SCHEMA,
       maxOutputTokens: 100 + sent.length * 60,
     },
     (out) =>

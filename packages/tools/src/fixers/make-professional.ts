@@ -318,7 +318,7 @@ export const PRO_REVIEW_SYSTEM = [
   'Reply "revert":[] when every step is fine.',
 ].join(' ');
 
-const REVIEW_SCHEMA: JsonSchema = {
+export const PRO_REVIEW_SCHEMA: JsonSchema = {
   type: 'object',
   properties: {
     summary: { type: 'string', maxLength: MAX_SUMMARY },
@@ -384,7 +384,7 @@ async function finalReview(
           tier: 'strong',
           system: PRO_REVIEW_SYSTEM,
           input: reviewBrief(steps),
-          outputSchema: REVIEW_SCHEMA,
+          outputSchema: PRO_REVIEW_SCHEMA,
           maxOutputTokens: 800,
           ...(ai.sensitive !== undefined ? { sensitive: ai.sensitive } : {}),
         }),
@@ -393,7 +393,7 @@ async function finalReview(
         timer = t.setTimeout(() => reject(new Error(`AI call timed out after ${ms} ms`)), ms);
       }),
     ]);
-    const errors = validateJson(res?.output, REVIEW_SCHEMA);
+    const errors = validateJson(res?.output, PRO_REVIEW_SCHEMA);
     if (errors.length)
       return {
         summary: '',

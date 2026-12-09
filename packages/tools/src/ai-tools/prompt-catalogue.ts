@@ -1,0 +1,84 @@
+import { CLASSIFY_OUTPUT_SCHEMA, CLASSIFY_SYSTEM } from '../ai/classify.js';
+import { JUDGE_BATCH_ITEMS, JUDGE_ITEM_SCHEMA, JUDGE_SYSTEM } from '../ai/judge.js';
+import type { AiTask, JsonSchema } from '../ai/provider.js';
+import { REVIEW_OUTPUT_SCHEMA, REVIEW_SYSTEM } from '../ai/review.js';
+import { PRO_REVIEW_SCHEMA, PRO_REVIEW_SYSTEM } from '../fixers/make-professional.js';
+import { ALT_BATCH_ITEMS, ALT_ITEM_SCHEMA, ALT_SYSTEM } from './alt-text.js';
+import { CHART_ANSWER_SCHEMA, CHART_BATCH_ITEMS, DATA_TO_CHART_SYSTEM } from './data-to-chart.js';
+import {
+  REWRITE_BATCH_ITEMS,
+  TEXT_ITEM_SCHEMA,
+  TIGHTEN_SYSTEM,
+  TITLES_BATCH_ITEMS,
+  TITLES_SYSTEM,
+  TONE_SYSTEM,
+  type TightenStrength,
+  type Tone,
+} from './rewrite.js';
+import { itemsOutputSchema } from './run.js';
+import {
+  NOTES_BATCH_ITEMS,
+  NOTES_ITEM_SCHEMA,
+  NOTES_SYSTEM,
+  type NotesLength,
+} from './speaker-notes.js';
+import { TRANSLATE_BATCH_ITEMS, TRANSLATE_ITEM_SCHEMA, TRANSLATE_SYSTEM } from './translate.js';
+import { AI_LANGUAGES } from './validate.js';
+
+/** One prompt the tools can send: the task, its fixed system prompt and its output schema. */
+export interface PromptEntry {
+  task: AiTask;
+  system: string;
+  outputSchema: JsonSchema;
+}
+
+const STRENGTHS: readonly TightenStrength[] = ['light', 'medium', 'strong'];
+const TONES: readonly Tone[] = ['formal', 'friendly', 'persuasive', 'neutral'];
+const LENGTHS: readonly NotesLength[] = ['short', 'medium', 'detailed'];
+
+/**
+ * Every (task, system prompt, output schema) the tools can send, for every option value. The AI
+ * gateway accepts only these in `pass` mode (`apps/ai-gateway/scripts/gen-prompt-allowlist.mjs`
+ * hashes them), so it cannot be used as a general model proxy. The deck content travels in
+ * `input` and is never part of the list. Add an entry here with every new prompt or option.
+ */
+export function promptCatalogue(): PromptEntry[] {
+  const out: PromptEntry[] = [];
+  const add = (task: AiTask, system: string, outputSchema: JsonSchema) =>
+    out.push({ task, system, outputSchema });
+  const textItems = itemsOutputSchema(TEXT_ITEM_SCHEMA, REWRITE_BATCH_ITEMS);
+  for (const s of STRENGTHS)
+    for (const keep of [false, true]) add('tightenText', TIGHTEN_SYSTEM(s, keep), textItems);
+  for (const t of TONES) add('changeTone', TONE_SYSTEM(t), textItems);
+  add('betterTitles', TITLES_SYSTEM, itemsOutputSchema(TEXT_ITEM_SCHEMA, TITLES_BATCH_ITEMS));
+  for (const lang of AI_LANGUAGES)
+    add('altText', ALT_SYSTEM(lang), itemsOutputSchema(ALT_ITEM_SCHEMA, ALT_BATCH_ITEMS));
+  for (const len of LENGTHS)
+    for (const lang of AI_LANGUAGES)
+      add(
+        'speakerNotes',
+        NOTES_SYSTEM(len, lang),
+        itemsOutputSchema(NOTES_ITEM_SCHEMA, NOTES_BATCH_ITEMS),
+      );
+  const translateItems = itemsOutputSchema(TRANSLATE_ITEM_SCHEMA, TRANSLATE_BATCH_ITEMS);
+  for (const to of AI_LANGUAGES)
+    for (const from of [undefined, ...AI_LANGUAGES])
+      add('translate', TRANSLATE_SYSTEM(to, from), translateItems);
+  add(
+    'dataToChart',
+    DATA_TO_CHART_SYSTEM,
+    itemsOutputSchema(CHART_ANSWER_SCHEMA, CHART_BATCH_ITEMS),
+  );
+  add('classifyFontRoles', CLASSIFY_SYSTEM, CLASSIFY_OUTPUT_SCHEMA);
+  add('reviewFontFix', REVIEW_SYSTEM, REVIEW_OUTPUT_SCHEMA);
+  add('judgeItems', JUDGE_SYSTEM, itemsOutputSchema(JUDGE_ITEM_SCHEMA, JUDGE_BATCH_ITEMS));
+  add('reviewFix', PRO_REVIEW_SYSTEM, PRO_REVIEW_SCHEMA);
+  // the same prompt reached by two option values (keepLength ignores the strength) counts once
+  const seen = new Set<string>();
+  return out.filter((e) => {
+    const key = `${e.task}\n${e.system}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
