@@ -39,3 +39,6 @@ jobs:
             -H "X-Dev-Token: $DEV_TOKEN" -H 'content-type: application/json' \
             --data-binary @"$RUNNER_TEMP/req-min.json"
           echo
+      - name: Free models listed on OpenRouter
+        run: |
+          curl -s -m 30 https://openrouter.ai/api/v1/models | jq -r '.data[] | select(.id|endswith(":free")) | "\(.id)  ctx=\(.context_length)  in=\(.architecture.input_modalities|join(","))"'
