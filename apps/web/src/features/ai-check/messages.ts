@@ -14,6 +14,13 @@ export function fallbackDetail(code: AiCheckOutcome['code']): string {
       return 'Our AI is busy right now. Everything below comes from our rules; try again in a minute for the AI check.';
     case 'AI_NETWORK':
       return 'We could not reach our AI. Everything below comes from our rules.';
+    case 'PASS_REQUIRED':
+    case 'PLAN_TOO_LOW':
+      return 'The AI check comes with Premium and Max. Everything below comes from our rules.';
+    case 'PASS_EXPIRED':
+      return 'Your pass has ended, so the AI check was skipped. Everything below comes from our rules.';
+    case 'LIMIT_REACHED':
+      return 'You have used today’s AI runs. Everything below comes from our rules.';
     default:
       return 'Everything below comes from our rules.';
   }

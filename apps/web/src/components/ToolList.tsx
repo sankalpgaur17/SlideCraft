@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { isAiTool, TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
+import { PlanChip } from './PlanChip';
 
-/** Small neutral tag on the AI tools (no price or plan shown yet). */
+/** Small neutral tag on the AI tools (they send text to our AI). */
 export function AiTag() {
   return (
     <span
@@ -38,16 +39,19 @@ export function ToolList() {
                   )}
                 </span>
                 <span className="min-w-0 flex-1 text-sm text-muted">{tool.blurb}</span>
-                <span className="shrink-0 text-xs text-muted">
-                  {tool.live && isAiTool(tool) ? (
-                    <AiTag />
-                  ) : tool.live ? (
+                <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
+                  {!tool.live ? (
+                    'Soon'
+                  ) : tool.plan === 'free' ? (
                     <span className="inline-flex items-center gap-1.5">
                       <span className="h-1.5 w-1.5 rounded-full bg-fixed" aria-hidden="true" />
                       Free
                     </span>
                   ) : (
-                    'Soon'
+                    <>
+                      {isAiTool(tool) && <AiTag />}
+                      <PlanChip plan={tool.plan} />
+                    </>
                   )}
                 </span>
               </li>

@@ -27,6 +27,8 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       <div className="shrink-0 border-t border-line px-5 py-3">
         <div className="flex flex-col gap-1.5">
           {[
+            ['/pricing', 'Pricing'],
+            ['/pass', 'Your pass'],
             ['/about', 'About SlideDeck'],
             ['/feedback', 'Send feedback'],
             ['/help', 'Help and contact'],

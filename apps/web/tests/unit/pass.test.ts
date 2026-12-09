@@ -1,0 +1,567 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import raw from '../../pricing.json';
+import { validEmail } from '@/components/pricing/BuyPanel';
+import { COMPARE, PLAN_COPY, toolsOf } from '@/components/pricing/content';
+import { gatewayConfig } from '@/features/ai-tools/config';
+import {
+  codeForStatus,
+  GatewayError,
+  GatewayProvider,
+  passDetails,
+} from '@/features/ai-tools/gateway';
+import { fallbackDetail } from '@/features/ai-check/messages';
+import { aiCheckOffLine } from '@/features/ai-check/state';
+import { problemFor } from '@/features/file-tools/messages';
+import { decideAccess } from '@/features/pass/access';
+import {
+  deviceLabel,
+  parseStatus,
+  PassClient,
+  PassError,
+  passErrorFor,
+  passMessage,
+  safeCheckoutUrl,
+} from '@/features/pass/client';
+import type { PassErrorCode } from '@/features/pass/client';
+import { sessionFromQuery, tokenFromHash } from '@/features/pass/pages';
+import {
+  PASS_KEY,
+  readPassToken,
+  readStatusCache,
+  STATUS_TTL_MS,
+  validToken,
+  writePassToken,
+  writeStatusCache,
+} from '@/features/pass/store';
+import { OFFER_BAR_KEY, OFFER_BAR_SCRIPT } from '@/lib/offer';
+import {
+  currentPrice,
+  detectCurrency,
+  discountPercent,
+  effectivePricing,
+  formatPrice,
+  maxDiscount,
+  offerActive,
+  parsePricing,
+  perMonth,
+  PRICING,
+  PRICING_TEST_KEY,
+  timeLeft,
+} from '@/lib/pricing';
+import type { Pricing } from '@/lib/pricing';
+import { LIVE_TOOLS, tierCovers, TOOLS, toolForPath } from '@/lib/tools';
+import { createPassMock, MOCK_SESSION, passFetch } from './pass-mock';
+
+const URL_ = 'https://ai.example';
+const mem = () => {
+  const m = new Map<string, string>();
+  return {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+    m,
+  };
+};
+
+beforeEach(() => writePassToken(null));
+
+describe('pricing.json', () => {
+  it('ships locked-beta-safe defaults', () => {
+    expect(PRICING.paywall).toBe('off');
+    expect(PRICING.paymentsEnabled).toBe(false);
+    expect(PRICING.earlyBirdEndsAt).toBeNull();
+    expect(PRICING.devices).toBe(3);
+  });
+
+  it('has the approved INR early-bird and list prices', () => {
+    const inr = PRICING.prices.INR;
+    expect([inr.premium.day, inr.premium.month, inr.premium.year]).toEqual([
+      { price: 49, list: 119 },
+      { price: 99, list: 249 },
+      { price: 399, list: 999 },
+    ]);
+    expect([inr.max.day.price, inr.max.month.price, inr.max.year.price]).toEqual([89, 149, 649]);
+    expect([inr.max.day.list, inr.max.month.list, inr.max.year.list]).toEqual([199, 349, 1499]);
+  });
+
+  it('refuses broken configs with a plain message', () => {
+    const ok = structuredClone(raw) as Record<string, unknown>;
+    expect(() => parsePricing(ok)).not.toThrow();
+    expect(() => parsePricing(null)).toThrow('not an object');
+    expect(() => parsePricing({ ...ok, paywall: 'maybe' })).toThrow('"paywall"');
+    expect(() => parsePricing({ ...ok, paymentsEnabled: 'yes' })).toThrow('"paymentsEnabled"');
+    expect(() => parsePricing({ ...ok, earlyBirdEndsAt: 'soon' })).toThrow('"earlyBirdEndsAt"');
+    expect(() => parsePricing({ ...ok, defaultCurrency: 'EUR' })).toThrow('"defaultCurrency"');
+    expect(() => parsePricing({ ...ok, devices: 0 })).toThrow('"devices"');
+    expect(() => parsePricing({ ...ok, aiRunsPerDay: { premium: 1 } })).toThrow('"aiRunsPerDay"');
+    expect(() => parsePricing({ ...ok, prices: undefined })).toThrow('"prices"');
+    const bad = structuredClone(raw) as { prices: { USD: { max: { year: unknown } } } };
+    bad.prices.USD.max.year = { price: 5 };
+    expect(() => parsePricing(bad)).toThrow('prices.USD.max.year');
+    bad.prices.USD.max.year = { price: 5, list: 4 };
+    expect(() => parsePricing(bad)).toThrow('list is below the price');
+  });
+
+  it('honours the e2e overrides only on localhost', () => {
+    const storage = mem();
+    storage.setItem(
+      PRICING_TEST_KEY,
+      JSON.stringify({
+        paywall: 'on',
+        paymentsEnabled: true,
+        earlyBirdEndsAt: '2030-01-01T00:00:00Z',
+      }),
+    );
+    expect(effectivePricing({ hostname: 'slidedeck.in', storage })).toBe(PRICING);
+    const local = effectivePricing({ hostname: 'localhost', storage });
+    expect(local).toMatchObject({ paywall: 'on', paymentsEnabled: true });
+    expect(local.earlyBirdEndsAt).toBe('2030-01-01T00:00:00Z');
+    expect(effectivePricing(null)).toBe(PRICING);
+    storage.setItem(PRICING_TEST_KEY, '{oops');
+    expect(effectivePricing({ hostname: '127.0.0.1', storage })).toBe(PRICING);
+    storage.setItem(PRICING_TEST_KEY, '"x"');
+    expect(effectivePricing({ hostname: '127.0.0.1', storage })).toBe(PRICING);
+    storage.setItem(PRICING_TEST_KEY, JSON.stringify({ paywall: 'sideways', earlyBirdEndsAt: 3 }));
+    expect(effectivePricing({ hostname: 'localhost', storage })).toEqual(PRICING);
+  });
+});
+
+describe('price helpers', () => {
+  it('rounds discounts down and finds the largest', () => {
+    expect(discountPercent({ price: 49, list: 119 })).toBe(58);
+    expect(discountPercent({ price: 99, list: 249 })).toBe(60);
+    expect(discountPercent({ price: 1, list: 1 })).toBe(0);
+    expect(discountPercent({ price: 1, list: 0 })).toBe(0);
+    expect(maxDiscount()).toBe(60);
+  });
+
+  it('formats rupees and dollars, and the per-month price of a year', () => {
+    expect(formatPrice(1499, 'INR')).toBe('₹1,499');
+    expect(formatPrice(0.99, 'USD')).toBe('$0.99');
+    expect(formatPrice(2, 'USD')).toBe('$2');
+    expect(perMonth(399, 'INR')).toBe(33);
+    expect(perMonth(6.99, 'USD')).toBe(0.58);
+  });
+
+  it('detects INR for India by time zone or language, USD otherwise', () => {
+    expect(detectCurrency({ timeZone: 'Asia/Kolkata' })).toBe('INR');
+    expect(detectCurrency({ timeZone: 'Asia/Calcutta' })).toBe('INR');
+    expect(detectCurrency({ timeZone: 'Europe/Berlin', languages: ['en-IN'] })).toBe('INR');
+    expect(detectCurrency({ timeZone: 'America/New_York', languages: ['en-US'] })).toBe('USD');
+    expect(detectCurrency({})).toBe('USD');
+  });
+
+  it('runs the offer until its end and then shows the list price', () => {
+    const p: Pricing = { ...PRICING, earlyBirdEndsAt: '2026-12-10T00:00:00Z' };
+    const before = Date.parse('2026-12-09T22:58:30Z');
+    expect(timeLeft(p.earlyBirdEndsAt!, before)).toEqual({ d: 0, h: 1, m: 1, s: 30 });
+    expect(timeLeft(p.earlyBirdEndsAt!, before + 1e9)).toEqual({ d: 0, h: 0, m: 0, s: 0 });
+    expect(offerActive(PRICING, Date.now())).toBe(true);
+    expect(offerActive(p, before)).toBe(true);
+    const after = Date.parse('2026-12-11T00:00:00Z');
+    expect(offerActive(p, after)).toBe(false);
+    expect(currentPrice({ price: 49, list: 119 }, p, after)).toEqual({ price: 119, list: 119 });
+    expect(currentPrice({ price: 49, list: 119 }, p, before)).toEqual({ price: 49, list: 119 });
+  });
+});
+
+describe('tool tiers', () => {
+  it('puts every tool in the approved tier', () => {
+    const by = (plan: string) => LIVE_TOOLS.filter((t) => t.plan === plan).map((t) => t.slug);
+    expect(by('free')).toEqual([
+      'find-and-replace',
+      'quality-scan',
+      'compress',
+      'merge',
+      'split',
+      'clean-file',
+      'pdf-to-ppt',
+      'extract',
+    ]);
+    expect(by('max')).toEqual(['brand-compliance', 'translate', 'speaker-notes', 'data-to-chart']);
+    expect(by('premium')).toHaveLength(15);
+    expect(TOOLS.every((t) => ['free', 'premium', 'max'].includes(t.plan))).toBe(true);
+  });
+
+  it('lets a higher plan cover a lower one', () => {
+    expect(tierCovers(null, 'free')).toBe(true);
+    expect(tierCovers(null, 'premium')).toBe(false);
+    expect(tierCovers('premium', 'premium')).toBe(true);
+    expect(tierCovers('premium', 'max')).toBe(false);
+    expect(tierCovers('max', 'premium')).toBe(true);
+  });
+
+  it('finds the tool of a page path', () => {
+    expect(toolForPath('/tools/translate/')?.plan).toBe('max');
+    expect(toolForPath('/tools/compress')?.plan).toBe('free');
+    expect(toolForPath('/pricing')).toBeUndefined();
+  });
+
+  it('builds the plan copy and comparison from the catalogue', () => {
+    expect(toolsOf('free')).toContain('Compress');
+    expect(PLAN_COPY.premium.features).toContain('15 AI runs a day');
+    expect(PLAN_COPY.max.features).toContain('40 AI runs a day');
+    expect(COMPARE.find((r) => r.label === 'AI writing')?.detail).toBe(
+      'Tighten text, Tone, Better titles, Alt text',
+    );
+  });
+});
+
+describe('access', () => {
+  const base = { paywall: 'on' as const, gateway: true, mode: 'pass', status: null };
+  it('keeps everything open with the paywall off, no gateway or in dev mode', () => {
+    expect(decideAccess('max', { ...base, paywall: 'off' })).toBe('open');
+    expect(decideAccess('max', { ...base, gateway: false })).toBe('open');
+    expect(decideAccess('max', { ...base, mode: 'dev' })).toBe('open');
+    expect(decideAccess('free', base)).toBe('open');
+  });
+  it('needs an active pass of the plan or higher', () => {
+    expect(decideAccess('premium', base)).toBe('locked');
+    const premium = { active: true, plan: 'premium' as const };
+    expect(decideAccess('premium', { ...base, status: premium })).toBe('open');
+    expect(decideAccess('max', { ...base, status: premium })).toBe('locked');
+    expect(decideAccess('max', { ...base, status: { active: true, plan: 'max' } })).toBe('open');
+    expect(decideAccess('premium', { ...base, status: { active: false, plan: 'max' } })).toBe(
+      'locked',
+    );
+  });
+});
+
+describe('pass store', () => {
+  it('keeps the token in storage, or in memory when storage throws', () => {
+    const s = mem();
+    const token = 'a'.repeat(43);
+    writePassToken(token, s);
+    expect(s.m.get(PASS_KEY)).toBe(token);
+    expect(readPassToken(s)).toBe(token);
+    const broken = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+      removeItem: () => {
+        throw new Error('blocked');
+      },
+    };
+    writePassToken('b'.repeat(43), broken);
+    expect(readPassToken(broken)).toBe('b'.repeat(43));
+    writePassToken(null, broken);
+    expect(readPassToken(broken)).toBeNull();
+    s.setItem(PASS_KEY, 'not a token!');
+    expect(readPassToken(s)).toBeNull();
+    expect(validToken('x'.repeat(19))).toBe(false);
+  });
+
+  it('caches the status for a while', () => {
+    const s = mem();
+    writeStatusCache({ plan: 'max' }, 1000, s);
+    expect(readStatusCache(1000 + STATUS_TTL_MS - 1, s)).toEqual({ plan: 'max' });
+    expect(readStatusCache(1000 + STATUS_TTL_MS, s)).toBeNull();
+    s.setItem('slidedeck.passStatus', '{bad');
+    expect(readStatusCache(1000, s)).toBeNull();
+  });
+});
+
+describe('PassClient', () => {
+  const client = (o: Parameters<typeof createPassMock>[0] = {}) => {
+    const mock = createPassMock(o);
+    return { mock, c: new PassClient(URL_, passFetch(mock, URL_)) };
+  };
+
+  it('starts a checkout and returns the payment page', async () => {
+    const { mock, c } = client({ checkoutUrl: 'https://checkout.example/pay/1' });
+    const url = await c.checkout({ plan: 'max', period: 'year', currency: 'INR', email: 'a@b.in' });
+    expect(url).toBe('https://checkout.example/pay/1');
+    expect(mock.calls[0]).toMatchObject({
+      method: 'POST',
+      path: '/v1/checkout',
+      body: { plan: 'max', period: 'year', currency: 'INR', email: 'a@b.in' },
+      token: null,
+    });
+  });
+
+  it('refuses a checkout address that is not https', async () => {
+    const { c } = client({ checkoutUrl: 'javascript:alert(1)' });
+    await expect(
+      c.checkout({ plan: 'max', period: 'day', currency: 'USD', email: 'a@b.in' }),
+    ).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    expect(safeCheckoutUrl('http://evil.example/x', 'https://slidedeck.in')).toBeNull();
+    expect(safeCheckoutUrl('https://u:p@pay.example', 'https://slidedeck.in')).toBeNull();
+    expect(safeCheckoutUrl(5, 'https://slidedeck.in')).toBeNull();
+    expect(safeCheckoutUrl('/pass/welcome?x=1', 'http://localhost:3100')).toBe(
+      'http://localhost:3100/pass/welcome?x=1',
+    );
+  });
+
+  it('maps checkout errors', async () => {
+    const down = client({ paymentsUnavailable: true }).c;
+    await expect(
+      down.checkout({ plan: 'max', period: 'day', currency: 'USD', email: 'a@b.in' }),
+    ).rejects.toMatchObject({ code: 'PAYMENTS_UNAVAILABLE', status: 503 });
+    await expect(
+      client().c.checkout({ plan: 'max', period: 'day', currency: 'USD', email: 'nope' }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    const offline = new PassClient(URL_, async () => {
+      throw new TypeError('offline');
+    });
+    await expect(offline.requestLink('a@b.in')).rejects.toMatchObject({ code: 'NETWORK' });
+  });
+
+  it('claims: pending first, then the token is kept and the status cached', async () => {
+    const { mock, c } = client({ pendingClaims: 1, plan: 'max' });
+    expect(await c.claim(MOCK_SESSION)).toEqual({ pending: true });
+    expect(c.token()).toBeNull();
+    const r = await c.claim(MOCK_SESSION);
+    expect(r.pending).toBe(false);
+    expect(c.token()).toMatch(/^tok_/);
+    expect(await c.status()).toMatchObject({ active: true, plan: 'max' });
+    // cached: no status request was made
+    expect(mock.calls.filter((x) => x.path === '/v1/pass/status')).toHaveLength(0);
+    await expect(c.claim(MOCK_SESSION)).rejects.toMatchObject({ code: 'ALREADY_CLAIMED' });
+    await expect(c.claim('other')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('forgets a token the gateway no longer knows', async () => {
+    const { c } = client();
+    expect(await c.status()).toBeNull();
+    writePassToken('z'.repeat(43));
+    expect(await c.status(true)).toBeNull();
+    expect(c.token()).toBeNull();
+  });
+
+  it('redeems links, with the device limit and bad links mapped', async () => {
+    const ok = client();
+    expect(await ok.c.redeem('link-token-123456', 'Chrome on Mac')).toMatchObject({
+      plan: 'premium',
+    });
+    expect(ok.mock.calls[0]?.body).toEqual({ token: 'link-token-123456', label: 'Chrome on Mac' });
+    expect(ok.c.token()).not.toBeNull();
+    writePassToken(null);
+    await expect(client({ deviceLimit: true }).c.redeem('t'.repeat(20), 'x')).rejects.toMatchObject(
+      { code: 'DEVICE_LIMIT', status: 409 },
+    );
+    await expect(client({ badLink: true }).c.redeem('t'.repeat(20), 'x')).rejects.toMatchObject({
+      code: 'BAD_LINK',
+    });
+  });
+
+  it('lists and removes devices, resets the token, reads the mode', async () => {
+    const { mock, c } = client();
+    await expect(c.devices()).rejects.toMatchObject({ code: 'PASS_REQUIRED' });
+    await c.redeem('t'.repeat(20), 'x');
+    const first = c.token();
+    const list = await c.devices();
+    expect(list.map((d) => [d.id, d.current])).toEqual([
+      ['dev_1', true],
+      ['dev_2', false],
+    ]);
+    await c.revoke('dev_2');
+    expect(await c.devices()).toHaveLength(1);
+    await c.reset();
+    expect(c.token()).not.toBe(first);
+    expect(mock.tokens.has(first!)).toBe(false);
+    expect(await c.mode()).toBe('pass');
+    expect(await new PassClient(URL_, async () => new Response('x')).mode('d')).toBeNull();
+    c.forget();
+    expect(c.token()).toBeNull();
+    await c.requestLink('a@b.in');
+    expect(mock.calls.at(-1)).toMatchObject({
+      path: '/v1/pass/link/request',
+      body: { email: 'a@b.in' },
+    });
+  });
+
+  it('parses statuses and devices defensively', async () => {
+    expect(parseStatus(null)).toBeNull();
+    expect(parseStatus({ active: true, plan: 'gold', expiresAt: 'x' })).toBeNull();
+    expect(parseStatus({ active: true, plan: 'max', expiresAt: 'x' })).toEqual({
+      active: true,
+      plan: 'max',
+      period: 'month',
+      expiresAt: 'x',
+      devices: { used: 0, max: 3 },
+      usage: { runs: 0, runsLimit: 0, tokens: 0, tokensLimit: 0, resetsAt: '' },
+    });
+    writePassToken('y'.repeat(43));
+    const odd = new PassClient(URL_, async () =>
+      Response.json({ devices: [{ id: 'a' }, null, { id: 3 }] }),
+    );
+    expect(await odd.devices()).toEqual([
+      { id: 'a', label: 'Browser', createdAt: '', lastSeenAt: null, current: false },
+    ]);
+    const none = new PassClient(URL_, async () => Response.json({}));
+    expect(await none.devices()).toEqual([]);
+    await expect(none.reset()).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  });
+});
+
+describe('pass errors in plain words', () => {
+  it('maps statuses and error names', () => {
+    expect(passErrorFor(401, null).code).toBe('PASS_REQUIRED');
+    expect(passErrorFor(402, {}).code).toBe('PASS_EXPIRED');
+    expect(passErrorFor(403, { needed: 'max' })).toMatchObject({
+      code: 'PLAN_TOO_LOW',
+      needed: 'max',
+    });
+    expect(passErrorFor(429, { error: 'LIMIT_REACHED', resetsAt: 'R' })).toMatchObject({
+      code: 'LIMIT_REACHED',
+      resetsAt: 'R',
+    });
+    expect(passErrorFor(429, {}).code).toBe('BUSY');
+    expect(passErrorFor(404, {}).code).toBe('NOT_FOUND');
+    expect(passErrorFor(400, {}).code).toBe('BAD_REQUEST');
+    expect(passErrorFor(500, { error: 'WHATEVER' }).code).toBe('UNAVAILABLE');
+  });
+
+  it('has a message for every code, with no long dashes', () => {
+    const codes: PassErrorCode[] = [
+      'PASS_REQUIRED',
+      'PLAN_TOO_LOW',
+      'PASS_EXPIRED',
+      'LIMIT_REACHED',
+      'DEVICE_LIMIT',
+      'BAD_LINK',
+      'ALREADY_CLAIMED',
+      'NOT_FOUND',
+      'BAD_REQUEST',
+      'PAYMENTS_UNAVAILABLE',
+      'BUSY',
+      'NETWORK',
+      'UNAVAILABLE',
+    ];
+    const seen = new Set<string>();
+    for (const c of codes) {
+      const m = passMessage(
+        new PassError(c, null, { needed: 'premium', resetsAt: '2026-12-10T00:00:00Z' }),
+      );
+      expect(m.title.length).toBeGreaterThan(0);
+      expect(`${m.title}${m.detail}`).not.toMatch(/[\u2013\u2014]/);
+      seen.add(m.title);
+    }
+    expect(seen.size).toBe(codes.length);
+    expect(passMessage(new PassError('PLAN_TOO_LOW', 403, { needed: 'premium' })).title).toBe(
+      'This needs Premium',
+    );
+    expect(passMessage(new PassError('LIMIT_REACHED', 429)).detail).toMatch(/tomorrow/);
+    expect(passMessage(new Error('x')).title).toBe('Something went wrong');
+  });
+
+  it('names browsers', () => {
+    const chromeWin =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36';
+    expect(deviceLabel(chromeWin)).toBe('Chrome on Windows');
+    expect(deviceLabel('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1')).toBe(
+      'Safari on iOS',
+    );
+    expect(deviceLabel('Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko Firefox/133.0')).toBe(
+      'Firefox on Linux',
+    );
+    expect(deviceLabel(`${chromeWin} Edg/131`)).toBe('Edge on Windows');
+    expect(deviceLabel('Mozilla/5.0 (Linux; Android 14) Chrome/131 OPR/80')).toBe(
+      'Opera on Android',
+    );
+    expect(deviceLabel('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Safari/605')).toBe(
+      'Safari on Mac',
+    );
+    expect(deviceLabel('curl/8')).toBe('Browser');
+  });
+});
+
+describe('AI calls in pass mode', () => {
+  const REQ = {
+    task: 'tightenText',
+    system: 's',
+    input: { items: [] },
+    outputSchema: {},
+  } as unknown as Parameters<GatewayProvider['complete']>[0];
+
+  it('sends the pass token, and reads a not-ready pass health as PASS_REQUIRED', async () => {
+    const calls: [string, RequestInit][] = [];
+    const fetch = vi.fn(async (u: string, init: RequestInit) => {
+      calls.push([u, init]);
+      return u.endsWith('/v1/health')
+        ? Response.json({ ok: true, mode: 'pass', ready: false })
+        : Response.json({});
+    });
+    const p = new GatewayProvider({ url: URL_, passToken: 'tok' }, fetch);
+    await expect(p.complete(REQ)).rejects.toMatchObject({ code: 'PASS_REQUIRED' });
+    expect(calls[0]![1].headers).toEqual({ 'x-pass-token': 'tok' });
+    expect(calls).toHaveLength(1);
+    const expired = new GatewayProvider({ url: URL_ }, async () =>
+      Response.json({ ok: true, mode: 'pass', ready: false, error: 'PASS_EXPIRED' }),
+    );
+    await expect(expired.complete(REQ)).rejects.toMatchObject({ code: 'PASS_EXPIRED' });
+  });
+
+  it('carries the reset time of LIMIT_REACHED to the page', async () => {
+    const p = new GatewayProvider({ url: URL_, passToken: 'tok' }, async (u: string) =>
+      u.endsWith('/v1/health')
+        ? Response.json({ ok: true, mode: 'pass', ready: true })
+        : Response.json(
+            { error: 'LIMIT_REACHED', limit: 15, resetsAt: '2026-12-10T00:00:00.000Z' },
+            { status: 429 },
+          ),
+    );
+    const err = (await p.complete(REQ).catch((e: unknown) => e)) as GatewayError;
+    expect(err.code).toBe('LIMIT_REACHED');
+    expect(passDetails(err.message)).toEqual({ resetsAt: '2026-12-10T00:00:00.000Z' });
+    expect(problemFor('LIMIT_REACHED', err.message).detail).toMatch(/10 Dec/);
+    expect(problemFor('LIMIT_REACHED', '').detail).toMatch(/tomorrow/);
+    const low = new GatewayError('PLAN_TOO_LOW', 403, 'x needed=max');
+    expect(passDetails(low.message)).toEqual({ needed: 'max' });
+    expect(codeForStatus(403, 'PLAN_TOO_LOW')).toBe('PLAN_TOO_LOW');
+    for (const code of ['PASS_REQUIRED', 'PLAN_TOO_LOW', 'PASS_EXPIRED'])
+      expect(problemFor(code).title.length).toBeGreaterThan(0);
+  });
+
+  it('says why the AI check fell back, in plain words', () => {
+    expect(fallbackDetail('PASS_REQUIRED')).toMatch(/Premium/);
+    expect(fallbackDetail('PLAN_TOO_LOW')).toMatch(/Premium/);
+    expect(fallbackDetail('PASS_EXPIRED')).toMatch(/ended/);
+    expect(fallbackDetail('LIMIT_REACHED')).toMatch(/today/);
+    expect(aiCheckOffLine('PASS_REQUIRED')).toMatch(/Premium/);
+    expect(aiCheckOffLine('PASS_EXPIRED')).toMatch(/ended/);
+    expect(aiCheckOffLine('LIMIT_REACHED')).toMatch(/used up/);
+  });
+
+  it('puts this browser’s pass token into the gateway config', () => {
+    const env = { buildUrl: URL_, origin: 'https://slidedeck.in', storage: null };
+    expect(gatewayConfig({ ...env, passToken: 'p'.repeat(43) })).toEqual({
+      url: URL_,
+      passToken: 'p'.repeat(43),
+    });
+    expect(gatewayConfig({ ...env, passToken: null })).toEqual({ url: URL_ });
+  });
+});
+
+describe('pass pages', () => {
+  it('reads the checkout reference from the return address', () => {
+    expect(sessionFromQuery('?payment_id=pay_123&status=succeeded')).toBe('pay_123');
+    expect(sessionFromQuery('?session=cks_1234')).toBe('cks_1234');
+    expect(sessionFromQuery('?session=<script>')).toBeNull();
+    expect(sessionFromQuery('')).toBeNull();
+  });
+
+  it('reads the link token from the fragment only', () => {
+    expect(tokenFromHash('#t=abcdefghijklmnop1234')).toBe('abcdefghijklmnop1234');
+    expect(tokenFromHash('#t=short')).toBeNull();
+    expect(tokenFromHash('')).toBeNull();
+  });
+
+  it('checks emails', () => {
+    expect(validEmail('me@example.in')).toBe(true);
+    expect(validEmail('me@example')).toBe(false);
+    expect(validEmail('me example@x.in')).toBe(false);
+  });
+
+  it('hides the offer bar before paint once closed this session', () => {
+    expect(OFFER_BAR_SCRIPT).toContain(JSON.stringify(OFFER_BAR_KEY));
+    const attrs: Record<string, string> = {};
+    const win = { sessionStorage: { getItem: () => 'hidden' } };
+    const doc = { documentElement: { setAttribute: (k: string, v: string) => (attrs[k] = v) } };
+    new Function('window', 'document', OFFER_BAR_SCRIPT)(win, doc);
+    expect(attrs['data-offer']).toBe('hidden');
+  });
+});

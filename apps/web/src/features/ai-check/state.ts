@@ -105,4 +105,10 @@ export function useAiCheck(): AiCheckState {
 export const aiCheckOffLine = (code: GatewayErrorCode | null): string =>
   code === 'AI_NOT_SWITCHED_ON'
     ? 'AI check: our AI is not switched on yet, so this page uses our rules only.'
-    : 'AI check is not available right now, so this page uses our rules only.';
+    : code === 'PASS_REQUIRED' || code === 'PLAN_TOO_LOW'
+      ? 'AI check comes with Premium and Max, so this page uses our rules only.'
+      : code === 'PASS_EXPIRED'
+        ? 'AI check: your pass has ended, so this page uses our rules only.'
+        : code === 'LIMIT_REACHED'
+          ? 'AI check: today’s AI runs are used up, so this page uses our rules only.'
+          : 'AI check is not available right now, so this page uses our rules only.';

@@ -15,7 +15,14 @@ export interface AiCheckOutcome {
  * (429) is asked again once (the tools wait for its retry-after, at most 10 s for the AI check);
  * a second busy answer in a row ends the asking too.
  */
-const STICKY: ReadonlySet<GatewayErrorCode> = new Set(['AI_NOT_SWITCHED_ON', 'AI_NETWORK']);
+const STICKY: ReadonlySet<GatewayErrorCode> = new Set([
+  'AI_NOT_SWITCHED_ON',
+  'AI_NETWORK',
+  'PASS_REQUIRED',
+  'PLAN_TOO_LOW',
+  'PASS_EXPIRED',
+  'LIMIT_REACHED',
+]);
 
 /**
  * The gateway provider for the AI check: every request is marked sensitive (only no-log
