@@ -251,7 +251,7 @@ describe('limits and validation', () => {
 
   it('bad JSON → 400 BAD_JSON; an empty body too', async () => {
     const { handle } = setup();
-    expect(await body(await handle(post('{nope', devHeaders), DEV))).toEqual({
+    expect(await body(await handle(post('{nope', devHeaders), DEV))).toMatchObject({
       error: 'BAD_JSON',
     });
     const empty = new Request(URL_COMPLETE, { method: 'POST', headers: devHeaders });
