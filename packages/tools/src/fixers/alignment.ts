@@ -461,9 +461,10 @@ function alignmentOnce(
       reason: 'moved',
       detail: m.why.join('; '),
     });
-  report.kept.push(...analysis.kept);
-  report.unsure.push(...analysis.unsure);
-  report.notes.push(...analysis.notes);
+  // Loops, not spread: a deck with thousands of shapes overflows the call stack with push(...x).
+  for (const k of analysis.kept) report.kept.push(k);
+  for (const u of analysis.unsure) report.unsure.push(u);
+  for (const n of analysis.notes) report.notes.push(n);
   for (const r of records)
     for (const note of r.notes)
       report.unsure.push({
