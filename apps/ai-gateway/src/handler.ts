@@ -13,6 +13,7 @@ import {
 import { denyAll, type Entitlements } from './entitlements.js';
 import { passesFromEnv } from './pass/from-env.js';
 import { PASS_ROUTES, passRoute, WEBHOOK_ROUTE, webhookRoute } from './pass/routes.js';
+import { RATE } from './pass/plans.js';
 import type { PassService } from './pass/service.js';
 import { allowedOrigins, originMatcher } from './origins.js';
 import { allowMayLog, betaFreeOnly, buildChain, chainSignature, configured } from './providers.js';
@@ -248,7 +249,10 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
       if (deps.entitlements) return (await deps.entitlements.ready?.(req)) ?? false;
       const service = passesFor(e);
       if (!service) return false;
-      const s = await service.session(req.headers.get('x-pass-token'));
+      const passToken = req.headers.get('x-pass-token');
+      const s = await service.session(passToken);
+      // a wrong token counts as a guess, like on the other endpoints (only ready: false shows)
+      if (!s && passToken !== null) await service.allow(`badtoken:${ip}`, RATE.badTokenPerMinute);
       return !!s && s.pass.status === 'active' && s.pass.expiresAt > now();
     };
     const token = env.DEV_TOKEN?.trim();

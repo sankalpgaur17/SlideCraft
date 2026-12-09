@@ -271,6 +271,7 @@ describe('mail', () => {
     });
     expect(l.text).toContain('https://s/c#t=1');
     expect(l.html).toContain('https://s/c#t=2');
-    for (const m of [r, l]) expect(`${m.text}${m.html}${m.subject}`).not.toMatch(/[–—]/);
+    for (const m of [r, l])
+      expect(`${m.text}${m.html}${m.subject}`).not.toMatch(new RegExp('[\\u2013\\u2014]'));
   });
 });

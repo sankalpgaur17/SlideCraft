@@ -749,6 +749,12 @@ describe('AI requests in pass mode', () => {
       mode: 'pass',
       ready: true,
     });
+    // a wrong token is counted as a guess: after 10, the IP is limited on the other endpoints
+    for (let i = 0; i < 10; i++)
+      expect(
+        (await body(await w.call('/v1/health', { token: `g${i}`, ip: '8.8.8.8' }))).ready,
+      ).toBe(false);
+    expect((await w.call('/v1/pass/status', { token: 'g', ip: '8.8.8.8' })).status).toBe(429);
     w.clock.t += 40 * DAY;
     expect((await body(await w.call('/v1/health', { token }))).ready).toBe(false);
     const pre = await w.call('/v1/complete', { method: 'OPTIONS' });
