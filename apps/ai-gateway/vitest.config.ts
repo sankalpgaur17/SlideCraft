@@ -9,6 +9,8 @@ export default defineConfig({
     alias: {
       '@slidecraft/ai-providers': src('../../packages/ai-providers/src/index.ts'),
       '@slidecraft/tools/ai': src('../../packages/tools/src/ai/index.ts'),
+      // the allow-list test reads the tools' prompt catalogue from source
+      '@slidecraft/pptx-core': src('../../packages/pptx-core/src/index.ts'),
     },
   },
   test: {

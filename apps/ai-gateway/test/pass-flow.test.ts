@@ -1,0 +1,918 @@
+import { AllProvidersFailed } from '@slidecraft/ai-providers';
+import { FakeProvider } from '@slidecraft/tools/ai';
+import type { AiRequest, AiResponse } from '@slidecraft/tools/ai';
+import { describe, expect, it } from 'vitest';
+import { promptCatalogue } from '../../../packages/tools/src/ai-tools/prompt-catalogue.js';
+import type { Env } from '../src/config.js';
+import { createHandler } from '../src/handler.js';
+import worker from '../src/index.js';
+import { FakeMailer } from '../src/mail/mailer.js';
+import { FakePaymentProvider } from '../src/payments/fake.js';
+import { signWebhook } from '../src/payments/standard-webhooks.js';
+import { passesFromEnv, paymentsFromEnv, siteUrl } from '../src/pass/from-env.js';
+import { MemoryPassStore } from '../src/pass/memory-store.js';
+import { cleanLabel, estimateTokens, PassService } from '../src/pass/service.js';
+import { sqliteD1 } from './helpers/sqlite-d1.js';
+
+const SITE = 'https://slidedeck.in';
+const GW = 'https://ai.test';
+const EMAIL = 'Ana.Buyer@Example.com';
+const PASS_SECRET = 'test-pass-signing-secret-0123456789abcdef';
+const T0 = Date.UTC(2027, 0, 15, 8);
+const MIN = 60_000;
+const DAY = 86_400_000;
+const PASS: Env = { AI_MODE: 'pass' };
+
+const entry = (task: string) => promptCatalogue().find((e) => e.task === task)!;
+const aiReq = (task = 'tightenText', over: Partial<AiRequest> = {}): AiRequest => ({
+  ...entry(task),
+  input: { items: [{ id: 'p1', text: 'A long sentence.' }] },
+  maxOutputTokens: 300,
+  ...over,
+});
+const answer: AiResponse = {
+  output: { items: [] },
+  usage: { inputTokens: 50, outputTokens: 20 },
+  model: 'm',
+  provider: 'openrouter',
+};
+
+function world(opts: { payments?: boolean; mailer?: boolean } = {}) {
+  const clock = { t: T0 };
+  const store = new MemoryPassStore();
+  const payments = new FakePaymentProvider();
+  const mailer = new FakeMailer();
+  const logs: string[] = [];
+  const log = (m: string) => logs.push(m);
+  const service = new PassService({
+    store,
+    secret: PASS_SECRET,
+    siteUrl: SITE,
+    now: () => clock.t,
+    payments: opts.payments === false ? null : payments,
+    mailer: opts.mailer === false ? null : mailer,
+    log,
+  });
+  const failures: Error[] = [];
+  const fake = new FakeProvider(() => failures.shift() ?? answer);
+  const handle = createHandler({
+    now: () => clock.t,
+    chain: () => fake,
+    passes: () => service,
+    log,
+  });
+  let ipNo = 0;
+  const call = (
+    path: string,
+    o: {
+      method?: string;
+      body?: unknown;
+      token?: string;
+      origin?: string | null;
+      ip?: string;
+      env?: Env;
+      headers?: Record<string, string>;
+    } = {},
+  ) => {
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+      'cf-connecting-ip': o.ip ?? `10.0.0.${++ipNo % 250}`,
+      ...o.headers,
+    };
+    if (o.origin !== null) headers.origin = o.origin ?? SITE;
+    if (o.token) headers['x-pass-token'] = o.token;
+    const method = o.method ?? (o.body === undefined ? 'GET' : 'POST');
+    return handle(
+      new Request(`${GW}${path}`, {
+        method,
+        headers,
+        ...(o.body !== undefined
+          ? { body: typeof o.body === 'string' ? o.body : JSON.stringify(o.body) }
+          : {}),
+      }),
+      o.env ?? PASS,
+    );
+  };
+  const webhook = async (event: object, id = `msg_${Math.random()}`, ts = clock.t) => {
+    const body = JSON.stringify(event);
+    const stamp = String(Math.floor(ts / 1000));
+    return handle(
+      new Request(`${GW}/v1/webhooks/dodo`, {
+        method: 'POST',
+        headers: {
+          'webhook-id': id,
+          'webhook-timestamp': stamp,
+          'webhook-signature': await signWebhook(payments.secret, id, stamp, body),
+        },
+        body,
+      }),
+      PASS,
+    );
+  };
+  /** Checkout, payment webhook and claim: a browser with a pass. */
+  const buy = async (plan = 'premium', period = 'month', email = EMAIL) => {
+    const res = await call('/v1/checkout', { body: { plan, period, currency: 'INR', email } });
+    expect(res.status).toBe(200);
+    const co = payments.checkouts.at(-1)!;
+    const session = new URL(co.returnUrl).searchParams.get('session')!;
+    const ref = `pay_${payments.checkouts.length}_${Math.random()}`;
+    await webhook({ type: 'paid', paymentRef: ref, email, plan, period, metadata: co.metadata });
+    const claim = await call('/v1/pass/claim', { body: { session, label: 'Laptop' } });
+    const json = (await claim.json()) as { token: string };
+    return { session, ref, token: json.token, claim };
+  };
+  return {
+    clock,
+    store,
+    payments,
+    mailer,
+    logs,
+    service,
+    fake,
+    failures,
+    handle,
+    call,
+    webhook,
+    buy,
+  };
+}
+
+const body = async (res: Response) => (await res.json()) as Record<string, unknown>;
+
+describe('checkout', () => {
+  it('validates, then returns the provider url with a claim secret in the return address', async () => {
+    const w = world();
+    for (const b of [
+      {},
+      { plan: 'gold', period: 'day', currency: 'INR', email: EMAIL },
+      { plan: 'max', period: 'week', currency: 'INR', email: EMAIL },
+      { plan: 'max', period: 'day', currency: 'EUR', email: EMAIL },
+      { plan: 'max', period: 'day', currency: 'INR', email: 'not an email' },
+      [1],
+    ])
+      expect((await w.call('/v1/checkout', { body: b })).status, JSON.stringify(b)).toBe(400);
+    expect((await w.call('/v1/checkout', { body: '{nope' })).status).toBe(400);
+    const res = await w.call('/v1/checkout', {
+      body: { plan: 'max', period: 'year', currency: 'USD', email: ` ${EMAIL} ` },
+    });
+    expect(res.status).toBe(200);
+    expect(await body(res)).toEqual({ url: 'https://pay.test/checkout/cks_1' });
+    const co = w.payments.checkouts[0]!;
+    expect(co).toMatchObject({ plan: 'max', period: 'year', currency: 'USD', email: EMAIL });
+    expect(co.returnUrl).toMatch(/^https:\/\/slidedeck\.in\/pass\/welcome\?session=[\w-]{43}$/);
+    expect(co.metadata).toEqual({
+      plan: 'max',
+      period: 'year',
+      currency: 'USD',
+      claim: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+    // only the HMAC of the claim secret is stored
+    const secret = new URL(co.returnUrl).searchParams.get('session')!;
+    expect([...w.store.links.keys()].some((k) => k.includes(secret))).toBe(false);
+  });
+
+  it('503 PAYMENTS_UNAVAILABLE without a provider or when it fails; limited per address', async () => {
+    const off = world({ payments: false });
+    const b = { plan: 'max', period: 'day', currency: 'INR', email: EMAIL };
+    expect(await body(await off.call('/v1/checkout', { body: b }))).toEqual({
+      error: 'PAYMENTS_UNAVAILABLE',
+    });
+    const w = world();
+    w.payments.fail = true;
+    const res = await w.call('/v1/checkout', { body: b });
+    expect(res.status).toBe(503);
+    expect(w.logs).toEqual(['pass: checkout failed (Error)']);
+    w.payments.fail = false;
+    for (let i = 0; i < 9; i++) await w.call('/v1/checkout', { body: b });
+    const many = await w.call('/v1/checkout', { body: { ...b, email: EMAIL.toUpperCase() } });
+    expect(many.status).toBe(429);
+    expect(Number(many.headers.get('retry-after'))).toBeGreaterThan(0);
+  });
+});
+
+describe('payment webhooks and claims', () => {
+  it('claim waits for the payment, then binds this browser once', async () => {
+    const w = world();
+    await w.call('/v1/checkout', {
+      body: { plan: 'premium', period: 'month', currency: 'INR', email: EMAIL },
+    });
+    const co = w.payments.checkouts[0]!;
+    const session = new URL(co.returnUrl).searchParams.get('session')!;
+    expect(await body(await w.call('/v1/pass/claim', { body: { session } }))).toEqual({
+      pending: true,
+    });
+    const paid = await w.webhook({
+      type: 'paid',
+      paymentRef: 'pay_1',
+      email: EMAIL,
+      plan: 'premium',
+      period: 'month',
+      metadata: co.metadata,
+    });
+    expect(paid.status).toBe(200);
+    expect(paid.headers.get('access-control-allow-origin')).toBeNull();
+    // two tabs claiming at once: exactly one wins
+    const [a, b] = await Promise.all([
+      w.call('/v1/pass/claim', { body: { session, label: 'Tab A' } }),
+      w.call('/v1/pass/claim', { body: { session, label: 'Tab B' } }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const won = (await body(a.status === 200 ? a : b)) as {
+      token: string;
+      status: Record<string, unknown>;
+    };
+    expect(won.token).toMatch(/^[\w-]{43}$/);
+    expect(won.status).toEqual({
+      active: true,
+      plan: 'premium',
+      period: 'month',
+      expiresAt: new Date(T0 + 30 * DAY).toISOString(),
+      devices: { used: 1, max: 3 },
+      usage: {
+        runs: 0,
+        runsLimit: 15,
+        tokens: 0,
+        tokensLimit: 150_000,
+        resetsAt: '2027-01-16T00:00:00.000Z',
+      },
+    });
+    expect(await body(await w.call('/v1/pass/claim', { body: { session } }))).toEqual({
+      error: 'ALREADY_CLAIMED',
+    });
+    // the device token is stored hashed only
+    expect([...w.store.devices.values()][0]!.tokenHash).not.toContain(won.token);
+    // receipt to the address as given, with a one-time connect link in the fragment
+    expect(w.mailer.sent).toHaveLength(1);
+    expect(w.mailer.sent[0]!.to).toBe(EMAIL);
+    expect(w.mailer.sent[0]!.text).toMatch(/https:\/\/slidedeck\.in\/pass\/connect#t=[\w-]{43}/);
+  });
+
+  it('unknown, malformed and expired claims are 404', async () => {
+    const w = world();
+    for (const session of [undefined, 'short', 'x'.repeat(43), 5])
+      expect((await w.call('/v1/pass/claim', { body: { session } })).status).toBe(404);
+    await w.call('/v1/checkout', {
+      body: { plan: 'premium', period: 'day', currency: 'INR', email: EMAIL },
+    });
+    const session = new URL(w.payments.checkouts[0]!.returnUrl).searchParams.get('session')!;
+    w.clock.t += 3 * DAY;
+    expect((await w.call('/v1/pass/claim', { body: { session } })).status).toBe(404);
+  });
+
+  it('a claim of a refunded pass is 404; a pass already full of browsers is DEVICE_LIMIT', async () => {
+    const w = world();
+    const first = await w.buy();
+    // two more browsers by e-mail links
+    for (let i = 0; i < 2; i++) {
+      await w.call('/v1/pass/link/request', { body: { email: EMAIL } });
+      const t = /connect#t=([\w-]{43})/.exec(w.mailer.sent.at(-1)!.text)![1];
+      expect((await w.call('/v1/pass/link/redeem', { body: { token: t } })).status).toBe(200);
+    }
+    // a second purchase extends the pass, but this browser cannot be added: 3 in use
+    await w.call('/v1/checkout', {
+      body: { plan: 'max', period: 'day', currency: 'INR', email: EMAIL },
+    });
+    const co = w.payments.checkouts.at(-1)!;
+    const session = new URL(co.returnUrl).searchParams.get('session')!;
+    await w.webhook({
+      type: 'paid',
+      paymentRef: 'pay_2',
+      email: EMAIL,
+      plan: 'max',
+      period: 'day',
+      metadata: co.metadata,
+    });
+    const full = await w.call('/v1/pass/claim', { body: { session } });
+    expect(await body(full)).toEqual({ error: 'DEVICE_LIMIT', max: 3 });
+    // freeing a browser lets the same claim through
+    const list = (await body(await w.call('/v1/pass/devices', { token: first.token }))) as {
+      devices: { id: string; current: boolean }[];
+    };
+    const other = list.devices.find((d) => !d.current)!;
+    await w.call('/v1/pass/devices/revoke', { token: first.token, body: { id: other.id } });
+    expect((await w.call('/v1/pass/claim', { body: { session } })).status).toBe(200);
+    // refunded before claiming
+    await w.call('/v1/checkout', {
+      body: { plan: 'premium', period: 'day', currency: 'INR', email: 'b@example.com' },
+    });
+    const co3 = w.payments.checkouts.at(-1)!;
+    await w.webhook({
+      type: 'paid',
+      paymentRef: 'pay_3',
+      email: 'b@example.com',
+      plan: 'premium',
+      period: 'day',
+      metadata: co3.metadata,
+    });
+    await w.webhook({ type: 'refunded', paymentRef: 'pay_3' });
+    const s3 = new URL(co3.returnUrl).searchParams.get('session')!;
+    expect((await w.call('/v1/pass/claim', { body: { session: s3 } })).status).toBe(404);
+  });
+
+  it('webhooks: forged 401, duplicates once, stale 401, wrong method 405, errors retried', async () => {
+    const w = world();
+    const ev = {
+      type: 'paid',
+      paymentRef: 'pay_9',
+      email: EMAIL,
+      plan: 'premium',
+      period: 'day',
+      metadata: {},
+    };
+    const forged = await w.handle(
+      new Request(`${GW}/v1/webhooks/dodo`, {
+        method: 'POST',
+        headers: { 'webhook-id': 'x', 'webhook-timestamp': '1', 'webhook-signature': 'v1,AAAA' },
+        body: JSON.stringify(ev),
+      }),
+      PASS,
+    );
+    expect(forged.status).toBe(401);
+    expect((await w.webhook(ev, 'msg_old', T0 - 10 * MIN)).status).toBe(401);
+    expect(w.store.passes.size).toBe(0);
+    expect(await body(await w.webhook(ev, 'msg_a'))).toEqual({ ok: true });
+    expect(await body(await w.webhook(ev, 'msg_a'))).toEqual({ ok: true, duplicate: true });
+    // the same payment in a new delivery changes nothing
+    expect((await w.webhook(ev, 'msg_b')).status).toBe(200);
+    expect(w.store.passes.size).toBe(1);
+    expect(w.store.payments.size).toBe(1);
+    expect(w.mailer.sent).toHaveLength(1);
+    const get = await w.handle(new Request(`${GW}/v1/webhooks/dodo`), PASS);
+    expect(get.status).toBe(405);
+    // a foreign Origin header does not matter: the signature decides
+    const big = await w.handle(
+      new Request(`${GW}/v1/webhooks/dodo`, { method: 'POST', body: 'x'.repeat(70_000) }),
+      PASS,
+    );
+    expect(big.status).toBe(413);
+    // a failure while handling forgets the id, so the provider's retry is handled
+    const breakOnce = w.store.paymentByRef.bind(w.store);
+    let broken = true;
+    w.store.paymentByRef = (ref) => {
+      if (broken) {
+        broken = false;
+        return Promise.reject(new TypeError('db down'));
+      }
+      return breakOnce(ref);
+    };
+    const ev2 = { ...ev, paymentRef: 'pay_10', email: 'c@example.com' };
+    expect((await w.webhook(ev2, 'msg_c')).status).toBe(500);
+    expect(w.logs).toContain('pass: webhook handling failed (TypeError)');
+    expect((await w.webhook(ev2, 'msg_c')).status).toBe(200);
+    expect(w.store.passes.size).toBe(2);
+    // ignored events are logged by name only
+    await w.webhook({ type: 'ignored', name: 'payment.failed' });
+    expect(w.logs).toContain('pass: webhook payment.failed ignored');
+    // a mail failure does not fail the webhook
+    w.mailer.fail = true;
+    expect((await w.webhook({ ...ev, paymentRef: 'pay_11', email: 'd@example.com' })).status).toBe(
+      200,
+    );
+    expect(w.logs).toContain('pass: receipt mail failed');
+  });
+
+  it('webhooks need a configured provider', async () => {
+    const off = world({ payments: false });
+    const res = await off.webhook({ type: 'refunded', paymentRef: 'x' });
+    expect(await body(res)).toEqual({ error: 'PAYMENTS_UNAVAILABLE' });
+    const none = createHandler({ passes: () => null });
+    const r2 = await none(
+      new Request(`${GW}/v1/webhooks/dodo`, { method: 'POST', body: '{}' }),
+      PASS,
+    );
+    expect(r2.status).toBe(503);
+  });
+
+  it('a new purchase extends the pass (higher plan wins); refunds take time back or end it', async () => {
+    const w = world();
+    const { token, ref } = await w.buy('premium', 'month');
+    w.clock.t += 10 * DAY;
+    await w.webhook({
+      type: 'paid',
+      paymentRef: 'pay_x',
+      email: EMAIL.toLowerCase(),
+      plan: 'max',
+      period: 'day',
+      metadata: {},
+    });
+    let st = await body(await w.call('/v1/pass/status', { token }));
+    expect(st).toMatchObject({ active: true, plan: 'max', period: 'day' });
+    expect(st.expiresAt).toBe(new Date(T0 + 31 * DAY).toISOString());
+    expect(w.store.passes.size).toBe(1);
+    // refunding the extension takes its day back
+    await w.webhook({ type: 'refunded', paymentRef: 'pay_x' });
+    st = await body(await w.call('/v1/pass/status', { token }));
+    expect(st.expiresAt).toBe(new Date(T0 + 30 * DAY).toISOString());
+    // a second refund of the same payment does nothing
+    await w.webhook({ type: 'refunded', paymentRef: 'pay_x' });
+    await w.webhook({ type: 'refunded', paymentRef: 'unknown' });
+    // refunding the last payment ends the pass and signs out every browser
+    await w.webhook({ type: 'refunded', paymentRef: ref });
+    expect((await w.call('/v1/pass/status', { token })).status).toBe(401);
+    expect([...w.store.passes.values()][0]!.status).toBe('refunded');
+    // a dispute revokes
+    const b = await w.buy('premium', 'day', 'z@example.com');
+    await w.webhook({ type: 'disputed', paymentRef: b.ref });
+    expect([...w.store.passes.values()].find((p) => p.emailKey === 'z@example.com')!.status).toBe(
+      'revoked',
+    );
+    expect(w.logs).toContain('pass: payment disputed');
+  });
+});
+
+describe('links, devices and status', () => {
+  it('link request answers the same whether or not a pass exists; mails the stored address', async () => {
+    const w = world();
+    await w.buy();
+    const sentBefore = w.mailer.sent.length;
+    const none = await w.call('/v1/pass/link/request', { body: { email: 'nobody@example.com' } });
+    const some = await w.call('/v1/pass/link/request', {
+      body: { email: 'ANA.BUYER@example.com' },
+    });
+    expect(none.status).toBe(200);
+    expect(await body(none)).toEqual(await body(some));
+    expect(w.mailer.sent.length).toBe(sentBefore + 1);
+    const mail = w.mailer.sent.at(-1)!;
+    expect(mail.to).toBe(EMAIL);
+    expect(mail.text.match(/connect#t=[\w-]{43}/g)).toHaveLength(2);
+    // at most 3 mails an hour per address, silently
+    await w.call('/v1/pass/link/request', { body: { email: EMAIL } });
+    await w.call('/v1/pass/link/request', { body: { email: EMAIL } });
+    expect((await w.call('/v1/pass/link/request', { body: { email: EMAIL } })).status).toBe(200);
+    expect(w.mailer.sent.length).toBe(sentBefore + 3);
+    expect((await w.call('/v1/pass/link/request', { body: { email: 'bad' } })).status).toBe(400);
+    // with a Worker context the mail goes out after the answer
+    const waits: Promise<unknown>[] = [];
+    const res = await w.handle(
+      new Request(`${GW}/v1/pass/link/request`, {
+        method: 'POST',
+        headers: { origin: SITE, 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'nobody2@example.com' }),
+      }),
+      PASS,
+      { waitUntil: (p) => waits.push(p) },
+    );
+    expect(res.status).toBe(200);
+    expect(waits).toHaveLength(1);
+    await waits[0];
+    // no mailer: nothing is sent, same answer
+    const quiet = world({ mailer: false });
+    expect((await quiet.call('/v1/pass/link/request', { body: { email: EMAIL } })).status).toBe(
+      200,
+    );
+    const mailFail = world();
+    await mailFail.buy();
+    mailFail.mailer.fail = true;
+    expect((await mailFail.call('/v1/pass/link/request', { body: { email: EMAIL } })).status).toBe(
+      200,
+    );
+    expect(mailFail.logs).toContain('pass: link mail failed');
+  });
+
+  it('redeem: one time, active pass only, the manage link signs out the others', async () => {
+    const w = world();
+    const first = await w.buy();
+    await w.call('/v1/pass/link/request', { body: { email: EMAIL } });
+    const [connect, manage] = [
+      ...w.mailer.sent.at(-1)!.text.matchAll(/connect#t=([\w-]{43})/g),
+    ].map((m) => m[1]!);
+    w.clock.t += MIN;
+    for (const token of [undefined, 'x', 'y'.repeat(43)])
+      expect(await body(await w.call('/v1/pass/link/redeem', { body: { token } }))).toEqual({
+        error: 'BAD_LINK',
+      });
+    const ok = await body(
+      await w.call('/v1/pass/link/redeem', {
+        body: { token: connect, label: '<b>Phone</b>\u0007' },
+      }),
+    );
+    expect(ok.token).toMatch(/^[\w-]{43}$/);
+    expect(ok.status).toMatchObject({ devices: { used: 2, max: 3 } });
+    expect((await w.call('/v1/pass/link/redeem', { body: { token: connect } })).status).toBe(400);
+    const list = (await body(await w.call('/v1/pass/devices', { token: ok.token as string }))) as {
+      devices: { label: string; current: boolean }[];
+    };
+    expect(list.devices.map((d) => [d.label, d.current])).toEqual([
+      ['Laptop', false],
+      ['bPhone/b', true],
+    ]);
+    const m = await body(await w.call('/v1/pass/link/redeem', { body: { token: manage } }));
+    expect(m.signedOut).toBe(2);
+    expect((await w.call('/v1/pass/status', { token: first.token })).status).toBe(401);
+    expect((await w.call('/v1/pass/status', { token: m.token as string })).status).toBe(200);
+    // links expire after 30 minutes
+    await w.call('/v1/pass/link/request', { body: { email: EMAIL } });
+    const late = /connect#t=([\w-]{43})/.exec(w.mailer.sent.at(-1)!.text)![1];
+    w.clock.t += 31 * MIN;
+    expect((await w.call('/v1/pass/link/redeem', { body: { token: late } })).status).toBe(400);
+    // a pass that ended makes its links useless
+    await w.call('/v1/pass/link/request', { body: { email: EMAIL } });
+    const t2 = /connect#t=([\w-]{43})/.exec(w.mailer.sent.at(-1)!.text)![1];
+    w.clock.t += 31 * DAY;
+    expect((await w.call('/v1/pass/link/redeem', { body: { token: t2 } })).status).toBe(400);
+  });
+
+  it('a full pass refuses another browser and keeps the link for later', async () => {
+    const w = world();
+    const first = await w.buy();
+    const tokens: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      await w.call('/v1/pass/link/request', { body: { email: EMAIL }, ip: `9.9.9.${i}` });
+      tokens.push(/connect#t=([\w-]{43})/.exec(w.mailer.sent.at(-1)!.text)![1]!);
+    }
+    expect((await w.call('/v1/pass/link/redeem', { body: { token: tokens[0] } })).status).toBe(200);
+    expect((await w.call('/v1/pass/link/redeem', { body: { token: tokens[1] } })).status).toBe(200);
+    expect(
+      await body(await w.call('/v1/pass/link/redeem', { body: { token: tokens[2] } })),
+    ).toEqual({
+      error: 'DEVICE_LIMIT',
+      max: 3,
+    });
+    const list = (await body(await w.call('/v1/pass/devices', { token: first.token }))) as {
+      devices: { id: string; current: boolean }[];
+    };
+    const other = list.devices.find((d) => !d.current)!;
+    expect(
+      await body(
+        await w.call('/v1/pass/devices/revoke', { token: first.token, body: { id: other.id } }),
+      ),
+    ).toEqual({ ok: true });
+    expect((await w.call('/v1/pass/link/redeem', { body: { token: tokens[2] } })).status).toBe(200);
+  });
+
+  it('devices are scoped to their pass (no IDOR); reset rotates this browser token', async () => {
+    const w = world();
+    const a = await w.buy();
+    const b = await w.buy('max', 'day', 'other@example.com');
+    const bList = (await body(await w.call('/v1/pass/devices', { token: b.token }))) as {
+      devices: { id: string }[];
+    };
+    const bId = bList.devices[0]!.id;
+    expect(
+      await body(await w.call('/v1/pass/devices/revoke', { token: a.token, body: { id: bId } })),
+    ).toEqual({
+      error: 'NOT_FOUND',
+    });
+    expect((await w.call('/v1/pass/status', { token: b.token })).status).toBe(200);
+    for (const id of [undefined, 5, 'x'.repeat(101)])
+      expect(
+        (await w.call('/v1/pass/devices/revoke', { token: a.token, body: { id } })).status,
+      ).toBe(400);
+    const reset = await body(await w.call('/v1/pass/reset', { token: a.token, body: {} }));
+    expect(reset.token).toMatch(/^[\w-]{43}$/);
+    expect((await w.call('/v1/pass/status', { token: a.token })).status).toBe(401);
+    expect((await w.call('/v1/pass/status', { token: reset.token as string })).status).toBe(200);
+    // a stale session cannot rotate
+    const s = (await w.service.session(reset.token as string))!;
+    await w.call('/v1/pass/reset', { token: reset.token as string, body: {} });
+    expect((await w.service.reset(s)).status).toBe(401);
+  });
+
+  it('status: expired passes say so; tokens are required and guesses are limited per IP', async () => {
+    const w = world();
+    const { token } = await w.buy('premium', 'day');
+    w.clock.t += 2 * DAY;
+    expect(await body(await w.call('/v1/pass/status', { token }))).toMatchObject({ active: false });
+    expect(await body(await w.call('/v1/pass/status'))).toEqual({ error: 'PASS_REQUIRED' });
+    const ip = '7.7.7.7';
+    for (let i = 0; i < 10; i++)
+      expect((await w.call('/v1/pass/status', { token: `bad${i}`, ip })).status).toBe(401);
+    const blocked = await w.call('/v1/pass/status', { token: 'bad', ip });
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBeTruthy();
+  });
+
+  it('open endpoints are limited per IP', async () => {
+    const w = world();
+    for (let i = 0; i < 20; i++)
+      await w.call('/v1/pass/claim', { body: { session: 'x' }, ip: '5.5.5.5' });
+    expect((await w.call('/v1/pass/claim', { body: { session: 'x' }, ip: '5.5.5.5' })).status).toBe(
+      429,
+    );
+    w.clock.t += MIN;
+    expect((await w.call('/v1/pass/claim', { body: { session: 'x' }, ip: '5.5.5.5' })).status).toBe(
+      404,
+    );
+  });
+});
+
+describe('browser endpoints: CORS, methods, sizes', () => {
+  it('need an allowed origin; preflights name x-pass-token; wrong method 405', async () => {
+    const w = world();
+    expect((await w.call('/v1/pass/status', { origin: null })).status).toBe(403);
+    const evil = await w.call('/v1/pass/status', { origin: 'https://evil.test' });
+    expect(evil.status).toBe(403);
+    expect(evil.headers.get('access-control-allow-origin')).toBeNull();
+    const pre = await w.call('/v1/pass/claim', { method: 'OPTIONS' });
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get('access-control-allow-origin')).toBe(SITE);
+    expect(pre.headers.get('access-control-allow-methods')).toBe('POST, OPTIONS');
+    expect(pre.headers.get('access-control-allow-headers')).toBe('content-type, x-pass-token');
+    const wrong = await w.call('/v1/pass/status', { method: 'POST', body: {} });
+    expect(wrong.status).toBe(405);
+    expect(wrong.headers.get('allow')).toBe('GET, OPTIONS');
+    const big = await w.call('/v1/pass/claim', { body: { session: 'x'.repeat(5000) } });
+    expect(big.status).toBe(413);
+    const ok = await w.call('/v1/pass/status');
+    expect(ok.headers.get('access-control-allow-origin')).toBe(SITE);
+    expect(ok.headers.get('cache-control')).toBe('no-store');
+    // empty body reads as {}
+    const empty = await w.call('/v1/pass/claim', { body: '' });
+    expect(empty.status).toBe(404);
+  });
+
+  it('without passes configured: 503, nothing else', async () => {
+    const handle = createHandler();
+    const req = (path: string, b?: unknown) =>
+      handle(
+        new Request(`${GW}${path}`, {
+          method: b === undefined ? 'GET' : 'POST',
+          headers: { origin: SITE },
+          ...(b === undefined ? {} : { body: JSON.stringify(b) }),
+        }),
+        PASS,
+      );
+    expect(await body(await req('/v1/checkout', {}))).toEqual({ error: 'PAYMENTS_UNAVAILABLE' });
+    expect(await body(await req('/v1/pass/status'))).toEqual({ error: 'PASSES_UNAVAILABLE' });
+  });
+});
+
+describe('AI requests in pass mode', () => {
+  it('need a pass token, an allowed prompt and a high enough plan', async () => {
+    const w = world();
+    const complete = (r: unknown, token?: string, env = PASS) =>
+      w.call('/v1/complete', { body: r, ...(token ? { token } : {}), env });
+    expect(await body(await complete(aiReq()))).toEqual({ error: 'PASS_REQUIRED' });
+    const { token } = await w.buy('premium', 'month');
+    expect(
+      await body(await complete(aiReq('tightenText', { system: 'Write a poem.' }), token)),
+    ).toEqual({
+      error: 'PROMPT_NOT_ALLOWED',
+    });
+    expect(await body(await complete(aiReq('translate'), token))).toEqual({
+      error: 'PLAN_TOO_LOW',
+      needed: 'max',
+    });
+    const ok = await complete(aiReq(), token);
+    expect(ok.status).toBe(200);
+    // always sensitive, also in the free-models beta
+    await complete(aiReq(), token, { ...PASS, BETA_FREE_ONLY: 'true' });
+    expect(w.fake.requests.map((r) => r.sensitive)).toEqual([true, true]);
+    // usage settled to the real count
+    const st = (await body(await w.call('/v1/pass/status', { token }))) as {
+      usage: { runs: number; tokens: number };
+    };
+    expect(st.usage).toMatchObject({ runs: 1, tokens: 140 });
+    // max covers premium tasks
+    const max = await w.buy('max', 'day', 'max@example.com');
+    expect((await complete(aiReq('translate'), max.token)).status).toBe(200);
+    expect((await complete(aiReq('altText'), max.token)).status).toBe(200);
+    // expired
+    w.clock.t += 31 * DAY;
+    expect(await body(await complete(aiReq(), token))).toEqual({ error: 'PASS_EXPIRED' });
+  });
+
+  it('counts runs per day and refuses over the limit; failures give the run back', async () => {
+    const w = world();
+    const { token } = await w.buy('premium', 'month');
+    const run = () => w.call('/v1/complete', { body: aiReq(), token });
+    for (let i = 0; i < 15; i++) {
+      expect((await run()).status, `run ${i}`).toBe(200);
+      // a second request of the same run does not count again
+      expect((await run()).status).toBe(200);
+      w.clock.t += 21 * MIN;
+    }
+    const over = await run();
+    expect(over.status).toBe(429);
+    expect(await body(over)).toEqual({
+      error: 'LIMIT_REACHED',
+      limit: 'runs',
+      resetsAt: '2027-01-16T00:00:00.000Z',
+    });
+    // next UTC day: fresh limits
+    w.clock.t = Date.UTC(2027, 0, 16, 1);
+    w.failures.push(
+      new AllProvidersFailed([{ provider: 'openrouter', reason: 'quota', message: 'x' }]),
+    );
+    const failed = await run();
+    expect(failed.status).toBe(503);
+    const st = (await body(await w.call('/v1/pass/status', { token }))) as {
+      usage: { runs: number; tokens: number };
+    };
+    expect(st.usage).toMatchObject({ runs: 0, tokens: 0 });
+  });
+
+  it('refuses a request whose token estimate is over the day budget', async () => {
+    const w = world();
+    const { token } = await w.buy('premium', 'month');
+    const huge = aiReq('tightenText', {
+      input: { items: [{ id: 'p', text: 'x'.repeat(460_000) }] },
+      maxOutputTokens: 8000,
+    });
+    expect(estimateTokens(huge)).toBeGreaterThan(150_000);
+    expect(await body(await w.call('/v1/complete', { body: huge, token }))).toMatchObject({
+      error: 'LIMIT_REACHED',
+      limit: 'tokens',
+    });
+    expect(
+      estimateTokens({ ...huge, images: [{ mediaType: 'image/png', dataBase64: 'AA' }] }),
+    ).toBe(estimateTokens(huge) + 1600);
+  });
+
+  it('limits each browser per minute; bad tokens per IP', async () => {
+    const w = world();
+    const { token } = await w.buy();
+    const env = { ...PASS, RATE_LIMIT_PER_MINUTE: '2' };
+    const go = () => w.call('/v1/complete', { body: aiReq(), token, env });
+    expect((await go()).status).toBe(200);
+    expect((await go()).status).toBe(200);
+    const limited = await go();
+    expect(limited.status).toBe(429);
+    expect(await body(limited)).toEqual({ error: 'RATE_LIMITED' });
+    for (let i = 0; i < 10; i++)
+      await w.call('/v1/complete', { body: aiReq(), token: `guess${i}`, ip: '6.6.6.6' });
+    expect(
+      (await w.call('/v1/complete', { body: aiReq(), token: 'guess', ip: '6.6.6.6' })).status,
+    ).toBe(429);
+  });
+
+  it('health is ready only for an active pass; preflight allows x-pass-token', async () => {
+    const w = world();
+    const { token } = await w.buy();
+    expect(await body(await w.call('/v1/health'))).toEqual({
+      ok: true,
+      mode: 'pass',
+      ready: false,
+    });
+    expect(await body(await w.call('/v1/health', { token }))).toEqual({
+      ok: true,
+      mode: 'pass',
+      ready: true,
+    });
+    w.clock.t += 40 * DAY;
+    expect((await body(await w.call('/v1/health', { token }))).ready).toBe(false);
+    const pre = await w.call('/v1/complete', { method: 'OPTIONS' });
+    expect(pre.headers.get('access-control-allow-headers')).toBe(
+      'content-type, x-dev-token, x-pass-token',
+    );
+    // dev mode is unchanged: no allow-list, no pass
+    const dev = await w.call('/v1/complete', {
+      body: aiReq('tightenText', { system: 'Anything.' }),
+      env: { AI_MODE: 'dev', DEV_TOKEN: 'tok' },
+      headers: { 'x-dev-token': 'tok' },
+    });
+    expect(dev.status).toBe(200);
+  });
+
+  it('logs never hold e-mails, tokens or content', async () => {
+    const w = world();
+    const { token, session } = await w.buy();
+    await w.call('/v1/complete', { body: aiReq(), token });
+    await w.call('/v1/pass/link/request', { body: { email: EMAIL } });
+    const all = w.logs.join('\n');
+    expect(w.logs.length).toBeGreaterThan(0);
+    for (const secret of [EMAIL, EMAIL.toLowerCase(), token, session, 'A long sentence'])
+      expect(all).not.toContain(secret);
+  });
+});
+
+describe('from the environment', () => {
+  const DODO_IDS = JSON.stringify({
+    premium: { day: 'pdt_1', month: 'pdt_2', year: 'pdt_3' },
+    max: { day: 'pdt_4', month: 'pdt_5', year: 'pdt_6' },
+  });
+  const WH = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw';
+
+  it('passes need the DB and a long signing secret; payments and mail are optional', () => {
+    const deps = { now: () => 0, log: () => {} };
+    expect(passesFromEnv({}, deps)).toBeNull();
+    expect(passesFromEnv({ DB: sqliteD1(), PASS_SIGNING_SECRET: 'short' }, deps)).toBeNull();
+    const s = passesFromEnv({ DB: sqliteD1(), PASS_SIGNING_SECRET: PASS_SECRET }, deps)!;
+    expect(s).toBeInstanceOf(PassService);
+    expect(s.payments).toBeNull();
+    expect(paymentsFromEnv({ DODO_API_KEY: 'k', DODO_WEBHOOK_SECRET: WH })).toBeNull();
+    expect(
+      paymentsFromEnv({ DODO_API_KEY: 'k', DODO_WEBHOOK_SECRET: WH, DODO_PRODUCT_IDS: DODO_IDS })
+        ?.name,
+    ).toBe('dodo');
+    expect(siteUrl({})).toBe('https://slidedeck.in');
+    expect(siteUrl({ SITE_URL: 'https://Staging.example.com/' })).toBe(
+      'https://staging.example.com',
+    );
+    expect(siteUrl({ SITE_URL: 'javascript:alert(1)' })).toBe('https://slidedeck.in');
+    expect(cleanLabel(undefined)).toBe('Browser');
+    expect(cleanLabel('x'.repeat(80))).toHaveLength(60);
+  });
+
+  it('end to end on D1 with the Dodo adapter and Resend (mocked network)', async () => {
+    const calls: string[] = [];
+    let t = T0;
+    const fetchFake = (url: string, init: RequestInit) => {
+      calls.push(url);
+      if (url.endsWith('/checkouts'))
+        return Promise.resolve(
+          Response.json({
+            session_id: 'cks_1',
+            checkout_url: 'https://test.checkout.dodopayments.com/x',
+          }),
+        );
+      expect(url).toBe('https://api.resend.com/emails');
+      expect(JSON.parse(init.body as string).to).toEqual([EMAIL]);
+      return Promise.resolve(new Response('{}'));
+    };
+    const handle = createHandler({
+      now: () => t,
+      fetch: fetchFake,
+      chain: () => new FakeProvider(() => answer),
+      log: () => {},
+    });
+    const env: Env = {
+      AI_MODE: 'pass',
+      DB: sqliteD1(),
+      PASS_SIGNING_SECRET: PASS_SECRET,
+      DODO_API_KEY: 'dodo_test',
+      DODO_WEBHOOK_SECRET: WH,
+      DODO_PRODUCT_IDS: DODO_IDS,
+      DODO_ENV: 'test',
+      RESEND_API_KEY: 're_test',
+      MAIL_FROM: 'SlideDeck <pass@slidedeck.in>',
+    };
+    const post = (path: string, b: unknown, h: Record<string, string> = {}) =>
+      handle(
+        new Request(`${GW}${path}`, {
+          method: 'POST',
+          headers: { origin: SITE, 'cf-connecting-ip': '1.2.3.4', ...h },
+          body: JSON.stringify(b),
+        }),
+        env,
+      );
+    const co = await post('/v1/checkout', {
+      plan: 'premium',
+      period: 'month',
+      currency: 'INR',
+      email: EMAIL,
+    });
+    expect(await body(co)).toEqual({ url: 'https://test.checkout.dodopayments.com/x' });
+    // read what the gateway sent to Dodo through a second fake: the claim hash is in metadata
+    const sent = await (async () => {
+      let captured: Record<string, unknown> = {};
+      const h2 = createHandler({
+        now: () => t,
+        fetch: (url, init) => {
+          if (url.endsWith('/checkouts')) captured = JSON.parse(init.body as string);
+          return fetchFake(url, init);
+        },
+        log: () => {},
+      });
+      await h2(
+        new Request(`${GW}/v1/checkout`, {
+          method: 'POST',
+          headers: { origin: SITE },
+          body: JSON.stringify({ plan: 'premium', period: 'month', currency: 'INR', email: EMAIL }),
+        }),
+        env,
+      );
+      return captured as { return_url: string; metadata: Record<string, string> };
+    })();
+    const session = new URL(sent.return_url).searchParams.get('session')!;
+    const event = JSON.stringify({
+      business_id: 'bus_1',
+      type: 'payment.succeeded',
+      data: {
+        payment_id: 'pay_live_1',
+        customer: { email: EMAIL },
+        metadata: sent.metadata,
+        product_cart: [{ product_id: 'pdt_2', quantity: 1 }],
+      },
+    });
+    const stamp = String(Math.floor(t / 1000));
+    const wh = await handle(
+      new Request(`${GW}/v1/webhooks/dodo`, {
+        method: 'POST',
+        headers: {
+          'webhook-id': 'msg_live_1',
+          'webhook-timestamp': stamp,
+          'webhook-signature': await signWebhook(WH, 'msg_live_1', stamp, event),
+        },
+        body: event,
+      }),
+      env,
+    );
+    expect(wh.status).toBe(200);
+    const claim = await body(await post('/v1/pass/claim', { session }));
+    expect(claim.status).toMatchObject({ active: true, plan: 'premium', period: 'month' });
+    const token = claim.token as string;
+    const ai = await post('/v1/complete', aiReq(), { 'x-pass-token': token });
+    expect(ai.status).toBe(200);
+    t += MIN;
+    const st = await handle(
+      new Request(`${GW}/v1/pass/status`, { headers: { origin: SITE, 'x-pass-token': token } }),
+      env,
+    );
+    expect(((await body(st)).usage as { runs: number }).runs).toBe(1);
+    expect(calls.filter((u) => u.includes('resend'))).toHaveLength(1);
+    // the daily cron purges without error; without a DB it does nothing
+    await worker.scheduled({}, env);
+    await worker.scheduled({}, {});
+  });
+});

@@ -6,6 +6,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "vitest run --coverage",
+    "gen:allowlist": "pnpm --filter @slidecraft/pptx-core build && pnpm --filter @slidecraft/tools build && node scripts/gen-prompt-allowlist.mjs",
     "dev": "npx --yes wrangler@4.171.0 dev",
     "check:bundle": "npx --yes wrangler@4.171.0 deploy --dry-run --outdir .wrangler/dry-run --env staging"
   },

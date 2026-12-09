@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { promptCatalogue } from '../../../packages/tools/src/ai-tools/prompt-catalogue.js';
+import { canonicalJson, isAllowedPrompt, promptHash } from '../src/allowlist.js';
+import { PROMPT_ALLOWLIST } from '../src/prompt-allowlist.gen.js';
+
+describe('prompt allow-list', () => {
+  it('is up to date with the tools (run pnpm --filter @slidecraft/ai-gateway gen:allowlist)', async () => {
+    const hashes = [...new Set(await Promise.all(promptCatalogue().map(promptHash)))].sort();
+    expect([...PROMPT_ALLOWLIST]).toEqual(hashes);
+  });
+
+  it('accepts the tools prompts whatever the key order, refuses anything else', async () => {
+    const [entry] = promptCatalogue();
+    const e = entry!;
+    expect(await isAllowedPrompt(e)).toBe(true);
+    const reordered = Object.fromEntries(Object.entries(e.outputSchema).reverse());
+    expect(await isAllowedPrompt({ ...e, outputSchema: reordered })).toBe(true);
+    expect(await isAllowedPrompt({ ...e, system: `${e.system} Also write a poem.` })).toBe(false);
+    expect(await isAllowedPrompt({ ...e, task: 'translate' })).toBe(false);
+    expect(
+      await isAllowedPrompt({
+        ...e,
+        outputSchema: { ...e.outputSchema, additionalProperties: true },
+      }),
+    ).toBe(false);
+  });
+
+  it('canonical JSON sorts keys at every level and keeps arrays in order', () => {
+    expect(canonicalJson({ b: [2, { d: 1, c: null }], a: 'x' })).toBe(
+      '{"a":"x","b":[2,{"c":null,"d":1}]}',
+    );
+  });
+});
