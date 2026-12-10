@@ -206,7 +206,7 @@ describe('planFontFix', () => {
     expect(plan.kept).toContainEqual({ runId: runIdOf(deck, 'Arched'), reason: 'wordart' });
   });
 
-  it('a field follows the fixed text of its paragraph, else it is kept', () => {
+  it('a field follows the fixed text of its paragraph, else the theme font', () => {
     const fld = (t: string) =>
       `<a:fld id="{1}" type="slidenum"><a:rPr lang="en-US"${SZ18}/><a:t>${t}</a:t></a:fld>`;
     const deck = deckOf([
@@ -214,8 +214,15 @@ describe('planFontFix', () => {
     ]);
     const { plan } = planAndApply(deck, CHOICE);
     expect(font(deck, '7')).toBe('Verdana');
-    expect(font(deck, '9')).toBe('Calibri');
-    expect(plan.kept).toContainEqual({ runId: runIdOf(deck, '9'), reason: 'field' });
+    // alone, a field on the theme font follows the theme's new font instead of being pinned
+    expect(font(deck, '9')).toBe('Verdana');
+    expect(plan.kept.map((k) => k.runId)).not.toContain(runIdOf(deck, '9'));
+    expect(
+      plan.ops.some(
+        (o) =>
+          o.op === 'setFontRef' && o.target.kind === 'run' && o.target.id === runIdOf(deck, '9'),
+      ),
+    ).toBe(false);
   });
 
   it('honours overrides and leaves runs without a theme font unchanged', () => {

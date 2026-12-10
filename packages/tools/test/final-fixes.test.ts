@@ -73,6 +73,40 @@ describe('undo with a theme lacking a script entry (final review item 1)', () =>
   });
 });
 
+describe('slide number fields', () => {
+  const fieldRun = (input: Uint8Array) => {
+    const deck = loadDeck(openPackage(input));
+    return analyseFonts(deck).runs.find((r) => r.keep === 'field')!.runId;
+  };
+  const deckWith = (field: string) =>
+    bytesOf([titlePh(para(run('Hello title'))) + bodyPh(para(run(ENGLISH, SZ18)) + field)]);
+
+  it('a field on the theme font follows the new theme font (not pinned, not reported kept)', async () => {
+    const input = deckWith(FIELD);
+    const id = fieldRun(input);
+    const r = await fixFonts(input, { choice: { heading: 'Georgia', body: 'Verdana' } });
+    expect(r.verify.ok).toBe(true);
+    expect(r.report.kept.filter((k) => k.runId === id)).toEqual([]);
+    const out = loadDeck(openPackage(r.bytes)).resolveRun(id);
+    expect(out.effectiveFont.value).toBe('Verdana');
+    expect(out.effectiveFont.source).toBe('theme');
+  });
+
+  it('a field with its own font stays as it is and is reported kept', async () => {
+    const input = deckWith(
+      FIELD.replace(
+        '<a:rPr lang="en-US"/>',
+        '<a:rPr lang="en-US"><a:latin typeface="Arial"/></a:rPr>',
+      ),
+    );
+    const id = fieldRun(input);
+    const r = await fixFonts(input, { choice: { heading: 'Georgia', body: 'Verdana' } });
+    expect(r.verify.ok).toBe(true);
+    expect(r.report.kept).toContainEqual({ runId: id, reason: 'field' });
+    expect(loadDeck(openPackage(r.bytes)).resolveRun(id).effectiveFont.value).toBe('Arial');
+  });
+});
+
 describe('runs whose font goes from undefined to defined (final review item 2)', () => {
   const JAPANESE = 'こんにちは世界、今日はいい天気ですね';
   const NO_JPAN = withoutScript('Jpan');

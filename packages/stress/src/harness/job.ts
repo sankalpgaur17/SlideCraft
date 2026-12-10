@@ -200,7 +200,17 @@ export async function runJob(job: JobSpec): Promise<JobResult> {
     }
     if (outFacts.length === first.r.outputs.length) {
       if (spec.slides === 'same' && outFacts[0]) {
-        fail(preserveSame(spec, inFacts, outFacts[0]));
+        // Clean file removes ActiveX controls (and their pictures) on purpose, and says so
+        const removedActiveX =
+          ((first.r.summary as { report?: { activeX?: number } } | undefined)?.report?.activeX ??
+            0) > 0;
+        fail(
+          preserveSame(
+            removedActiveX ? { ...spec, mediaChange: true } : spec,
+            inFacts,
+            outFacts[0],
+          ),
+        );
         fail(visual(spec, input, first.r.outputs[0]!.bytes, inFacts, outFacts[0]));
       } else if (spec.slides === 'split' && first.r.parts) {
         fail(preserveMapped(spec, inFacts, outFacts, first.r.parts));
