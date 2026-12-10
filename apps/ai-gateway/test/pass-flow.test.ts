@@ -1,4 +1,4 @@
-import { AllProvidersFailed } from '@slidecraft/ai-providers';
+import { AllProvidersFailed, ProviderError } from '@slidecraft/ai-providers';
 import { FakeProvider } from '@slidecraft/tools/ai';
 import type { AiRequest, AiResponse } from '@slidecraft/tools/ai';
 import { describe, expect, it } from 'vitest';
@@ -862,7 +862,7 @@ describe('AI requests in pass mode', () => {
     // next UTC day: fresh limits
     w.clock.t = Date.UTC(2027, 0, 16, 1);
     w.failures.push(
-      new AllProvidersFailed([{ provider: 'openrouter', reason: 'quota', message: 'x' }]),
+      new AllProvidersFailed([{ provider: 'openrouter', reason: 'cooldown', message: 'x' }]),
     );
     const failed = await run();
     expect(failed.status).toBe(503);
@@ -918,7 +918,7 @@ describe('AI requests in pass mode', () => {
     );
     expect((await w.call('/v1/complete', { body: req, token })).status).toBe(503);
     expect(await usage()).toMatchObject({ runs: 1, tokens: estimate });
-    // no call was made (cooldown, privacy, quota): free
+    // no call was made (cooldown, privacy, disabled, unsupported, deadline): free
     w.failures.push(
       new AllProvidersFailed([{ provider: 'openrouter', reason: 'cooldown', message: 'x' }]),
     );
@@ -939,6 +939,79 @@ describe('AI requests in pass mode', () => {
       limit: 'failures',
       resetsAt: '2027-01-16T00:00:00.000Z',
     });
+  });
+
+  it('B1: every failure after a request went out is billed, with the usage it carries', async () => {
+    const w = world();
+    const { token } = await w.buy('max', 'day');
+    const usage = async () =>
+      (
+        (await body(await w.call('/v1/pass/status', { token }))) as {
+          usage: { runs: number; tokens: number };
+        }
+      ).usage;
+    const req = aiReq();
+    const estimate = estimateTokens(req);
+    let expected = 0;
+    // a refused repair call (bad request, moderation), thrown bare by the chain: the first
+    // call's 120k tokens are charged, not given back
+    w.failures.push(
+      new ProviderError('bad_request', 'x', {
+        status: 400,
+        usage: { inputTokens: 120_000, outputTokens: 500 },
+      }),
+    );
+    expect((await w.call('/v1/complete', { body: req, token })).status).toBe(502);
+    expected += 120_500;
+    expect(await usage()).toMatchObject({ runs: 1, tokens: expected });
+    // rate limited, overloaded, quota, auth, unavailable after a request: the reservation stays
+    for (const reason of ['rate_limit', 'overloaded', 'quota', 'auth', 'unavailable'] as const) {
+      w.failures.push(new AllProvidersFailed([{ provider: 'openrouter', reason, message: 'x' }]));
+      expect((await w.call('/v1/complete', { body: req, token })).status).toBe(503);
+      expected += estimate;
+      expect((await usage()).tokens, reason).toBe(expected);
+    }
+    // usage on the failures counts when it is more than the reservation
+    w.failures.push(
+      new AllProvidersFailed([
+        {
+          provider: 'openrouter',
+          reason: 'overloaded',
+          message: 'x',
+          usage: { inputTokens: 90_000, outputTokens: 1000 },
+        },
+        { provider: 'openrouter-free', reason: 'privacy', message: 'x' },
+      ]),
+    );
+    await w.call('/v1/complete', { body: req, token });
+    expected += 91_000;
+    expect((await usage()).tokens).toBe(expected);
+    // an unknown error is billed too
+    w.failures.push(new TypeError('boom'));
+    expect((await w.call('/v1/complete', { body: req, token })).status).toBe(500);
+    expected += estimate;
+    expect((await usage()).tokens).toBe(expected);
+    // only skips before any request are free
+    for (const reason of ['privacy', 'disabled', 'cooldown', 'unsupported', 'deadline'] as const) {
+      w.failures.push(new AllProvidersFailed([{ provider: 'openrouter', reason, message: 'x' }]));
+      await w.call('/v1/complete', { body: req, token });
+      expect((await usage()).tokens, reason).toBe(expected);
+    }
+  });
+
+  it('N7: an answer is returned even when recording its usage fails', async () => {
+    const w = world();
+    const { token } = await w.buy('premium', 'day');
+    w.store.settle = () => Promise.reject(new TypeError('db down'));
+    const res = await w.call('/v1/complete', { body: aiReq(), token });
+    expect(res.status).toBe(200);
+    expect(await body(res)).toMatchObject({ output: answer.output });
+    expect(w.logs).toContain('pass: usage not recorded (TypeError)');
+    // a failed call still answers with its own error
+    w.failures.push(
+      new AllProvidersFailed([{ provider: 'openrouter', reason: 'cooldown', message: 'x' }]),
+    );
+    expect((await w.call('/v1/complete', { body: aiReq(), token })).status).toBe(503);
   });
 
   it('M2: a run lasts 20 minutes from its first request, not from the last', async () => {

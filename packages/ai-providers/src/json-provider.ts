@@ -216,12 +216,27 @@ export abstract class JsonProvider implements AiProvider {
     const end = opts.timeoutMs !== undefined ? Date.now() + opts.timeoutMs : undefined;
     for (let attempt = 1; ; attempt++) {
       if (end !== undefined && attempt > 1 && end - Date.now() < 1000)
-        throw new ProviderError('network', `${this.name}: no time left for a repair call`);
+        throw new ProviderError('network', `${this.name}: no time left for a repair call`, {
+          usage,
+        });
       const ms =
         end === undefined
           ? this.timeoutMs
           : Math.max(1, Math.min(this.timeoutMs, end - Date.now()));
-      const answer = await this.send(req, model, repair, ms);
+      let answer: VendorAnswer;
+      try {
+        answer = await this.send(req, model, repair, ms);
+      } catch (e) {
+        // the earlier call was answered and billed: the error carries its usage
+        if (attempt > 1 && e instanceof ProviderError) throw e.withUsage(usage);
+        if (attempt > 1)
+          throw new ProviderError(
+            'network',
+            `${this.name}: repair call failed (${e instanceof Error ? e.name : 'error'})`,
+            { usage },
+          );
+        throw e;
+      }
       usage.inputTokens += answer.usage.inputTokens;
       usage.outputTokens += answer.usage.outputTokens;
       const parsed = parseJsonText(answer.text);
@@ -231,6 +246,7 @@ export abstract class JsonProvider implements AiProvider {
         throw new ProviderError(
           'invalid_output',
           `${this.name}: invalid answer twice (${errors.slice(0, 5).join('; ')})`,
+          { usage },
         );
       repair = { previous: answer.text, errors };
     }

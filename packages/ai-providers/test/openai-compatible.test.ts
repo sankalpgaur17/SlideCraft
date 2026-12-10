@@ -134,6 +134,45 @@ describe('GroqProvider', () => {
     expect(m2.calls).toHaveLength(2);
   });
 
+  it('B1: a failed repair call carries the usage of the first call', async () => {
+    const usage = { inputTokens: 11, outputTokens: 7 };
+    for (const reply of [
+      { status: 400, json: { error: { message: 'context too long' } } },
+      { status: 429, json: {} },
+      { status: 503, json: {} },
+      new TypeError('socket closed'),
+    ]) {
+      const m = mockFetch([ok('not json'), reply]);
+      const e = await failure(
+        new GroqProvider({ apiKey: 'k', models: MODELS, fetch: m.fetch }).complete(req()),
+      );
+      expect(e.usage, String(e.kind)).toEqual(usage);
+    }
+    // no time left for the repair: the first call's usage too
+    const m = mockFetch([ok('not json')]);
+    const e = await failure(
+      new GroqProvider({ apiKey: 'k', models: MODELS, fetch: m.fetch }).complete(req(), {
+        timeoutMs: 500,
+      }),
+    );
+    expect(e.usage).toEqual(usage);
+    // a first call that fails has no usage
+    const m2 = mockFetch([{ status: 503, json: {} }]);
+    const e2 = await failure(
+      new GroqProvider({ apiKey: 'k', models: MODELS, fetch: m2.fetch }).complete(req()),
+    );
+    expect(e2.usage).toBeUndefined();
+  });
+
+  it("B1: invalid twice carries both calls' usage", async () => {
+    const bad = JSON.stringify({ items: [{ id: 'too-long-id' }] });
+    const m = mockFetch([ok(bad), ok(bad)]);
+    const e = await failure(
+      new GroqProvider({ apiKey: 'k', models: MODELS, fetch: m.fetch }).complete(req()),
+    );
+    expect(e.usage).toEqual({ inputTokens: 22, outputTokens: 14 });
+  });
+
   it('schema violation twice → invalid_output', async () => {
     const bad = JSON.stringify({ items: [{ id: 'too-long-id' }] });
     const m = mockFetch([ok(bad), ok(bad)]);

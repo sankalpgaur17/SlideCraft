@@ -353,14 +353,22 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
             ? { ...parsed.request, sensitive: false }
             : parsed.request;
       const chainEnv = mode === 'pass' ? { ...env, BETA_FREE_ONLY: 'false' } : env;
+      // recording usage must never cost the caller the answer (or hide the real error)
+      const record = async (outcome: CallOutcome) => {
+        try {
+          await settle?.(outcome);
+        } catch (e) {
+          log(`pass: usage not recorded (${e instanceof Error ? e.name : 'error'})`);
+        }
+      };
       let res: AiResponse;
       try {
         res = await chainFor(chainEnv).complete(aiRequest);
       } catch (e) {
-        await settle?.({ error: e });
+        await record({ error: e });
         throw e;
       }
-      await settle?.({ usage: res.usage });
+      await record({ usage: res.usage });
       return json(200, {
         output: res.output,
         usage: res.usage,

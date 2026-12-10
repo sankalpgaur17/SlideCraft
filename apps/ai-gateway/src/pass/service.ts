@@ -1,4 +1,4 @@
-import { AllProvidersFailed } from '@slidecraft/ai-providers';
+import { AllProvidersFailed, usageOfError } from '@slidecraft/ai-providers';
 import type { AiRequest, Usage } from '@slidecraft/tools/ai';
 import { linksMail, type Mailer, receiptMail } from '../mail/mailer.js';
 import type { PaymentEvent, PaymentProvider } from '../payments/provider.js';
@@ -64,25 +64,13 @@ const DAY = 24 * HOUR;
 const PASS_ID_RE = /^pass_[\w-]{1,64}$/;
 
 /**
- * Chain failures that never reached a model (nothing billed): skipped providers and refusals
- * before any work. Any other failure (an error after the call went out, bad output, a network
- * cut) keeps the call's reservation, since the provider may have charged for it.
+ * Chain failures where no request went out (nothing billed): providers skipped before a call.
+ * Every other failure (an error answer, a refused or failed repair call, bad output, a network
+ * cut, an unknown error) is billed: the vendor may have charged for it.
  */
-const FREE_FAILURES = new Set([
-  'privacy',
-  'disabled',
-  'cooldown',
-  'unsupported',
-  'deadline',
-  'auth',
-  'quota',
-  'rate_limit',
-  'overloaded',
-  'unavailable',
-  'bad_request',
-]);
+const FREE_FAILURES = new Set(['privacy', 'disabled', 'cooldown', 'unsupported', 'deadline']);
 export const isFreeFailure = (e: unknown): boolean =>
-  !(e instanceof AllProvidersFailed) || e.failures.every((f) => FREE_FAILURES.has(f.reason));
+  e instanceof AllProvidersFailed && e.failures.every((f) => FREE_FAILURES.has(f.reason));
 
 const utf8 = new TextEncoder();
 
@@ -558,7 +546,11 @@ export class PassService {
           // no model was reached: the tokens back, and the run when this call started it
           await this.d.store.settle(pass.id, day, -reserved, res.newRun ? -1 : 0);
         } else {
-          // the provider may have billed: the reservation stays, and the day's failures grow
+          // billed: the reservation stays (or the usage the vendors reported, when more), and
+          // the day's failures grow
+          const u = usageOfError(outcome.error);
+          const used = Math.max(0, u.inputTokens) + Math.max(0, u.outputTokens);
+          if (used > reserved) await this.d.store.settle(pass.id, day, used - reserved, 0);
           await this.d.store.hit(failKey, dayStart);
         }
       },
