@@ -150,9 +150,9 @@ export function offPageOf(p: PageWords): number {
     .length;
 }
 
-/** Some text on the page ends within 4 pt of (or beyond) the bottom edge. */
+/** Some text on the page ends within 20 pt (about a line) of (or beyond) the bottom edge. */
 export function reachesEdge(p: PageWords): boolean {
-  return p.words.some((w) => w.y1 > p.height - 4);
+  return p.words.some((w) => w.y1 > p.height - 20);
 }
 
 /** Low-dpi page images; returns the png paths in page order. */

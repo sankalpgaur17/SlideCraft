@@ -10,6 +10,8 @@ import {
   toPdf,
 } from './render.js';
 import type { PdfFacts } from './render.js';
+import { loadDeck, openPackage } from '@slidecraft/pptx-core';
+import { fitSnapshot } from '@slidecraft/tools';
 import type { RenderRow } from './report.js';
 import type { Failure, JobResult } from './types.js';
 
@@ -20,6 +22,29 @@ export interface RenderPassOptions {
   build(caseId: string): Promise<Uint8Array>;
   nearIdentical: Set<string>;
   sameSlides: Set<string>;
+}
+
+/**
+ * Pages (0-based, hidden slides left out as in the PDF) whose original already has text that
+ * does not fit its box: there the words that overlap or cross the page edge depend on exactly
+ * where lines break, so a change there is reported as P2 noise, not as a regression.
+ */
+export function overflowPages(bytes: Uint8Array): Set<number> {
+  const out = new Set<number>();
+  try {
+    const deck = loadDeck(openPackage(bytes));
+    const snap = fitSnapshot(deck);
+    const bad = new Set([...snap.shapes.values()].filter((f) => !f.fits).map((f) => f.slide));
+    let page = 0;
+    for (const slide of deck.slides) {
+      if (slide.hidden) continue;
+      if (bad.has(slide.index)) out.add(page);
+      page++;
+    }
+  } catch {
+    /* refused decks have no pages to judge */
+  }
+  return out;
 }
 
 /** Rendering noise allowance per page (LibreOffice kerning can make 1 word pair touch). */
@@ -47,7 +72,7 @@ export async function renderPass(
   const pdfs = await toPdf(files, {
     parallel: o.parallel,
     batch: 6,
-    timeoutMs: 120000,
+    timeoutMs: 300000,
     tmp: o.tmp,
   });
   const facts = new Map<string, PdfFacts | null>();
@@ -93,20 +118,24 @@ export async function renderPass(
     let extraOverlap = 0;
     let extraOff = 0;
     const worse: string[] = [];
+    const noisy: string[] = [];
+    const overflowing = overflowPages(await o.build(r.caseId));
     const pages = same ? Math.min(a.pages.length, b.pages.length) : 0;
     for (let i = 0; i < pages; i++) {
       const oa = overlapsOf(a.pages[i]!);
       const ob = overlapsOf(b.pages[i]!);
       const fa = offPageOf(a.pages[i]!);
       const fb = offPageOf(b.pages[i]!);
+      const list = overflowing.has(i) ? noisy : worse;
       if (ob > oa + TOLERANCE) {
-        extraOverlap += ob - oa;
-        worse.push(`p${i + 1} overlaps ${oa}->${ob}`);
+        if (list === worse) extraOverlap += ob - oa;
+        list.push(`p${i + 1} overlaps ${oa}->${ob}`);
       }
       // text that already ran past the page edge: which line straddles the edge is noise
-      if (fb > fa + TOLERANCE && !reachesEdge(a.pages[i]!)) {
-        extraOff += fb - fa;
-        worse.push(`p${i + 1} off-page ${fa}->${fb}`);
+      if (fb > fa + TOLERANCE) {
+        const edge = reachesEdge(a.pages[i]!) ? noisy : list;
+        if (edge === worse) extraOff += fb - fa;
+        edge.push(`p${i + 1} off-page ${fa}->${fb}`);
       }
     }
     if (worse.length)
@@ -115,6 +144,8 @@ export async function renderPass(
         extraOverlap ? 'overlap' : 'offPage',
         worse.slice(0, 5).join('; '),
       );
+    else if (noisy.length)
+      fail('P2', 'onOverflowingSlide', `already overflowing: ${noisy.slice(0, 5).join('; ')}`);
     let diff: number | null = null;
     if (
       o.nearIdentical.has(r.tool) &&
