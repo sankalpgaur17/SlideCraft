@@ -72,14 +72,28 @@ CLAUDE.md "Monetization" or the current `apps/web/pricing.json`.
 Either 6 products with two prices each (if Dodo lets one product have an INR and a USD price), or
 12 products (one per currency). Names, so receipts read well:
 
-| Product name                | INR (early bird) | USD (default) |
-| --------------------------- | ---------------- | ------------- |
-| SlideDeck Premium, 1 day    | 49               | 0.99          |
-| SlideDeck Premium, 30 days  | 99               | 1.99          |
-| SlideDeck Premium, 365 days | 399              | 6.99          |
-| SlideDeck Max, 1 day        | 89               | 1.49          |
-| SlideDeck Max, 30 days      | 149              | 3.49          |
-| SlideDeck Max, 365 days     | 649              | 11.99         |
+| Product name                | INR (launch / list) | USD (launch / list) |
+| --------------------------- | ------------------- | ------------------- |
+| SlideDeck Premium, 1 day    | 49 / 119            | 1.99 / 3.99         |
+| SlideDeck Premium, 30 days  | 99 / 249            | 4.99 / 9.99         |
+| SlideDeck Premium, 365 days | 399 / 999           | 29 / 59             |
+| SlideDeck Max, 1 day        | 89 / 199            | 2.99 / 5.99         |
+| SlideDeck Max, 30 days      | 149 / 349           | 7.99 / 14.99        |
+| SlideDeck Max, 365 days     | 649 / 1,499         | 49 / 99             |
+
+Set the **launch** price in Dodo (that is what is charged); the list price is only shown struck
+through on the pricing page. The prices live in `apps/web/pricing.json`; the gateway's
+`MIN_PRICE` must equal the launch prices (a test checks it).
+
+**Which currency a buyer pays in.** The pricing page shows INR for visitors in India and USD
+elsewhere, guessed from the browser's time zone and language, with a visible switch. That is only
+a default for display: the charge is decided at checkout by the billing country in Dodo. The INR
+prices are for India only, so they must apply **only to Indian billing addresses**; everyone else
+pays the USD price. Check in Dodo (test mode) how per-country pricing works: whether a product
+with an INR and a USD price picks the price by billing country, or whether the INR products must
+be limited to India (or the checkout must name the country). Until that is confirmed, test a
+checkout with a non-Indian billing address on the INR products: it must not be charged the INR
+price.
 
 Copy each product's id (it starts with `pdt_`) into a note and build this text (one line or
 several, both work). With 6 products:

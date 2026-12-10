@@ -30,8 +30,8 @@ export const MIN_PRICE: Record<Currency, Record<Plan, Record<Period, number>>> =
     max: { day: 8900, month: 14900, year: 64900 },
   },
   USD: {
-    premium: { day: 99, month: 199, year: 699 },
-    max: { day: 149, month: 349, year: 1199 },
+    premium: { day: 199, month: 499, year: 2900 },
+    max: { day: 299, month: 799, year: 4900 },
   },
 };
 

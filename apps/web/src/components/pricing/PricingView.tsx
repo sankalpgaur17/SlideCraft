@@ -33,7 +33,7 @@ export function PricingView() {
   const [plan, setPlan] = useState<Plan>('max');
   const buyRef = useRef<HTMLDivElement>(null);
   const active = offerActive(pricing, now);
-  const upTo = maxDiscount(pricing);
+  const upTo = maxDiscount(pricing, currency);
 
   const choose = (p: Plan) => {
     setPlan(p);

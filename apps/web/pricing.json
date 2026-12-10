@@ -20,14 +20,14 @@
     },
     "USD": {
       "premium": {
-        "day": { "price": 0.99, "list": 1.99 },
-        "month": { "price": 1.99, "list": 3.99 },
-        "year": { "price": 6.99, "list": 13.99 }
+        "day": { "price": 1.99, "list": 3.99 },
+        "month": { "price": 4.99, "list": 9.99 },
+        "year": { "price": 29, "list": 59 }
       },
       "max": {
-        "day": { "price": 1.49, "list": 2.99 },
-        "month": { "price": 3.49, "list": 6.99 },
-        "year": { "price": 11.99, "list": 23.99 }
+        "day": { "price": 2.99, "list": 5.99 },
+        "month": { "price": 7.99, "list": 14.99 },
+        "year": { "price": 49, "list": 99 }
       }
     }
   }

@@ -209,16 +209,16 @@ describe('Dodo adapter (UNVERIFIED against the live API)', () => {
         withData({
           product_cart: [{ product_id: 'pdt_pm_usd', quantity: 1 }],
           currency: 'USD',
-          total_amount: 199,
+          total_amount: 499,
         }),
       ),
     ).toMatchObject({ type: 'paid', plan: 'premium', period: 'month' });
     // one product for both currencies: either currency, each at its own price
     const mm = [{ product_id: 'pdt_mm', quantity: 1 }];
     expect(
-      await parse(withData({ product_cart: mm, currency: 'USD', total_amount: 349 })),
+      await parse(withData({ product_cart: mm, currency: 'USD', total_amount: 799 })),
     ).toMatchObject({ type: 'paid', plan: 'max', period: 'month' });
-    expect(await parse(withData({ product_cart: mm, currency: 'INR', total_amount: 349 }))).toEqual(
+    expect(await parse(withData({ product_cart: mm, currency: 'INR', total_amount: 799 }))).toEqual(
       mismatch,
     );
     expect(

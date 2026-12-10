@@ -99,6 +99,23 @@ describe('pricing.json', () => {
     expect([inr.max.day.list, inr.max.month.list, inr.max.year.list]).toEqual([199, 349, 1499]);
   });
 
+  it('has the approved USD launch and list prices', () => {
+    const usd = PRICING.prices.USD;
+    expect([usd.premium.day, usd.premium.month, usd.premium.year]).toEqual([
+      { price: 1.99, list: 3.99 },
+      { price: 4.99, list: 9.99 },
+      { price: 29, list: 59 },
+    ]);
+    expect([usd.max.day, usd.max.month, usd.max.year]).toEqual([
+      { price: 2.99, list: 5.99 },
+      { price: 7.99, list: 14.99 },
+      { price: 49, list: 99 },
+    ]);
+    // the discounts come from the numbers
+    expect(discountPercent(usd.premium.day)).toBe(50);
+    expect(discountPercent(usd.max.month)).toBe(46);
+  });
+
   it('refuses broken configs with a plain message', () => {
     const ok = structuredClone(raw) as Record<string, unknown>;
     expect(() => parsePricing(ok)).not.toThrow();
@@ -150,7 +167,10 @@ describe('price helpers', () => {
     expect(discountPercent({ price: 99, list: 249 })).toBe(60);
     expect(discountPercent({ price: 1, list: 1 })).toBe(0);
     expect(discountPercent({ price: 1, list: 0 })).toBe(0);
-    expect(maxDiscount()).toBe(60);
+    // per currency; without one, the smaller of the two (never overstated for anyone)
+    expect(maxDiscount(PRICING, 'INR')).toBe(60);
+    expect(maxDiscount(PRICING, 'USD')).toBe(50);
+    expect(maxDiscount()).toBe(50);
   });
 
   it('formats rupees and dollars, and the per-month price of a year', () => {

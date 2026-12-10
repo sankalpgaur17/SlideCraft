@@ -123,13 +123,16 @@ export function effectivePricing(
 export const discountPercent = ({ price, list }: Price): number =>
   list > 0 ? Math.floor((1 - price / list) * 100 + 1e-9) : 0;
 
-/** The largest discount of any plan and period, for "up to 60% off". */
-export function maxDiscount(p: Pricing = PRICING): number {
-  let best = 0;
-  for (const c of CURRENCIES)
+/** The largest discount of any plan and period in `currency`, for "up to 60% off". */
+export function maxDiscount(p: Pricing = PRICING, currency?: Currency): number {
+  const best = (c: Currency) => {
+    let n = 0;
     for (const plan of PLANS)
-      for (const d of PERIODS) best = Math.max(best, discountPercent(p.prices[c][plan][d]));
-  return best;
+      for (const d of PERIODS) n = Math.max(n, discountPercent(p.prices[c][plan][d]));
+    return n;
+  };
+  // without a currency (pages that do not know it): the smaller one, never overstated for anyone
+  return currency ? best(currency) : Math.min(...CURRENCIES.map(best));
 }
 
 /** `₹49`, `$1.99` (whole rupees; cents for dollars unless whole). */

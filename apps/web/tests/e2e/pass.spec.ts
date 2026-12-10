@@ -25,8 +25,9 @@ test.describe('pricing page', () => {
     await page.goto('/pricing');
     await expect(page).toHaveTitle('Pricing | SlideDeck');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pro decks, launch prices');
-    await expect(page.getByText('Launch offer: up to 60% off')).toBeVisible();
     await page.getByRole('radio', { name: '₹ INR' }).click();
+    // the largest discount of the currency shown, worked out from the prices
+    await expect(page.getByText('Launch offer: up to 60% off')).toBeVisible();
     // month by default: early-bird price, struck list price, discount
     await expect(page.getByTestId('price-premium')).toHaveText('₹99');
     await expect(page.getByTestId('list-premium')).toContainText('₹249');
@@ -39,7 +40,9 @@ test.describe('pricing page', () => {
     await page.getByRole('radio', { name: 'Day' }).click();
     await expect(page.getByTestId('price-premium')).toHaveText('₹49');
     await page.getByRole('radio', { name: '$ USD' }).click();
-    await expect(page.getByTestId('price-premium')).toHaveText('$0.99');
+    await expect(page.getByTestId('price-premium')).toHaveText('$1.99');
+    await expect(page.getByTestId('plan-premium').getByTestId('discount')).toHaveText('50% off');
+    await expect(page.getByText('Launch offer: up to 50% off')).toBeVisible();
     await expect(page.getByTestId('countdown')).toHaveCount(0);
     // comparison and FAQ
     await expect(page.getByTestId('compare').getByRole('row')).toHaveCount(10);
@@ -61,7 +64,7 @@ test.describe('pricing page', () => {
     const p1 = await us.newPage();
     await p1.goto('/pricing');
     await expect(p1.getByRole('radio', { name: '$ USD' })).toHaveAttribute('aria-checked', 'true');
-    await expect(p1.getByTestId('price-max')).toHaveText('$3.49');
+    await expect(p1.getByTestId('price-max')).toHaveText('$7.99');
     await p1.getByRole('radio', { name: '₹ INR' }).click();
     await p1.reload();
     await expect(p1.getByRole('radio', { name: '₹ INR' })).toHaveAttribute('aria-checked', 'true');
@@ -479,7 +482,8 @@ test.describe('launch offer', () => {
     await expect(offer.getByTestId('discount').first()).toBeVisible();
     await expect(offer.locator('s').first()).toBeVisible();
     const bar = page.getByTestId('offer-bar');
-    await expect(bar).toContainText('Launch offer: up to 60% off Premium and Max.');
+    // pages that do not know the currency name the smaller of the two largest discounts
+    await expect(bar).toContainText('Launch offer: up to 50% off Premium and Max.');
     await bar.getByRole('button', { name: 'Close the launch offer' }).click();
     await expect(bar).toBeHidden();
     await page.goto('/tools/compress');
