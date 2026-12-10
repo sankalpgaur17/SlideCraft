@@ -82,7 +82,7 @@ describe('convertSlideSize 4:3 → 16:9', () => {
 });
 
 describe('convertSlideSize 16:9 → 4:3', () => {
-  it('lists shapes that would fall off the slide and keeps unknown positions', () => {
+  it('keeps shapes the new size would push off on the slide and keeps unknown positions', () => {
     const input = buildDeck({
       slides: [
         {
@@ -95,12 +95,69 @@ describe('convertSlideSize 16:9 → 4:3', () => {
       ],
     });
     const r = convertSlideSize(input, { to: '4:3' });
+    expect(r.verify.ok).toBe(true);
     const out = reopen(r.bytes);
     expect(out.slideSize).toEqual(SLIDE_SIZES['4:3']);
-    expect(out.resolveShape('s1-4').bounds.value!.x).toBe(11000000 - 1524000);
+    // same place relative to the room left around it, same size
+    const b = out.resolveShape('s1-4').bounds.value!;
+    expect(b).toEqual({
+      x: Math.round((11000000 * (9144000 - 1000000)) / (12192000 - 1000000)),
+      y: 1000000,
+      cx: 1000000,
+      cy: 500000,
+    });
     expect(out.resolveShape('s1-5').bounds.value!.cx).toBe(9144000);
-    expect(r.report.unsure.map((u) => [u.id, u.reason])).toEqual([['s1-4', 'offSlide']]);
+    expect(r.report.unsure).toEqual([]);
     expect(r.report.kept.map((k) => [k.id, k.reason])).toEqual([['s1-6', 'unknownPosition']]);
+  });
+
+  it('scales the free shapes of a portrait slide (and their text) so none ends off the slide', () => {
+    const tall = { cx: 6858000, cy: 9906000 }; // A4-ish portrait
+    const input = buildDeck({
+      presentation: presentation(tall.cx, tall.cy),
+      slides: [
+        {
+          xml: slideXml(
+            sp({
+              id: 4,
+              name: 'Title',
+              xfrm: { x: 457200, y: 457200, cx: 5943600, cy: 914400 },
+              inner: txBody(para(run('Title', ' sz="3200"'))),
+            }) +
+              rect(5, 457200, 2000000, 5943600, 4000000) +
+              sp({
+                id: 6,
+                name: 'Footer',
+                xfrm: { x: 457200, y: 9144000, cx: 3000000, cy: 300000 },
+                inner: txBody(para(run('Page 1', ' sz="1000"'))),
+              }),
+          ),
+        },
+      ],
+    });
+    const r = convertSlideSize(input, { to: '16:9' });
+    expect(r.verify.ok).toBe(true);
+    const out = reopen(r.bytes);
+    const to = SLIDE_SIZES['16:9'];
+    const k = to.cy / (9444000 - 457200);
+    for (const id of ['s1-4', 's1-5', 's1-6']) {
+      const b = out.resolveShape(id).bounds.value!;
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.cx).toBeLessThanOrEqual(to.cx);
+      expect(b.y + b.cy).toBeLessThanOrEqual(to.cy + 1);
+    }
+    // gaps and proportions kept: the title stays above the body, the footer at the bottom
+    expect(out.resolveShape('s1-4').bounds.value!.cx).toBe(Math.round(5943600 * k));
+    // text scales with its box (a little more, as the insets stay)
+    const t = out.resolveRun('s1-4/p0/r0').size.value!;
+    const f = out.resolveRun('s1-6/p0/r0').size.value!;
+    expect(t).toBeLessThanOrEqual(Math.floor(32 * k * 2) / 2);
+    expect(t).toBeGreaterThan(32 * k * 0.9);
+    expect(f).toBeLessThanOrEqual(Math.floor(10 * k * 2) / 2);
+    expect(f).toBeGreaterThan(10 * k * 0.8);
+    expect(r.report.unsure).toEqual([]);
+    expect(r.report.fixed[1]!.detail).toMatch(/3 shapes moved and scaled/);
   });
 
   it('leaves an old 16:9 deck (10 × 5.63 in) unchanged when asked for 16:9', () => {

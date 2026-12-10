@@ -44,7 +44,7 @@ export interface SizeMove {
   shapeId: string;
   slide: number;
   name: string;
-  how: 'stretch' | 'scale' | 'follow' | 'fit' | 'shift' | 'kept';
+  how: 'stretch' | 'scale' | 'follow' | 'fit' | 'shift' | 'shrink' | 'kept';
   from: Bounds | null;
   to: Bounds | null;
   /** Inside the old slide but (partly) outside the new one. */
@@ -56,6 +56,11 @@ export interface SizeMove {
   crop: { rect: SrcRect; own: boolean } | null;
   /** Pushed off the new slide, then moved back inside it (AI-approved). */
   movedInside?: boolean;
+  /**
+   * `shrink`: the factor its box (and its text) is scaled by so that the slide's free-standing
+   * content stays on the new slide (1 when it only moves).
+   */
+  scale?: number;
 }
 
 export interface SlideSizeAnalysis {
@@ -164,6 +169,75 @@ function planShape(
   return move;
 }
 
+/**
+ * When re-centring would push a slide's free-standing shapes (not placeholders, not bars)
+ * off the new slide, they are moved and scaled together instead: their common box is scaled
+ * down (never up) just enough to fit, keeping proportions and the gaps between them, and placed
+ * at the same relative position (a box at the top stays at the top). Their text is scaled with
+ * them (`scale`), so nothing that was on the slide ends up off it.
+ */
+function keepOnSlide(moves: SizeMove[], from: SlideSize, to: SlideSize): void {
+  const free = moves.filter(
+    (m) =>
+      (m.how === 'shift' || m.how === 'stretch') &&
+      m.from &&
+      m.to &&
+      !m.movedInside &&
+      inside(m.from, from),
+  );
+  if (!free.some((m) => !inside(m.to!, to))) return;
+  // a bar keeps its stretch along the axis it spans; it is placed like the rest on the other
+  const spansX = (m: SizeMove) => m.how === 'stretch' && m.to!.cx !== m.from!.cx;
+  const spansY = (m: SizeMove) => m.how === 'stretch' && m.to!.cy !== m.from!.cy;
+  const range = (list: SizeMove[], pos: 'x' | 'y', ext: 'cx' | 'cy'): [number, number] =>
+    list.length
+      ? [
+          Math.min(...list.map((m) => m.from![pos])),
+          Math.max(...list.map((m) => m.from![pos] + m.from![ext])),
+        ]
+      : [0, 0];
+  const [x0, x1] = range(
+    free.filter((m) => !spansX(m)),
+    'x',
+    'cx',
+  );
+  const [y0, y1] = range(
+    free.filter((m) => !spansY(m)),
+    'y',
+    'cy',
+  );
+  const w = x1 - x0;
+  const h = y1 - y0;
+  const k = Math.min(1, w > 0 ? to.cx / w : 1, h > 0 ? to.cy / h : 1);
+  // the common box keeps its relative place in the room left around it
+  const place = (p: number, ext: number, f: number, t: number): number => {
+    const room = t - ext * k;
+    return f - ext > 0 ? Math.min(Math.max((p * room) / (f - ext), 0), room) : room / 2;
+  };
+  const nx = place(x0, w, from.cx, to.cx);
+  const ny = place(y0, h, from.cy, to.cy);
+  for (const m of free) {
+    const b = m.from!;
+    const bar = spansX(m) || spansY(m);
+    m.to = {
+      x: spansX(m) ? m.to!.x : Math.round(nx + (b.x - x0) * k),
+      y: spansY(m) ? m.to!.y : Math.round(ny + (b.y - y0) * k),
+      cx: spansX(m) ? m.to!.cx : Math.round(b.cx * (bar ? 1 : k)),
+      cy: spansY(m) ? m.to!.cy : Math.round(b.cy * (bar ? 1 : k)),
+    };
+    // a bar keeps its thickness (its text is not scaled), so it is kept inside the slide
+    if (bar) {
+      m.to.x = Math.min(Math.max(m.to.x, 0), Math.max(0, to.cx - m.to.cx));
+      m.to.y = Math.min(Math.max(m.to.y, 0), Math.max(0, to.cy - m.to.cy));
+    }
+    m.offSlide = false;
+    m.crop = null;
+    if (bar) continue;
+    m.how = 'shrink';
+    m.scale = k;
+  }
+}
+
 /** Plans the new slide size: where every top-level shape of every slide goes. */
 export function analyseSlideSize(
   deck: Deck,
@@ -185,7 +259,9 @@ export function analyseSlideSize(
   const k = aspectChange({ x: 0, y: 0, ...from }, { x: 0, y: 0, ...to });
   if (!unchanged)
     for (const slide of deck.slides) {
-      for (const s of slide.shapes) moves.push(planShape(deck, s, from, to, approved.has(s.id)));
+      const mine = slide.shapes.map((s) => planShape(deck, s, from, to, approved.has(s.id)));
+      keepOnSlide(mine, from, to);
+      moves.push(...mine);
       const bg = deck.resolveBackground(slide.index).value;
       if (bg?.type !== 'picture' || bg.mode === 'tile') continue;
       if (deck.backgroundSource(slide.index)?.kind === 'fill')
@@ -202,24 +278,56 @@ export function planSlideSize(
   ops: Operation[];
   expectedBounds: Map<string, Partial<Bounds>>;
   expectedCrops: Map<string, SrcRect>;
+  expectedSizes: Map<string, number>;
 } {
   const ops: Operation[] = [];
   const last: Operation[] = [];
   const expectedBounds = new Map<string, Partial<Bounds>>();
   const expectedCrops = new Map<string, SrcRect>();
-  if (analysis.unchanged) return { ops, expectedBounds, expectedCrops };
+  const expectedSizes = new Map<string, number>();
+  if (analysis.unchanged) return { ops, expectedBounds, expectedCrops, expectedSizes };
   ops.push({ op: 'setSlideSize', cx: analysis.to.cx, cy: analysis.to.cy });
   for (const m of analysis.moves) {
     if (m.how === 'kept' || !m.to || !m.from) continue;
     expectedBounds.set(m.shapeId, { ...m.to });
     const shape = deck.getShape(m.shapeId);
-    // children of a group move with it (groups are only ever shifted)
-    const dx = m.to.x - m.from.x;
-    const dy = m.to.y - m.from.y;
+    // children of a group move (and scale) with it
+    const k = m.scale ?? 1;
+    const map = (cb: Bounds): Bounds => ({
+      x: Math.round(m.to!.x + (cb.x - m.from!.x) * k),
+      y: Math.round(m.to!.y + (cb.y - m.from!.y) * k),
+      cx: Math.round(cb.cx * k),
+      cy: Math.round(cb.cy * k),
+    });
     for (const c of flatShapes(shape.children)) {
       const cb = deck.resolveShape(c.id).bounds.value;
-      if (cb) expectedBounds.set(c.id, { x: cb.x + dx, y: cb.y + dy });
+      if (cb) expectedBounds.set(c.id, k === 1 ? { x: map(cb).x, y: map(cb).y } : map(cb));
     }
+    // text scales with a shrunk shape (half points)
+    if (k < 0.995)
+      for (const t of [shape, ...flatShapes(shape.children)]) {
+        // the insets do not shrink, so the text shrinks a little more to keep its line breaks
+        const tb = t.paragraphs.length ? deck.textBodyProps(t.id) : null;
+        const tbox = deck.resolveShape(t.id).bounds.value;
+        const room = (ext: number, pad: number): number =>
+          ext - pad > 0 ? (k * ext - pad) / (ext - pad) : k;
+        const kt = Math.max(
+          0.1,
+          Math.min(
+            k,
+            tb && tbox ? room(tbox.cx, tb.insets.l + tb.insets.r) : k,
+            tb && tbox ? room(tbox.cy, tb.insets.t + tb.insets.b) : k,
+          ),
+        );
+        for (const p of t.paragraphs)
+          for (const r of p.runs) {
+            const size = deck.resolveRun(r.id).size.value;
+            if (!size) continue;
+            const nsz = Math.max(1, Math.floor(size * kt * 2) / 2);
+            ops.push({ op: 'setFontSize', target: { kind: 'run', id: r.id }, size: nsz });
+            expectedSizes.set(r.id, nsz);
+          }
+      }
     if (m.crop) expectedCrops.set(m.shapeId, m.crop.rect);
     // an inherited picture fill is cropped on its layout by setSlideSize
     if (m.how === 'follow' && !m.crop?.own) continue;
@@ -232,7 +340,7 @@ export function planSlideSize(
     // connectors last, so that shapes they follow do not move them again
     (shape.kind === 'connector' ? last : ops).push(op);
   }
-  return { ops: [...ops, ...last], expectedBounds, expectedCrops };
+  return { ops: [...ops, ...last], expectedBounds, expectedCrops, expectedSizes };
 }
 
 const HOW: Record<string, string> = {
@@ -241,6 +349,7 @@ const HOW: Record<string, string> = {
   follow: 'stretched with the layout',
   fit: 'fitted at its proportions',
   shift: 're-centred',
+  shrink: 'moved and scaled with the slide content so they stay on the slide',
 };
 
 /**
@@ -390,6 +499,7 @@ function slideSizeCore(
     allowedParts: (p) => listed(p) || /\/presentation\.xml$/i.test(p),
     expectedBounds: plan.expectedBounds,
     expectedCrops: plan.expectedCrops,
+    expectedSizes: plan.expectedSizes,
     expectedBackgroundCrops: analysis.backgroundCrops,
     ...(analysis.unchanged ? {} : { expectedSlideSize: analysis.to }),
   });
