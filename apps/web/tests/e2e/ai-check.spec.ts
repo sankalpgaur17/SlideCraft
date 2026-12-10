@@ -180,7 +180,8 @@ test.describe('AI check on the fix and check pages', () => {
     await expect(page.getByTestId('group-kept')).toContainText('so they stay alike');
     await page.getByTestId('group-ai').locator('summary').click();
     await expect(page.getByTestId('group-ai')).toContainText(`Kept: ${KEEP_REASON}`);
-    await expect(page.getByTestId('group-ai')).toContainText(`Fixed: ${APPLY_REASON}`);
+    // the fit guard kept the items the AI wanted applied, so no item is listed as fixed
+    await expect(page.getByTestId('group-ai')).not.toContainText('Fixed:');
   });
 
   test('Make it professional: the AI summary and the step it undid', async ({ page }) => {
