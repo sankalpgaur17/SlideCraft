@@ -128,3 +128,20 @@ describe('fixAlignment', () => {
     expect(second.report.fixed).toEqual([]);
   });
 });
+
+describe('fixAlignment run twice', () => {
+  it('changes nothing the second time: a shape already sharing an edge stays', async () => {
+    const { tbox } = await import('./helpers.js');
+    const t = (s: string) => para(run(s, ' sz="1200"'));
+    // B's left edge is 2 pt off A's, its right edge 1 pt off once the left one is fixed
+    const input = bytesOf([
+      tbox(5, { x: 100, y: 100, w: 200, h: 40 }, t('Box A')) +
+        tbox(6, { x: 102, y: 200, w: 199, h: 40 }, t('Box B')),
+    ]);
+    const first = fixAlignment(input);
+    expect(first.report.fixed.length).toBeGreaterThan(0);
+    const second = fixAlignment(first.bytes);
+    expect(second.report.fixed).toEqual([]);
+    expect(second.changes).toEqual([]);
+  });
+});

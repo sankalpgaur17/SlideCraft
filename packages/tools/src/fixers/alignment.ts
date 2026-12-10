@@ -79,6 +79,13 @@ interface Item {
   y: number;
   movedX: boolean;
   movedY: boolean;
+  /**
+   * Already lines up exactly with another shape along this axis (shares a left or right, top
+   * or bottom edge): it is a target for others but does not move, so a second run of the tool
+   * does not pull it to another edge (idempotence).
+   */
+  anchorX?: boolean;
+  anchorY?: boolean;
   why: string[];
 }
 
@@ -147,13 +154,30 @@ function median(xs: number[]): number {
   return s[(s.length - 1) >> 1]!;
 }
 
+/** Marks items that already share an edge exactly with another item (see `anchorX`). */
+function anchorAligned(items: Item[]): void {
+  for (const [a, b, flag] of [
+    ['left', 'right', 'anchorX'],
+    ['top', 'bottom', 'anchorY'],
+  ] as const) {
+    for (const e of [a, b]) {
+      const count = new Map<number, number>();
+      for (const it of items) count.set(val(it, e), (count.get(val(it, e)) ?? 0) + 1);
+      for (const it of items) if ((count.get(val(it, e)) ?? 0) > 1) it[flag] = true;
+    }
+  }
+}
+
 function snapEdges(items: Item[], tol: number, kept: Map<string, Item>): void {
+  anchorAligned(items);
   for (const e of ['left', 'right', 'top', 'bottom'] as const) {
     const horizontal = e === 'left' || e === 'right';
     for (const c of clusters(items, e, tol)) {
       const values = c.map((it) => val(it, e));
       if (Math.max(...values) === Math.min(...values)) continue;
-      const fixed = c.filter((it) => !it.movable || (horizontal ? it.movedX : it.movedY));
+      const held = (it: Item) =>
+        horizontal ? it.movedX || !!it.anchorX : it.movedY || !!it.anchorY;
+      const fixed = c.filter((it) => !it.movable || held(it));
       const target = fixed.length ? val(fixed[0]!, e) : median(values);
       for (const it of c) {
         if (val(it, e) === target) continue;
@@ -161,7 +185,7 @@ function snapEdges(items: Item[], tol: number, kept: Map<string, Item>): void {
           kept.set(it.shape.id, it);
           continue;
         }
-        if (horizontal ? it.movedX : it.movedY) continue;
+        if (held(it)) continue;
         const d = target - val(it, e);
         if (horizontal) {
           it.x += d;
