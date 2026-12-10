@@ -6,7 +6,10 @@ import type { AiCheckOutcome } from './engine';
 export const AI_FALLBACK_NOTE = 'AI check was not available, rules only.';
 
 /** Why the AI check was not available, in plain words (after the fallback note). */
-export function fallbackDetail(code: AiCheckOutcome['code']): string {
+export function fallbackDetail(
+  code: AiCheckOutcome['code'],
+  limit?: AiCheckOutcome['limit'],
+): string {
   switch (code) {
     case 'AI_NOT_SWITCHED_ON':
       return 'Our AI is not switched on yet. Everything below comes from our rules.';
@@ -14,6 +17,15 @@ export function fallbackDetail(code: AiCheckOutcome['code']): string {
       return 'Our AI is busy right now. Everything below comes from our rules; try again in a minute for the AI check.';
     case 'AI_NETWORK':
       return 'We could not reach our AI. Everything below comes from our rules.';
+    case 'PASS_REQUIRED':
+    case 'PLAN_TOO_LOW':
+      return 'The AI check comes with Premium and Max. Everything below comes from our rules.';
+    case 'PASS_EXPIRED':
+      return 'Your pass has ended, so the AI check was skipped. Everything below comes from our rules.';
+    case 'LIMIT_REACHED':
+      if (limit === 'failures')
+        return 'Too many failed AI runs today, try again tomorrow. Everything below comes from our rules.';
+      return 'You have used today’s AI runs. Everything below comes from our rules.';
     default:
       return 'Everything below comes from our rules.';
   }

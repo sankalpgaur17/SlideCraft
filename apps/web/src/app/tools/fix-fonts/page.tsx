@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ToolPlanNote } from '@/components/ToolPlanNote';
 import { JsonLd } from '@/components/JsonLd';
 import { FixFontsTool } from '@/features/fix-fonts/FixFontsTool';
 import { faqJsonLd, pageMetadata, pageTitle, softwareAppJsonLd } from '@/lib/seo';
@@ -52,6 +53,7 @@ export default function FixFontsPage() {
         <h1 className="text-[28px] leading-tight font-bold tracking-tight text-ink sm:text-[32px]">
           {TITLE}
         </h1>
+        <ToolPlanNote plan="premium" ai={false} />
         <p className="mt-2 text-muted">
           One heading font, one body font, every slide - code and symbols kept.
         </p>

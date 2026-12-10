@@ -71,6 +71,20 @@ export default function AboutPage() {
         tracking of your slides.
       </p>
 
+      <h2 className={H2}>Plans</h2>
+      <p className="mt-2 text-muted">
+        The file tools stay free. Premium and Max passes unlock the fix, check and AI tools for a
+        day, a month or a year, with no sign-up and no auto-renewal: you pay once and your email is
+        used only for the receipt and the links to your pass.{' '}
+        <Link
+          href="/pricing"
+          className="font-medium text-brand-text underline-offset-2 hover:underline"
+        >
+          See pricing
+        </Link>
+        .
+      </p>
+
       <h2 className={H2}>Beta</h2>
       <p className="mt-2 text-muted">
         We test on many kinds of decks, but real decks are full of surprises. If a tool breaks

@@ -1,0 +1,34 @@
+{
+  "paywall": "off",
+  "paymentsEnabled": false,
+  "earlyBirdEndsAt": null,
+  "defaultCurrency": "INR",
+  "devices": 3,
+  "aiRunsPerDay": { "premium": 10, "max": 30 },
+  "prices": {
+    "INR": {
+      "premium": {
+        "day": { "price": 49, "list": 119 },
+        "month": { "price": 99, "list": 249 },
+        "year": { "price": 399, "list": 999 }
+      },
+      "max": {
+        "day": { "price": 89, "list": 199 },
+        "month": { "price": 149, "list": 349 },
+        "year": { "price": 649, "list": 1499 }
+      }
+    },
+    "USD": {
+      "premium": {
+        "day": { "price": 1.99, "list": 3.99 },
+        "month": { "price": 4.99, "list": 9.99 },
+        "year": { "price": 29, "list": 59 }
+      },
+      "max": {
+        "day": { "price": 2.99, "list": 5.99 },
+        "month": { "price": 7.99, "list": 14.99 },
+        "year": { "price": 49, "list": 99 }
+      }
+    }
+  }
+}

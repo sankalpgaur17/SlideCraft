@@ -2,28 +2,49 @@ name: Deploy AI gateway
 
 # Manual deploy of the AI gateway Worker (apps/ai-gateway, config: wrangler.jsonc).
 # Actions -> Deploy AI gateway -> Run workflow. Needs the same CLOUDFLARE_API_TOKEN and
-# CLOUDFLARE_ACCOUNT_ID repository secrets as the website deploy. Optional repository secrets,
-# pushed to the Worker as secrets on every run (values never printed):
-#   OPENROUTER_API_KEY  the vendor key
-#   DEV_TOKEN           your private test token (sent as the X-Dev-Token header)
-# `mode` closed = AI refuses everyone (safe default); dev = works only with the dev token.
-# Optional repository variable (Settings -> Secrets and variables -> Actions -> Variables):
+# CLOUDFLARE_ACCOUNT_ID repository secrets as the website deploy (for passes the token also
+# needs the "D1 Edit" permission). Optional repository secrets, uploaded with the deploy itself
+# (`wrangler deploy --secrets-file`, so the new code never runs without them; values never printed):
+#   OPENROUTER_API_KEY   the vendor key
+#   dev tokens (sent as the X-Dev-Token header), one per gateway so a token saved in a browser
+#   for one never opens another:
+#     DEV_TOKEN_STAGING (or the older DEV_TOKEN), DEV_TOKEN_PAYMENTS_TEST, DEV_TOKEN_PRODUCTION
+#   passes and payments (docs/payments.md), production only:
+#     PASS_SIGNING_SECRET  long random string (32+ characters); turns on the pass database
+#     DODO_API_KEY, DODO_WEBHOOK_SECRET, DODO_ENV (live; production refuses test mode),
+#     DODO_PRODUCT_IDS (JSON)
+#     RESEND_API_KEY, MAIL_FROM
+#   the separate payments-test gateway (Dodo test mode) uses its own:
+#     PASS_TEST_SIGNING_SECRET, DODO_TEST_API_KEY, DODO_TEST_WEBHOOK_SECRET,
+#     DODO_TEST_PRODUCT_IDS (DODO_ENV is always test there), RESEND_API_KEY, MAIL_FROM
+# Environments: staging = the gateway the live beta site uses (closed or dev only; passes and
+# payments are refused there, so a test can never lock the beta); payments-test = a separate
+# gateway to test passes and payments with a website preview (its AI also needs its dev token,
+# so a Dodo test card alone never reaches the paid models); production = paying users.
+# `mode` closed = AI refuses everyone (safe default); dev = works only with the dev token;
+# pass = only browsers with an active pass, and only the tools' own prompts.
+# With a pass signing secret set (or mode pass) the run also creates the D1 database
+# slidedeck-passes-<environment> if missing and applies apps/ai-gateway/migrations.
+# Optional repository variables (Settings -> Secrets and variables -> Actions -> Variables):
 #   AI_GATEWAY_STAGING_ORIGIN  one exact origin (for example https://staging.example.com) that
 #                              the staging gateway accepts besides slidedeck.in; no wildcards
-# Guide: docs/ai-gateway.md.
+#   AI_GATEWAY_TEST_ORIGIN     the website preview the payments-test gateway serves (one exact
+#                              https origin); its e-mail links and the checkout return go there
+#                              too. Required for payments-test.
+# Guides: docs/ai-gateway.md, docs/payments.md.
 
 on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Which gateway
+        description: Which gateway (staging = the one the live beta uses)
         type: choice
-        options: [staging, production]
+        options: [staging, payments-test, production]
         default: staging
       mode:
-        description: AI mode (closed = off for everyone, dev = only with your test token)
+        description: AI mode (closed = off for everyone, dev = only with your test token, pass = paying users; not on staging)
         type: choice
-        options: [closed, dev]
+        options: [closed, dev, pass]
         default: closed
 
 permissions:
@@ -37,24 +58,151 @@ jobs:
   deploy:
     name: deploy gateway (${{ inputs.environment }}, ${{ inputs.mode }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     concurrency:
       group: deploy-ai-gateway-${{ inputs.environment }}
       cancel-in-progress: false
     steps:
-      - name: Check Cloudflare secrets
+      - name: Check secrets
         env:
           HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
           HAS_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          MODE: ${{ inputs.mode }}
+          TEST_ORIGIN: ${{ vars.AI_GATEWAY_TEST_ORIGIN }}
+          PROD_PASS_SECRET: ${{ secrets.PASS_SIGNING_SECRET }}
+          TEST_PASS_SECRET: ${{ secrets.PASS_TEST_SIGNING_SECRET }}
+          PROD_DODO_ENV: ${{ secrets.DODO_ENV }}
+          HAS_PROD_DODO: ${{ secrets.DODO_API_KEY != '' }}
+          HAS_TEST_DEV_TOKEN: ${{ secrets.DEV_TOKEN_PAYMENTS_TEST != '' }}
+          HAS_PROD_DEV_TOKEN: ${{ secrets.DEV_TOKEN_PRODUCTION != '' }}
+          PROD_PRODUCT_IDS: ${{ secrets.DODO_PRODUCT_IDS }}
+          TEST_PRODUCT_IDS: ${{ secrets.DODO_TEST_PRODUCT_IDS }}
         run: |
+          set +x
           if [ "$HAS_TOKEN" != true ] || [ "$HAS_ACCOUNT" != true ]; then
             echo "::error::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must be set in the repository secrets"; exit 1
           fi
+          case "$ENVIRONMENT" in
+            staging)
+              # the live beta site uses this gateway: never passes or payments here
+              if [ "$MODE" = pass ]; then
+                echo "::error::mode pass is not allowed on staging (the live beta uses it); test passes on payments-test (docs/payments.md)"; exit 1
+              fi
+              PASS_SECRET=""; DODO_ENV_SET=""; PRODUCT_IDS="" ;;
+            payments-test)
+              if ! printf '%s' "$TEST_ORIGIN" | grep -Eq '^https://[a-z0-9.-]+(:[0-9]{1,5})?$'; then
+                echo "::error::payments-test needs the AI_GATEWAY_TEST_ORIGIN variable: one exact https origin of a website preview"; exit 1
+              fi
+              PASS_SECRET="$TEST_PASS_SECRET"; DODO_ENV_SET=test; PRODUCT_IDS="$TEST_PRODUCT_IDS" ;;
+            production)
+              PASS_SECRET="$PROD_PASS_SECRET"; DODO_ENV_SET="$PROD_DODO_ENV"; PRODUCT_IDS="$PROD_PRODUCT_IDS"
+              # test-card passes must never land in the production database
+              if [ "$HAS_PROD_DODO" = true ] && [ "$DODO_ENV_SET" != live ]; then
+                echo "::error::production takes live payments only: set DODO_ENV to live (test payments on payments-test, docs/payments.md)"; exit 1
+              fi ;;
+            *) echo "::error::unknown environment"; exit 1 ;;
+          esac
+          # each gateway has its own dev token; payments-test needs it for AI in pass mode too
+          if [ "$ENVIRONMENT" = payments-test ] && [ "$MODE" != closed ] && [ "$HAS_TEST_DEV_TOKEN" != true ]; then
+            echo "::error::payments-test needs the DEV_TOKEN_PAYMENTS_TEST secret (its AI answers only with it)"; exit 1
+          fi
+          if [ "$ENVIRONMENT" = production ] && [ "$MODE" = dev ] && [ "$HAS_PROD_DEV_TOKEN" != true ]; then
+            echo "::error::dev mode on production needs the DEV_TOKEN_PRODUCTION secret"; exit 1
+          fi
+          if [ "$MODE" = pass ] && [ -z "$PASS_SECRET" ]; then
+            echo "::error::mode pass needs the pass signing secret of this environment (docs/payments.md)"; exit 1
+          fi
+          if [ -n "$PASS_SECRET" ] && [ "${#PASS_SECRET}" -lt 32 ]; then
+            echo "::error::the pass signing secret must be at least 32 characters"; exit 1
+          fi
+          if [ -n "$DODO_ENV_SET" ] && [ "$DODO_ENV_SET" != test ] && [ "$DODO_ENV_SET" != live ]; then
+            echo "::error::DODO_ENV must be test or live"; exit 1
+          fi
+          if [ -n "$PRODUCT_IDS" ] && ! printf '%s' "$PRODUCT_IDS" | jq -e '.premium.day and .premium.month and .premium.year and .max.day and .max.month and .max.year' > /dev/null 2>&1; then
+            echo "::error::the Dodo product ids must be JSON with premium and max, each with day, month and year (docs/payments.md)"; exit 1
+          fi
+          if [ -n "$PASS_SECRET" ]; then echo "PASSES=true" >> "$GITHUB_ENV"; else echo "PASSES=false" >> "$GITHUB_ENV"; fi
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - name: Test the gateway
         run: pnpm --filter @slidecraft/ai-gateway test
-      - name: Deploy
+      - name: Pass database (create if missing, apply migrations)
+        if: env.PASSES == 'true'
+        working-directory: apps/ai-gateway
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          DB_NAME="slidedeck-passes-$ENVIRONMENT"
+          W=(npx --yes "wrangler@$WRANGLER_VERSION")
+          find_id() { "${W[@]}" d1 list --json | jq -r --arg n "$DB_NAME" '.[] | select(.name == $n) | .uuid' | head -1; }
+          DB_ID=$(find_id)
+          if [ -z "$DB_ID" ]; then
+            "${W[@]}" d1 create "$DB_NAME" > /dev/null
+            DB_ID=$(find_id)
+          fi
+          if [ -z "$DB_ID" ]; then echo "::error::could not create or find the D1 database $DB_NAME (does the API token have D1 Edit?)"; exit 1; fi
+          node scripts/with-d1.mjs "$ENVIRONMENT" "$DB_NAME" "$DB_ID"
+          "${W[@]}" d1 migrations apply DB --remote --env "$ENVIRONMENT" --config wrangler.deploy.json
+          echo "### Pass database: $DB_NAME (migrations applied)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Secrets file (uploaded with the deploy)
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          STAGING_DEV_TOKEN: ${{ secrets.DEV_TOKEN_STAGING || secrets.DEV_TOKEN }}
+          TEST_DEV_TOKEN: ${{ secrets.DEV_TOKEN_PAYMENTS_TEST }}
+          PROD_DEV_TOKEN: ${{ secrets.DEV_TOKEN_PRODUCTION }}
+          PROD_PASS_SIGNING_SECRET: ${{ secrets.PASS_SIGNING_SECRET }}
+          PROD_DODO_API_KEY: ${{ secrets.DODO_API_KEY }}
+          PROD_DODO_WEBHOOK_SECRET: ${{ secrets.DODO_WEBHOOK_SECRET }}
+          PROD_DODO_ENV: ${{ secrets.DODO_ENV }}
+          PROD_DODO_PRODUCT_IDS: ${{ secrets.DODO_PRODUCT_IDS }}
+          TEST_PASS_SIGNING_SECRET: ${{ secrets.PASS_TEST_SIGNING_SECRET }}
+          TEST_DODO_API_KEY: ${{ secrets.DODO_TEST_API_KEY }}
+          TEST_DODO_WEBHOOK_SECRET: ${{ secrets.DODO_TEST_WEBHOOK_SECRET }}
+          TEST_DODO_PRODUCT_IDS: ${{ secrets.DODO_TEST_PRODUCT_IDS }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+        run: |
+          set +x
+          # without its own dev token, payments-test and production get a random one nobody
+          # knows, which also replaces a token shared with staging that an earlier deploy uploaded
+          if [ "$ENVIRONMENT" = production ] && [ -z "$PROD_DEV_TOKEN" ]; then
+            PROD_DEV_TOKEN=$(openssl rand -hex 32); export PROD_DEV_TOKEN
+          fi
+          if [ "$ENVIRONMENT" = payments-test ] && [ -z "$TEST_DEV_TOKEN" ]; then
+            TEST_DEV_TOKEN=$(openssl rand -hex 32); export TEST_DEV_TOKEN
+          fi
+          # every non-empty secret of this environment, read from the environment by jq (never
+          # on a command line); staging gets no pass, payment or mail secrets
+          jq -n --arg env "$ENVIRONMENT" '
+            $ENV as $e
+            | {OPENROUTER_API_KEY: $e.OPENROUTER_API_KEY,
+               DEV_TOKEN: (if $env == "production" then $e.PROD_DEV_TOKEN
+                 elif $env == "payments-test" then $e.TEST_DEV_TOKEN
+                 else $e.STAGING_DEV_TOKEN end)}
+            + (if $env == "production" then {
+                PASS_SIGNING_SECRET: $e.PROD_PASS_SIGNING_SECRET,
+                DODO_API_KEY: $e.PROD_DODO_API_KEY,
+                DODO_WEBHOOK_SECRET: $e.PROD_DODO_WEBHOOK_SECRET,
+                DODO_ENV: $e.PROD_DODO_ENV,
+                DODO_PRODUCT_IDS: $e.PROD_DODO_PRODUCT_IDS,
+                RESEND_API_KEY: $e.RESEND_API_KEY,
+                MAIL_FROM: $e.MAIL_FROM}
+              elif $env == "payments-test" then {
+                PASS_SIGNING_SECRET: $e.TEST_PASS_SIGNING_SECRET,
+                DODO_API_KEY: $e.TEST_DODO_API_KEY,
+                DODO_WEBHOOK_SECRET: $e.TEST_DODO_WEBHOOK_SECRET,
+                DODO_ENV: "test",
+                DODO_PRODUCT_IDS: $e.TEST_DODO_PRODUCT_IDS,
+                RESEND_API_KEY: $e.RESEND_API_KEY,
+                MAIL_FROM: $e.MAIL_FROM}
+              else {} end)
+            | with_entries(select(.value != null and .value != ""))' > "$RUNNER_TEMP/secrets.json"
+          echo "Secrets to upload: $(jq -r 'keys | join(", ")' "$RUNNER_TEMP/secrets.json") (values hidden)"
+      - name: Deploy (code, vars and secrets in one version)
         working-directory: apps/ai-gateway
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -62,33 +210,37 @@ jobs:
           ENVIRONMENT: ${{ inputs.environment }}
           MODE: ${{ inputs.mode }}
           STAGING_ORIGIN: ${{ vars.AI_GATEWAY_STAGING_ORIGIN }}
+          TEST_ORIGIN: ${{ vars.AI_GATEWAY_TEST_ORIGIN }}
         run: |
           EXTRA=()
           if [ "$ENVIRONMENT" = staging ] && [ -n "$STAGING_ORIGIN" ]; then
             if ! printf '%s' "$STAGING_ORIGIN" | grep -Eq '^https://[a-z0-9.-]+(:[0-9]{1,5})?$'; then
               echo "::error::AI_GATEWAY_STAGING_ORIGIN must be one exact https origin, without wildcards or paths"; exit 1
             fi
-            EXTRA=(--var "ALLOWED_ORIGINS:$STAGING_ORIGIN")
+            EXTRA+=(--var "ALLOWED_ORIGINS:$STAGING_ORIGIN")
           fi
-          npx --yes "wrangler@$WRANGLER_VERSION" deploy --env "$ENVIRONMENT" --var "AI_MODE:$MODE" "${EXTRA[@]}" | tee wrangler.log
+          if [ "$ENVIRONMENT" = payments-test ]; then
+            # checked in the first step; links and the checkout return go to the preview
+            EXTRA+=(--var "ALLOWED_ORIGINS:$TEST_ORIGIN" --var "SITE_URL:$TEST_ORIGIN")
+          fi
+          # paying users' decks never go to the free models (they may keep prompts)
+          if [ "$MODE" = pass ]; then EXTRA+=(--var "BETA_FREE_ONLY:false"); fi
+          if [ -f wrangler.deploy.json ]; then EXTRA+=(--config wrangler.deploy.json); fi
+          # the secrets go up with this version (added to the earlier ones, none deleted), so the
+          # new code never runs without them
+          if [ "$(jq 'length' "$RUNNER_TEMP/secrets.json")" -gt 0 ]; then
+            EXTRA+=(--secrets-file "$RUNNER_TEMP/secrets.json")
+          fi
+          set +e
+          npx --yes "wrangler@$WRANGLER_VERSION" deploy --env "$ENVIRONMENT" --var "AI_MODE:$MODE" "${EXTRA[@]}" > wrangler.log 2>&1
+          STATUS=$?
+          set -e
+          rm -f "$RUNNER_TEMP/secrets.json"
+          cat wrangler.log
+          if [ "$STATUS" -ne 0 ]; then exit "$STATUS"; fi
           URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' wrangler.log | head -1)
           echo "### Gateway ($ENVIRONMENT, $MODE): ${URL:-see log}" >> "$GITHUB_STEP_SUMMARY"
-      - name: Set Worker secrets
-        working-directory: apps/ai-gateway
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          ENVIRONMENT: ${{ inputs.environment }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          DEV_TOKEN: ${{ secrets.DEV_TOKEN }}
-        run: |
-          set +x
-          jq -n --arg k "$OPENROUTER_API_KEY" --arg d "$DEV_TOKEN" \
-            '{} + (if $k != "" then {OPENROUTER_API_KEY: $k} else {} end) + (if $d != "" then {DEV_TOKEN: $d} else {} end)' > "$RUNNER_TEMP/secrets.json"
-          if [ "$(jq 'length' "$RUNNER_TEMP/secrets.json")" -eq 0 ]; then
-            echo "::notice title=No secrets pushed::OPENROUTER_API_KEY / DEV_TOKEN are not set in the repository secrets"; exit 0
-          fi
-          NAMES=$(jq -r 'keys | join(", ")' "$RUNNER_TEMP/secrets.json")
-          npx --yes "wrangler@$WRANGLER_VERSION" secret bulk "$RUNNER_TEMP/secrets.json" --env "$ENVIRONMENT" > /dev/null
-          rm -f "$RUNNER_TEMP/secrets.json"
-          echo "Secrets updated: $NAMES (values hidden)"
+          if [ -n "$URL" ] && [ "$ENVIRONMENT" != staging ]; then echo "Dodo webhook address: $URL/v1/webhooks/dodo" >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Remove the secrets file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/secrets.json"

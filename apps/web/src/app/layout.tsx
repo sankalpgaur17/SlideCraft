@@ -4,8 +4,10 @@ import type { ReactNode } from 'react';
 import { DropGuard } from '@/components/DropGuard';
 import { Footer } from '@/components/Footer';
 import { MobileBar } from '@/components/MobileBar';
+import { OfferBar } from '@/components/OfferBar';
 import { Sidebar } from '@/components/Sidebar';
 import { pageMetadata, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/seo';
+import { OFFER_BAR_SCRIPT } from '@/lib/offer';
 import { THEME_SCRIPT } from '@/lib/theme';
 import './globals.css';
 
@@ -34,6 +36,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         {/* Sets the theme (and the theme-color meta it owns) before first paint: no flash. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        {/* Keeps the launch-offer bar hidden before paint once it was closed this session. */}
+        <script dangerouslySetInnerHTML={{ __html: OFFER_BAR_SCRIPT }} />
       </head>
       <body className="min-h-dvh font-sans text-[15px] leading-relaxed antialiased">
         <a
@@ -45,6 +49,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <div className="flex min-h-dvh">
           <Sidebar />
           <div className="flex min-w-0 flex-1 flex-col">
+            <OfferBar />
             <MobileBar />
             <main id="main" className="flex-1 px-4 pt-8 pb-12 sm:px-8 lg:px-12 lg:pt-12">
               <div className="max-w-[820px]">{children}</div>

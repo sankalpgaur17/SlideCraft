@@ -16,6 +16,10 @@ const FAQ = [
     a: 'No. Every tool runs inside your browser, so your presentation stays on your device. The AI tools (marked AI) send only the text they work on, or the pictures for Alt text, to our AI; it is not stored. The optional AI check on the fix and check tools works the same way: it sends short pieces of slide text and you can switch it off.',
   },
   {
+    q: 'How do passes work?',
+    a: 'There is no account. When you buy Premium or Max, this browser keeps a private key to your pass, and we email a link to the address you paid with. Open that link on another device to use your pass there too (up to 3 browsers). Your pass page shows the plan, its end date and today’s use. We store only your email, the plan and its dates, never your slides.',
+  },
+  {
     q: 'Is the original file changed?',
     a: 'Never. You always get a new file to download. The one you dropped stays exactly as it was.',
   },

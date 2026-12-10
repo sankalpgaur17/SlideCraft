@@ -1,5 +1,5 @@
 import type { AiDeadline, AiProvider, AiReport, AiRequest, AiResponse } from '@slidecraft/tools';
-import { GatewayError, GatewayProvider } from '../ai-tools/gateway';
+import { GatewayError, GatewayProvider, passDetails } from '../ai-tools/gateway';
 import type { GatewayConfig, GatewayErrorCode } from '../ai-tools/gateway';
 
 /** How the AI check of one run went (on `ToolResult.aiCheck` when it was switched on). */
@@ -8,6 +8,8 @@ export interface AiCheckOutcome {
   status: 'used' | 'fallback';
   /** Why the AI was not available (`fallback` only; null when no gateway answer explains it). */
   code: GatewayErrorCode | null;
+  /** LIMIT_REACHED only: `failures` when the cap on failed AI runs a day was reached. */
+  limit?: 'failures';
 }
 
 /**
@@ -15,7 +17,14 @@ export interface AiCheckOutcome {
  * (429) is asked again once (the tools wait for its retry-after, at most 10 s for the AI check);
  * a second busy answer in a row ends the asking too.
  */
-const STICKY: ReadonlySet<GatewayErrorCode> = new Set(['AI_NOT_SWITCHED_ON', 'AI_NETWORK']);
+const STICKY: ReadonlySet<GatewayErrorCode> = new Set([
+  'AI_NOT_SWITCHED_ON',
+  'AI_NETWORK',
+  'PASS_REQUIRED',
+  'PLAN_TOO_LOW',
+  'PASS_EXPIRED',
+  'LIMIT_REACHED',
+]);
 
 /**
  * The gateway provider for the AI check: every request is marked sensitive (only no-log
@@ -73,7 +82,12 @@ export async function withAiCheck<R>(
   const ai = aiOf(first);
   if (ai && !ai.failed) return { result: first, aiCheck: { status: 'used', code: null } };
   const code = provider.lastError?.code ?? null;
-  return { result: await run(undefined), aiCheck: { status: 'fallback', code } };
+  const limit =
+    code === 'LIMIT_REACHED' ? passDetails(provider.lastError?.message ?? '').limit : undefined;
+  return {
+    result: await run(undefined),
+    aiCheck: { status: 'fallback', code, ...(limit ? { limit } : {}) },
+  };
 }
 
 /** "AI looked at N items, kept M" counts of a report (decisions the AI actually made). */

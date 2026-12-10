@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DownloadAction } from '../pass/ui';
 import type { ReactNode } from 'react';
 import type { FontChoice } from '@slidecraft/tools';
 import { DropZone } from '@/components/DropZone';
@@ -431,15 +432,11 @@ function Result({
           original file is unchanged.
         </p>
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-          <a
-            href={state.url}
-            download={fixedName(state.name)}
+          <DownloadAction
+            download={{ url: state.url, name: fixedName(state.name) }}
+            label="Download fixed deck"
             className={btnPrimary}
-            data-testid="download"
-            aria-describedby="download-name"
-          >
-            Download fixed deck
-          </a>
+          />
           <button type="button" onClick={onReset} className={btnSecondary}>
             Fix another file
           </button>

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useId } from 'react';
 import { isAiTool, TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
+import { PlanChip } from './PlanChip';
 import { AiTag } from './ToolList';
 
 /**
@@ -53,7 +54,10 @@ export function ToolNav({ onNavigate }: { onNavigate?: () => void }) {
                       }`}
                     >
                       <span>{tool.name}</span>
-                      {isAiTool(tool) && <AiTag />}
+                      <span className="flex shrink-0 items-center gap-1">
+                        {isAiTool(tool) && <AiTag />}
+                        <PlanChip plan={tool.plan} />
+                      </span>
                     </Link>
                   </li>
                 );

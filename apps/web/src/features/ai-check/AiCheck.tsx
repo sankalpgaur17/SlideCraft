@@ -84,7 +84,7 @@ export function AiCheckResult({
       <Card className="py-4">
         <div data-testid="ai-check-result" data-status="fallback">
           <p className="font-medium text-ink">{AI_FALLBACK_NOTE}</p>
-          <p className="mt-1 text-sm text-muted">{fallbackDetail(outcome.code)}</p>
+          <p className="mt-1 text-sm text-muted">{fallbackDetail(outcome.code, outcome.limit)}</p>
         </div>
       </Card>
     );
