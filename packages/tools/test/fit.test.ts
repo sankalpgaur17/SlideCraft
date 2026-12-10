@@ -256,6 +256,42 @@ describe('fit report', () => {
     ]);
   });
 
+  it('measures overlaps paragraph by paragraph: a short line beside a card does not count', () => {
+    const body = { x: 50, y: 100, w: 400, h: 120 };
+    const card = { x: 300, y: 100, w: 140, h: 40 };
+    const snap = (first: string) =>
+      fitSnapshot(
+        deckOf([
+          tbox(5, body, para(run(first, sz(14))) + para(run('Second line', sz(14)))) +
+            tbox(6, card, para(run('Card', sz(12)))),
+        ]),
+      );
+    expect(snap('Short').overlaps.size).toBe(0);
+    const long = snap('A much longer first line that runs under the card on the right');
+    expect([...long.overlaps.keys()]).toEqual(['s1-5|s1-6']);
+    expect(fitRegressions(snap('Short'), long).map((r) => [r.shapeId, r.kind])).toEqual([
+      ['s1-5', 'overlap'],
+      ['s1-6', 'overlap'],
+    ]);
+  });
+
+  it('counts text moving onto vertical text the estimate cannot judge, blaming the moved text', () => {
+    const vert = tbox(
+      6,
+      { x: 300, y: 100, w: 40, h: 200 },
+      para(run('Vertical label', sz(12))),
+      'vert="eaVert" wrap="square"',
+    );
+    const at = (t: string) =>
+      fitSnapshot(deckOf([tbox(5, { x: 50, y: 100, w: 300, h: 40 }, para(run(t, sz(14)))) + vert]));
+    const before = at('Short');
+    expect(before.obstacles?.has('s1-6')).toBe(true);
+    const after = at('A much longer line that runs onto the label');
+    expect(fitRegressions(before, after).map((r) => [r.shapeId, r.kind, r.other])).toEqual([
+      ['s1-5', 'overlap', 's1-6'],
+    ]);
+  });
+
   it('ignores text that overflowed before and does not overflow more', () => {
     const before = fitSnapshot(
       deckOf([tbox(5, CARD, heading('Owner and approver alerts by email'))]),

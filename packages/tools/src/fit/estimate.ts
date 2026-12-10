@@ -123,6 +123,11 @@ export interface FitEstimate {
   paragraphLines: number[];
   /** Where the text is drawn (anchor applied; may reach outside the box). */
   area: FitArea;
+  /**
+   * Where each paragraph's text is drawn: its lines' height, and its widest line placed by its
+   * alignment (a short left-aligned line covers only the left of the box).
+   */
+  rects: FitArea[];
 }
 
 interface Glyph {
@@ -204,9 +209,12 @@ export function estimateFit(
   // left-aligned text only covers its widest line, so its area ends there
   let allLeft = true;
   const paragraphLines: number[] = [];
+  // per paragraph: top offset (pt from the first line), height, left offset and width
+  const spans: Array<{ top: number; h: number; left: number; w: number }> = [];
   shape.paragraphs.forEach((p, i) => {
     const pr = deck.resolveParagraph(p.id);
-    if ((pr.alignment.value ?? 'l') !== 'l' || pr.rtl.value) allLeft = false;
+    const align = pr.alignment.value ?? 'l';
+    if (align !== 'l' || pr.rtl.value) allLeft = false;
     const { glyphs, size } = glyphsOf(deck, p, overrides.runs, scale, lastSize);
     lastSize = size;
     const indent = Math.max(
@@ -222,8 +230,23 @@ export function estimateFit(
       ls?.unit === 'pt'
         ? ls.value
         : size * LINE_HEIGHT * Math.max(0.1, (ls?.value ?? 1) - reduction);
-    need += lines * lineH;
     need += spacingPt(pr.spaceBefore.value, size);
+    // the paragraph's ink: its widest line (as the margin shrank the wrap width, widen it back)
+    const room = Math.max(0, innerW - indent);
+    const inkW = body.wrap === 'none' ? wd : Math.min(room, wd / (1 - margin));
+    const left =
+      align === 'ctr'
+        ? indent + (room - inkW) / 2
+        : (align === 'r') !== !!pr.rtl.value
+          ? indent + room - inkW
+          : indent;
+    spans.push({
+      top: need,
+      h: lines * lineH,
+      left,
+      w: align === 'just' || align === 'dist' ? (lines > 1 ? room : inkW) : inkW,
+    });
+    need += lines * lineH;
     if (i < shape.paragraphs.length - 1) need += spacingPt(pr.spaceAfter.value, size);
   });
 
@@ -247,6 +270,7 @@ export function estimateFit(
     fits,
     lines: paragraphLines.reduce((n, l) => n + l, 0),
     paragraphLines,
+    rects: spans.map((sp) => ({ x: x + sp.left, y: y + sp.top, w: sp.w, h: sp.h })),
     area: {
       x,
       y,

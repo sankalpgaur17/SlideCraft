@@ -1,6 +1,6 @@
 import { loadDeck, openPackage } from '@slidecraft/pptx-core';
-import type { Deck } from '@slidecraft/pptx-core';
-import { clip, flatShapes } from '../fixers/common.js';
+import type { Deck, Shape } from '@slidecraft/pptx-core';
+import { clip, EMU_PER_PT, flatShapes } from '../fixers/common.js';
 import { estimateFit } from './estimate.js';
 import type { FitArea, FitEstimate } from './estimate.js';
 
@@ -15,6 +15,8 @@ export interface ShapeFit {
   lines: number;
   maxParagraphLines: number;
   area: FitArea;
+  /** Where its paragraphs' text is drawn. */
+  rects: FitArea[];
 }
 
 /** Fit facts of a deck: every text shape, and the pairs of text shapes whose text overlaps. */
@@ -22,6 +24,11 @@ export interface FitSnapshot {
   shapes: Map<string, ShapeFit>;
   /** `a|b` (a < b) for text areas that overlap → the overlapping area (pt²). */
   overlaps: Map<string, number>;
+  /**
+   * Text shapes the estimate cannot judge (rotated, vertical text, in a rotated group): their
+   * box, so that text moving onto them still counts as an overlap.
+   */
+  obstacles?: Map<string, ShapeFit>;
 }
 
 /** Why a shape counts as worse than in the original. */
@@ -44,10 +51,16 @@ const OVERFLOW_SLACK = 0.5;
 const pairKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 /** Overlapping area of two text areas (pt²), 0 when they do not meet. */
-const meets = (a: FitArea, b: FitArea): number => {
+const meet = (a: FitArea, b: FitArea): number => {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
   return w > OVERLAP_MIN && h > OVERLAP_MIN ? w * h : 0;
+};
+/** Overlapping area of two shapes' text, paragraph by paragraph (pt²). */
+const meets = (a: ShapeFit, b: ShapeFit): number => {
+  let n = 0;
+  for (const x of a.rects) for (const y of b.rects) n += meet(x, y);
+  return n;
 };
 /** An overlap that already existed counts again when it grows by this share and area (pt²). */
 const OVERLAP_GROWTH = 0.2;
@@ -64,6 +77,32 @@ function shapeFit(deck: Deck, e: FitEstimate, slide: number): ShapeFit {
     lines: e.lines,
     maxParagraphLines: Math.max(...e.paragraphLines),
     area: e.area,
+    rects: e.rects,
+  };
+}
+
+/** A text shape the estimate cannot judge, as its box (null without text or position). */
+function obstacleOf(deck: Deck, s: Shape, slide: number): ShapeFit | null {
+  if (!s.paragraphs.some((p) => p.runs.some((r) => r.kind !== 'break' && r.text.trim())))
+    return null;
+  const b = deck.resolveShape(s.id).bounds.value;
+  if (!b) return null;
+  const area = {
+    x: b.x / EMU_PER_PT,
+    y: b.y / EMU_PER_PT,
+    w: b.cx / EMU_PER_PT,
+    h: b.cy / EMU_PER_PT,
+  };
+  return {
+    id: s.id,
+    slide,
+    text: clip(s.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ')),
+    fits: true,
+    overflowPt: 0,
+    lines: 0,
+    maxParagraphLines: 0,
+    area,
+    rects: [area],
   };
 }
 
@@ -71,23 +110,32 @@ function shapeFit(deck: Deck, e: FitEstimate, slide: number): ShapeFit {
 export function fitSnapshot(deck: Deck): FitSnapshot {
   const shapes = new Map<string, ShapeFit>();
   const overlaps = new Map<string, number>();
+  const obstacles = new Map<string, ShapeFit>();
   for (const slide of deck.slides) {
     const here: ShapeFit[] = [];
     for (const s of flatShapes(slide.shapes)) {
-      if (s.hidden) continue;
+      if (s.hidden || s.kind !== 'shape') continue;
       const e = estimateFit(deck, s.id);
-      if (!e) continue;
+      if (!e) {
+        const o = obstacleOf(deck, s, slide.index);
+        if (o) {
+          obstacles.set(s.id, o);
+          here.push(o);
+        }
+        continue;
+      }
       const f = shapeFit(deck, e, slide.index);
       shapes.set(s.id, f);
       here.push(f);
     }
     for (let i = 0; i < here.length; i++)
       for (let j = i + 1; j < here.length; j++) {
-        const area = meets(here[i]!.area, here[j]!.area);
+        if (obstacles.has(here[i]!.id) && obstacles.has(here[j]!.id)) continue;
+        const area = meets(here[i]!, here[j]!);
         if (area > 0) overlaps.set(pairKey(here[i]!.id, here[j]!.id), area);
       }
   }
-  return { shapes, overlaps };
+  return { shapes, overlaps, obstacles };
 }
 
 /** `fitSnapshot` of deck bytes. */
@@ -119,13 +167,16 @@ export function fitRegressions(before: FitSnapshot, after: FitSnapshot): FitRegr
       continue;
     const [x, y] = key.split('|') as [string, string];
     // a new shape (e.g. an added slide number) on top of text counts against the new shape
-    const both = before.shapes.has(x) && before.shapes.has(y);
+    const had = (id: string) => before.shapes.has(id) || (before.obstacles?.has(id) ?? false);
+    const both = had(x) && had(y);
     for (const [id, other] of [
       [x, y],
       [y, x],
     ] as const) {
-      if (!both && before.shapes.has(id)) continue;
-      const a = after.shapes.get(id)!;
+      if (!both && had(id)) continue;
+      // text the estimate cannot judge is not blamed (unless it is new)
+      const a = after.shapes.get(id) ?? (both ? undefined : after.obstacles?.get(id));
+      if (!a) continue;
       out.push({ shapeId: id, slide: a.slide, text: a.text, kind: 'overlap', other });
     }
   }
