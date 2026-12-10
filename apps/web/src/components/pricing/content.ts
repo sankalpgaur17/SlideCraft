@@ -1,5 +1,15 @@
 import { PRICING } from '@/lib/pricing';
 import type { Plan, Tier } from '@/lib/pricing';
+
+/** The daily AI runs of a plan by pass length, as one line. */
+const runsLine = (plan: Plan): string => {
+  const r = PRICING.aiRunsPerDay[plan];
+  return `AI runs a day: ${r.day} on a day pass, ${r.month} on a month pass, ${r.year} on a year pass`;
+};
+const runsCell = (plan: Plan): string => {
+  const r = PRICING.aiRunsPerDay[plan];
+  return `${r.day} / ${r.month} / ${r.year}`;
+};
 import { LIVE_TOOLS } from '@/lib/tools';
 
 /** Live tools that need exactly this tier, by name. */
@@ -14,7 +24,7 @@ export const PLAN_COPY: Record<Plan, { tagline: string; features: string[] }> = 
       'Make it professional in one click',
       'AI writing: Tighten text, Tone, Better titles, Alt text',
       'AI check on the fix tools',
-      `${PRICING.aiRunsPerDay.premium} AI runs a day`,
+      runsLine('premium'),
       `Up to ${PRICING.devices} browsers`,
     ],
   },
@@ -25,7 +35,7 @@ export const PLAN_COPY: Record<Plan, { tagline: string; features: string[] }> = 
       'Translate into 10 languages',
       'Speaker notes and Data to chart',
       'Brand compliance',
-      `${PRICING.aiRunsPerDay.max} AI runs a day`,
+      runsLine('max'),
       `Up to ${PRICING.devices} browsers`,
     ],
   },
@@ -71,9 +81,10 @@ export const COMPARE: CompareRow[] = [
   { label: 'Brand compliance', free: 'Preview', premium: 'Preview', max: true },
   {
     label: 'AI runs a day',
+    detail: 'Day / month / year pass',
     free: false,
-    premium: String(PRICING.aiRunsPerDay.premium),
-    max: String(PRICING.aiRunsPerDay.max),
+    premium: runsCell('premium'),
+    max: runsCell('max'),
   },
   {
     label: 'Browsers per pass',

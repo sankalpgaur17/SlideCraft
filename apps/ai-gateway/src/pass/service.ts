@@ -429,7 +429,7 @@ export class PassService {
   async statusOf(pass: Pass): Promise<Record<string, unknown>> {
     const now = this.d.now();
     const usage = await this.d.store.usage(pass.id, utcDay(now));
-    const limits = LIMITS[pass.plan];
+    const limits = LIMITS[pass.plan][pass.period];
     return {
       active: this.isActive(pass),
       plan: pass.plan,
@@ -518,7 +518,7 @@ export class PassService {
           resetsAt: nextUtcMidnight(now),
         }),
       };
-    const limits = LIMITS[pass.plan];
+    const limits = LIMITS[pass.plan][pass.period];
     const reserved = estimateTokens(r);
     const res = await this.d.store.reserve({
       passId: pass.id,

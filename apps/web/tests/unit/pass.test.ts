@@ -28,6 +28,9 @@ import type { PassErrorCode } from '@/features/pass/client';
 import {
   daysLeft,
   paymentFailed,
+  CLAIM_POLL_MS,
+  CLAIM_POLL_TRIES,
+  claimDelay,
   SEPARATE_PASS_NOTE,
   sessionFromQuery,
   tokenFromHash,
@@ -105,6 +108,12 @@ describe('pricing.json', () => {
     expect(() => parsePricing({ ...ok, defaultCurrency: 'EUR' })).toThrow('"defaultCurrency"');
     expect(() => parsePricing({ ...ok, devices: 0 })).toThrow('"devices"');
     expect(() => parsePricing({ ...ok, aiRunsPerDay: { premium: 1 } })).toThrow('"aiRunsPerDay"');
+    expect(() =>
+      parsePricing({
+        ...ok,
+        aiRunsPerDay: { premium: { day: 1, month: 1, year: 1 }, max: { day: 1, month: 1 } },
+      }),
+    ).toThrow('"aiRunsPerDay"');
     expect(() => parsePricing({ ...ok, prices: undefined })).toThrow('"prices"');
     const bad = structuredClone(raw) as { prices: { USD: { max: { year: unknown } } } };
     bad.prices.USD.max.year = { price: 5 };
@@ -210,8 +219,16 @@ describe('tool tiers', () => {
 
   it('builds the plan copy and comparison from the catalogue', () => {
     expect(toolsOf('free')).toContain('Compress');
-    expect(PLAN_COPY.premium.features).toContain('15 AI runs a day');
-    expect(PLAN_COPY.max.features).toContain('40 AI runs a day');
+    // I5: the daily AI limit depends on the pass length
+    expect(PLAN_COPY.premium.features).toContain(
+      'AI runs a day: 15 on a day pass, 3 on a month pass, 1 on a year pass',
+    );
+    expect(PLAN_COPY.max.features).toContain(
+      'AI runs a day: 40 on a day pass, 5 on a month pass, 2 on a year pass',
+    );
+    const runs = COMPARE.find((r) => r.label === 'AI runs a day')!;
+    expect([runs.premium, runs.max]).toEqual(['15 / 3 / 1', '40 / 5 / 2']);
+    expect(runs.detail).toBe('Day / month / year pass');
     expect(COMPARE.find((r) => r.label === 'AI writing')?.detail).toBe(
       'Tighten text, Tone, Better titles, Alt text',
     );
@@ -729,6 +746,25 @@ describe('one pass per purchase', () => {
     expect(faq).toMatch(/does not hold your pass creates a separate pass/);
     expect(SEPARATE_PASS_NOTE).toMatch(/buy from a browser that holds it/);
     expect(faq + SEPARATE_PASS_NOTE).not.toMatch(/[\u2013\u2014]/);
+    // N5: a shared browser extends the pass it holds
+    expect(SEPARATE_PASS_NOTE).toMatch(/holds someone else's pass/);
+  });
+
+  it('N1: the welcome page polls with a backoff, well within the per-IP limit (20 a minute)', () => {
+    const at: number[] = [];
+    let t = 0;
+    for (let n = 0; n < CLAIM_POLL_TRIES; n++) {
+      at.push(t);
+      t += claimDelay(n);
+    }
+    // never more than 10 asks in any minute, and still asking after 3 minutes
+    for (const start of at)
+      expect(at.filter((x) => x >= start && x < start + 60_000).length).toBeLessThanOrEqual(10);
+    expect(at.at(-1)!).toBeGreaterThan(180_000);
+    expect(claimDelay(0)).toBe(Math.round(CLAIM_POLL_MS * 1.5));
+    expect(claimDelay(100)).toBe(CLAIM_POLL_MS * 5);
+    // tests pass a small base: the same shape, scaled
+    expect(claimDelay(3, 10)).toBe(30);
   });
 });
 

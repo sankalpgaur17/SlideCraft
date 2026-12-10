@@ -258,9 +258,9 @@ describe('payment webhooks and claims', () => {
       devices: { used: 1, max: 3 },
       usage: {
         runs: 0,
-        runsLimit: 15,
+        runsLimit: 3,
         tokens: 0,
-        tokensLimit: 150_000,
+        tokensLimit: 15_000,
         resetsAt: '2027-01-16T00:00:00.000Z',
       },
     });
@@ -888,7 +888,7 @@ describe('AI requests in pass mode', () => {
 
   it('counts runs per day and refuses over the limit; free failures give the run back', async () => {
     const w = world();
-    const { token } = await w.buy('premium', 'month');
+    const { token } = await w.buy('premium', 'day');
     const run = () => w.call('/v1/complete', { body: aiReq(), token });
     for (let i = 0; i < 15; i++) {
       expect((await run()).status, `run ${i}`).toBe(200);
@@ -914,6 +914,35 @@ describe('AI requests in pass mode', () => {
       usage: { runs: number; tokens: number };
     };
     expect(st.usage).toMatchObject({ runs: 0, tokens: 0 });
+  });
+
+  it('I5: month and year passes have smaller daily limits (cost below the price)', async () => {
+    const w = world();
+    const status = async (token: string) =>
+      (await body(await w.call('/v1/pass/status', { token }))).usage as Record<string, unknown>;
+    const cases = [
+      ['premium', 'day', 15, 150_000],
+      ['premium', 'month', 3, 15_000],
+      ['premium', 'year', 1, 6_000],
+      ['max', 'day', 40, 400_000],
+      ['max', 'month', 5, 25_000],
+      ['max', 'year', 2, 10_000],
+    ] as const;
+    for (const [plan, period, runs, tokens] of cases) {
+      const { token } = await w.buy(plan, period, `${plan}.${period}@example.com`);
+      expect(await status(token), `${plan} ${period}`).toMatchObject({
+        runsLimit: runs,
+        tokensLimit: tokens,
+      });
+    }
+    // a premium year pass: one run a day, then the limit
+    const { token } = await w.buy('premium', 'year', 'y@example.com');
+    expect((await w.call('/v1/complete', { body: aiReq(), token })).status).toBe(200);
+    w.clock.t += 21 * MIN;
+    expect(await body(await w.call('/v1/complete', { body: aiReq(), token }))).toMatchObject({
+      error: 'LIMIT_REACHED',
+      limit: 'runs',
+    });
   });
 
   it('refuses a request whose token estimate is over the day budget', async () => {
@@ -947,7 +976,7 @@ describe('AI requests in pass mode', () => {
 
   it('I1/M3: failed calls that reached a model still cost; zero usage costs the estimate', async () => {
     const w = world();
-    const { token } = await w.buy('premium', 'month');
+    const { token } = await w.buy('max', 'day');
     const usage = async () =>
       (
         (await body(await w.call('/v1/pass/status', { token }))) as {
@@ -1148,6 +1177,43 @@ describe('AI requests in pass mode', () => {
     expect(dev.status).toBe(200);
   });
 
+  it('I1: the payments-test gateway also needs the dev token for AI', async () => {
+    const w = world();
+    const { token } = await w.buy();
+    const env: Env = { ...PASS, GATEWAY_ENV: 'payments-test', DEV_TOKEN: 'dev-secret' };
+    const go = (headers: Record<string, string> = {}) =>
+      w.call('/v1/complete', { body: aiReq(), token, env, headers });
+    const refused = await go();
+    expect(refused.status).toBe(401);
+    expect(await body(refused)).toEqual({ error: 'DEV_TOKEN_REQUIRED' });
+    expect((await go({ 'x-dev-token': 'wrong' })).status).toBe(401);
+    expect((await go({ 'x-dev-token': 'dev-secret' })).status).toBe(200);
+    // no dev token set there: nobody
+    expect(
+      (await w.call('/v1/complete', { body: aiReq(), token, env: { ...env, DEV_TOKEN: '' } }))
+        .status,
+    ).toBe(401);
+    // health is ready only with both
+    expect(await body(await w.call('/v1/health', { token, env }))).toMatchObject({
+      ready: false,
+    });
+    expect(
+      await body(
+        await w.call('/v1/health', { token, env, headers: { 'x-dev-token': 'dev-secret' } }),
+      ),
+    ).toMatchObject({ ready: true });
+    // production does not ask for it
+    expect(
+      (
+        await w.call('/v1/complete', {
+          body: aiReq(),
+          token,
+          env: { ...PASS, GATEWAY_ENV: 'production' },
+        })
+      ).status,
+    ).toBe(200);
+  });
+
   it('logs never hold e-mails, tokens or content', async () => {
     const w = world();
     const { token, session } = await w.buy();
@@ -1186,6 +1252,32 @@ describe('from the environment', () => {
     expect(siteUrl({ SITE_URL: 'javascript:alert(1)' })).toBe('https://slidedeck.in');
     expect(cleanLabel(undefined)).toBe('Browser');
     expect(cleanLabel('x'.repeat(80))).toHaveLength(60);
+  });
+
+  it('I2: production refuses Dodo test mode (no payments then)', () => {
+    const dodo = { DODO_API_KEY: 'k', DODO_WEBHOOK_SECRET: WH, DODO_PRODUCT_IDS: DODO_IDS };
+    for (const DODO_ENV of [undefined, 'test', 'TEST', ' ', 'sandbox'])
+      expect(
+        paymentsFromEnv({
+          ...dodo,
+          GATEWAY_ENV: 'production',
+          ...(DODO_ENV === undefined ? {} : { DODO_ENV }),
+        }),
+        String(DODO_ENV),
+      ).toBeNull();
+    expect(paymentsFromEnv({ ...dodo, GATEWAY_ENV: 'production', DODO_ENV: 'live' })?.name).toBe(
+      'dodo',
+    );
+    expect(paymentsFromEnv({ ...dodo, GATEWAY_ENV: 'payments-test', DODO_ENV: 'test' })?.name).toBe(
+      'dodo',
+    );
+    const logs: string[] = [];
+    const s = passesFromEnv(
+      { ...dodo, DB: sqliteD1(), PASS_SIGNING_SECRET: PASS_SECRET, GATEWAY_ENV: 'production' },
+      { now: () => 0, log: (m) => logs.push(m) },
+    )!;
+    expect(s.payments).toBeNull();
+    expect(logs).toEqual(['pass: payments off (production needs DODO_ENV=live)']);
   });
 
   it('end to end on D1 with the Dodo adapter and Resend (mocked network)', async () => {

@@ -43,7 +43,7 @@ groups of paragraphs and joined back).
 | Status | `error`                   | When                                                                                                             |
 | ------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | 402    | `AI_NOT_SWITCHED_ON`      | mode `closed` (the default)                                                                                      |
-| 401    | `DEV_TOKEN_REQUIRED`      | mode `dev` without the right `X-Dev-Token` header                                                                |
+| 401    | `DEV_TOKEN_REQUIRED`      | mode `dev` (or `pass` on the payments-test gateway) without the right `X-Dev-Token` header                       |
 | 401    | `PASS_REQUIRED`           | mode `pass` without a valid `X-Pass-Token` (402 while passes are off)                                            |
 | 402    | `PASS_EXPIRED`            | mode `pass`, the pass ended, was refunded or revoked                                                             |
 | 403    | `PLAN_TOO_LOW`            | mode `pass`, the task needs `needed` (`max`)                                                                     |
@@ -147,27 +147,28 @@ environment with the variables below. Task tiers are in `packages/ai-providers/s
 Plain variables go in `wrangler.jsonc` (`vars`, per environment: environments do not inherit
 `vars`). Secrets go in with `wrangler secret put` and never into the repo.
 
-| Name                                                                                               | Kind   | Default / notes                                                                                  |
-| -------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------ |
-| `AI_MODE`                                                                                          | var    | `closed`                                                                                         |
-| `AI_CHAIN`                                                                                         | var    | `openrouter-free,openrouter`                                                                     |
-| `ALLOW_MAY_LOG`                                                                                    | var    | `false`; `true` lets `may_log` steps answer `sensitive: false` requests                          |
-| `ALLOWED_ORIGINS`                                                                                  | var    | extra **exact** origins, added to `https://slidedeck.in,https://www.slidedeck.in` (no wildcards) |
-| `MAX_BODY_BYTES`                                                                                   | var    | `4194304` (4 MB)                                                                                 |
-| `RATE_LIMIT_PER_MINUTE`                                                                            | var    | `30` per IP                                                                                      |
-| `QUOTA_RESET_UTC_HOUR`                                                                             | var    | `0`                                                                                              |
-| `OPENROUTER_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                     | var    | override the paid OpenRouter models                                                              |
-| `OPENROUTER_FREE_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                | var    | override the free models                                                                         |
-| `GROQ_MODEL_FAST` / `_STRONG`, `GEMINI_MODEL_FAST` / `_STRONG`, `ANTHROPIC_MODEL_FAST` / `_STRONG` | var    | optional adapters' models                                                                        |
-| `GEMINI_NO_RETENTION`, `GROQ_NO_RETENTION`                                                         | var    | `false`; `true` only for a paid / zero-retention account (else the adapter is `may_log`)         |
-| `OPENROUTER_API_KEY`                                                                               | secret | the one key the default chain needs                                                              |
-| `DEV_TOKEN`                                                                                        | secret | long random string; only for `dev` mode                                                          |
-| `GROQ_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`                                              | secret | only for the optional adapters                                                                   |
-| `DB`                                                                                               | D1     | pass database, bound by the deploy workflow (`scripts/with-d1.mjs`)                              |
-| `PASS_SIGNING_SECRET`                                                                              | secret | 32+ random characters; passes are off without it                                                 |
-| `SITE_URL`                                                                                         | var    | `https://slidedeck.in`; links in e-mails and the checkout return address                         |
-| `DODO_API_KEY`, `DODO_WEBHOOK_SECRET`, `DODO_ENV`, `DODO_PRODUCT_IDS`                              | secret | payments (docs/payments.md); checkout answers 503 without them                                   |
-| `RESEND_API_KEY`, `MAIL_FROM`                                                                      | secret | e-mails (receipts, links); none are sent without them                                            |
+| Name                                                                                               | Kind   | Default / notes                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AI_MODE`                                                                                          | var    | `closed`                                                                                                                                                 |
+| `AI_CHAIN`                                                                                         | var    | `openrouter-free,openrouter`                                                                                                                             |
+| `ALLOW_MAY_LOG`                                                                                    | var    | `false`; `true` lets `may_log` steps answer `sensitive: false` requests                                                                                  |
+| `ALLOWED_ORIGINS`                                                                                  | var    | extra **exact** origins, added to `https://slidedeck.in,https://www.slidedeck.in` (no wildcards)                                                         |
+| `MAX_BODY_BYTES`                                                                                   | var    | `4194304` (4 MB)                                                                                                                                         |
+| `RATE_LIMIT_PER_MINUTE`                                                                            | var    | `30` per IP                                                                                                                                              |
+| `QUOTA_RESET_UTC_HOUR`                                                                             | var    | `0`                                                                                                                                                      |
+| `OPENROUTER_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                     | var    | override the paid OpenRouter models                                                                                                                      |
+| `OPENROUTER_FREE_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                | var    | override the free models                                                                                                                                 |
+| `GROQ_MODEL_FAST` / `_STRONG`, `GEMINI_MODEL_FAST` / `_STRONG`, `ANTHROPIC_MODEL_FAST` / `_STRONG` | var    | optional adapters' models                                                                                                                                |
+| `GEMINI_NO_RETENTION`, `GROQ_NO_RETENTION`                                                         | var    | `false`; `true` only for a paid / zero-retention account (else the adapter is `may_log`)                                                                 |
+| `OPENROUTER_API_KEY`                                                                               | secret | the one key the default chain needs                                                                                                                      |
+| `DEV_TOKEN`                                                                                        | secret | long random string; `dev` mode (and `pass` on payments-test); one per gateway (below)                                                                    |
+| `GATEWAY_ENV`                                                                                      | var    | set per environment in `wrangler.jsonc`: `payments-test` asks for the dev token in pass mode too, `production` turns payments off unless `DODO_ENV=live` |
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`                                              | secret | only for the optional adapters                                                                                                                           |
+| `DB`                                                                                               | D1     | pass database, bound by the deploy workflow (`scripts/with-d1.mjs`)                                                                                      |
+| `PASS_SIGNING_SECRET`                                                                              | secret | 32+ random characters; passes are off without it                                                                                                         |
+| `SITE_URL`                                                                                         | var    | `https://slidedeck.in`; links in e-mails and the checkout return address                                                                                 |
+| `DODO_API_KEY`, `DODO_WEBHOOK_SECRET`, `DODO_ENV`, `DODO_PRODUCT_IDS`                              | secret | payments (docs/payments.md); checkout answers 503 without them                                                                                           |
+| `RESEND_API_KEY`, `MAIL_FROM`                                                                      | secret | e-mails (receipts, links); none are sent without them                                                                                                    |
 
 Origins: only `https://slidedeck.in` and `https://www.slidedeck.in` are allowed by default. There
 is no wildcard (a `*.workers.dev` pattern would trust subdomains we may not own). Add a staging
@@ -237,18 +238,23 @@ Dodo adapter, Standard Webhooks check, fake), `src/mail/` (`Mailer`, Resend, fak
   work once and expire (30 minutes; the receipt's connect link 24 hours). A manage link connects
   the browser and signs out all others (for someone with all 3 browsers lost).
 - **Limits:** up to 3 browsers per pass (one atomic insert, so racing claims cannot pass it);
-  runs and tokens per UTC day (Premium 15 runs and 150k tokens, Max 40 and 500k). Requests of one
+  runs and tokens per UTC day by plan and pass length (`LIMITS` in `plans.ts`; the table and the
+  cost rule are in docs/payments.md: a pass used fully every day costs at most its price net of
+  tax, so a year pass is about one full run a day). Requests of one
   task from one browser within 20 minutes of the run's **first** request are one run (the window
   does not slide, so a long session counts a run every 20 minutes). Before the call the gateway
   reserves an estimate: UTF-8 bytes of the system prompt and input divided by 3, 1600 per
   picture, plus the output budget, at least 1000. A success is charged the provider's reported
-  input plus output (the estimate when it reports none). A failure that never reached a model
-  (privacy, disabled, cooldown, unsupported, deadline, auth, quota, rate limit, overloaded,
-  unavailable, bad request) gives the tokens back, and the run when it started one; any other
-  failure (an error after the call went out, bad output, a network cut) keeps the reservation,
-  since the provider may have billed it, and counts toward 20 such failures per pass and day
-  (then 429 `LIMIT_REACHED`, `limit: "failures"`).
-- **Checkouts:** 3 an hour per address and 10 an hour per IP (besides the per-minute IP limit).
+  input plus output (the estimate when it reports none). Only providers skipped before any
+  request (privacy, disabled, cooldown, unsupported, deadline) give the tokens back, and the run
+  when it started one. Every failure after a request went out (an error answer, a refused or
+  failed repair call, bad output, a network cut, an unknown error) is billed: the reservation
+  stays, or the usage the vendors reported for the calls that were answered (for example the
+  first call before a failed repair call) when that is more, and it counts toward 20 such
+  failures per pass and day (then 429 `LIMIT_REACHED`, `limit: "failures"`). If recording the
+  usage fails after an answer, the answer is still returned (logged `pass: usage not recorded`).
+- **Checkouts:** 10 an hour per IP (besides the per-minute IP limit). No limit per address, so
+  nobody can block someone's purchase by typing their address.
 - **Webhooks:** the signature (`webhook-id`, `webhook-timestamp`, `webhook-signature` over
   `id.timestamp.body`) is checked in constant time, deliveries older or newer than 5 minutes are
   refused, each delivery id is handled once (kept 7 days), and each payment reference once.
@@ -267,7 +273,27 @@ Dodo adapter, Standard Webhooks check, fake), `src/mail/` (`Mailer`, Resend, fak
   whole pass and signs out its browsers.
 - **Privacy in logs:** only event names and failure kinds; never e-mails, tokens, ids or content.
   Rate-limit keys are HMACs (no raw IPs or addresses in D1).
-- **Daily cron** (`17 3 * * *`): drops old rate-limit rows, run windows, webhook ids and links.
+- **Daily cron** (`17 3 * * *`): drops old rate-limit rows, run windows, webhook ids and links
+  (refund and dispute records, `payment_reversals`, are kept).
+
+### Launch step: a Cloudflare rate-limiting rule in front of `/v1/*`
+
+The durable limits live in D1, so every request to an open endpoint, every wrong token and every
+`/v1/health` with a token writes a row before it is refused. A flood from many addresses would
+burn D1 writes and slow paying users down. Before `pass` mode goes live, add a rule at the edge
+(it refuses before the Worker runs, so it costs no D1 writes):
+
+1. The gateway needs a custom domain on the Cloudflare zone (for example `ai.slidedeck.in`, a
+   Workers route or custom domain), since WAF rules do not apply to `*.workers.dev`. Point
+   `apps/web/ai-gateway.json` and the Dodo webhook at it.
+2. Cloudflare dashboard, the `slidedeck.in` zone, Security, WAF, Rate limiting rules, Create rule:
+   when the hostname is the gateway's and the URI path starts with `/v1/` (but not
+   `/v1/webhooks/`), counted per IP, about 60 requests per minute (above the per-browser 30 a
+   minute plus pass calls), action Block for 1 minute. The free plan allows one such rule.
+3. Optionally a second, tighter rule for `/v1/checkout`, `/v1/pass/claim`, `/v1/pass/link/*`
+   (about 20 a minute per IP), if the plan allows it.
+
+The D1 counters then only do the per-pass and per-browser work.
 
 ## Adding a vendor
 
@@ -289,7 +315,7 @@ settings) before relying on them, and again before switching `pass` mode on.
 
 ## Deploying from GitHub (no local tools)
 
-1. Repository Settings, Secrets and variables, Actions: add `OPENROUTER_API_KEY` (the vendor key) and `DEV_TOKEN` (a long random string only you know). `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are already there from the website deploy. For passes, also the secrets in docs/payments.md.
+1. Repository Settings, Secrets and variables, Actions: add `OPENROUTER_API_KEY` (the vendor key) and a dev token per gateway, each a different long random string only you know: `DEV_TOKEN_STAGING` (or the older `DEV_TOKEN`) for staging, `DEV_TOKEN_PAYMENTS_TEST` for payments-test (required there), `DEV_TOKEN_PRODUCTION` only if you ever run production in mode `dev`. A browser keeps the token in localStorage, so one token per gateway means a token saved for staging never opens production. Without its own token, payments-test and production get a random one nobody knows (which also replaces a shared token an earlier deploy uploaded). `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are already there from the website deploy. For passes, also the secrets in docs/payments.md.
 2. Actions, **Deploy AI gateway**, Run workflow: environment `staging`, mode `closed` first (AI off for everyone), then `dev` to test with your token. Staging is the gateway the live beta uses: mode `pass` is refused there and it gets no pass or payment secrets. Passes are tested on the separate `payments-test` environment (with a website preview, `AI_GATEWAY_TEST_ORIGIN`) and run for real on `production` (docs/payments.md). With that environment's pass signing secret set the run creates the D1 database `slidedeck-passes-<environment>` if missing and applies the migrations (the Cloudflare API token needs "D1 Edit").
 3. The run uploads the secrets together with the code (`wrangler deploy --secrets-file`, so a new version never runs without them; secrets left out stay as they were), never prints them, and shows the Worker URL in its summary.
 4. Keys never go in the repo or in chat. Rotate a key by changing the repository secret and re-running the workflow.

@@ -4,7 +4,13 @@ import { FakeMailer, linksMail, receiptMail, ResendMailer } from '../src/mail/ma
 import { DodoProvider, parseProductIds, type ProductIds } from '../src/payments/dodo.js';
 import { FakePaymentProvider } from '../src/payments/fake.js';
 import { PaymentsUnavailable } from '../src/payments/provider.js';
-import { MIN_PRICE } from '../src/pass/plans.js';
+import {
+  LIMITS,
+  MIN_PRICE,
+  PERIOD_MS,
+  RUPEES_PER_1K_TOKENS,
+  TAX_INCLUDED,
+} from '../src/pass/plans.js';
 import { signWebhook, verifyWebhook, webhookHeaders } from '../src/payments/standard-webhooks.js';
 
 const SECRET = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw';
@@ -336,5 +342,30 @@ describe('prices the gateway checks payments against', () => {
           expect(MIN_PRICE[cur][plan][period], `${cur} ${plan} ${period}`).toBe(
             Math.round(web.prices[cur]![plan]![period]!.price * 100),
           );
+  });
+});
+
+describe('I5: daily AI limits per plan and period', () => {
+  it('cost at most the price of the pass, net of tax, when used fully every day', () => {
+    for (const plan of ['premium', 'max'] as const)
+      for (const period of ['day', 'month', 'year'] as const) {
+        const days = PERIOD_MS[period] / 86_400_000;
+        const cost = (LIMITS[plan][period].tokens / 1000) * RUPEES_PER_1K_TOKENS * days;
+        const net = MIN_PRICE.INR[plan][period] / 100 / (1 + TAX_INCLUDED);
+        expect(cost, `${plan} ${period}`).toBeLessThanOrEqual(net);
+        expect(LIMITS[plan][period].runs).toBeGreaterThan(0);
+      }
+    // the website shows the same runs
+    const web = JSON.parse(
+      readFileSync(new URL('../../web/pricing.json', import.meta.url), 'utf8'),
+    ) as { aiRunsPerDay: Record<string, Record<string, number>> };
+    for (const plan of ['premium', 'max'] as const)
+      for (const period of ['day', 'month', 'year'] as const)
+        expect(web.aiRunsPerDay[plan]![period], `${plan} ${period}`).toBe(
+          LIMITS[plan][period].runs,
+        );
+    // Max gets more than Premium for the same period
+    for (const period of ['day', 'month', 'year'] as const)
+      expect(LIMITS.max[period].tokens).toBeGreaterThan(LIMITS.premium[period].tokens);
   });
 });

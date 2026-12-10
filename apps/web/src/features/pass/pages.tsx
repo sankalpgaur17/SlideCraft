@@ -144,7 +144,7 @@ export function daysLeft(expiresAt: string, now = Date.now()): string {
 
 /** One pass per browser: where to buy so a purchase extends a pass (shown on /pass). */
 export const SEPARATE_PASS_NOTE =
-  'A purchase from a browser that does not hold your pass creates a separate pass; to extend a pass, buy from a browser that holds it.';
+  "A purchase from a browser that does not hold your pass creates a separate pass; to extend a pass, buy from a browser that holds it. A browser that holds someone else's pass adds the time to their pass, so buy your own from a browser of your own.";
 
 /** Shown on /pass when this browser's pass has ended: buying here renews that same pass. */
 function RenewPrompt() {
@@ -416,6 +416,14 @@ export function paymentFailed(search: string): boolean {
 export const CLAIM_POLL_MS = 2000;
 export const CLAIM_POLL_TRIES = 30;
 
+/**
+ * The wait before ask `n + 1`: 1.5 times `base` at first, growing by half of `base` per ask up
+ * to 5 times (3 s, 4 s, ... 10 s), so the asks stay well under the gateway's 20 a minute per IP
+ * (shared by everyone behind one mobile network address) and go on for about 4 minutes.
+ */
+export const claimDelay = (n: number, base = CLAIM_POLL_MS): number =>
+  Math.round(base * Math.min(5, 1.5 + n / 2));
+
 function Success({
   status,
   connected = false,
@@ -512,7 +520,7 @@ export function WelcomeClaim({ wait = CLAIM_POLL_MS }: { wait?: number }) {
         if (!live) return;
         if (!r.pending) return setState({ s: 'done', status: r.status, extended: r.extended });
         if (n + 1 >= CLAIM_POLL_TRIES) return setState({ s: 'timeout' });
-        timer = setTimeout(() => void ask(n + 1), wait);
+        timer = setTimeout(() => void ask(n + 1), claimDelay(n, wait));
       } catch (e) {
         if (!live) return;
         // claimed already, by this very browser: show the pass

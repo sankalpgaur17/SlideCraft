@@ -24,6 +24,22 @@ Until you finish these steps nothing can be bought: the website's `pricing.json`
 4. Every AI request then carries the browser's pass token; the gateway checks the plan and the
    daily limits.
 
+**Daily AI limits** (`apps/ai-gateway/src/pass/plans.ts`, shown on the pricing page from
+`apps/web/pricing.json`; a test keeps the two equal). Tokens are the hard cap: a pass used to the
+full every day of its period costs at most its price net of GST, at about Rs 1.5 per full-deck run
+(about Rs 0.15 per 1000 tokens on Haiku; a test checks every cell). So month and year passes get
+far less per day than day passes.
+
+| Plan    | Day pass                | Month pass            | Year pass             |
+| ------- | ----------------------- | --------------------- | --------------------- |
+| Premium | 15 runs, 150,000 tokens | 3 runs, 15,000 tokens | 1 run, 6,000 tokens   |
+| Max     | 40 runs, 400,000 tokens | 5 runs, 25,000 tokens | 2 runs, 10,000 tokens |
+
+A year pass is about one full run a day. One request whose estimate is larger than the whole
+day's tokens (a big deck in one batch) is refused with `LIMIT_REACHED`; check the real token use
+of a full run per tool before launch and change `RUPEES_PER_1K_TOKENS` and the limits together.
+Also set a monthly credit limit on the OpenRouter key as the last line of defence.
+
 Passes are one-time purchases (a day, 30 days or 365 days), **no auto-renewal**.
 
 **One pass per purchase.** A purchase never joins a pass just because the e-mail matches (anyone
@@ -114,6 +130,7 @@ Test set (payments-test gateway):
 
 | Secret                     | Value                                                                   |
 | -------------------------- | ----------------------------------------------------------------------- |
+| `DEV_TOKEN_PAYMENTS_TEST`  | a long random string, only for this gateway (see below)                 |
 | `PASS_TEST_SIGNING_SECRET` | a long random string, 32 characters or more (different from production) |
 | `DODO_TEST_API_KEY`        | the **test mode** key from step 3                                       |
 | `DODO_TEST_WEBHOOK_SECRET` | from step 6 (starts with `whsec_`)                                      |
@@ -126,17 +143,22 @@ of a website preview you will test on, for example `https://pr-42-slidedeck.<...
 (one exact https address, no path). The payments-test gateway accepts only that origin and sends
 its e-mail links and the checkout return there.
 
+AI on the payments-test gateway needs a pass **and** `DEV_TOKEN_PAYMENTS_TEST` (in the preview:
+open `/dev-ai` and save that token). Dodo's test cards are public, so a test pass alone must never
+reach the paid models. The deploy refuses mode `dev` or `pass` there without that secret.
+
 Production set (step 7):
 
-| Secret                | Value                                                                                                                                     |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `PASS_SIGNING_SECRET` | a long random string, 32 characters or more (a password manager can generate one). Never change it later: links already sent stop working |
-| `DODO_API_KEY`        | from step 3                                                                                                                               |
-| `DODO_WEBHOOK_SECRET` | from step 6 (starts with `whsec_`)                                                                                                        |
-| `DODO_ENV`            | `live` (or `test` for a last check of production before going live)                                                                       |
-| `DODO_PRODUCT_IDS`    | the JSON text from step 2                                                                                                                 |
-| `RESEND_API_KEY`      | from step 4                                                                                                                               |
-| `MAIL_FROM`           | from step 4                                                                                                                               |
+| Secret                 | Value                                                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PASS_SIGNING_SECRET`  | a long random string, 32 characters or more (a password manager can generate one). Never change it later: links already sent stop working                     |
+| `DODO_API_KEY`         | from step 3                                                                                                                                                   |
+| `DODO_WEBHOOK_SECRET`  | from step 6 (starts with `whsec_`)                                                                                                                            |
+| `DODO_ENV`             | `live`. Production refuses Dodo test mode (the deploy stops, and the gateway turns payments off): test-card passes must never land in the production database |
+| `DEV_TOKEN_PRODUCTION` | optional, only for mode `dev` on production; its own random string (never the staging token)                                                                  |
+| `DODO_PRODUCT_IDS`     | the JSON text from step 2                                                                                                                                     |
+| `RESEND_API_KEY`       | from step 4                                                                                                                                                   |
+| `MAIL_FROM`            | from step 4                                                                                                                                                   |
 
 `CLOUDFLARE_API_TOKEN` is already there. It now also needs the permission **D1 Edit**:
 Cloudflare dashboard, My Profile, API Tokens, edit the token, add "Account, D1, Edit", save. (The
@@ -205,6 +227,9 @@ To stop selling at any time: deploy the gateway with mode `closed` (AI off, pass
   them (refunding a Max upgrade drops the pass back to Premium), the period is that of the
   longest. If none is left, the pass ends and its browsers are signed out.
 - Make full refunds only: a partial refund is treated like a full one for that payment.
+- A refund or dispute that arrives **before** its payment was recorded (the payment's delivery
+  failed and Dodo retries it later) is kept by payment id; the payment then makes or extends no
+  pass when it arrives (the log says `pass: payment reversed before it arrived`).
 - A dispute (chargeback) of **any** payment of a pass revokes the whole pass at once and signs
   out its browsers. If you win the dispute, ask Claude to restore the pass by hand (not
   automated).
@@ -218,13 +243,27 @@ references, hashes of the browser tokens (never the tokens), browser labels and 
 and per day the number of AI runs and tokens. No slide content, ever. The gateway's logs hold no
 e-mails, tokens or content.
 
+## Payments the gateway refuses
+
+A `payment.succeeded` makes a pass only for one of our products (the plan and period come from
+the product id, never from metadata), one item with quantity 1, in INR or USD (the product's own
+currency when it has one id per currency), for at least the launch price of that product
+(`MIN_PRICE` in `plans.ts`, equal to the prices in `apps/web/pricing.json`; taxes added on top are
+fine). Anything else is logged as `pass: webhook payment.succeeded:mismatch ignored` (or
+`:unreadable`) and makes no pass: refund it in Dodo, or ask Claude to look. So never create
+discount codes for these products. When the list prices take over from the launch prices, raise
+`MIN_PRICE` with the website's prices.
+
+If the receipt e-mail cannot be sent, the webhook answers 500 (the pass is kept) and Dodo retries
+the delivery, which sends the receipt then.
+
 ## Still to verify with real Dodo keys (UNVERIFIED in code)
 
 - The checkout call (`POST /checkouts` with `product_cart`, `customer.email`, `return_url`,
   `metadata`; answer `checkout_url`), and `billing_currency` for a product with two prices.
 - That the `payment.succeeded` webhook carries `payment_id`, `customer.email`, the checkout's
-  `metadata` and `product_cart[].product_id`; and that `refund.succeeded` / `dispute.opened`
-  carry `payment_id`.
+  `metadata`, `product_cart[].product_id` and `quantity`, `total_amount` (minor units, taxes
+  included) and `currency`; and that `refund.succeeded` / `dispute.opened` carry `payment_id`.
 - That Dodo keeps our `?session=...` on the return address (it adds its own parameters).
 - The signing secret format (`whsec_` + base64) and the headers `webhook-id`,
   `webhook-timestamp`, `webhook-signature` (Standard Webhooks).

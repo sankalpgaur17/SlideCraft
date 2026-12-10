@@ -4,7 +4,10 @@
   "earlyBirdEndsAt": null,
   "defaultCurrency": "INR",
   "devices": 3,
-  "aiRunsPerDay": { "premium": 15, "max": 40 },
+  "aiRunsPerDay": {
+    "premium": { "day": 15, "month": 3, "year": 1 },
+    "max": { "day": 40, "month": 5, "year": 2 }
+  },
   "prices": {
     "INR": {
       "premium": {

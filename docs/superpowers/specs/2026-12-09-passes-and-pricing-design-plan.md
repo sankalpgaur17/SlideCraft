@@ -3,17 +3,20 @@
 Approved by the user in chat on 2026-12-09 (scope: pricing page, guest checkout with no sign-up, browser token plus emailed link for other devices up to 3, gateway checking each pass with per-plan AI limits, animated launch discounts visible on the first page). Prices: CLAUDE.md "Monetization". Provider: Dodo Payments (merchant of record, global), behind a provider-neutral interface; the user has NOT created the Dodo account yet, so everything is built and tested against fakes and the Dodo adapter is written from Dodo's docs and marked UNVERIFIED until real keys exist.
 
 ## Principles
+
 - No login, no password, no profile. The pass is tied to the buyer's email; a browser holds a random device token. Files never leave the browser (unchanged); only AI text goes to the gateway (unchanged).
 - Server-side enforcement where it costs money: the gateway checks the pass on every AI request. Paid non-AI tools run in the browser, so their gate is client-side only (a skilled user can bypass it; accepted, documented). Free preview: free users can run Premium fix/check tools and see the full report; the DOWNLOAD is locked.
 - Honest pricing: early-bird price shown against the real list price; countdown only when `earlyBirdEndsAt` is set in config.
 - Privacy: store only what is needed: email (for receipts/links), plan, expiry, provider reference, device token HASHES, per-day usage counters. No slide content, ever. Emails stored as given (needed to send links); lookups by lowercase.
 
 ## Plans and tiers
+
 Plans: `premium`, `max` (Max includes Premium). Periods: `day` (24 h), `month` (30 days), `year` (365 days). Currencies: INR and USD (auto by locale/time zone, switchable). Early-bird prices (INR): Premium 49/99/399, Max 89/149/649; list 119/249/999 and 199/349/1499. USD (user to confirm; defaults): Premium 0.99/1.99/6.99, Max 1.49/3.49/11.99, list about 2x. A new purchase on an active pass of the same email extends it (plan change: higher plan wins until expiry, remaining time kept; keep simple: stacking by extending expiry of the highest plan).
 Tool tiers (add `plan: 'free' | 'premium' | 'max'` to `apps/web/src/lib/tools.ts`): free = Find & replace, Compress, Merge, Split, Clean file, PDF to PPT, Extract, Quality scan. premium = Make it professional, Fix fonts, Font sizes, Colours & theme, Alignment & spacing, Stretched images, Slide numbers & footer, 4:3 to 16:9, Fix Canva/Google exports, Accessibility, Spelling & consistency, Tighten text, Tone, Better titles, Alt text (and the optional AI check layer on fix tools). max = Translate, Speaker notes, Data to chart, Brand compliance.
-AI task tiers (gateway): premium = tightenText, changeTone, betterTitles, altText, classifyFontRoles, reviewFontFix, reviewFix, judgeItems; max = translate, speakerNotes, dataToChart (and everything premium). Limits per day (UTC day of purchase-local? use rolling UTC calendar day): Premium 15 AI runs, Max 40 AI runs; per-run input cap (existing body cap) and per-pass daily token budget (Premium 150k, Max 500k tokens in+out). Constants in one config file, easy to change.
+AI task tiers (gateway): premium = tightenText, changeTone, betterTitles, altText, classifyFontRoles, reviewFontFix, reviewFix, judgeItems; max = translate, speakerNotes, dataToChart (and everything premium). Limits per day (UTC day of purchase-local? use rolling UTC calendar day): Premium 15 AI runs, Max 40 AI runs; per-run input cap (existing body cap) and per-pass daily token budget (Premium 150k, Max 500k tokens in+out). Constants in one config file, easy to change. (Revised 2026-12-10: limits per plan and pass length so AI never costs more than the pass; table in docs/payments.md.)
 
 ## Architecture (extends apps/ai-gateway, Cloudflare Worker + D1)
+
 - Storage: Cloudflare D1 (SQLite) binding `DB`; migrations in `apps/ai-gateway/migrations/*.sql` applied by the deploy workflow (`wrangler d1 migrations apply`). Tables: `passes(id, email, plan, period, status('active'|'refunded'|'revoked'), starts_at, expires_at, provider, provider_ref UNIQUE, created_at)`, `devices(id, pass_id, token_hash UNIQUE, label, created_at, last_seen_at, revoked_at)`, `usage(pass_id, day, runs, tokens, PRIMARY KEY(pass_id, day))`, `link_tokens(token_hash PRIMARY KEY, pass_id, kind('claim'|'connect'|'manage'), expires_at, used_at)`, `webhook_events(id PRIMARY KEY, received_at)` for idempotency. All behind a `PassStore` interface with an in-memory implementation (tests) and a D1 implementation.
 - Secrets/vars: `DODO_API_KEY`, `DODO_WEBHOOK_SECRET`, `DODO_ENV` (`test`/`live`), product ids per plan/period/currency in a config map (`DODO_PRODUCT_IDS` JSON var), `RESEND_API_KEY` + `MAIL_FROM` (Mailer interface, Resend adapter; fake for tests), `PASS_SIGNING_SECRET` (HMAC for claim codes/links). `AI_MODE=pass` switches the gateway to passes. Never log secrets, emails in logs only as hashes.
 - Device token: 32 random bytes base64url, shown once to the browser, stored hashed (SHA-256) server side; header `X-Pass-Token`. Max 3 active devices per pass. Token rotation (`reset`) and revoke from the manage page.
@@ -25,6 +28,7 @@ AI task tiers (gateway): premium = tightenText, changeTone, betterTitles, altTex
 - CORS: exact origin allow-list as today; checkout/claim/status/redeem require the origin; webhooks do not (signature only).
 
 ## API contract (both builders implement against this; paths under the gateway base URL)
+
 POST /v1/checkout {plan:'premium'|'max', period:'day'|'month'|'year', currency:'INR'|'USD', email} -> 200 {url} | 400 BAD_REQUEST | 503 PAYMENTS_UNAVAILABLE
 POST /v1/pass/claim {session: string} -> 200 {token, status} | 202 {pending:true} | 404 | 409 ALREADY_CLAIMED
 GET /v1/pass/status (X-Pass-Token) -> 200 {active, plan, period, expiresAt, devices:{used,max}, usage:{runs,runsLimit,tokens,tokensLimit,resetsAt}} | 401
@@ -39,6 +43,7 @@ GET /v1/health in pass mode: {ok, mode:'pass', ready} where ready = caller's pas
 Web stores the device token in `localStorage['slidedeck.pass']` (fallback: in-memory only); `localStorage['slidedeck.devToken']` dev mode stays.
 
 ## Web (apps/web)
+
 - `pricing.json` at apps/web root (build-time config like ai-gateway.json): plan prices per currency, list prices, `earlyBirdEndsAt` (null = no countdown), `paymentsEnabled` (false = pricing page shows plans with "Opens soon", buttons disabled, nothing is called). Gateway URL stays in ai-gateway.json.
 - `/pricing`: hero, period tabs (Day, Month, Year; Year highlighted "best value"), INR/USD switch (auto-detected, remembered), two plan cards (Premium, Max "Most popular"? decide: Max highlighted as best value) with early-bird price, struck list price, "57% off" badge, per-month equivalent for yearly, tool lists, a comparison table (Free / Premium / Max), fair-use lines, "no auto-renewal", FAQ (is my file uploaded, devices, refunds policy placeholder, how the link works, taxes), email field + Buy button (checkout), trust line (secure payment by Dodo Payments, merchant of record; price includes taxes).
 - First page: a launch-offer strip/hero block on `/` showing both plans with the discounted prices, badges and a CTA to /pricing, visible above the fold without scrolling much; also a slim announcement bar site-wide ("Launch offer: up to 60% off Premium and Max") dismissible per session.
@@ -48,6 +53,7 @@ Web stores the device token in `localStorage['slidedeck.pass']` (fallback: in-me
 - Privacy copy updated (footer, help FAQ, About already done).
 
 ## Chunks
+
 P1 backend (apps/ai-gateway, packages/ai-providers untouched unless needed): schema + PassStore (memory + D1), config of tiers/limits, token utilities, Entitlements implementation, endpoints (checkout, claim, status, link request/redeem, devices, reset, webhooks), PaymentProvider interface + FakeProvider + Dodo adapter (from docs, UNVERIFIED), Mailer interface + Resend adapter + fake, durable rate limit, prompt allow-list generator + enforcement, deploy workflow changes (D1 create + migrate, new secrets pushed, `pass` mode option, check workflow updated), docs (docs/ai-gateway.md, docs/payments.md with exact Dodo dashboard steps and secrets list for the user), tests (store contract tests run against both impls where feasible, webhook signature tests, entitlement matrix tests, limits, device limit, claim race, replay, expired).
 P2 web (apps/web): everything in the Web section against a mock gateway in unit + e2e tests (extend tests/unit/ai-mock.ts and the e2e mockGateway for pass endpoints), plus screenshots.
 Both: final single review pass by me (security review of P1: webhook verification, token handling, IDOR, timing-safe compares, replay, CORS, log hygiene; accessibility and motion review of P2), then fixes, then merge on the user's "merge". The user then: creates the Dodo account + products, gives secrets via GitHub secrets, flips `paywall` to 'on' and `AI_MODE` to pass.
