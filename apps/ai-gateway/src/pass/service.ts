@@ -169,8 +169,7 @@ export class PassService {
     if (!payments) return reply(503, { error: 'PAYMENTS_UNAVAILABLE' });
     const perIp = await this.allow(`checkout-ip:${ip}`, RATE.checkoutPerIpHour, HOUR);
     if (!perIp.ok) return this.tooMany(429, perIp.retryAfterS);
-    const per = await this.allow(`checkout:${emailKey(a.email)}`, RATE.checkoutPerEmailHour, HOUR);
-    if (!per.ok) return this.tooMany(429, per.retryAfterS);
+    // per IP only: a limit per address would let anyone block someone's purchase by typing it
     const held = await this.session(passToken);
     const extend = held && this.isActive(held.pass) ? held.pass.id : null;
     // the claim secret goes only to the buyer's browser (return address); we keep its HMAC
@@ -228,6 +227,9 @@ export class PassService {
     const known = await this.d.store.paymentByRef(e.paymentRef);
     // a retry after a failure: the pass is there, the receipt may not be
     if (known) return this.receipt(known.providerRef);
+    // refunded or disputed before this payment's delivery got through: no pass
+    const reversal = await this.d.store.reversalOf(e.paymentRef);
+    if (reversal) return this.d.log(`pass: payment reversed before it arrived (${reversal})`);
     const claimHash = /^[0-9a-f]{64}$/.test(e.metadata.claim ?? '') ? e.metadata.claim! : null;
     const payment: Omit<Payment, 'passId'> = {
       providerRef: e.paymentRef,
@@ -271,7 +273,10 @@ export class PassService {
     return this.receipt(e.paymentRef);
   }
 
-  /** Sends the receipt of a payment once (a failed mail is sent by the provider's retry). */
+  /**
+   * Sends the receipt of a payment once. A failed mail is unmarked and fails the delivery (the
+   * webhook answers 5xx), so the provider's retry sends it; the pass is kept either way.
+   */
   private async receipt(ref: string): Promise<void> {
     if (!this.d.mailer) return;
     if (!(await this.d.store.markReceipt(ref, this.d.now()))) return;
@@ -289,9 +294,10 @@ export class PassService {
           connectUrl: this.connectUrl(token),
         }),
       );
-    } catch {
+    } catch (e) {
       await this.d.store.unmarkReceipt(ref);
       this.d.log('pass: receipt mail failed');
+      throw e;
     }
   }
 
@@ -301,7 +307,8 @@ export class PassService {
    * revokes the whole pass. A pass that is no longer active signs out every browser.
    */
   private async reversed(ref: string, kind: 'refunded' | 'disputed'): Promise<void> {
-    const passId = await this.d.store.reversePayment(ref, kind);
+    // kept also for a payment not recorded yet, which is then refused when it arrives
+    const passId = await this.d.store.reversePayment(ref, kind, this.d.now());
     if (!passId) return;
     if (kind === 'disputed') await this.d.store.setPassStatus(passId, 'revoked');
     const pass = await this.d.store.passById(passId);

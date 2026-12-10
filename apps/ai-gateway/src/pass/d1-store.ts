@@ -161,6 +161,7 @@ export class D1PassStore implements PassStore {
          provider, provider_ref, created_at)
          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
          WHERE NOT EXISTS (SELECT 1 FROM payments WHERE provider_ref = ?)
+         AND NOT EXISTS (SELECT 1 FROM payment_reversals WHERE provider_ref = ?)
          ON CONFLICT DO NOTHING`,
         pass.id,
         pass.email,
@@ -173,6 +174,7 @@ export class D1PassStore implements PassStore {
         pass.provider,
         pass.providerRef,
         pass.createdAt,
+        payment.providerRef,
         payment.providerRef,
       ),
       this.insertPayment(
@@ -198,7 +200,9 @@ export class D1PassStore implements PassStore {
         payment,
         passId,
         `NOT EXISTS (SELECT 1 FROM payments WHERE provider_ref = ?)
+         AND NOT EXISTS (SELECT 1 FROM payment_reversals WHERE provider_ref = ?)
          AND EXISTS (SELECT 1 FROM passes WHERE id = ? AND status = 'active' AND expires_at > ?)`,
+        payment.providerRef,
         payment.providerRef,
         passId,
         now,
@@ -213,7 +217,17 @@ export class D1PassStore implements PassStore {
   async reversePayment(
     ref: string,
     status: Exclude<PaymentStatus, 'paid'>,
+    now: number,
   ): Promise<string | null> {
+    // the reversal first, then the payment: a payment written in between is found by the
+    // UPDATE below, one written after is refused by the guards of createPass and extendPass
+    await this.q(
+      `INSERT INTO payment_reversals (provider_ref, kind, created_at) VALUES (?, ?, ?)
+       ON CONFLICT (provider_ref) DO NOTHING`,
+      ref,
+      status,
+      now,
+    ).run();
     const r = await this.q(
       `UPDATE payments SET status = ? WHERE provider_ref = ? AND status = 'paid'
        RETURNING pass_id`,
@@ -224,6 +238,13 @@ export class D1PassStore implements PassStore {
     const passId = str(r.pass_id);
     await this.recompute(passId).run();
     return passId;
+  }
+  async reversalOf(ref: string): Promise<Exclude<PaymentStatus, 'paid'> | null> {
+    const r = await this.q(
+      'SELECT kind FROM payment_reversals WHERE provider_ref = ?',
+      ref,
+    ).first();
+    return r ? (str(r.kind) as Exclude<PaymentStatus, 'paid'>) : null;
   }
   async paymentByRef(ref: string): Promise<Payment | null> {
     const r = await this.q('SELECT * FROM payments WHERE provider_ref = ?', ref).first();

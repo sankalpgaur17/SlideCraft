@@ -86,13 +86,15 @@ export interface PassStore {
   /**
    * One transaction: a new pass, its first payment and the checkout's claim (if any). False,
    * and nothing written, when this payment is known already. Every purchase gets its own pass
-   * unless it extends one the buying browser holds (`extendPass`).
+   * unless it extends one the buying browser holds (`extendPass`). Also false for a payment
+   * with a recorded reversal.
    */
   createPass(pass: Pass, payment: Payment, claimHash: string | null): Promise<boolean>;
   /**
    * One transaction: adds a payment to a pass that is still active at `now`, recomputes the pass
    * from its payments, and attaches the claim as an extension. `duplicate` when this payment is
-   * known already, `inactive` (nothing written) when the pass ended or does not exist.
+   * known already, `inactive` (nothing written) when the pass ended or does not exist, or the
+   * payment has a recorded reversal.
    */
   extendPass(
     passId: string,
@@ -101,11 +103,21 @@ export interface PassStore {
     now: number,
   ): Promise<ExtendResult>;
   /**
-   * Marks a paid payment refunded or disputed and recomputes its pass in SQL: expiry from the
+   * Records the reversal of `ref` (first one stands), then marks a paid payment refunded or
+   * disputed and recomputes its pass in SQL: expiry from the
    * payments still standing, the highest plan among them, the period of the longest one, and
    * status `refunded` when none stands. Returns the pass id, or null when nothing changed.
    */
-  reversePayment(ref: string, status: Exclude<PaymentStatus, 'paid'>): Promise<string | null>;
+  reversePayment(
+    ref: string,
+    status: Exclude<PaymentStatus, 'paid'>,
+    now: number,
+  ): Promise<string | null>;
+  /**
+   * The first refund or dispute recorded for a payment ref (kept by `reversePayment` whether or
+   * not the payment is known yet; `createPass` and `extendPass` refuse such a payment).
+   */
+  reversalOf(ref: string): Promise<Exclude<PaymentStatus, 'paid'> | null>;
   paymentByRef(ref: string): Promise<Payment | null>;
   /** Claims the receipt for sending (false when already sent or claimed); `unmark` undoes it. */
   markReceipt(ref: string, now: number): Promise<boolean>;

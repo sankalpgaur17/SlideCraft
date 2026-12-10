@@ -132,7 +132,7 @@ describe.each(impls)('PassStore contract (%s)', (_, make) => {
       5,
     );
     expect(await s.passById('pass_1')).toMatchObject({ plan: 'max', expiresAt: 31 * DAY });
-    expect(await s.reversePayment('pay_2', 'refunded')).toBe('pass_1');
+    expect(await s.reversePayment('pay_2', 'refunded', 9)).toBe('pass_1');
     expect(await s.passById('pass_1')).toMatchObject({
       plan: 'premium',
       period: 'month',
@@ -141,11 +141,42 @@ describe.each(impls)('PassStore contract (%s)', (_, make) => {
     });
     expect((await s.paymentByRef('pay_2'))?.status).toBe('refunded');
     // twice, or unknown: nothing
-    expect(await s.reversePayment('pay_2', 'disputed')).toBeNull();
-    expect(await s.reversePayment('nope', 'refunded')).toBeNull();
+    expect(await s.reversePayment('pay_2', 'disputed', 9)).toBeNull();
+    expect(await s.reversePayment('nope', 'refunded', 9)).toBeNull();
     // the last one: no time left, refunded
-    expect(await s.reversePayment('pay_1', 'disputed')).toBe('pass_1');
+    expect(await s.reversePayment('pay_1', 'disputed', 9)).toBe('pass_1');
     expect(await s.passById('pass_1')).toMatchObject({ status: 'refunded', expiresAt: 0 });
+  });
+
+  it('I4: a reversal before its payment is kept, and the payment is then refused', async () => {
+    const s = make();
+    expect(await s.reversalOf('pay_1')).toBeNull();
+    expect(await s.reversePayment('pay_1', 'refunded', 5)).toBeNull();
+    expect(await s.reversalOf('pay_1')).toBe('refunded');
+    // the first word stands
+    await s.reversePayment('pay_1', 'disputed', 6);
+    expect(await s.reversalOf('pay_1')).toBe('refunded');
+    expect(await s.createPass(pass(), payment(), null)).toBe(false);
+    expect(await s.passById('pass_1')).toBeNull();
+    expect(await s.paymentByRef('pay_1')).toBeNull();
+    // an extension with a reversed payment adds nothing
+    await s.createPass(
+      pass({ id: 'pass_2', providerRef: 'pay_2' }),
+      payment({ providerRef: 'pay_2', passId: 'pass_2' }),
+      null,
+    );
+    await s.reversePayment('pay_3', 'disputed', 7);
+    expect(
+      await s.extendPass('pass_2', payment({ providerRef: 'pay_3', passId: 'pass_2' }), null, 8),
+    ).toBe('inactive');
+    expect(await s.passById('pass_2')).toMatchObject({ expiresAt: 30 * DAY });
+    expect(await s.paymentByRef('pay_3')).toBeNull();
+    // a reversal of a known payment is kept too
+    await s.reversePayment('pay_2', 'refunded', 9);
+    expect(await s.reversalOf('pay_2')).toBe('refunded');
+    // reversals outlive the purge
+    await s.purge(1000 * DAY);
+    expect(await s.reversalOf('pay_1')).toBe('refunded');
   });
 
   it('receipts are claimed once; unmark lets a retry send it', async () => {

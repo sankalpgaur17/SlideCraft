@@ -34,6 +34,7 @@ export class MemoryPassStore implements PassStore {
   readonly usageRows = new Map<string, { runs: number; tokens: number }>();
   readonly runWindows = new Map<string, number>();
   readonly rates = new Map<string, number>();
+  readonly reversals = new Map<string, Exclude<PaymentStatus, 'paid'>>();
 
   activePassesByEmail(emailKey: string, now: number, limit: number): Promise<Pass[]> {
     return Promise.resolve(
@@ -79,7 +80,11 @@ export class MemoryPassStore implements PassStore {
   }
 
   createPass(pass: Pass, payment: Payment, claimHash: string | null): Promise<boolean> {
-    if (this.payments.has(payment.providerRef) || this.passes.has(pass.id))
+    if (
+      this.payments.has(payment.providerRef) ||
+      this.passes.has(pass.id) ||
+      this.reversals.has(payment.providerRef)
+    )
       return Promise.resolve(false);
     this.passes.set(pass.id, { ...pass });
     this.payments.set(payment.providerRef, { ...payment, passId: pass.id });
@@ -94,18 +99,33 @@ export class MemoryPassStore implements PassStore {
   ): Promise<ExtendResult> {
     if (this.payments.has(payment.providerRef)) return Promise.resolve('duplicate');
     const p = this.passes.get(passId);
-    if (!p || p.status !== 'active' || p.expiresAt <= now) return Promise.resolve('inactive');
+    if (
+      !p ||
+      p.status !== 'active' ||
+      p.expiresAt <= now ||
+      this.reversals.has(payment.providerRef)
+    )
+      return Promise.resolve('inactive');
     this.payments.set(payment.providerRef, { ...payment, passId });
     this.recompute(passId);
     this.attach(claimHash, passId, true);
     return Promise.resolve('extended');
   }
-  reversePayment(ref: string, status: Exclude<PaymentStatus, 'paid'>): Promise<string | null> {
+  reversePayment(
+    ref: string,
+    status: Exclude<PaymentStatus, 'paid'>,
+    now: number,
+  ): Promise<string | null> {
+    if (!this.reversals.has(ref)) this.reversals.set(ref, status);
+    void now; // the D1 store keeps the time
     const pay = this.payments.get(ref);
     if (!pay || pay.status !== 'paid') return Promise.resolve(null);
     pay.status = status;
     this.recompute(pay.passId);
     return Promise.resolve(pay.passId);
+  }
+  reversalOf(ref: string): Promise<Exclude<PaymentStatus, 'paid'> | null> {
+    return Promise.resolve(this.reversals.get(ref) ?? null);
   }
   paymentByRef(ref: string): Promise<Payment | null> {
     const p = this.payments.get(ref);

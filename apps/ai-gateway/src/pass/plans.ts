@@ -63,8 +63,6 @@ export const RATE = {
   badTokenPerMinute: 10,
   /** Link emails per address and hour (silently dropped beyond, still answers 200). */
   emailPerHour: 3,
-  /** Checkouts per address and hour. */
-  checkoutPerEmailHour: 3,
   /** Checkouts per IP and hour. */
   checkoutPerIpHour: 10,
   /** Failed AI calls that still cost (the provider may have billed) per pass and UTC day. */

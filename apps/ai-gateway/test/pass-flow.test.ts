@@ -181,7 +181,7 @@ describe('checkout', () => {
     expect([...w.store.links.keys()].some((k) => k.includes(secret))).toBe(false);
   });
 
-  it('503 PAYMENTS_UNAVAILABLE without a provider or when it fails; limited per address', async () => {
+  it('503 PAYMENTS_UNAVAILABLE without a provider or when it fails; no limit per address', async () => {
     const off = world({ payments: false });
     const b = { plan: 'max', period: 'day', currency: 'INR', email: EMAIL };
     expect(await body(await off.call('/v1/checkout', { body: b }))).toEqual({
@@ -193,13 +193,9 @@ describe('checkout', () => {
     expect(res.status).toBe(503);
     expect(w.logs).toEqual(['pass: checkout failed (Error)']);
     w.payments.fail = false;
-    // 3 an hour per address (the failed one counts), from any IP
-    for (let i = 0; i < 2; i++) await w.call('/v1/checkout', { body: b });
-    const many = await w.call('/v1/checkout', { body: { ...b, email: EMAIL.toUpperCase() } });
-    expect(many.status).toBe(429);
-    expect(Number(many.headers.get('retry-after'))).toBeGreaterThan(0);
-    w.clock.t += 60 * MIN;
-    expect((await w.call('/v1/checkout', { body: b })).status).toBe(200);
+    // N2: checkouts that others start with an address never block its owner's purchase
+    for (let i = 0; i < 8; i++)
+      expect((await w.call('/v1/checkout', { body: b })).status, `checkout ${i}`).toBe(200);
   });
 
   it('checkouts are limited per IP too (10 an hour)', async () => {
@@ -384,12 +380,17 @@ describe('payment webhooks and claims', () => {
     // ignored events are logged by name only
     await w.webhook({ type: 'ignored', name: 'payment.failed' });
     expect(w.logs).toContain('pass: webhook payment.failed ignored');
-    // a mail failure does not fail the webhook
+    // N3: a mail failure fails the delivery (the pass is kept), so the provider retries it
     w.mailer.fail = true;
-    expect((await w.webhook({ ...ev, paymentRef: 'pay_11', email: 'd@example.com' })).status).toBe(
-      200,
-    );
+    const ev3 = { ...ev, paymentRef: 'pay_11', email: 'd@example.com' };
+    expect((await w.webhook(ev3, 'msg_d')).status).toBe(500);
     expect(w.logs).toContain('pass: receipt mail failed');
+    expect(w.store.passes.size).toBe(3);
+    w.mailer.fail = false;
+    const sent = w.mailer.sent.length;
+    expect((await w.webhook(ev3, 'msg_d')).status).toBe(200);
+    expect(w.mailer.sent.length).toBe(sent + 1);
+    expect(w.store.passes.size).toBe(3);
   });
 
   it('webhooks need a configured provider', async () => {
@@ -527,6 +528,49 @@ describe('payment webhooks and claims', () => {
     expect(w.logs).toContain('pass: payment refunded');
   });
 
+  it('I4: a refund or dispute that arrives before its payment is applied when it comes', async () => {
+    const w = world();
+    await w.call('/v1/checkout', {
+      body: { plan: 'max', period: 'year', currency: 'INR', email: EMAIL },
+    });
+    const co = w.payments.checkouts[0]!;
+    const paid = {
+      type: 'paid',
+      paymentRef: 'pay_early',
+      email: EMAIL,
+      plan: 'max',
+      period: 'year',
+      metadata: co.metadata,
+    };
+    // the refund comes first (the payment's own delivery failed and waits for a retry)
+    expect((await w.webhook({ type: 'refunded', paymentRef: 'pay_early' })).status).toBe(200);
+    expect((await w.webhook(paid)).status).toBe(200);
+    expect(w.store.passes.size).toBe(0);
+    expect(w.mailer.sent).toHaveLength(0);
+    expect(w.logs).toContain('pass: payment reversed before it arrived (refunded)');
+    const session = new URL(co.returnUrl).searchParams.get('session')!;
+    expect(await body(await w.call('/v1/pass/claim', { body: { session } }))).toEqual({
+      pending: true,
+    });
+    // a dispute first, on an extension: the held pass gets nothing
+    const owner = await w.buy('premium', 'month');
+    await w.webhook({ type: 'disputed', paymentRef: 'pay_ext' });
+    await w.call('/v1/checkout', {
+      body: { plan: 'max', period: 'year', currency: 'INR', email: EMAIL },
+      token: owner.token,
+    });
+    await w.webhook({
+      ...paid,
+      paymentRef: 'pay_ext',
+      metadata: w.payments.checkouts.at(-1)!.metadata,
+    });
+    expect(await body(await w.call('/v1/pass/status', { token: owner.token }))).toMatchObject({
+      plan: 'premium',
+      expiresAt: new Date(T0 + 30 * DAY).toISOString(),
+    });
+    expect(w.store.passes.size).toBe(1);
+  });
+
   it('B2: a dispute of any payment revokes the whole pass', async () => {
     const w = world();
     const a = await w.buy('premium', 'month');
@@ -572,13 +616,13 @@ describe('payment webhooks and claims', () => {
     expect(w.mailer.sent).toHaveLength(1);
     const session = new URL(co.returnUrl).searchParams.get('session')!;
     expect((await w.call('/v1/pass/claim', { body: { session } })).status).toBe(200);
-    // a failed mail is retried by the next delivery, a sent one never twice
+    // a failed mail is retried by the provider's next delivery, a sent one never twice
     w.mailer.fail = true;
     const ev2 = { ...ev, paymentRef: 'pay_s', metadata: {} };
-    expect((await w.webhook(ev2, 'msg_s1')).status).toBe(200);
+    expect((await w.webhook(ev2, 'msg_s1')).status).toBe(500);
     w.mailer.fail = false;
+    expect((await w.webhook(ev2, 'msg_s1')).status).toBe(200);
     await w.webhook(ev2, 'msg_s2');
-    await w.webhook(ev2, 'msg_s3');
     expect(w.mailer.sent).toHaveLength(2);
   });
 });
