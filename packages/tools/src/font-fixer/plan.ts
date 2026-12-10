@@ -9,8 +9,11 @@ export interface UnsureItem {
   currentFont: string | undefined;
   size: number | undefined;
   slide: number;
-  /** `notAtTarget`: planned, but the run did not resolve to its target, so it was left unchanged. */
-  reason: 'role' | 'rareShortFont' | 'notAtTarget';
+  /**
+   * `notAtTarget`: planned, but the run did not resolve to its target, so it was left
+   * unchanged; `wouldNotFit`: the new font would make its text no longer fit (fit guard).
+   */
+  reason: 'role' | 'rareShortFont' | 'notAtTarget' | 'wouldNotFit';
   signals: RunFontInfo['signals'];
 }
 
@@ -116,13 +119,18 @@ export function planFontFix(
   return planWith(deck, analysis, choice, overrides, new Set());
 }
 
-/** @internal `planFontFix` with runs to leave unchanged (`notAtTarget`). */
+/**
+ * @internal `planFontFix` with runs to leave unchanged: `demoted` (`notAtTarget`), `fitKept`
+ * (`wouldNotFit`, left for review) and `excluded` (kept as `excluded`, reported by the caller).
+ */
 export function planWith(
   deck: Deck,
   analysis: FontAnalysis,
   choice: FontChoice,
   overrides: ReadonlyMap<string, 'heading' | 'body' | 'keep'> | undefined,
   demoted: ReadonlySet<string>,
+  fitKept: ReadonlySet<string> = new Set(),
+  excluded: ReadonlySet<string> = new Set(),
 ): FontFixPlan {
   const infos = new Map(analysis.runs.map((r) => [r.runId, r]));
   const roles = new Map<string, Role>();
@@ -143,7 +151,9 @@ export function planWith(
   const fields: RunFontInfo[] = [];
   for (const r of analysis.runs) {
     const o = overrides?.get(r.runId);
-    if (demoted.has(r.runId)) unsure.push(item(r, 'notAtTarget'));
+    if (excluded.has(r.runId)) kept.push({ runId: r.runId, reason: 'excluded' });
+    else if (fitKept.has(r.runId)) unsure.push(item(r, 'wouldNotFit'));
+    else if (demoted.has(r.runId)) unsure.push(item(r, 'notAtTarget'));
     else if (o === 'keep') kept.push({ runId: r.runId, reason: 'chosen' });
     else if (o) roles.set(r.runId, o);
     else if (r.keep === 'field') fields.push(r);
@@ -232,7 +242,15 @@ export function planWith(
     }
     if (missed.length) {
       edit.undoAll();
-      return planWith(deck, analysis, choice, overrides, new Set([...demoted, ...missed]));
+      return planWith(
+        deck,
+        analysis,
+        choice,
+        overrides,
+        new Set([...demoted, ...missed]),
+        fitKept,
+        excluded,
+      );
     }
     return {
       ops: [...theme, ...fontOps, ...pins],

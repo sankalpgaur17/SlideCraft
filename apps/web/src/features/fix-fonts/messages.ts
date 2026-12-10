@@ -144,6 +144,9 @@ const UNSURE_REASONS: Record<string, string> = {
   role: 'Not clearly a heading or body text',
   rareShortFont: 'Rare font on short text - maybe a deliberate accent',
   notAtTarget: 'Couldn’t be changed safely',
+  wouldNotFit: 'Kept: the new font is wider and the text would no longer fit its box',
+  wouldWrap: 'Kept: the text would wrap onto another line',
+  wouldOverlap: 'Kept: the text would overlap other text',
 };
 
 export const keptReason = (r: string): string => KEPT_REASONS[r] ?? 'Kept on purpose';

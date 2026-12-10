@@ -10,6 +10,9 @@ import {
   shapeLabel,
 } from './common.js';
 import type { FixItem, FixResult, UnsureFixItem } from './common.js';
+import { flatShapes } from './common.js';
+import { FitGate, unchangedResult } from '../fit/guard.js';
+import type { ExcludeOptions } from '../fit/guard.js';
 import { runJudged } from '../ai/judged.js';
 import type {
   AiOptions,
@@ -19,7 +22,7 @@ import type {
   WithProvider,
 } from '../ai/judged.js';
 
-export interface AlignmentOptions extends AiOptions {
+export interface AlignmentOptions extends AiOptions, ExcludeOptions {
   /** Edges closer than this (EMU) are snapped together; default 0.05 in. */
   tolerance?: number;
 }
@@ -82,7 +85,12 @@ interface Item {
 const val = (it: Item, e: Edge): number =>
   e === 'left' ? it.x : e === 'right' ? it.x + it.b.cx : e === 'top' ? it.y : it.y + it.b.cy;
 
-function itemsOf(deck: Deck, shapes: readonly Shape[], notes: string[]): Item[] {
+function itemsOf(
+  deck: Deck,
+  shapes: readonly Shape[],
+  notes: string[],
+  exclude: ReadonlySet<string>,
+): Item[] {
   const { cx: W, cy: H } = deck.slideSize;
   const out: Item[] = [];
   for (const s of shapes) {
@@ -94,8 +102,9 @@ function itemsOf(deck: Deck, shapes: readonly Shape[], notes: string[]): Item[] 
         `Slide ${s.slideIndex}: the group "${shapeLabel(s)}" has no position of its own, so it was left where it is`,
       );
     if (!b || (b.cx >= FULL * W && b.cy >= FULL * H)) continue;
-    const reason =
-      (r.rotation.value ?? 0) % 360 !== 0
+    const reason = flatShapes([s]).some((x) => exclude.has(x.id))
+      ? 'excluded'
+      : (r.rotation.value ?? 0) % 360 !== 0
         ? 'rotated'
         : s.noMove
           ? 'locked'
@@ -312,19 +321,20 @@ export function analyseAlignment(
   const unsure: UnsureFixItem[] = [];
   const notes: string[] = [];
   for (const slide of deck.slides) {
-    const items = itemsOf(deck, slide.shapes, notes);
+    const items = itemsOf(deck, slide.shapes, notes, options.exclude ?? new Set());
     const keptItems = new Map<string, Item>();
     snapEdges(items, tolerance, keptItems);
     equaliseGaps(items, slide.index, unsure, approved);
     nearMisses(items, tolerance, slide.index, unsure, approved);
     for (const it of keptItems.values())
-      kept.push({
-        id: it.shape.id,
-        slide: slide.index,
-        text: shapeLabel(it.shape),
-        reason: it.reason!,
-        detail: KEPT_DETAIL[it.reason!]!,
-      });
+      if (it.reason !== 'excluded')
+        kept.push({
+          id: it.shape.id,
+          slide: slide.index,
+          text: shapeLabel(it.shape),
+          reason: it.reason!,
+          detail: KEPT_DETAIL[it.reason!]!,
+        });
     for (const it of items) {
       if (it.x === it.b.x && it.y === it.b.y) continue;
       const m: AlignMove = {
@@ -358,7 +368,11 @@ export function planAlignment(analysis: AlignmentAnalysis): {
   return { ops, expectedBounds };
 }
 
-/** Alignment & spacing (see `analyseAlignment`); never mutates `input`; output verified. */
+/**
+ * Alignment & spacing (see `analyseAlignment`); a move that would make text overlap other text
+ * is not made (the shape stays where it is and is listed under "Left for review"). Never
+ * mutates `input`; output verified.
+ */
 export function fixAlignment(
   input: Uint8Array,
   options: AlignmentOptions & WithProvider,
@@ -419,6 +433,19 @@ function alignmentCore(
   input: Uint8Array,
   options: AlignmentOptions,
   approved: ReadonlySet<string> = new Set(),
+): FixResult {
+  const guarded = new FitGate(input).guard(
+    (exclude) => alignmentOnce(input, { ...options, exclude }, approved),
+    options.exclude,
+  );
+  if (guarded) return { ...guarded.result, fit: guarded.fit };
+  return unchangedResult(input, emptyReport());
+}
+
+function alignmentOnce(
+  input: Uint8Array,
+  options: AlignmentOptions,
+  approved: ReadonlySet<string>,
 ): FixResult {
   const deck = loadDeck(openPackage(input));
   const analysis = analyseAlignment(deck, options, approved);

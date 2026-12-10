@@ -7,7 +7,16 @@ import type { FillEnv, ShapeLevel } from './fill.js';
 import { NS, nsView } from './ns.js';
 import { elementOf } from './shapes.js';
 import { deepFreeze, ok, unknown } from './text.js';
-import type { Autofit, Bounds, Fill, Resolved, ResolvedShape, Shape, Slide } from './types.js';
+import type {
+  Autofit,
+  Bounds,
+  Fill,
+  Resolved,
+  ResolvedShape,
+  Shape,
+  Slide,
+  TextBodyProps,
+} from './types.js';
 
 export function fillEnv(deck: Deck, slide: Slide): FillEnv {
   const theme = slide.masterPart ? deck.themeFor(slide.masterPart) : null;
@@ -72,6 +81,39 @@ function autofitOf(levels: readonly ShapeLevel[]): Resolved<Autofit> {
 /** Effective autofit of a shape, inherited through its placeholder chain. */
 export function resolveAutofit(deck: Deck, shape: Shape): Resolved<Autofit> {
   return autofitOf(shapeLevels(deck, shape));
+}
+
+const INSET_DEFAULTS = { l: 91440, t: 45720, r: 91440, b: 45720 } as const;
+
+/** Insets, anchor, wrap and direction of a shape's text body, each from the first level setting it. */
+export function resolveTextBodyProps(deck: Deck, shape: Shape): TextBodyProps {
+  const bodies = shapeLevels(deck, shape).flatMap((lv) => {
+    const tx = lv.ns.child(lv.el, NS.P, 'txBody');
+    const bodyPr = tx && lv.ns.child(tx, NS.A, 'bodyPr');
+    return bodyPr ? [{ ns: lv.ns, el: bodyPr }] : [];
+  });
+  const attr = (name: string): string | undefined => {
+    for (const b of bodies) {
+      const v = b.ns.attr(b.el, name);
+      if (v !== undefined) return v;
+    }
+    return undefined;
+  };
+  const emu = (name: string, dflt: number): number => {
+    const n = Number(attr(name));
+    return attr(name) !== undefined && Number.isFinite(n) && n >= 0 ? n : dflt;
+  };
+  return Object.freeze({
+    insets: Object.freeze({
+      l: emu('lIns', INSET_DEFAULTS.l),
+      t: emu('tIns', INSET_DEFAULTS.t),
+      r: emu('rIns', INSET_DEFAULTS.r),
+      b: emu('bIns', INSET_DEFAULTS.b),
+    }),
+    anchor: attr('anchor') ?? 't',
+    wrap: attr('wrap') === 'none' ? 'none' : 'square',
+    vert: attr('vert') ?? 'horz',
+  });
 }
 
 /** Spec §4.9: geometry, fill, outline and autofit of one shape. */
