@@ -1,11 +1,11 @@
 import { ErrorCode, PptxError } from '../errors.js';
-import type { XmlDocument } from '../xml/tree.js';
+import type { XmlDocument, XmlElement } from '../xml/tree.js';
 import type { PptxPackage } from '../package.js';
 import { parseId } from './ids.js';
 import { parseSlideModel } from './shapes.js';
 import type { SlideModel } from './shapes.js';
 import { buildSections, readPresentation, REL_TYPE } from './presentation.js';
-import { forgetNsView, NS, nsView } from './ns.js';
+import { forgetNsView, NS, nsView, refreshNsView } from './ns.js';
 import { elementOf } from './shapes.js';
 import { serializeElement } from '../xml/serialize.js';
 import { DeckCache, freezeTheme, frozenMap } from './cache.js';
@@ -658,6 +658,18 @@ export class Deck {
       }
     }
     this.cache.reset();
+  }
+
+  /**
+   * @internal After an edit confined to properties inside `el` of `part` (no shape, paragraph
+   * or run added, removed or reordered): keeps the shape trees, drops the resolved values.
+   */
+  invalidateWithin(part: string, doc: XmlDocument, el: XmlElement): void {
+    if (!refreshNsView(doc, el)) {
+      this.invalidate([part]);
+      return;
+    }
+    this.cache.resetResolved();
   }
 
   /**

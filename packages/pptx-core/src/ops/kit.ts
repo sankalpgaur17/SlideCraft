@@ -56,6 +56,12 @@ export interface Applied {
   path?: number[];
   /** Model ids the change affects (computed by the applier, before the change). */
   targets?: string[];
+  /**
+   * The change edited only properties inside this element (no shape, paragraph or run added,
+   * removed or reordered; no id, name, placeholder, visibility, lock or alt text change), so
+   * the deck keeps its shape trees and drops only resolved values.
+   */
+  local?: XmlElement;
   /** Things the change could not do or did on the side (e.g. a connector left in place). */
   notes?: string[];
   /** Relationship ids of `part` the change stopped referencing (pruned at write when unused). */
@@ -250,6 +256,16 @@ export function commit(deck: Deck, part: string, doc: XmlDocument): void {
   }
   setPartXml(deck.pkg, part, doc);
   deck.invalidate([part]);
+}
+
+/** `commit` of a change confined to properties inside `el` (see `Applied.local`). */
+export function commitLocal(deck: Deck, part: string, doc: XmlDocument, el: XmlElement): void {
+  if (!deck.pkg.hasPart(part)) {
+    deck.invalidate();
+    return;
+  }
+  setPartXml(deck.pkg, part, doc);
+  deck.invalidateWithin(part, doc, el);
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   attrsStep,
   cloneElement,
   commit,
+  commitLocal,
   fail,
   insertOrdered,
   newChild,
@@ -122,7 +123,7 @@ function applyRunFont(
     r.selfClosing = false;
   }
   const summary = `Slide ${parsed!.slideIndex} run ${id}: ${SLOT_LABEL[op.slot]} font ${change(from, op.typeface)}`;
-  return { part, doc, el, before, summary, undo };
+  return { part, doc, el, before, summary, undo, local: r };
 }
 
 const HOLDERS = new Set(['rPr', 'defRPr', 'font', 'fontRef']);
@@ -218,7 +219,9 @@ function applyThemeScriptFont(
  */
 export function applyOperation(deck: Deck, op: Operation): Applied[] {
   const list = dispatch(deck, op);
-  for (const a of list) commit(deck, a.part, a.doc);
+  for (const a of list)
+    if (a.local) commitLocal(deck, a.part, a.doc, a.local);
+    else commit(deck, a.part, a.doc);
   return list;
 }
 
