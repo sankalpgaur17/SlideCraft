@@ -1,6 +1,14 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { offPageOf, overlapsOf, pdfWords, pixelDiff, rasterise, toPdf } from './render.js';
+import {
+  offPageOf,
+  overlapsOf,
+  pdfWords,
+  pixelDiff,
+  rasterise,
+  reachesEdge,
+  toPdf,
+} from './render.js';
 import type { PdfFacts } from './render.js';
 import type { RenderRow } from './report.js';
 import type { Failure, JobResult } from './types.js';
@@ -95,7 +103,8 @@ export async function renderPass(
         extraOverlap += ob - oa;
         worse.push(`p${i + 1} overlaps ${oa}->${ob}`);
       }
-      if (fb > fa + TOLERANCE) {
+      // text that already ran past the page edge: which line straddles the edge is noise
+      if (fb > fa + TOLERANCE && !reachesEdge(a.pages[i]!)) {
         extraOff += fb - fa;
         worse.push(`p${i + 1} off-page ${fa}->${fb}`);
       }

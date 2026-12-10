@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { PNG } from 'pngjs';
@@ -16,6 +16,37 @@ export interface PdfFacts {
   pages: PageWords[];
 }
 
+/**
+ * Office fonts the render machine does not have, mapped to free faces of about the same width.
+ * Without this LibreOffice falls back to a much wider face (e.g. Inter for Calibri Light), and a
+ * tool that switches to such a font looks like it made text overflow when it did not.
+ */
+export const FONT_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+  'Calibri Light': 'Carlito',
+  Aptos: 'Liberation Sans',
+  'Aptos Display': 'Carlito',
+  'Segoe UI': 'Liberation Sans',
+});
+
+/** A fontconfig file that adds `FONT_ALIASES` to the system configuration. */
+export function fontConfig(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, 'fonts.conf');
+  const aliases = Object.entries(FONT_ALIASES)
+    .map(
+      ([from, to]) =>
+        `<match target="pattern"><test name="family" qual="any"><string>${from}</string></test>` +
+        `<edit name="family" mode="assign" binding="strong"><string>${to}</string></edit></match>`,
+    )
+    .join('');
+  writeFileSync(
+    file,
+    `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>` +
+      `<include ignore_missing="yes">/etc/fonts/fonts.conf</include>${aliases}</fontconfig>`,
+  );
+  return file;
+}
+
 /** Converts pptx files to PDF with LibreOffice, in parallel batches with separate profiles. */
 export async function toPdf(
   files: string[],
@@ -29,6 +60,7 @@ export async function toPdf(
   for (const list of byDir.values())
     for (let i = 0; i < list.length; i += o.batch) queue.push(list.slice(i, i + o.batch));
   let slot = 0;
+  const env = { ...process.env, FONTCONFIG_FILE: fontConfig(o.tmp) };
   const worker = async (n: number) => {
     const profile = `file://${join(o.tmp, `lo-profile-${n}`)}`;
     for (;;) {
@@ -54,6 +86,7 @@ export async function toPdf(
             {
               timeout: o.timeoutMs * todo.length,
               killSignal: 'SIGKILL',
+              env,
             },
           );
         } catch {
@@ -115,6 +148,11 @@ export function overlapsOf(p: PageWords): number {
 export function offPageOf(p: PageWords): number {
   return p.words.filter((w) => w.x0 < -1 || w.y0 < -1 || w.x1 > p.width + 1 || w.y1 > p.height + 1)
     .length;
+}
+
+/** Some text on the page ends within 4 pt of (or beyond) the bottom edge. */
+export function reachesEdge(p: PageWords): boolean {
+  return p.words.some((w) => w.y1 > p.height - 4);
 }
 
 /** Low-dpi page images; returns the png paths in page order. */
