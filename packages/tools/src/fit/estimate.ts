@@ -55,6 +55,8 @@ function charClass(ch: string): number {
     (c >= 0xff00 && c <= 0xffef)
   )
     return -1; // full width: one em
+  if (/\p{M}/u.test(ch)) return 0; // combining signs (Devanagari vowel signs, accents) sit on a letter
+  if (/\p{Script=Devanagari}/u.test(ch)) return 1.25;
   if (ch >= '0' && ch <= '9') return 1.12;
   if (ch !== ch.toLowerCase()) return 1.33;
   if (/[.,;:'"!|()[\]{}\-/]/.test(ch)) return 0.63;
@@ -157,6 +159,14 @@ function wrap(glyphs: readonly Glyph[], width: number): { lines: number; widest:
     line += g.w;
     word += g.w;
     if (line > width) {
+      if (word === g.w || charClass(g.ch) < 0) {
+        // full-width text breaks before any character
+        widest = Math.max(widest, line - g.w);
+        lines++;
+        line = g.w;
+        word = charClass(g.ch) < 0 ? 0 : g.w;
+        continue;
+      }
       widest = Math.max(widest, line - word);
       lines++;
       // the word moves to the next line; a word longer than a line breaks between letters
@@ -165,7 +175,7 @@ function wrap(glyphs: readonly Glyph[], width: number): { lines: number; widest:
         line = g.w;
         word = g.w;
       }
-    }
+    } else if (charClass(g.ch) < 0) word = 0;
   }
   return { lines, widest: Math.max(widest, line) };
 }

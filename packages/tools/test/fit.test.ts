@@ -140,6 +140,21 @@ describe('estimateFit', () => {
     expect(estimateFit(deck, 's1-5')!.lines).toBeGreaterThan(4);
   });
 
+  it('breaks Japanese text between any two characters, filling each line', () => {
+    // 10 full-width characters of 10 pt in a 46 pt line (42.3 pt after the margin): 4 per line
+    const deck = deckOf([
+      tbox(5, { x: 0, y: 0, w: 46, h: 200 }, para(run('ab 四半期の業績と見通し', sz(10)))),
+    ]);
+    expect(estimateFit(deck, 's1-5')!.lines).toBe(3);
+  });
+
+  it('measures Devanagari letters wider than Latin ones; combining signs take no width', () => {
+    expect(textWidthPt('नमस्ते', 'Calibri', false, 10)).toBeGreaterThan(
+      textWidthPt('abcd', 'Calibri', false, 10),
+    );
+    expect(textWidthPt('क्', 'Calibri', false, 10)).toBe(textWidthPt('क', 'Calibri', false, 10));
+  });
+
   it('places the text area by the vertical anchor; growing boxes always fit', () => {
     const p = para(run('Hi', sz(10)));
     const at = (anchor: string, kids = '') =>

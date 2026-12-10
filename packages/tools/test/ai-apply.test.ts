@@ -6,7 +6,8 @@ import type { AiRequest } from '../src/ai/provider.js';
 import { askItems, batchItems, newRunInfo, ProviderFailed } from '../src/ai-tools/run.js';
 import type { AskConfig, AskItem } from '../src/ai-tools/run.js';
 import { answering, buildAiDeck, TEXT } from './helpers/ai-deck.js';
-import { reopen } from './helpers.js';
+import { bytesOf, para, reopen, run, tbox } from './helpers.js';
+import { fitRegressions, fitSnapshotOf } from '../src/fit/report.js';
 
 const input = buildAiDeck();
 
@@ -85,6 +86,44 @@ describe('applyAiEdits', () => {
     const fit = reopen(res.bytes).resolveShape('s1-3').autofit.value;
     // the small growth of p0 alone: a mild shrink, not the one planned for both texts
     expect(fit?.type === 'normal' ? fit.fontScale : 1).toBeGreaterThanOrEqual(0.9);
+  });
+
+  describe('fit check of translated text', () => {
+    // a one-line box: Japanese text 1.6 times as wide needs about 65 %, not the 75 % the
+    // length ratio suggests (the text would wrap onto a second line the box has no room for)
+    const one = bytesOf([
+      tbox(5, { x: 100, y: 100, w: 200, h: 30 }, para(run('Quarterly results', ' sz="2000"'))),
+    ]);
+    const ja = '四半期の業績と今後の見通しを';
+    const edit: AiEdit = {
+      kind: 'paragraph',
+      id: 's1-5/p0',
+      slide: 1,
+      before: 'Quarterly results',
+      after: ja,
+      fit: true,
+    };
+    const worse = (out: Uint8Array) =>
+      fitRegressions(fitSnapshotOf(one), fitSnapshotOf(out)).filter((r) => r.kind !== 'moreLines');
+
+    it('shrinks further until the estimate says the text fits as before', () => {
+      const res = applyAiEdits(one, [edit], { reason: 'translate' });
+      expect(res.verify.ok).toBe(true);
+      expect(res.applied.map((e) => e.id)).toEqual(['s1-5/p0']);
+      const fit = reopen(res.bytes).resolveShape('s1-5').autofit.value;
+      expect(fit?.type === 'normal' ? fit.fontScale : 1).toBeLessThanOrEqual(0.7);
+      expect(worse(res.bytes)).toEqual([]);
+      expect(res.report.notes.join(' ')).toMatch(/shrinks to (65|60)%/);
+    });
+
+    it('leaves the text in the original language when even the smallest scale overflows', () => {
+      const res = applyAiEdits(one, [edit], { reason: 'translate', minFontScale: 70 });
+      expect(res.verify.ok).toBe(true);
+      expect(res.applied).toEqual([]);
+      expect(res.report.unsure.map((u) => [u.id, u.reason])).toEqual([['s1-5/p0', 'tooLongToFit']]);
+      expect(reopen(res.bytes).getParagraph('s1-5/p0').runs[0]!.text).toBe('Quarterly results');
+      expect(res.changes).toEqual([]);
+    });
   });
 
   it('shrinks boxes for longer text in 5 % steps from their current scale', () => {

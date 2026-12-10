@@ -17,6 +17,10 @@ import type {
 } from '@slidecraft/pptx-core';
 import { clip, emptyReport, partSet, shapeIdOf } from '../fixers/common.js';
 import type { FixReport } from '../fixers/common.js';
+import { fitRegressions, fitSnapshot } from '../fit/report.js';
+
+/** Rounds of the fit check (each shrinks the boxes still too full by 5 %). */
+const FIT_ROUNDS_MAX = 10;
 
 /** One accepted AI proposal, as shown before/after in the review and applied by the engine. */
 export type AiEdit =
@@ -202,20 +206,25 @@ export function applyAiEdits(
     const after = new Map(list.map((e) => [e.id, e.after]));
     const before = o.paras.map((p) => p.text).join('\n');
     const now = o.paras.map((p) => after.get(p.id) ?? p.text).join('\n');
-    const fit = o.fit;
-    const current = fit?.type === 'normal' ? Math.round(fit.fontScale * 100) : 100;
-    const scale = fitScale(before, now, current);
+    const scale = fitScale(before, now, currentScale(id));
     if (scale === null) return null;
+    return { scale, fit: fitAt(id, scale) };
+  };
+  /** The shape's font scale (%) before any edit. */
+  const currentScale = (id: string): number => {
+    const fit = original.get(id)!.fit;
+    return fit?.type === 'normal' ? Math.round(fit.fontScale * 100) : 100;
+  };
+  /** The fit that draws the shape's text at `scale` %. */
+  const fitAt = (id: string, scale: number): TextFit => {
+    const fit = original.get(id)!.fit;
     return {
-      scale,
-      fit: {
-        fontScale: scale,
-        ...(fit?.type === 'normal' && fit.lineSpacingReduction > 0
-          ? { lnSpcReduction: Math.round(fit.lineSpacingReduction * 100) }
-          : scale <= 80
-            ? { lnSpcReduction: 10 }
-            : {}),
-      },
+      fontScale: scale,
+      ...(fit?.type === 'normal' && fit.lineSpacingReduction > 0
+        ? { lnSpcReduction: Math.round(fit.lineSpacingReduction * 100) }
+        : scale <= 80
+          ? { lnSpcReduction: 10 }
+          : {}),
     };
   };
   for (const [id, list] of byShape) {
@@ -271,6 +280,63 @@ export function applyAiEdits(
           'engineRefused',
           `Left unchanged: the text could not be shrunk (${refusal(err)})`,
         );
+      }
+    }
+  }
+
+  // the fit estimate has the last word: a box whose translated text fits worse than the
+  // original (overflows, or runs onto other text) shrinks further in 5 % steps; below
+  // `minScale` its text stays in the original language
+  const fitted = (id: string) =>
+    [...done.keys()].filter(
+      (e): e is Extract<AiEdit, { kind: 'paragraph' }> =>
+        e.kind === 'paragraph' && e.fit === true && shapeIdOf(e.id) === id,
+    );
+  if (original.size && [...original.keys()].some((id) => fitted(id).length)) {
+    const before = fitSnapshot(loadDeck(openPackage(input)));
+    for (let round = 0; round < FIT_ROUNDS_MAX; round++) {
+      const now = fitSnapshot(loadDeck(openPackage(edit.write())));
+      const bad = new Set(
+        fitRegressions(before, now)
+          .filter((r) => r.kind !== 'moreLines' && original.has(r.shapeId))
+          .map((r) => r.shapeId)
+          .filter((id) => fitted(id).length),
+      );
+      if (!bad.size) break;
+      const last = round === FIT_ROUNDS_MAX - 1;
+      for (const id of bad) {
+        const recs = fitRecords.get(id);
+        const scale = (recs ? fitOf.get(id)!.fontScale : currentScale(id)) - 5;
+        if (recs) undoRecords(edit, recs);
+        fitRecords.delete(id);
+        fitOf.delete(id);
+        if (scale < minScale || last) {
+          for (const e of fitted(id)) {
+            undoRecords(edit, done.get(e)!);
+            done.delete(e);
+            refuse(
+              e,
+              'tooLongToFit',
+              `The translation would not fit its box even at ${minScale}%: left in the original language`,
+            );
+          }
+          continue;
+        }
+        const fit = fitAt(id, scale);
+        try {
+          fitRecords.set(id, edit.apply([{ op: 'setTextFit', id, fit }]));
+          fitOf.set(id, fit);
+        } catch (err) {
+          for (const e of fitted(id)) {
+            undoRecords(edit, done.get(e)!);
+            done.delete(e);
+            refuse(
+              e,
+              'engineRefused',
+              `Left unchanged: the text could not be shrunk (${refusal(err)})`,
+            );
+          }
+        }
       }
     }
   }
