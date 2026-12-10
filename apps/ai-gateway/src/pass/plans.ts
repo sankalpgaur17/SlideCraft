@@ -18,6 +18,23 @@ export const PERIOD_MS: Record<Period, number> = {
   year: 365 * DAY_MS,
 };
 
+/**
+ * The lowest amount a payment of each product may have, in minor units (paise, cents): the
+ * launch prices of `apps/web/pricing.json` (a test keeps the two equal). A payment for less (a
+ * discount code, an edited checkout) makes no pass. Taxes added on top are fine. When the list
+ * prices take over, raise these with the website's prices.
+ */
+export const MIN_PRICE: Record<Currency, Record<Plan, Record<Period, number>>> = {
+  INR: {
+    premium: { day: 4900, month: 9900, year: 39900 },
+    max: { day: 8900, month: 14900, year: 64900 },
+  },
+  USD: {
+    premium: { day: 99, month: 199, year: 699 },
+    max: { day: 149, month: 349, year: 1199 },
+  },
+};
+
 /** Higher wins; Max includes Premium. */
 export const PLAN_RANK: Record<Plan, number> = { premium: 1, max: 2 };
 

@@ -2,14 +2,7 @@
 // webhooks) before an account or keys existed. Check every field marked "verify" against
 // https://docs.dodopayments.com with test mode keys before going live (docs/payments.md).
 import type { FetchLike } from '@slidecraft/ai-providers';
-import {
-  isCurrency,
-  isPeriod,
-  isPlan,
-  type Currency,
-  type Period,
-  type Plan,
-} from '../pass/plans.js';
+import { isCurrency, MIN_PRICE, type Currency, type Period, type Plan } from '../pass/plans.js';
 import {
   type PaymentEvent,
   type PaymentProvider,
@@ -78,14 +71,20 @@ const stringsOf = (v: unknown): Record<string, string> =>
 
 export class DodoProvider implements PaymentProvider {
   readonly name = 'dodo';
-  private readonly byProduct = new Map<string, { plan: Plan; period: Period }>();
+  /** Our products: plan, period and, for a product per currency, its currency. */
+  private readonly byProduct = new Map<
+    string,
+    { plan: Plan; period: Period; currency?: Currency }
+  >();
 
   constructor(private readonly cfg: DodoConfig) {
     for (const plan of ['premium', 'max'] as const)
       for (const period of ['day', 'month', 'year'] as const) {
         const p = cfg.products[plan][period];
-        for (const id of typeof p === 'string' ? [p] : Object.values(p))
-          if (id) this.byProduct.set(id, { plan, period });
+        if (typeof p === 'string') this.byProduct.set(p, { plan, period });
+        else
+          for (const [currency, id] of Object.entries(p))
+            if (id) this.byProduct.set(id, { plan, period, currency: currency as Currency });
       }
   }
 
@@ -133,18 +132,39 @@ export class DodoProvider implements PaymentProvider {
     const paymentRef = typeof data.payment_id === 'string' ? data.payment_id : '';
     const name = type.slice(0, 60);
     if (type === 'payment.succeeded') {
-      // verify: customer.email, metadata (from the checkout), product_cart[].product_id
+      // verify: customer.email, metadata (from the checkout), product_cart[].product_id and
+      // quantity, total_amount (minor units, taxes included) and currency
       const email = isRecord(data.customer) ? data.customer.email : undefined;
       const metadata = stringsOf(data.metadata);
       const cart = Array.isArray(data.product_cart) ? data.product_cart : [];
-      const productId = isRecord(cart[0]) ? cart[0].product_id : undefined;
-      const fromProduct = typeof productId === 'string' ? this.byProduct.get(productId) : undefined;
-      // our product decides the plan; metadata only when the payload has no product
-      const plan = fromProduct?.plan ?? (productId === undefined ? metadata.plan : undefined);
-      const period = fromProduct?.period ?? (productId === undefined ? metadata.period : undefined);
-      if (!paymentRef || typeof email !== 'string' || !isPlan(plan) || !isPeriod(period))
+      const item = isRecord(cart[0]) ? cart[0] : {};
+      // only our product decides the plan and period (never the metadata)
+      const product =
+        typeof item.product_id === 'string' ? this.byProduct.get(item.product_id) : undefined;
+      if (!paymentRef || typeof email !== 'string' || !product)
         return { id: h.id, type: 'ignored', name: `${name}:unreadable` };
-      return { id: h.id, type: 'paid', paymentRef, email, plan, period, metadata };
+      // one product, once, in its currency, for at least its price
+      const currency = data.currency;
+      const amount = data.total_amount;
+      if (
+        cart.length !== 1 ||
+        item.quantity !== 1 ||
+        !isCurrency(currency) ||
+        (product.currency !== undefined && product.currency !== currency) ||
+        typeof amount !== 'number' ||
+        !Number.isInteger(amount) ||
+        amount < MIN_PRICE[currency][product.plan][product.period]
+      )
+        return { id: h.id, type: 'ignored', name: `${name}:mismatch` };
+      return {
+        id: h.id,
+        type: 'paid',
+        paymentRef,
+        email,
+        plan: product.plan,
+        period: product.period,
+        metadata,
+      };
     }
     if ((type === 'refund.succeeded' || type === 'dispute.opened') && paymentRef)
       return { id: h.id, type: type === 'refund.succeeded' ? 'refunded' : 'disputed', paymentRef };

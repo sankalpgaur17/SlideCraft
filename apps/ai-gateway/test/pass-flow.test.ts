@@ -1267,6 +1267,8 @@ describe('from the environment', () => {
         customer: { email: EMAIL },
         metadata: sent.metadata,
         product_cart: [{ product_id: 'pdt_2', quantity: 1 }],
+        total_amount: 9900,
+        currency: 'INR',
       },
     });
     const stamp = String(Math.floor(t / 1000));

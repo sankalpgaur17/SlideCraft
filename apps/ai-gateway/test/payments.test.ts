@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FakeMailer, linksMail, receiptMail, ResendMailer } from '../src/mail/mailer.js';
 import { DodoProvider, parseProductIds, type ProductIds } from '../src/payments/dodo.js';
 import { FakePaymentProvider } from '../src/payments/fake.js';
 import { PaymentsUnavailable } from '../src/payments/provider.js';
+import { MIN_PRICE } from '../src/pass/plans.js';
 import { signWebhook, verifyWebhook, webhookHeaders } from '../src/payments/standard-webhooks.js';
 
 const SECRET = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw';
@@ -161,6 +163,8 @@ describe('Dodo adapter (UNVERIFIED against the live API)', () => {
         customer: { customer_id: 'cus_1', email: 'Ana@Example.com', name: 'Ana' },
         metadata: { plan: 'max', period: 'year', claim: 'abc', n: 5 },
         product_cart: [{ product_id: 'pdt_pm_inr', quantity: 1 }],
+        total_amount: 9900,
+        currency: 'INR',
       },
     };
     // the product decides the plan, not the metadata
@@ -173,8 +177,53 @@ describe('Dodo adapter (UNVERIFIED against the live API)', () => {
       period: 'month',
       metadata: { plan: 'max', period: 'year', claim: 'abc' },
     });
-    const noCart = { ...paid, data: { ...paid.data, product_cart: undefined } };
-    expect(await parse(noCart)).toMatchObject({ plan: 'max', period: 'year' });
+    // I7: never the plan from metadata; a known product, once, paid in full in its currency
+    const ignored = { id: 'msg_1', type: 'ignored', name: 'payment.succeeded:unreadable' };
+    const mismatch = { id: 'msg_1', type: 'ignored', name: 'payment.succeeded:mismatch' };
+    const withData = (d: Record<string, unknown>) => ({ ...paid, data: { ...paid.data, ...d } });
+    expect(await parse(withData({ product_cart: undefined }))).toEqual(ignored);
+    expect(await parse(withData({ product_cart: [] }))).toEqual(ignored);
+    for (const bad of [
+      { total_amount: 9899 },
+      { total_amount: 0 },
+      { total_amount: '9900' },
+      { total_amount: undefined },
+      { currency: 'USD' },
+      { currency: 'EUR' },
+      { currency: undefined },
+      { product_cart: [{ product_id: 'pdt_pm_inr', quantity: 2 }] },
+      { product_cart: [{ product_id: 'pdt_pm_inr' }] },
+      {
+        product_cart: [
+          { product_id: 'pdt_pm_inr', quantity: 1 },
+          { product_id: 'pdt_pm_inr', quantity: 1 },
+        ],
+      },
+    ])
+      expect(await parse(withData(bad)), JSON.stringify(bad)).toEqual(mismatch);
+    // taxes added on top are fine
+    expect(await parse(withData({ total_amount: 11682 }))).toMatchObject({ type: 'paid' });
+    // the USD product in USD, at its price
+    expect(
+      await parse(
+        withData({
+          product_cart: [{ product_id: 'pdt_pm_usd', quantity: 1 }],
+          currency: 'USD',
+          total_amount: 199,
+        }),
+      ),
+    ).toMatchObject({ type: 'paid', plan: 'premium', period: 'month' });
+    // one product for both currencies: either currency, each at its own price
+    const mm = [{ product_id: 'pdt_mm', quantity: 1 }];
+    expect(
+      await parse(withData({ product_cart: mm, currency: 'USD', total_amount: 349 })),
+    ).toMatchObject({ type: 'paid', plan: 'max', period: 'month' });
+    expect(await parse(withData({ product_cart: mm, currency: 'INR', total_amount: 349 }))).toEqual(
+      mismatch,
+    );
+    expect(
+      await parse(withData({ product_cart: mm, currency: 'INR', total_amount: 14900 })),
+    ).toMatchObject({ type: 'paid', plan: 'max' });
     const unknownProduct = {
       ...paid,
       data: { ...paid.data, product_cart: [{ product_id: 'pdt_other' }] },
@@ -273,5 +322,19 @@ describe('mail', () => {
     expect(l.html).toContain('https://s/c#t=2');
     for (const m of [r, l])
       expect(`${m.text}${m.html}${m.subject}`).not.toMatch(new RegExp('[\\u2013\\u2014]'));
+  });
+});
+
+describe('prices the gateway checks payments against', () => {
+  it('are the launch prices of the website, in minor units', () => {
+    const web = JSON.parse(
+      readFileSync(new URL('../../web/pricing.json', import.meta.url), 'utf8'),
+    ) as { prices: Record<string, Record<string, Record<string, { price: number }>>> };
+    for (const cur of ['INR', 'USD'] as const)
+      for (const plan of ['premium', 'max'] as const)
+        for (const period of ['day', 'month', 'year'] as const)
+          expect(MIN_PRICE[cur][plan][period], `${cur} ${plan} ${period}`).toBe(
+            Math.round(web.prices[cur]![plan]![period]!.price * 100),
+          );
   });
 });
