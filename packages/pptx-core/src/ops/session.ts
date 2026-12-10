@@ -7,7 +7,7 @@ import type { XmlDocument, XmlElement } from '../xml/tree.js';
 import { writePackage } from '../write.js';
 import { openPackage } from '../open.js';
 import { pruneUnreachable, referencedIds, removeRels, STRUCT_REL } from '../structure/common.js';
-import { anchorsOf, applyOperation, commit, undoStep } from './apply.js';
+import { anchorsOf, applyOperation, commit, commitLocal, undoStep } from './apply.js';
 import type { UndoStep } from './apply.js';
 import type { ChangeRecord, Operation } from './types.js';
 import { validateOperation } from './validate.js';
@@ -43,6 +43,9 @@ interface Entry {
   batch: number;
   /** Relationship ids of `part` the change stopped referencing. */
   droppedRels: string[];
+  /** The change stayed inside this element (see `Applied.local`); undoing it does too. */
+  local?: XmlElement;
+  runsOf?: string;
 }
 
 /** Relationship types whose only references are inside shapes (safe to drop when unused). */
@@ -158,6 +161,8 @@ class Session implements EditSession {
             undo: a.undo,
             batch,
             droppedRels: a.droppedRels ?? [],
+            ...(a.local ? { local: a.local } : {}),
+            ...(a.runsOf !== undefined ? { runsOf: a.runsOf } : {}),
           };
           done.push(entry);
           const record: ChangeRecord = {
@@ -243,7 +248,8 @@ class Session implements EditSession {
 
   private restore(e: Entry): void {
     undoStep(e.doc, e.undo, { id: e.id, part: e.part });
-    commit(this.deck, e.part, e.doc);
+    if (e.local) commitLocal(this.deck, e.part, e.doc, e.local, e.runsOf);
+    else commit(this.deck, e.part, e.doc);
   }
 }
 

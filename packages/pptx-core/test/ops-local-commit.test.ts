@@ -35,6 +35,31 @@ describe('edits confined to a run or a shape', () => {
     expect(verifyPackage(edit.write()).ok).toBe(true);
   });
 
+  it('see a paragraph with new runs at once, keeping the rest of the slide model', () => {
+    const deck = loadDeck(openPackage(input));
+    const edit = beginEdit(deck);
+    const shape = deck.getShape('s2-20');
+    const pid = shape.paragraphs[0]!.id;
+    const [rec] = edit.apply([
+      { op: 'replaceParagraphText', paragraphId: pid, text: 'One\nTwo three' },
+    ]);
+    expect(deck.getShape('s2-20')).toBe(shape);
+    const para = deck.getParagraph(pid);
+    expect(para.runs.map((r) => [r.kind, r.text])).toEqual([
+      ['text', 'One'],
+      ['break', '\n'],
+      ['text', 'Two three'],
+    ]);
+    expect(deck.getRun(para.runs[2]!.id).text).toBe('Two three');
+    expect(() => deck.getRun(`${pid}/r3`)).toThrow();
+    edit.apply([{ op: 'setLang', runId: para.runs[2]!.id, lang: 'de-DE' }]);
+    expect(deck.resolveRun(para.runs[2]!.id).lang.value).toBe('de-DE');
+    edit.undo(rec!.id);
+    expect(deck.getParagraph(pid).runs.map((r) => r.text)).toEqual(['Plain', 'Two']);
+    const out = loadDeck(openPackage(edit.write()));
+    expect(out.getParagraph(pid).runs.map((r) => r.text)).toEqual(['Plain', 'Two']);
+  });
+
   it('see moved shapes and new fills at once, and after undo', () => {
     const deck = loadDeck(openPackage(input));
     const edit = beginEdit(deck);

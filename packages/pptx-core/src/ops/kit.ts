@@ -1,7 +1,7 @@
 import { ErrorCode, PptxError } from '../errors.js';
 import { setPartXml } from '../internal.js';
 import type { Deck } from '../model/deck.js';
-import { NS } from '../model/ns.js';
+import { NS, nsView } from '../model/ns.js';
 import type { NsView } from '../model/ns.js';
 import type { XmlDocument, XmlElement, XmlNode } from '../xml/tree.js';
 
@@ -62,6 +62,8 @@ export interface Applied {
    * the deck keeps its shape trees and drops only resolved values.
    */
   local?: XmlElement;
+  /** With `local` (the paragraph): the paragraph whose runs were replaced (ids re-numbered). */
+  runsOf?: string;
   /** Things the change could not do or did on the side (e.g. a connector left in place). */
   notes?: string[];
   /** Relationship ids of `part` the change stopped referencing (pruned at write when unused). */
@@ -145,7 +147,8 @@ export function undoStep(doc: XmlDocument, u: UndoStep, detail: Record<string, u
     return;
   }
   const holder = u.kind === 'attrs' || u.kind === 'snapshot' ? u.el : u.parent;
-  const inTree = holder === doc.root || contains(doc.root, holder);
+  const inTree =
+    holder === doc.root || !!nsView(doc).pathTo(doc.root, holder) || contains(doc.root, holder);
   const at = u.kind === 'insert' ? u.parent.children.indexOf(u.child) : 0;
   if (!inTree || at < 0 || (u.kind === 'remove' && u.parent.children.includes(u.child)))
     fail(
@@ -259,13 +262,19 @@ export function commit(deck: Deck, part: string, doc: XmlDocument): void {
 }
 
 /** `commit` of a change confined to properties inside `el` (see `Applied.local`). */
-export function commitLocal(deck: Deck, part: string, doc: XmlDocument, el: XmlElement): void {
+export function commitLocal(
+  deck: Deck,
+  part: string,
+  doc: XmlDocument,
+  el: XmlElement,
+  runsOf?: string,
+): void {
   if (!deck.pkg.hasPart(part)) {
     deck.invalidate();
     return;
   }
   setPartXml(deck.pkg, part, doc);
-  deck.invalidateWithin(part, doc, el);
+  deck.invalidateWithin(part, doc, el, runsOf);
 }
 
 /**

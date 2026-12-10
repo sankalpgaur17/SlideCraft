@@ -100,6 +100,25 @@ export class NsView {
     return true;
   }
 
+  /**
+   * Child indexes from the root down to `el`, climbing the recorded parents (each step checked
+   * against the parent's children). Null when the climb fails: `el` is not in the tree, or the
+   * view has not seen where it is now (callers then search the tree).
+   */
+  pathTo(root: XmlElement, el: XmlElement): number[] | null {
+    const path: number[] = [];
+    let cur = el;
+    while (cur !== root) {
+      const p = this.parents.get(cur);
+      if (!p) return null;
+      const i = p.children.indexOf(cur);
+      if (i < 0) return null;
+      path.push(i);
+      cur = p;
+    }
+    return path.reverse();
+  }
+
   /** The element's namespace URI, or null when unbound. */
   uri(el: XmlElement): string | null {
     const { prefix } = splitName(el.name);

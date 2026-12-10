@@ -1,7 +1,7 @@
 import type { XmlDocument, XmlElement } from '../xml/tree.js';
 import type { FontSlot, FontTarget } from '../ops/types.js';
 import type { Deck } from './deck.js';
-import { NS } from './ns.js';
+import { NS, nsView } from './ns.js';
 import { runInput } from './text-chain.js';
 import type { Paragraph, Shape } from './types.js';
 
@@ -33,6 +33,9 @@ export function elementAtPath(doc: XmlDocument, path: readonly number[]): XmlEle
 
 /** @internal Child-index path from the document root to `el` (identity match); null when absent. */
 export function pathOf(doc: XmlDocument, el: XmlElement): number[] | null {
+  // climbing the view's parent links is exact when it finds a path; otherwise search
+  const known = nsView(doc).pathTo(doc.root, el);
+  if (known) return known;
   const walk = (cur: XmlElement): number[] | null => {
     if (cur === el) return [];
     for (let i = 0; i < cur.children.length; i++) {

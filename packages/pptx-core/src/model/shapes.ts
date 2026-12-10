@@ -52,6 +52,47 @@ function findDesc(v: NsView, el: XmlElement, pred: (c: XmlElement) => boolean): 
   return false;
 }
 
+/** The runs of paragraph element `p` (id `pid`), registered in `model`. */
+function runsOf(v: NsView, model: SlideModel, p: XmlElement, pid: string): Run[] {
+  const runs: Run[] = [];
+  for (const c of p.children) {
+    if (c.type !== 'element' || v.uri(c) !== NS.A) continue;
+    const l = v.local(c);
+    let run: Run | null = null;
+    const id = runId(pid, runs.length);
+    if (l === 'r') {
+      const t = v.child(c, NS.A, 't');
+      run = { id, kind: 'text', text: t ? v.text(t) : '', fieldType: null };
+    } else if (l === 'fld') {
+      const t = v.child(c, NS.A, 't');
+      run = {
+        id,
+        kind: 'field',
+        text: t ? v.text(t) : '',
+        fieldType: v.attr(c, 'type') ?? null,
+      };
+    } else if (l === 'br') run = { id, kind: 'break', text: '\n', fieldType: null };
+    if (run) {
+      elementOf.set(run, c);
+      model.runById.set(id, run);
+      runs.push(run);
+    }
+  }
+  return runs;
+}
+
+/**
+ * Re-reads the runs of `para` (its element edited in place) into `model`; false when the
+ * paragraph has no element.
+ */
+export function reparseRuns(model: SlideModel, v: NsView, para: Paragraph): boolean {
+  const p = elementOf.get(para);
+  if (!p) return false;
+  for (const r of para.runs) model.runById.delete(r.id);
+  (para as Mutable<Paragraph>).runs = runsOf(v, model, p, para.id);
+  return true;
+}
+
 export function parseSlideModel(
   pkg: PptxPackage,
   slideIndex: number,
@@ -69,33 +110,7 @@ export function parseSlideModel(
   };
   const seen = new Map<number, number>();
 
-  const parseRuns = (p: XmlElement, pid: string): Run[] => {
-    const runs: Run[] = [];
-    for (const c of p.children) {
-      if (c.type !== 'element' || v.uri(c) !== NS.A) continue;
-      const l = v.local(c);
-      let run: Run | null = null;
-      const id = runId(pid, runs.length);
-      if (l === 'r') {
-        const t = v.child(c, NS.A, 't');
-        run = { id, kind: 'text', text: t ? v.text(t) : '', fieldType: null };
-      } else if (l === 'fld') {
-        const t = v.child(c, NS.A, 't');
-        run = {
-          id,
-          kind: 'field',
-          text: t ? v.text(t) : '',
-          fieldType: v.attr(c, 'type') ?? null,
-        };
-      } else if (l === 'br') run = { id, kind: 'break', text: '\n', fieldType: null };
-      if (run) {
-        elementOf.set(run, c);
-        model.runById.set(id, run);
-        runs.push(run);
-      }
-    }
-    return runs;
-  };
+  const parseRuns = (p: XmlElement, pid: string): Run[] => runsOf(v, model, p, pid);
 
   const parseParagraphs = (txBody: XmlElement | undefined, ownerId: string): Paragraph[] => {
     if (!txBody) return [];

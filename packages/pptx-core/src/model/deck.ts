@@ -2,7 +2,7 @@ import { ErrorCode, PptxError } from '../errors.js';
 import type { XmlDocument, XmlElement } from '../xml/tree.js';
 import type { PptxPackage } from '../package.js';
 import { parseId } from './ids.js';
-import { parseSlideModel } from './shapes.js';
+import { parseSlideModel, reparseRuns } from './shapes.js';
 import type { SlideModel } from './shapes.js';
 import { buildSections, readPresentation, REL_TYPE } from './presentation.js';
 import { forgetNsView, NS, nsView, refreshNsView } from './ns.js';
@@ -664,10 +664,20 @@ export class Deck {
    * @internal After an edit confined to properties inside `el` of `part` (no shape, paragraph
    * or run added, removed or reordered): keeps the shape trees, drops the resolved values.
    */
-  invalidateWithin(part: string, doc: XmlDocument, el: XmlElement): void {
+  invalidateWithin(part: string, doc: XmlDocument, el: XmlElement, runsOf?: string): void {
     if (!refreshNsView(doc, el)) {
       this.invalidate([part]);
       return;
+    }
+    if (runsOf !== undefined) {
+      // the paragraph's runs were replaced: re-read them in the cached slide model, if any
+      const slide = parseId(runsOf)?.slideIndex;
+      const model = slide === undefined ? undefined : this.cache.slideModels.get(slide);
+      const para = model?.paragraphById.get(runsOf);
+      if (model && (!para || !reparseRuns(model, nsView(doc), para))) {
+        this.invalidate([part]);
+        return;
+      }
     }
     this.cache.resetResolved();
   }

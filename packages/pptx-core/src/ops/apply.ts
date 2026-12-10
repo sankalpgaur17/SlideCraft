@@ -220,7 +220,7 @@ function applyThemeScriptFont(
 export function applyOperation(deck: Deck, op: Operation): Applied[] {
   const list = dispatch(deck, op);
   for (const a of list)
-    if (a.local) commitLocal(deck, a.part, a.doc, a.local);
+    if (a.local) commitLocal(deck, a.part, a.doc, a.local, a.runsOf);
     else commit(deck, a.part, a.doc);
   return list;
 }
@@ -282,5 +282,5 @@ function dispatch(deck: Deck, op: Operation): Applied[] {
   }
 }
 
-export { anchorsOf, commit, undoStep } from './kit.js';
+export { anchorsOf, commit, commitLocal, undoStep } from './kit.js';
 export type { Applied, UndoStep } from './kit.js';
