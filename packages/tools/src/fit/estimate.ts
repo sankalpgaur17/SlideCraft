@@ -201,9 +201,12 @@ export function estimateFit(
   let need = 0;
   let widest = 0;
   let lastSize = DEFAULT_SIZE;
+  // left-aligned text only covers its widest line, so its area ends there
+  let allLeft = true;
   const paragraphLines: number[] = [];
   shape.paragraphs.forEach((p, i) => {
     const pr = deck.resolveParagraph(p.id);
+    if ((pr.alignment.value ?? 'l') !== 'l' || pr.rtl.value) allLeft = false;
     const { glyphs, size } = glyphsOf(deck, p, overrides.runs, scale, lastSize);
     lastSize = size;
     const indent = Math.max(
@@ -244,7 +247,17 @@ export function estimateFit(
     fits,
     lines: paragraphLines.reduce((n, l) => n + l, 0),
     paragraphLines,
-    area: { x, y, w: Math.max(innerW, body.wrap === 'none' ? widest : 0), h: need },
+    area: {
+      x,
+      y,
+      w:
+        body.wrap === 'none'
+          ? Math.max(innerW, widest)
+          : allLeft
+            ? Math.min(innerW, widest / (1 - margin))
+            : innerW,
+      h: need,
+    },
   };
 }
 

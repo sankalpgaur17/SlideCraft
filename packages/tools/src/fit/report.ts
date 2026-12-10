@@ -20,8 +20,8 @@ export interface ShapeFit {
 /** Fit facts of a deck: every text shape, and the pairs of text shapes whose text overlaps. */
 export interface FitSnapshot {
   shapes: Map<string, ShapeFit>;
-  /** `a|b` (a < b) for text areas that overlap. */
-  overlaps: Set<string>;
+  /** `a|b` (a < b) for text areas that overlap → the overlapping area (pt²). */
+  overlaps: Map<string, number>;
 }
 
 /** Why a shape counts as worse than in the original. */
@@ -43,9 +43,15 @@ const OVERFLOW_SLACK = 0.5;
 
 const pairKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
-const meets = (a: FitArea, b: FitArea): boolean =>
-  Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > OVERLAP_MIN &&
-  Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > OVERLAP_MIN;
+/** Overlapping area of two text areas (pt²), 0 when they do not meet. */
+const meets = (a: FitArea, b: FitArea): number => {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > OVERLAP_MIN && h > OVERLAP_MIN ? w * h : 0;
+};
+/** An overlap that already existed counts again when it grows by this share and area (pt²). */
+const OVERLAP_GROWTH = 0.2;
+const OVERLAP_GROWTH_MIN = 50;
 
 function shapeFit(deck: Deck, e: FitEstimate, slide: number): ShapeFit {
   const s = deck.getShape(e.shapeId);
@@ -64,7 +70,7 @@ function shapeFit(deck: Deck, e: FitEstimate, slide: number): ShapeFit {
 /** Fit facts of every text shape on the slides (hidden shapes left out). */
 export function fitSnapshot(deck: Deck): FitSnapshot {
   const shapes = new Map<string, ShapeFit>();
-  const overlaps = new Set<string>();
+  const overlaps = new Map<string, number>();
   for (const slide of deck.slides) {
     const here: ShapeFit[] = [];
     for (const s of flatShapes(slide.shapes)) {
@@ -76,8 +82,10 @@ export function fitSnapshot(deck: Deck): FitSnapshot {
       here.push(f);
     }
     for (let i = 0; i < here.length; i++)
-      for (let j = i + 1; j < here.length; j++)
-        if (meets(here[i]!.area, here[j]!.area)) overlaps.add(pairKey(here[i]!.id, here[j]!.id));
+      for (let j = i + 1; j < here.length; j++) {
+        const area = meets(here[i]!.area, here[j]!.area);
+        if (area > 0) overlaps.set(pairKey(here[i]!.id, here[j]!.id), area);
+      }
   }
   return { shapes, overlaps };
 }
@@ -88,9 +96,9 @@ export const fitSnapshotOf = (bytes: Uint8Array): FitSnapshot =>
 
 /**
  * Shapes that are worse in `after` than in `before`: text that no longer fits (or overflows
- * more), one-line text that now wraps, and text that newly overlaps other text (a shape new
- * in `after` counts when its text overlaps any other text). Shapes deleted or merged away are
- * not compared.
+ * more), one-line text that now wraps, and text that newly overlaps other text or overlaps it
+ * clearly more than before (a shape new in `after` counts when its text overlaps any other
+ * text). Shapes deleted or merged away are not compared.
  */
 export function fitRegressions(before: FitSnapshot, after: FitSnapshot): FitRegression[] {
   const out: FitRegression[] = [];
@@ -102,8 +110,13 @@ export function fitRegressions(before: FitSnapshot, after: FitSnapshot): FitRegr
       out.push({ ...base, kind: 'overflow' });
     else if (b.lines === 1 && a.maxParagraphLines > 1) out.push({ ...base, kind: 'moreLines' });
   }
-  for (const key of after.overlaps) {
-    if (before.overlaps.has(key)) continue;
+  for (const [key, area] of after.overlaps) {
+    const was = before.overlaps.get(key);
+    if (
+      was !== undefined &&
+      !(area > was * (1 + OVERLAP_GROWTH) && area - was > OVERLAP_GROWTH_MIN)
+    )
+      continue;
     const [x, y] = key.split('|') as [string, string];
     // a new shape (e.g. an added slide number) on top of text counts against the new shape
     const both = before.shapes.has(x) && before.shapes.has(y);

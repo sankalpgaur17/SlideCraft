@@ -181,7 +181,12 @@ describe('fit guard: Alignment & spacing', () => {
     const input = bytesOf([
       tbox(5, { x: 100, y: 100, w: 200, h: 30 }, t('Top box'), tight) +
         tbox(6, { x: 103, y: 200, w: 200, h: 30 }, t('Second box'), tight) +
-        tbox(7, { x: 0, y: 200, w: 102.5, h: 30 }, t('Left neighbour text'), tight),
+        tbox(
+          7,
+          { x: 0, y: 200, w: 102.5, h: 30 },
+          para(run('Right-aligned label', ' sz="1200"'), '<a:pPr algn="r"/>'),
+          tight,
+        ),
     ]);
     const r = fixAlignment(input);
     expect(regressed(input, r.bytes)).toEqual([]);

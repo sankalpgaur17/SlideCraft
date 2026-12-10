@@ -214,7 +214,8 @@ describe('fit report', () => {
       fits: true,
       lines: 1,
     });
-    expect([...snap.overlaps]).toEqual(['s1-5|s1-6']);
+    expect([...snap.overlaps.keys()]).toEqual(['s1-5|s1-6']);
+    expect(snap.overlaps.get('s1-5|s1-6')).toBeGreaterThan(0);
   });
 
   it('finds text that no longer fits, wraps or newly overlaps', () => {
@@ -237,12 +238,30 @@ describe('fit report', () => {
     expect(fitRegressions(before, after)).toMatchObject([{ shapeId: 's1-5', kind: 'moreLines' }]);
   });
 
+  it('counts text that already overlapped other text and now overlaps it clearly more', () => {
+    // a card already sitting on the last line of a body; bigger body text runs further under it
+    const body = { x: 50, y: 100, w: 300, h: 120 };
+    const card = { x: 60, y: 120, w: 150, h: 120 };
+    const words = 'Revenue grew strongly this year across every region we serve today';
+    const at = (pt: number) =>
+      fitSnapshot(
+        deckOf([tbox(5, body, para(run(words, sz(pt)))) + tbox(6, card, para(run(words, sz(10))))]),
+      );
+    const before = at(12);
+    expect(before.overlaps.has('s1-5|s1-6')).toBe(true);
+    expect(fitRegressions(before, at(12))).toEqual([]);
+    expect(fitRegressions(before, at(20)).map((r) => [r.shapeId, r.kind])).toEqual([
+      ['s1-5', 'overlap'],
+      ['s1-6', 'overlap'],
+    ]);
+  });
+
   it('ignores text that overflowed before and does not overflow more', () => {
     const before = fitSnapshot(
       deckOf([tbox(5, CARD, heading('Owner and approver alerts by email'))]),
     );
     expect(fitRegressions(before, before)).toEqual([]);
-    expect(fitRegressions(before, { shapes: new Map(), overlaps: new Set() })).toEqual([]);
+    expect(fitRegressions(before, { shapes: new Map(), overlaps: new Map() })).toEqual([]);
   });
 });
 
