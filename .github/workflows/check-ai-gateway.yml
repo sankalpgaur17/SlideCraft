@@ -1,7 +1,8 @@
 name: Check AI gateway
 
-# Manual check of a deployed AI gateway: asks /v1/health, sends one tiny test request with the
-# DEV_TOKEN repository secret (answers only in dev mode), and checks that the pass endpoints
+# Manual check of a deployed AI gateway: asks /v1/health, sends one tiny test request with that
+# gateway's dev token secret (DEV_TOKEN_STAGING, or DEV_TOKEN; DEV_TOKEN_PAYMENTS_TEST;
+# DEV_TOKEN_PRODUCTION, picked by the address; answers only in dev mode), and checks that the pass endpoints
 # refuse what they must (no pass token, an unsigned webhook). Prints the answers (never the
 # token or the key). Nothing here can buy, claim or change anything.
 
@@ -22,9 +23,17 @@ jobs:
       - name: Health and one test request
         env:
           URL: ${{ inputs.url }}
-          DEV_TOKEN: ${{ secrets.DEV_TOKEN }}
+          STAGING_TOKEN: ${{ secrets.DEV_TOKEN_STAGING || secrets.DEV_TOKEN }}
+          TEST_TOKEN: ${{ secrets.DEV_TOKEN_PAYMENTS_TEST }}
+          PROD_TOKEN: ${{ secrets.DEV_TOKEN_PRODUCTION }}
         run: |
           set +x
+          # each gateway has its own dev token (docs/ai-gateway.md)
+          case "$URL" in
+            *payments-test*) DEV_TOKEN="$TEST_TOKEN" ;;
+            *production*) DEV_TOKEN="$PROD_TOKEN" ;;
+            *) DEV_TOKEN="$STAGING_TOKEN" ;;
+          esac
           DEV_TOKEN=$(printf %s "$DEV_TOKEN" | tr -d "\r\n ")
           case "$URL" in https://*.workers.dev) ;; *) echo "::error::url must be an https workers.dev address"; exit 1;; esac
           echo "--- health without token"

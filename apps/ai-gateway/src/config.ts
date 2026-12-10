@@ -114,6 +114,13 @@ export interface Env {
   /** UTC hour at which daily vendor quotas count as reset (default 0). */
   QUOTA_RESET_UTC_HOUR?: string;
 
+  /**
+   * Which deployment this is (`staging`, `payments-test`, `production`; set per environment in
+   * wrangler.jsonc). `payments-test`: AI in pass mode also needs the dev token (test-card passes
+   * reach paid models only for the owner). `production`: payments only with `DODO_ENV=live`.
+   */
+  GATEWAY_ENV?: string;
+
   // ── passes and payments (docs/payments.md); all optional, nothing is sold without them ──
   /** Cloudflare D1 binding with the pass tables (`migrations/`). */
   DB?: D1Database;
@@ -140,6 +147,12 @@ export const MAX_PASS_BODY_BYTES = 4096;
 export const MAX_WEBHOOK_BYTES = 64 * 1024;
 
 export type AiMode = 'closed' | 'dev' | 'pass';
+
+/** The deployment name (`GATEWAY_ENV`), lowercased; empty when unset. */
+export const gatewayEnv = (env: Env): string => env.GATEWAY_ENV?.trim().toLowerCase() ?? '';
+
+/** The payments-test gateway: pass mode AI also needs the dev token. */
+export const passNeedsDevToken = (env: Env): boolean => gatewayEnv(env) === 'payments-test';
 
 /** Unknown or missing → `closed`. */
 export function modeOf(env: Env): AiMode {

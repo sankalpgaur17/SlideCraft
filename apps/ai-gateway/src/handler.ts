@@ -9,6 +9,7 @@ import {
   MAX_PASS_BODY_BYTES,
   MAX_WEBHOOK_BYTES,
   modeOf,
+  passNeedsDevToken,
 } from './config.js';
 import { denyAll, type Entitlements } from './entitlements.js';
 import { passesFromEnv } from './pass/from-env.js';
@@ -279,6 +280,7 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
               ? await passState(request, env)
               : { ready: false }
             : { ready: false };
+      if (mode === 'pass' && passNeedsDevToken(env) && !tokenOk) state.ready = false;
       const ready = state.ready;
       if (!tokenOk) return json(200, { ok: true, mode, ...state });
       const states = new Map(
@@ -304,7 +306,9 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     // before the dev token check, so token guesses are rate limited too
     const busy = limited();
     if (busy) return busy;
-    if (mode === 'dev' && !tokenOk) return json(401, { error: 'DEV_TOKEN_REQUIRED' });
+    // the payments-test gateway: a test-card pass alone never reaches the paid models
+    if ((mode === 'dev' || (mode === 'pass' && passNeedsDevToken(env))) && !tokenOk)
+      return json(401, { error: 'DEV_TOKEN_REQUIRED' });
 
     const max = intVar(env.MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES);
     const text = await readCapped(request, max);

@@ -30,6 +30,7 @@
       "name": "slidedeck-ai-staging",
       "triggers": { "crons": ["17 3 * * *"] },
       "vars": {
+        "GATEWAY_ENV": "staging",
         "AI_MODE": "closed",
         "AI_CHAIN": "openrouter-free,openrouter",
         "ALLOW_MAY_LOG": "false",
@@ -42,6 +43,7 @@
       "name": "slidedeck-ai-payments-test",
       "triggers": { "crons": ["17 3 * * *"] },
       "vars": {
+        "GATEWAY_ENV": "payments-test",
         "AI_MODE": "closed",
         "AI_CHAIN": "openrouter-free,openrouter",
         "ALLOW_MAY_LOG": "false",
@@ -52,6 +54,7 @@
       "name": "slidedeck-ai-production",
       "triggers": { "crons": ["17 3 * * *"] },
       "vars": {
+        "GATEWAY_ENV": "production",
         "AI_MODE": "closed",
         "AI_CHAIN": "openrouter-free,openrouter",
         "ALLOW_MAY_LOG": "false",

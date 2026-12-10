@@ -6,17 +6,21 @@ name: Deploy AI gateway
 # needs the "D1 Edit" permission). Optional repository secrets, uploaded with the deploy itself
 # (`wrangler deploy --secrets-file`, so the new code never runs without them; values never printed):
 #   OPENROUTER_API_KEY   the vendor key
-#   DEV_TOKEN            your private test token (sent as the X-Dev-Token header)
+#   dev tokens (sent as the X-Dev-Token header), one per gateway so a token saved in a browser
+#   for one never opens another:
+#     DEV_TOKEN_STAGING (or the older DEV_TOKEN), DEV_TOKEN_PAYMENTS_TEST, DEV_TOKEN_PRODUCTION
 #   passes and payments (docs/payments.md), production only:
 #     PASS_SIGNING_SECRET  long random string (32+ characters); turns on the pass database
-#     DODO_API_KEY, DODO_WEBHOOK_SECRET, DODO_ENV (test or live), DODO_PRODUCT_IDS (JSON)
+#     DODO_API_KEY, DODO_WEBHOOK_SECRET, DODO_ENV (live; production refuses test mode),
+#     DODO_PRODUCT_IDS (JSON)
 #     RESEND_API_KEY, MAIL_FROM
 #   the separate payments-test gateway (Dodo test mode) uses its own:
 #     PASS_TEST_SIGNING_SECRET, DODO_TEST_API_KEY, DODO_TEST_WEBHOOK_SECRET,
 #     DODO_TEST_PRODUCT_IDS (DODO_ENV is always test there), RESEND_API_KEY, MAIL_FROM
 # Environments: staging = the gateway the live beta site uses (closed or dev only; passes and
 # payments are refused there, so a test can never lock the beta); payments-test = a separate
-# gateway to test passes and payments with a website preview; production = paying users.
+# gateway to test passes and payments with a website preview (its AI also needs its dev token,
+# so a Dodo test card alone never reaches the paid models); production = paying users.
 # `mode` closed = AI refuses everyone (safe default); dev = works only with the dev token;
 # pass = only browsers with an active pass, and only the tools' own prompts.
 # With a pass signing secret set (or mode pass) the run also creates the D1 database
@@ -69,6 +73,9 @@ jobs:
           PROD_PASS_SECRET: ${{ secrets.PASS_SIGNING_SECRET }}
           TEST_PASS_SECRET: ${{ secrets.PASS_TEST_SIGNING_SECRET }}
           PROD_DODO_ENV: ${{ secrets.DODO_ENV }}
+          HAS_PROD_DODO: ${{ secrets.DODO_API_KEY != '' }}
+          HAS_TEST_DEV_TOKEN: ${{ secrets.DEV_TOKEN_PAYMENTS_TEST != '' }}
+          HAS_PROD_DEV_TOKEN: ${{ secrets.DEV_TOKEN_PRODUCTION != '' }}
           PROD_PRODUCT_IDS: ${{ secrets.DODO_PRODUCT_IDS }}
           TEST_PRODUCT_IDS: ${{ secrets.DODO_TEST_PRODUCT_IDS }}
         run: |
@@ -89,9 +96,20 @@ jobs:
               fi
               PASS_SECRET="$TEST_PASS_SECRET"; DODO_ENV_SET=test; PRODUCT_IDS="$TEST_PRODUCT_IDS" ;;
             production)
-              PASS_SECRET="$PROD_PASS_SECRET"; DODO_ENV_SET="$PROD_DODO_ENV"; PRODUCT_IDS="$PROD_PRODUCT_IDS" ;;
+              PASS_SECRET="$PROD_PASS_SECRET"; DODO_ENV_SET="$PROD_DODO_ENV"; PRODUCT_IDS="$PROD_PRODUCT_IDS"
+              # test-card passes must never land in the production database
+              if [ "$HAS_PROD_DODO" = true ] && [ "$DODO_ENV_SET" != live ]; then
+                echo "::error::production takes live payments only: set DODO_ENV to live (test payments on payments-test, docs/payments.md)"; exit 1
+              fi ;;
             *) echo "::error::unknown environment"; exit 1 ;;
           esac
+          # each gateway has its own dev token; payments-test needs it for AI in pass mode too
+          if [ "$ENVIRONMENT" = payments-test ] && [ "$MODE" != closed ] && [ "$HAS_TEST_DEV_TOKEN" != true ]; then
+            echo "::error::payments-test needs the DEV_TOKEN_PAYMENTS_TEST secret (its AI answers only with it)"; exit 1
+          fi
+          if [ "$ENVIRONMENT" = production ] && [ "$MODE" = dev ] && [ "$HAS_PROD_DEV_TOKEN" != true ]; then
+            echo "::error::dev mode on production needs the DEV_TOKEN_PRODUCTION secret"; exit 1
+          fi
           if [ "$MODE" = pass ] && [ -z "$PASS_SECRET" ]; then
             echo "::error::mode pass needs the pass signing secret of this environment (docs/payments.md)"; exit 1
           fi
@@ -133,7 +151,9 @@ jobs:
         env:
           ENVIRONMENT: ${{ inputs.environment }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          DEV_TOKEN: ${{ secrets.DEV_TOKEN }}
+          STAGING_DEV_TOKEN: ${{ secrets.DEV_TOKEN_STAGING || secrets.DEV_TOKEN }}
+          TEST_DEV_TOKEN: ${{ secrets.DEV_TOKEN_PAYMENTS_TEST }}
+          PROD_DEV_TOKEN: ${{ secrets.DEV_TOKEN_PRODUCTION }}
           PROD_PASS_SIGNING_SECRET: ${{ secrets.PASS_SIGNING_SECRET }}
           PROD_DODO_API_KEY: ${{ secrets.DODO_API_KEY }}
           PROD_DODO_WEBHOOK_SECRET: ${{ secrets.DODO_WEBHOOK_SECRET }}
@@ -147,11 +167,22 @@ jobs:
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
         run: |
           set +x
+          # without its own dev token, payments-test and production get a random one nobody
+          # knows, which also replaces a token shared with staging that an earlier deploy uploaded
+          if [ "$ENVIRONMENT" = production ] && [ -z "$PROD_DEV_TOKEN" ]; then
+            PROD_DEV_TOKEN=$(openssl rand -hex 32); export PROD_DEV_TOKEN
+          fi
+          if [ "$ENVIRONMENT" = payments-test ] && [ -z "$TEST_DEV_TOKEN" ]; then
+            TEST_DEV_TOKEN=$(openssl rand -hex 32); export TEST_DEV_TOKEN
+          fi
           # every non-empty secret of this environment, read from the environment by jq (never
           # on a command line); staging gets no pass, payment or mail secrets
           jq -n --arg env "$ENVIRONMENT" '
             $ENV as $e
-            | {OPENROUTER_API_KEY: $e.OPENROUTER_API_KEY, DEV_TOKEN: $e.DEV_TOKEN}
+            | {OPENROUTER_API_KEY: $e.OPENROUTER_API_KEY,
+               DEV_TOKEN: (if $env == "production" then $e.PROD_DEV_TOKEN
+                 elif $env == "payments-test" then $e.TEST_DEV_TOKEN
+                 else $e.STAGING_DEV_TOKEN end)}
             + (if $env == "production" then {
                 PASS_SIGNING_SECRET: $e.PROD_PASS_SIGNING_SECRET,
                 DODO_API_KEY: $e.PROD_DODO_API_KEY,

@@ -1,5 +1,5 @@
 import type { FetchLike } from '@slidecraft/ai-providers';
-import { DEFAULT_SITE_URL, type Env } from '../config.js';
+import { DEFAULT_SITE_URL, type Env, gatewayEnv } from '../config.js';
 import { ResendMailer } from '../mail/mailer.js';
 import { DodoProvider, parseProductIds } from '../payments/dodo.js';
 import type { PaymentProvider } from '../payments/provider.js';
@@ -14,16 +14,26 @@ export function siteUrl(env: Env): string {
   return s && SITE_RE.test(s) ? s : DEFAULT_SITE_URL;
 }
 
-/** Dodo when its key, webhook secret and a complete product map are set; else null. */
+const dodoMode = (env: Env): 'live' | 'test' =>
+  env.DODO_ENV?.trim().toLowerCase() === 'live' ? 'live' : 'test';
+
+/** Production takes real payments only: Dodo test mode there would sell passes for test cards. */
+const testModeRefused = (env: Env): boolean =>
+  gatewayEnv(env) === 'production' && dodoMode(env) !== 'live';
+
+/**
+ * Dodo when its key, webhook secret and a complete product map are set; else null. Also null on
+ * the production gateway unless `DODO_ENV` is `live`.
+ */
 export function paymentsFromEnv(env: Env, fetch?: FetchLike): PaymentProvider | null {
   const apiKey = env.DODO_API_KEY?.trim();
   const webhookSecret = env.DODO_WEBHOOK_SECRET?.trim();
   const products = parseProductIds(env.DODO_PRODUCT_IDS);
-  if (!apiKey || !webhookSecret || !products) return null;
+  if (!apiKey || !webhookSecret || !products || testModeRefused(env)) return null;
   return new DodoProvider({
     apiKey,
     webhookSecret,
-    env: env.DODO_ENV?.trim().toLowerCase() === 'live' ? 'live' : 'test',
+    env: dodoMode(env),
     products,
     ...(fetch ? { fetch } : {}),
   });
@@ -42,6 +52,8 @@ export function passesFromEnv(
   if (!env.DB || !secret || secret.length < 32) return null;
   const key = env.RESEND_API_KEY?.trim();
   const from = env.MAIL_FROM?.trim();
+  if (env.DODO_API_KEY?.trim() && testModeRefused(env))
+    deps.log('pass: payments off (production needs DODO_ENV=live)');
   return new PassService({
     store: new D1PassStore(env.DB),
     secret,
