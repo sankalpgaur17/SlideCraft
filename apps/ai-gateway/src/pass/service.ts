@@ -23,6 +23,7 @@ import {
   TASK_PLAN,
   utcDay,
 } from './plans.js';
+import { grantsOf, planAt, scheduleFrom } from './grants.js';
 import type { Device, Pass, PassStore, Payment } from './store.js';
 
 export interface PassServiceDeps {
@@ -284,13 +285,17 @@ export class PassService {
     const pass = payment ? await this.d.store.passById(payment.passId) : null;
     if (!pass || !this.isActive(pass)) return;
     try {
+      // the plan bought and when its time ends (an upgrade can end before the pass)
+      const grant = grantsOf(await this.d.store.standingPayments(pass.id)).find(
+        (g) => g.ref === ref,
+      );
       const token = await this.newLink(pass.id, 'connect', RECEIPT_LINK_TTL_MS);
       // to the pass's own address (for an extension, the owner's, not the one typed)
       await this.d.mailer.send(
         receiptMail({
           to: pass.email,
-          plan: pass.plan,
-          expiresAt: pass.expiresAt,
+          plan: grant?.plan ?? pass.plan,
+          expiresAt: grant?.endsAt ?? pass.expiresAt,
           connectUrl: this.connectUrl(token),
         }),
       );
@@ -426,15 +431,36 @@ export class PassService {
     return pass ? { device, pass } : null;
   }
 
+  /**
+   * The plan in force now (the highest plan of the time grants running now, `grants.ts`), with
+   * that grant's period, and the plans from now on ("Max until ..., then Premium until ...").
+   */
+  async inForce(pass: Pass): Promise<{
+    plan: Plan;
+    period: Period;
+    schedule: { plan: Plan; until: number }[];
+  }> {
+    const now = this.d.now();
+    const grants = grantsOf(await this.d.store.standingPayments(pass.id));
+    const p = this.isActive(pass) ? planAt(grants, now) : null;
+    return {
+      plan: p?.plan ?? pass.plan,
+      period: p?.period ?? pass.period,
+      schedule: p ? scheduleFrom(grants, now) : [],
+    };
+  }
+
   async statusOf(pass: Pass): Promise<Record<string, unknown>> {
     const now = this.d.now();
     const usage = await this.d.store.usage(pass.id, utcDay(now));
-    const limits = LIMITS[pass.plan][pass.period];
+    const f = await this.inForce(pass);
+    const limits = LIMITS[f.plan];
     return {
       active: this.isActive(pass),
-      plan: pass.plan,
-      period: pass.period,
+      plan: f.plan,
+      period: f.period,
       expiresAt: new Date(pass.expiresAt).toISOString(),
+      schedule: f.schedule.map((x) => ({ plan: x.plan, until: new Date(x.until).toISOString() })),
       devices: { used: (await this.d.store.devicesOf(pass.id)).length, max: MAX_DEVICES },
       usage: {
         runs: usage.runs,
@@ -500,7 +526,8 @@ export class PassService {
     const { pass, device } = s;
     if (!this.isActive(pass)) return { ok: false, reply: reply(402, { error: 'PASS_EXPIRED' }) };
     const needed = TASK_PLAN[r.task];
-    if (PLAN_RANK[pass.plan] < PLAN_RANK[needed])
+    const plan = (await this.inForce(pass)).plan;
+    if (PLAN_RANK[plan] < PLAN_RANK[needed])
       return { ok: false, reply: reply(403, { error: 'PLAN_TOO_LOW', needed }) };
     const rate = await this.allow(`device:${device.id}`, perMinute);
     if (!rate.ok) return { ok: false, reply: this.tooMany(429, rate.retryAfterS) };
@@ -518,7 +545,7 @@ export class PassService {
           resetsAt: nextUtcMidnight(now),
         }),
       };
-    const limits = LIMITS[pass.plan][pass.period];
+    const limits = LIMITS[plan];
     const reserved = estimateTokens(r);
     const res = await this.d.store.reserve({
       passId: pass.id,

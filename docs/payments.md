@@ -24,29 +24,37 @@ Until you finish these steps nothing can be bought: the website's `pricing.json`
 4. Every AI request then carries the browser's pass token; the gateway checks the plan and the
    daily limits.
 
-**Daily AI limits** (`apps/ai-gateway/src/pass/plans.ts`, shown on the pricing page from
-`apps/web/pricing.json`; a test keeps the two equal). Tokens are the hard cap: a pass used to the
-full every day of its period costs at most its price net of GST, at about Rs 1.5 per full-deck run
-(about Rs 0.15 per 1000 tokens on Haiku; a test checks every cell). So month and year passes get
-far less per day than day passes.
+**Daily AI limits** per pass, by the plan in force (`LIMITS` in
+`apps/ai-gateway/src/pass/plans.ts`; the pricing page shows the runs from `apps/web/pricing.json`,
+and a test keeps the two equal). Change the numbers there.
 
-| Plan    | Day pass                | Month pass            | Year pass             |
-| ------- | ----------------------- | --------------------- | --------------------- |
-| Premium | 15 runs, 150,000 tokens | 3 runs, 15,000 tokens | 1 run, 6,000 tokens   |
-| Max     | 40 runs, 400,000 tokens | 5 runs, 25,000 tokens | 2 runs, 10,000 tokens |
+| Plan    | AI runs a day | Tokens a day (input + output) |
+| ------- | ------------- | ----------------------------- |
+| Premium | 10            | 100,000                       |
+| Max     | 30            | 300,000                       |
 
-A year pass is about one full run a day. One request whose estimate is larger than the whole
-day's tokens (a big deck in one batch) is refused with `LIMIT_REACHED`; check the real token use
-of a full run per tool before launch and change `RUPEES_PER_1K_TOKENS` and the limits together.
-Also set a monthly credit limit on the OpenRouter key as the last line of defence.
+The failed-call cap (20 a day), the token reservation before each call and the prompt allow-list
+stay as they are. **Cost note:** these limits do not depend on the pass length, so a heavy user
+of a cheap long pass can cost more than the pass earns. At about Rs 1.5 per full-deck run on
+Haiku (about Rs 0.15 per 1000 tokens), a Premium year pass (Rs 399) used to its 100k tokens every
+day would cost about Rs 15 a day. Most buyers use far less; the defence against a few heavy users
+is a **monthly credit limit on the OpenRouter key** (set it in OpenRouter, Keys, before launch)
+plus the daily caps. Watch the OpenRouter spend after launch and lower `LIMITS` if needed.
 
 Passes are one-time purchases (a day, 30 days or 365 days), **no auto-renewal**.
 
 **One pass per purchase.** A purchase never joins a pass just because the e-mail matches (anyone
 can type anyone's address). It extends an existing pass only when it is bought **from a browser
 that is already connected to that pass** (the site sends that browser's pass token with the
-checkout); then the time is added and the plan is the higher one. Otherwise it is a new,
-separate pass. "E-mail me a link" sends links for each active pass of the address.
+checkout); then the payment adds its own time grant to that pass. Otherwise it is a new,
+separate pass.
+
+**Time grants.** Each payment gives its plan for its own time. The plan in force is the highest
+plan with time running now, and the pass lasts until the last grant ends. Buying the same plan
+again adds its time after that plan's current end. So Premium year + Max day gives Max for that
+day only, then Premium until the year ends; Premium year + Max month gives Max for 30 days; a Max
+year bought on a Premium pass gives Max for a year from that day. Buying Premium on a Max pass
+only adds Premium time. The pass page shows it ("Max until ..., then Premium until ..."). "E-mail me a link" sends links for each active pass of the address.
 
 ## 1. Dodo Payments account
 
@@ -223,9 +231,10 @@ To stop selling at any time: deploy the gateway with mode `closed` (AI off, pass
 
 - Refund in the Dodo dashboard: Payments (or Transactions), open the payment, Refund. Dodo sends
   `refund.succeeded`; the gateway takes that payment out and works the pass out again from the
-  payments still standing: the expiry is the start plus their days, the plan is the highest of
-  them (refunding a Max upgrade drops the pass back to Premium), the period is that of the
-  longest. If none is left, the pass ends and its browsers are signed out.
+  payments still standing: only that payment's time grant goes, later grants of the same plan
+  move up to fill its time, and the pass ends with the last grant left (refunding a Max upgrade
+  leaves the Premium time as it was). If none is left, the pass ends and its browsers are signed
+  out.
 - Make full refunds only: a partial refund is treated like a full one for that payment.
 - A refund or dispute that arrives **before** its payment was recorded (the payment's delivery
   failed and Dodo retries it later) is kept by payment id; the payment then makes or extends no

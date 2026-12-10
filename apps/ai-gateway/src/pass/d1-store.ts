@@ -108,12 +108,22 @@ export class D1PassStore implements PassStore {
     await this.q('UPDATE passes SET status = ? WHERE id = ?', status, id).run();
   }
 
-  /** Recomputes a pass from its standing payments, in SQL (no read-modify-write). */
+  /**
+   * Recomputes a pass from its standing payments, in SQL (no read-modify-write). The expiry is
+   * the last end of the time grants (`grants.ts`): a plan's payments follow one another, so a
+   * chain ends at max over its payments k of (made_k + the durations of k and every later
+   * payment of that plan), in the order (created_at, provider_ref).
+   */
   private recompute(passId: string): D1PreparedStatement {
     const paid = "FROM payments WHERE pass_id = passes.id AND status = 'paid'";
+    const lastEnd = `(SELECT MAX(k.created_at + (SELECT SUM(j.duration_ms) FROM payments j
+        WHERE j.pass_id = k.pass_id AND j.status = 'paid' AND j.plan = k.plan
+        AND (j.created_at > k.created_at
+          OR (j.created_at = k.created_at AND j.provider_ref >= k.provider_ref))))
+      FROM payments k WHERE k.pass_id = passes.id AND k.status = 'paid')`;
     return this.q(
       `UPDATE passes SET
-         expires_at = starts_at + COALESCE((SELECT SUM(duration_ms) ${paid}), 0),
+         expires_at = COALESCE(${lastEnd}, starts_at),
          plan = COALESCE((SELECT plan ${paid}
            ORDER BY CASE plan WHEN 'max' THEN 2 ELSE 1 END DESC LIMIT 1), plan),
          period = COALESCE((SELECT period ${paid} ORDER BY duration_ms DESC LIMIT 1), period),
@@ -245,6 +255,14 @@ export class D1PassStore implements PassStore {
       ref,
     ).first();
     return r ? (str(r.kind) as Exclude<PaymentStatus, 'paid'>) : null;
+  }
+  async standingPayments(passId: string): Promise<Payment[]> {
+    const r = await this.q(
+      `SELECT * FROM payments WHERE pass_id = ? AND status = 'paid'
+       ORDER BY created_at, provider_ref`,
+      passId,
+    ).all();
+    return (r.results ?? []).map(toPayment);
   }
   async paymentByRef(ref: string): Promise<Payment | null> {
     const r = await this.q('SELECT * FROM payments WHERE provider_ref = ?', ref).first();

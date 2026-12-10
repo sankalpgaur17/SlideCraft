@@ -31,6 +31,7 @@ import {
   CLAIM_POLL_MS,
   CLAIM_POLL_TRIES,
   claimDelay,
+  scheduleLine,
   SEPARATE_PASS_NOTE,
   sessionFromQuery,
   tokenFromHash,
@@ -108,12 +109,9 @@ describe('pricing.json', () => {
     expect(() => parsePricing({ ...ok, defaultCurrency: 'EUR' })).toThrow('"defaultCurrency"');
     expect(() => parsePricing({ ...ok, devices: 0 })).toThrow('"devices"');
     expect(() => parsePricing({ ...ok, aiRunsPerDay: { premium: 1 } })).toThrow('"aiRunsPerDay"');
-    expect(() =>
-      parsePricing({
-        ...ok,
-        aiRunsPerDay: { premium: { day: 1, month: 1, year: 1 }, max: { day: 1, month: 1 } },
-      }),
-    ).toThrow('"aiRunsPerDay"');
+    expect(() => parsePricing({ ...ok, aiRunsPerDay: { premium: 10, max: 0 } })).toThrow(
+      '"aiRunsPerDay"',
+    );
     expect(() => parsePricing({ ...ok, prices: undefined })).toThrow('"prices"');
     const bad = structuredClone(raw) as { prices: { USD: { max: { year: unknown } } } };
     bad.prices.USD.max.year = { price: 5 };
@@ -219,16 +217,15 @@ describe('tool tiers', () => {
 
   it('builds the plan copy and comparison from the catalogue', () => {
     expect(toolsOf('free')).toContain('Compress');
-    // I5: the daily AI limit depends on the pass length
-    expect(PLAN_COPY.premium.features).toContain(
-      'AI runs a day: 15 on a day pass, 3 on a month pass, 1 on a year pass',
-    );
-    expect(PLAN_COPY.max.features).toContain(
-      'AI runs a day: 40 on a day pass, 5 on a month pass, 2 on a year pass',
-    );
+    expect(PLAN_COPY.premium.features).toContain('10 AI runs a day');
+    expect(PLAN_COPY.max.features).toContain('30 AI runs a day');
     const runs = COMPARE.find((r) => r.label === 'AI runs a day')!;
-    expect([runs.premium, runs.max]).toEqual(['15 / 3 / 1', '40 / 5 / 2']);
-    expect(runs.detail).toBe('Day / month / year pass');
+    expect([runs.premium, runs.max]).toEqual(['10', '30']);
+    const faq = PRICING_FAQ.map((f) => f.a).join(' ');
+    expect(faq).toContain('AI runs a day: 10 on Premium, 30 on Max');
+    // upgrades: a Max day or month is a temporary upgrade, a Max year replaces Premium
+    expect(faq).toMatch(/Max day or month pass .*temporary upgrade/);
+    expect(faq).toMatch(/Max year pass .*Max from now on/);
     expect(COMPARE.find((r) => r.label === 'AI writing')?.detail).toBe(
       'Tighten text, Tone, Better titles, Alt text',
     );
@@ -487,7 +484,25 @@ describe('PassClient', () => {
       expiresAt: 'x',
       devices: { used: 0, max: 3 },
       usage: { runs: 0, runsLimit: 0, tokens: 0, tokensLimit: 0, resetsAt: '' },
+      schedule: [],
     });
+    // the plans from now on: only well-formed entries
+    expect(
+      parseStatus({
+        active: true,
+        plan: 'max',
+        expiresAt: 'x',
+        schedule: [
+          { plan: 'max', until: '2027-01-16T08:00:00.000Z' },
+          { plan: 'gold', until: 'y' },
+          null,
+          { plan: 'premium', until: '2028-01-15T08:00:00.000Z' },
+        ],
+      })?.schedule,
+    ).toEqual([
+      { plan: 'max', until: '2027-01-16T08:00:00.000Z' },
+      { plan: 'premium', until: '2028-01-15T08:00:00.000Z' },
+    ]);
     writePassToken('y'.repeat(43));
     const odd = new PassClient(URL_, async () =>
       Response.json({ devices: [{ id: 'a' }, null, { id: 3 }] }),
@@ -748,6 +763,24 @@ describe('one pass per purchase', () => {
     expect(faq + SEPARATE_PASS_NOTE).not.toMatch(/[\u2013\u2014]/);
     // N5: a shared browser extends the pass it holds
     expect(SEPARATE_PASS_NOTE).toMatch(/holds someone else's pass/);
+  });
+
+  it('I3: tells when a Max upgrade ends and Premium goes on', () => {
+    const st = parseStatus({
+      active: true,
+      plan: 'max',
+      expiresAt: '2028-01-15T08:00:00.000Z',
+      schedule: [
+        { plan: 'max', until: '2027-01-16T08:00:00.000Z' },
+        { plan: 'premium', until: '2028-01-15T08:00:00.000Z' },
+      ],
+    })!;
+    expect(scheduleLine(st)).toMatch(
+      /^Max until 16 January 2027.*, then Premium until 15 January 2028/,
+    );
+    expect(scheduleLine({ ...st, schedule: st.schedule.slice(0, 1) })).toBeNull();
+    expect(scheduleLine({ ...st, schedule: [] })).toBeNull();
+    expect(scheduleLine(st)).not.toMatch(/[\u2013\u2014]/);
   });
 
   it('N1: the welcome page polls with a backoff, well within the per-IP limit (20 a minute)', () => {

@@ -54,30 +54,14 @@ export const TASK_PLAN: Record<AiTask, Plan> = {
 };
 
 /**
- * What AI costs us, roughly: about Rs 1.5 for a full-deck run of about 10k tokens on the paid
- * models (Haiku), so Rs 0.15 per 1000 tokens. Check it against the vendor's prices.
+ * Daily limits per pass, by the plan in force (UTC calendar day). Tokens count input plus output
+ * and are the hard daily cap; runs are what the pricing page shows (`apps/web/pricing.json`,
+ * kept equal by a test). Change them here. A heavy user of a cheap long pass can cost more than
+ * the pass earns (docs/payments.md); the credit limit on the vendor key is the last defence.
  */
-export const RUPEES_PER_1K_TOKENS = 0.15;
-/** GST included in the prices (the share that is not ours). */
-export const TAX_INCLUDED = 0.18;
-
-/**
- * Daily limits per pass (UTC calendar day), by plan and by the pass's period. Tokens count input
- * plus output and are the hard spending cap: a pass used to the full every day of its period
- * costs at most its price net of tax (`RUPEES_PER_1K_TOKENS`; a test checks every cell). So month
- * and year passes get far less per day than day passes: a year pass is about one full run a day.
- */
-export const LIMITS: Record<Plan, Record<Period, { runs: number; tokens: number }>> = {
-  premium: {
-    day: { runs: 15, tokens: 150_000 },
-    month: { runs: 3, tokens: 15_000 },
-    year: { runs: 1, tokens: 6_000 },
-  },
-  max: {
-    day: { runs: 40, tokens: 400_000 },
-    month: { runs: 5, tokens: 25_000 },
-    year: { runs: 2, tokens: 10_000 },
-  },
+export const LIMITS: Record<Plan, { runs: number; tokens: number }> = {
+  premium: { runs: 10, tokens: 100_000 },
+  max: { runs: 30, tokens: 300_000 },
 };
 
 /** Requests of one task from one browser within this time of the run's first request are one AI run. */

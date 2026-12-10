@@ -1,15 +1,5 @@
 import { PRICING } from '@/lib/pricing';
 import type { Plan, Tier } from '@/lib/pricing';
-
-/** The daily AI runs of a plan by pass length, as one line. */
-const runsLine = (plan: Plan): string => {
-  const r = PRICING.aiRunsPerDay[plan];
-  return `AI runs a day: ${r.day} on a day pass, ${r.month} on a month pass, ${r.year} on a year pass`;
-};
-const runsCell = (plan: Plan): string => {
-  const r = PRICING.aiRunsPerDay[plan];
-  return `${r.day} / ${r.month} / ${r.year}`;
-};
 import { LIVE_TOOLS } from '@/lib/tools';
 
 /** Live tools that need exactly this tier, by name. */
@@ -24,7 +14,7 @@ export const PLAN_COPY: Record<Plan, { tagline: string; features: string[] }> = 
       'Make it professional in one click',
       'AI writing: Tighten text, Tone, Better titles, Alt text',
       'AI check on the fix tools',
-      runsLine('premium'),
+      `${PRICING.aiRunsPerDay.premium} AI runs a day`,
       `Up to ${PRICING.devices} browsers`,
     ],
   },
@@ -35,7 +25,7 @@ export const PLAN_COPY: Record<Plan, { tagline: string; features: string[] }> = 
       'Translate into 10 languages',
       'Speaker notes and Data to chart',
       'Brand compliance',
-      runsLine('max'),
+      `${PRICING.aiRunsPerDay.max} AI runs a day`,
       `Up to ${PRICING.devices} browsers`,
     ],
   },
@@ -81,10 +71,9 @@ export const COMPARE: CompareRow[] = [
   { label: 'Brand compliance', free: 'Preview', premium: 'Preview', max: true },
   {
     label: 'AI runs a day',
-    detail: 'Day / month / year pass',
     free: false,
-    premium: runsCell('premium'),
-    max: runsCell('max'),
+    premium: String(PRICING.aiRunsPerDay.premium),
+    max: String(PRICING.aiRunsPerDay.max),
   },
   {
     label: 'Browsers per pass',
@@ -111,6 +100,14 @@ export const PRICING_FAQ = [
   {
     q: 'Does it renew on its own?',
     a: 'No. Every pass is a one-time payment for a fixed time (24 hours, 30 days or 365 days). Nothing is charged again unless you buy again. A purchase from a browser that does not hold your pass creates a separate pass; to extend a pass, buy from a browser that holds it.',
+  },
+  {
+    q: 'How much AI can I use?',
+    a: `AI runs a day: ${PRICING.aiRunsPerDay.premium} on Premium, ${PRICING.aiRunsPerDay.max} on Max. A run is one AI tool on one deck; the count starts again every day at midnight UTC. A fair-use cap on the amount of text a day applies too, and your pass page shows today's use.`,
+  },
+  {
+    q: 'How do I upgrade from Premium to Max?',
+    a: 'Buy Max from a browser that holds your Premium pass. A Max day or month pass is a temporary upgrade: you get Max for that time, then your pass is Premium again until its own end. A Max year pass makes the pass Max from now on, for a year. Buying the same plan again adds its time after the time you already have.',
   },
   {
     q: 'What about refunds?',

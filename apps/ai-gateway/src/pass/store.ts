@@ -92,7 +92,7 @@ export interface PassStore {
   createPass(pass: Pass, payment: Payment, claimHash: string | null): Promise<boolean>;
   /**
    * One transaction: adds a payment to a pass that is still active at `now`, recomputes the pass
-   * from its payments, and attaches the claim as an extension. `duplicate` when this payment is
+   * from its payments (`expiresAt` = the last end of its time grants, `grants.ts`), and attaches the claim as an extension. `duplicate` when this payment is
    * known already, `inactive` (nothing written) when the pass ended or does not exist, or the
    * payment has a recorded reversal.
    */
@@ -104,9 +104,10 @@ export interface PassStore {
   ): Promise<ExtendResult>;
   /**
    * Records the reversal of `ref` (first one stands), then marks a paid payment refunded or
-   * disputed and recomputes its pass in SQL: expiry from the
-   * payments still standing, the highest plan among them, the period of the longest one, and
-   * status `refunded` when none stands. Returns the pass id, or null when nothing changed.
+   * disputed and recomputes its pass in SQL: expiry = the last end of the time grants of the
+   * payments still standing (`grants.ts`), and status `refunded` when none stands. (`plan` and
+   * `period` keep the highest plan and the longest period held, for information only: the plan in
+   * force at a moment comes from the grants.) Returns the pass id, or null when nothing changed.
    */
   reversePayment(
     ref: string,
@@ -119,6 +120,8 @@ export interface PassStore {
    */
   reversalOf(ref: string): Promise<Exclude<PaymentStatus, 'paid'> | null>;
   paymentByRef(ref: string): Promise<Payment | null>;
+  /** The paid payments of a pass (its time grants, `grants.ts`), oldest first. */
+  standingPayments(passId: string): Promise<Payment[]>;
   /** Claims the receipt for sending (false when already sent or claimed); `unmark` undoes it. */
   markReceipt(ref: string, now: number): Promise<boolean>;
   unmarkReceipt(ref: string): Promise<void>;

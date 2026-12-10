@@ -142,6 +142,17 @@ export function daysLeft(expiresAt: string, now = Date.now()): string {
   return `${d} ${d === 1 ? 'day' : 'days'} left`;
 }
 
+/**
+ * "Max until <date>, then Premium until <date>" when a Max upgrade ends before the pass does;
+ * null when one plan runs to the end.
+ */
+export function scheduleLine(status: PassStatus): string | null {
+  if (status.schedule.length < 2) return null;
+  return status.schedule
+    .map((x, i) => `${i ? 'then ' : ''}${PLAN_LABEL[x.plan]} until ${fmtDate(x.until)}`)
+    .join(', ');
+}
+
 /** One pass per browser: where to buy so a purchase extends a pass (shown on /pass). */
 export const SEPARATE_PASS_NOTE =
   "A purchase from a browser that does not hold your pass creates a separate pass; to extend a pass, buy from a browser that holds it. A browser that holds someone else's pass adds the time to their pass, so buy your own from a browser of your own.";
@@ -189,6 +200,11 @@ function StatusCard({ status }: { status: PassStatus }) {
         {status.active ? 'Valid until' : 'Ended on'} {fmtDate(status.expiresAt)}
         {status.active ? ` (${daysLeft(status.expiresAt)})` : ''}. No auto-renewal.
       </p>
+      {status.active && scheduleLine(status) && (
+        <p className="mt-1 text-sm text-ink" data-testid="pass-schedule">
+          {scheduleLine(status)}.
+        </p>
+      )}
       <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
         <div>
           <dt className="text-muted">AI runs today</dt>
@@ -473,6 +489,11 @@ function Success({
           </>
         )}
       </p>
+      {status && scheduleLine(status) && (
+        <p className="mt-2 text-sm text-ink" data-testid="pass-schedule">
+          {scheduleLine(status)}.
+        </p>
+      )}
       {children}
       <div className="mt-5 flex flex-col gap-2 sm:flex-row">
         <Link href="/tools/make-it-professional" className={btnPrimary}>

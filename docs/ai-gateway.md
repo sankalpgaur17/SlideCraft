@@ -238,9 +238,8 @@ Dodo adapter, Standard Webhooks check, fake), `src/mail/` (`Mailer`, Resend, fak
   work once and expire (30 minutes; the receipt's connect link 24 hours). A manage link connects
   the browser and signs out all others (for someone with all 3 browsers lost).
 - **Limits:** up to 3 browsers per pass (one atomic insert, so racing claims cannot pass it);
-  runs and tokens per UTC day by plan and pass length (`LIMITS` in `plans.ts`; the table and the
-  cost rule are in docs/payments.md: a pass used fully every day costs at most its price net of
-  tax, so a year pass is about one full run a day). Requests of one
+  runs and tokens per UTC day by the plan in force (`LIMITS` in `plans.ts`: Premium 10 runs and
+  100k tokens, Max 30 and 300k; the cost note is in docs/payments.md). Requests of one
   task from one browser within 20 minutes of the run's **first** request are one run (the window
   does not slide, so a long session counts a run every 20 minutes). Before the call the gateway
   reserves an estimate: UTF-8 bytes of the system prompt and input divided by 3, 1600 per
@@ -263,8 +262,10 @@ Dodo adapter, Standard Webhooks check, fake), `src/mail/` (`Mailer`, Resend, fak
   payment metadata, which only our checkout sets). A matching e-mail alone never binds or extends
   anything, and no answer says whether an address has a pass. The extension is one D1 batch:
   the payment row is inserted only while the pass is active, and the pass is recomputed in SQL
-  (`expires_at = starts_at + SUM(duration of paid payments)`, the highest plan, the period of the
-  longest), so two extensions at once both count. A new pass and its first payment are one batch
+  (`expires_at` = the last end of the time grants, `src/pass/grants.ts`: each paid payment gives
+  its plan for its own time, after that plan's earlier time; the plan in force at a moment is
+  the highest plan granted then and is worked out per request from the payments), so two
+  extensions at once both count. A new pass and its first payment are one batch
   too, and `passes.provider_ref` is unique, so a payment can never make two passes. If the pass
   ended before the payment arrived, the payment makes a new pass. The receipt is marked sent per
   payment; a webhook retried after a failure sends it if it was not sent, never twice.

@@ -255,12 +255,13 @@ describe('payment webhooks and claims', () => {
       plan: 'premium',
       period: 'month',
       expiresAt: new Date(T0 + 30 * DAY).toISOString(),
+      schedule: [{ plan: 'premium', until: new Date(T0 + 30 * DAY).toISOString() }],
       devices: { used: 1, max: 3 },
       usage: {
         runs: 0,
-        runsLimit: 3,
+        runsLimit: 10,
         tokens: 0,
-        tokensLimit: 15_000,
+        tokensLimit: 100_000,
         resetsAt: '2027-01-16T00:00:00.000Z',
       },
     });
@@ -503,16 +504,20 @@ describe('payment webhooks and claims', () => {
     expect(w.payments.checkouts.at(-1)!.metadata.pass).toBeUndefined();
   });
 
-  it('B2/M4: plan, period and expiry follow the payments still standing', async () => {
+  it('B2/M4: the plan in force and the expiry follow the payments still standing', async () => {
     const w = world();
     const { token, ref } = await w.buy('premium', 'month');
     w.clock.t += 10 * DAY;
     const up = await w.buy('max', 'day', EMAIL, token);
-    // the highest plan, the period of the longest payment, the real expiry
+    // Max for that day, then Premium until the month ends
     let st = await body(await w.call('/v1/pass/status', { token }));
-    expect(st).toMatchObject({ active: true, plan: 'max', period: 'month' });
-    expect(st.expiresAt).toBe(new Date(T0 + 31 * DAY).toISOString());
-    // refunding the upgrade takes Max and its day back
+    expect(st).toMatchObject({ active: true, plan: 'max', period: 'day' });
+    expect(st.expiresAt).toBe(new Date(T0 + 30 * DAY).toISOString());
+    expect(st.schedule).toEqual([
+      { plan: 'max', until: new Date(T0 + 11 * DAY).toISOString() },
+      { plan: 'premium', until: new Date(T0 + 30 * DAY).toISOString() },
+    ]);
+    // refunding the upgrade takes Max back
     await w.webhook({ type: 'refunded', paymentRef: up.ref });
     st = await body(await w.call('/v1/pass/status', { token }));
     expect(st).toMatchObject({ active: true, plan: 'premium', period: 'month' });
@@ -526,6 +531,64 @@ describe('payment webhooks and claims', () => {
     expect((await w.call('/v1/pass/status', { token })).status).toBe(401);
     expect([...w.store.passes.values()][0]!.status).toBe('refunded');
     expect(w.logs).toContain('pass: payment refunded');
+  });
+
+  it('I3: an upgrade gives Max only for its own time; then the pass is Premium again', async () => {
+    const w = world();
+    const status = async (token: string) => body(await w.call('/v1/pass/status', { token }));
+    const iso = (d: number) => new Date(T0 + d * DAY).toISOString();
+    // Premium year + Max day
+    const a = await w.buy('premium', 'year', 'a@example.com');
+    w.clock.t = T0 + 10 * DAY;
+    await w.buy('max', 'day', 'a@example.com', a.token);
+    expect(
+      (await w.call('/v1/complete', { body: aiReq('translate'), token: a.token })).status,
+    ).toBe(200);
+    w.clock.t = T0 + 11 * DAY + MIN;
+    expect(await status(a.token)).toMatchObject({
+      plan: 'premium',
+      period: 'year',
+      expiresAt: iso(365),
+      schedule: [{ plan: 'premium', until: iso(365) }],
+    });
+    expect(
+      (await w.call('/v1/complete', { body: aiReq('translate'), token: a.token })).status,
+    ).toBe(403);
+    // Premium year + Max month: Max for 30 days
+    w.clock.t = T0;
+    const b = await w.buy('premium', 'year', 'b@example.com');
+    w.clock.t = T0 + 10 * DAY;
+    await w.buy('max', 'month', 'b@example.com', b.token);
+    expect((await status(b.token)).schedule).toEqual([
+      { plan: 'max', until: iso(40) },
+      { plan: 'premium', until: iso(365) },
+    ]);
+    // Premium year, then Max year: Max for a year from now
+    w.clock.t = T0;
+    const c = await w.buy('premium', 'year', 'c@example.com');
+    w.clock.t = T0 + 10 * DAY;
+    await w.buy('max', 'year', 'c@example.com', c.token);
+    expect(await status(c.token)).toMatchObject({
+      plan: 'max',
+      period: 'year',
+      expiresAt: iso(375),
+      schedule: [{ plan: 'max', until: iso(375) }],
+    });
+    // the same plan again stacks after its own end; a lower plan only adds Premium time
+    w.clock.t = T0;
+    const d = await w.buy('max', 'month', 'd@example.com');
+    w.clock.t = T0 + 10 * DAY;
+    await w.buy('max', 'month', 'd@example.com', d.token);
+    await w.buy('premium', 'month', 'd@example.com', d.token);
+    expect(await status(d.token)).toMatchObject({
+      plan: 'max',
+      expiresAt: iso(60),
+      schedule: [{ plan: 'max', until: iso(60) }],
+    });
+    // the receipt names the plan and the end of the time bought
+    expect(w.mailer.sent.at(-1)!.text).toContain(
+      `Premium pass is active until ${new Date(T0 + 40 * DAY).toUTCString()}`,
+    );
   });
 
   it('I4: a refund or dispute that arrives before its payment is applied when it comes', async () => {
@@ -890,7 +953,7 @@ describe('AI requests in pass mode', () => {
     const w = world();
     const { token } = await w.buy('premium', 'day');
     const run = () => w.call('/v1/complete', { body: aiReq(), token });
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 10; i++) {
       expect((await run()).status, `run ${i}`).toBe(200);
       // a second request of the same run does not count again
       expect((await run()).status).toBe(200);
@@ -916,33 +979,22 @@ describe('AI requests in pass mode', () => {
     expect(st.usage).toMatchObject({ runs: 0, tokens: 0 });
   });
 
-  it('I5: month and year passes have smaller daily limits (cost below the price)', async () => {
+  it('daily limits are per plan in force: Premium 10 runs and 100k tokens, Max 30 and 300k', async () => {
     const w = world();
-    const status = async (token: string) =>
+    const usage = async (token: string) =>
       (await body(await w.call('/v1/pass/status', { token }))).usage as Record<string, unknown>;
-    const cases = [
-      ['premium', 'day', 15, 150_000],
-      ['premium', 'month', 3, 15_000],
-      ['premium', 'year', 1, 6_000],
-      ['max', 'day', 40, 400_000],
-      ['max', 'month', 5, 25_000],
-      ['max', 'year', 2, 10_000],
-    ] as const;
-    for (const [plan, period, runs, tokens] of cases) {
-      const { token } = await w.buy(plan, period, `${plan}.${period}@example.com`);
-      expect(await status(token), `${plan} ${period}`).toMatchObject({
-        runsLimit: runs,
-        tokensLimit: tokens,
-      });
+    for (const period of ['day', 'month', 'year'] as const) {
+      const p = await w.buy('premium', period, `p.${period}@example.com`);
+      expect(await usage(p.token)).toMatchObject({ runsLimit: 10, tokensLimit: 100_000 });
+      const m = await w.buy('max', period, `m.${period}@example.com`);
+      expect(await usage(m.token)).toMatchObject({ runsLimit: 30, tokensLimit: 300_000 });
     }
-    // a premium year pass: one run a day, then the limit
-    const { token } = await w.buy('premium', 'year', 'y@example.com');
-    expect((await w.call('/v1/complete', { body: aiReq(), token })).status).toBe(200);
-    w.clock.t += 21 * MIN;
-    expect(await body(await w.call('/v1/complete', { body: aiReq(), token }))).toMatchObject({
-      error: 'LIMIT_REACHED',
-      limit: 'runs',
-    });
+    // a Max upgrade on a Premium pass: Max limits while it lasts
+    const up = await w.buy('premium', 'year', 'u@example.com');
+    await w.buy('max', 'day', 'u@example.com', up.token);
+    expect(await usage(up.token)).toMatchObject({ runsLimit: 30 });
+    w.clock.t += DAY + MIN;
+    expect(await usage(up.token)).toMatchObject({ runsLimit: 10 });
   });
 
   it('refuses a request whose token estimate is over the day budget', async () => {

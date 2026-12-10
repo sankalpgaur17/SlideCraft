@@ -77,6 +77,8 @@ export interface PassStatus {
     tokensLimit: number;
     resetsAt: string;
   };
+  /** The plans from now on, for example Max until the upgrade ends, then Premium. */
+  schedule: { plan: Plan; until: string }[];
 }
 
 /** This browser's pass as `/v1/health` reports it in pass mode. */
@@ -157,6 +159,12 @@ export function parseStatus(v: unknown): PassStatus | null {
       tokensLimit: n(u.tokensLimit),
       resetsAt: typeof u.resetsAt === 'string' ? u.resetsAt : '',
     },
+    schedule: (Array.isArray(o.schedule) ? (o.schedule as unknown[]) : []).flatMap((x) => {
+      const e = (x ?? {}) as Record<string, unknown>;
+      return isPlan(e.plan) && typeof e.until === 'string'
+        ? [{ plan: e.plan, until: e.until }]
+        : [];
+    }),
   };
 }
 

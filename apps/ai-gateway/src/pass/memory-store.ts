@@ -1,3 +1,4 @@
+import { grantsOf, lastEnd } from './grants.js';
 import { PLAN_RANK } from './plans.js';
 import type {
   Device,
@@ -69,7 +70,7 @@ export class MemoryPassStore implements PassStore {
     const paid = [...this.payments.values()].filter(
       (x) => x.passId === passId && x.status === 'paid',
     );
-    p.expiresAt = p.startsAt + paid.reduce((n, x) => n + x.durationMs, 0);
+    p.expiresAt = lastEnd(grantsOf(paid), p.startsAt);
     if (paid.length) {
       p.plan = paid.reduce(
         (a, x) => (PLAN_RANK[x.plan] > PLAN_RANK[a] ? x.plan : a),
@@ -126,6 +127,14 @@ export class MemoryPassStore implements PassStore {
   }
   reversalOf(ref: string): Promise<Exclude<PaymentStatus, 'paid'> | null> {
     return Promise.resolve(this.reversals.get(ref) ?? null);
+  }
+  standingPayments(passId: string): Promise<Payment[]> {
+    return Promise.resolve(
+      [...this.payments.values()]
+        .filter((x) => x.passId === passId && x.status === 'paid')
+        .sort((a, b) => a.createdAt - b.createdAt || (a.providerRef < b.providerRef ? -1 : 1))
+        .map((x) => ({ ...x })),
+    );
   }
   paymentByRef(ref: string): Promise<Payment | null> {
     const p = this.payments.get(ref);

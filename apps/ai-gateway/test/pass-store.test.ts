@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { D1PassStore } from '../src/pass/d1-store.js';
 import { MemoryPassStore } from '../src/pass/memory-store.js';
+import { grantsOf, lastEnd } from '../src/pass/grants.js';
 import type { Pass, PassStore, Payment } from '../src/pass/store.js';
 import { sqliteD1 } from './helpers/sqlite-d1.js';
 
@@ -108,11 +109,13 @@ describe.each(impls)('PassStore contract (%s)', (_, make) => {
         s.extendPass('pass_1', ext('pay_3'), null, 5),
       ]),
     ).toEqual(['extended', 'extended']);
-    expect(await s.passById('pass_1')).toMatchObject({
-      plan: 'max',
-      period: 'month',
-      expiresAt: 32 * DAY,
-    });
+    // Max time stacks on Max time and runs beside the Premium month: the pass ends with it
+    expect(await s.passById('pass_1')).toMatchObject({ expiresAt: 30 * DAY });
+    expect((await s.standingPayments('pass_1')).map((p) => p.providerRef)).toEqual([
+      'pay_1',
+      'pay_2',
+      'pay_3',
+    ]);
     expect(await s.extendPass('pass_1', ext('pay_2'), null, 5)).toBe('duplicate');
     expect(await s.extendPass('pass_1', ext('pay_1'), null, 5)).toBe('duplicate');
     expect(await s.extendPass('nope', ext('pay_4'), null, 5)).toBe('inactive');
@@ -120,6 +123,57 @@ describe.each(impls)('PassStore contract (%s)', (_, make) => {
     expect(await s.paymentByRef('pay_4')).toBeNull();
     await s.setPassStatus('pass_1', 'revoked');
     expect(await s.extendPass('pass_1', ext('pay_5'), null, 5)).toBe('inactive');
+  });
+
+  it('the expiry is the end of the last time grant, as grantsOf works it out', async () => {
+    const s = make();
+    await s.createPass(
+      pass({ expiresAt: 365 * DAY }),
+      payment({ period: 'year', durationMs: 365 * DAY }),
+      null,
+    );
+    const add = (
+      ref: string,
+      plan: 'premium' | 'max',
+      period: 'day' | 'month' | 'year',
+      at: number,
+    ) =>
+      s.extendPass(
+        'pass_1',
+        payment({
+          providerRef: ref,
+          plan,
+          period,
+          durationMs: { day: DAY, month: 30 * DAY, year: 365 * DAY }[period],
+          createdAt: at,
+        }),
+        null,
+        at,
+      );
+    const check = async () => {
+      const end = lastEnd(grantsOf(await s.standingPayments('pass_1')), 0);
+      expect((await s.passById('pass_1'))!.expiresAt).toBe(end);
+      return end;
+    };
+    await add('pay_2', 'max', 'day', 10 * DAY);
+    expect(await check()).toBe(365 * DAY);
+    await add('pay_3', 'max', 'year', 20 * DAY);
+    expect(await check()).toBe(385 * DAY);
+    await add('pay_4', 'premium', 'year', 30 * DAY);
+    expect(await check()).toBe(730 * DAY);
+    await add('pay_5', 'max', 'month', 30 * DAY);
+    // Max month after the Max year: 385 to 415 days; the Premium years end at 730
+    expect(await check()).toBe(730 * DAY);
+    // a refund of the first Premium year moves the second one up to when it was bought (30 to
+    // 395 days), so the Max time (to 415 days) now ends last
+    await s.reversePayment('pay_1', 'refunded', 40 * DAY);
+    expect(await check()).toBe(415 * DAY);
+    expect((await s.standingPayments('pass_1')).map((p) => p.providerRef)).toEqual([
+      'pay_2',
+      'pay_3',
+      'pay_4',
+      'pay_5',
+    ]);
   });
 
   it('reversals recompute plan, period and expiry from the payments still standing', async () => {
@@ -131,7 +185,7 @@ describe.each(impls)('PassStore contract (%s)', (_, make) => {
       null,
       5,
     );
-    expect(await s.passById('pass_1')).toMatchObject({ plan: 'max', expiresAt: 31 * DAY });
+    expect(await s.passById('pass_1')).toMatchObject({ expiresAt: 30 * DAY });
     expect(await s.reversePayment('pay_2', 'refunded', 9)).toBe('pass_1');
     expect(await s.passById('pass_1')).toMatchObject({
       plan: 'premium',
