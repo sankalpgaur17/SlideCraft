@@ -2,6 +2,8 @@ import { beginEdit, loadDeck, openPackage } from '@slidecraft/pptx-core';
 import type { Deck, Operation, Shape } from '@slidecraft/pptx-core';
 import { ToolError, ToolErrorCode } from '../errors.js';
 import { animatedShapeIds, clip, emptyReport, finish, partSet } from './common.js';
+import { fitRegressions, fitSnapshot } from '../fit/report.js';
+import type { FitRegression } from '../fit/report.js';
 import type { FixItem, FixResult } from './common.js';
 import { runJudged } from '../ai/judged.js';
 import type {
@@ -93,6 +95,8 @@ function checkOptions(deck: Deck, o: FooterOptions): number[] {
       { footerText: o.footerText },
     );
   const slides = o.slides ?? deck.slides.map((s) => s.index);
+  // a deck without slides has nothing to number (not a wrong option)
+  if (!deck.slides.length && !o.slides) return [];
   if (!slides.length || slides.some((n) => !Number.isInteger(n) || n < 1 || n > deck.slides.length))
     throw new ToolError(ToolErrorCode.INVALID_OPTION, 'Slides must be existing slide numbers', {
       slides,
@@ -114,6 +118,28 @@ export function planFooter(deck: Deck, options: FooterOptions): Operation[] {
 }
 
 const LABEL = { slideNumber: 'Slide number', footer: 'Footer', date: 'Date' } as const;
+
+/**
+ * A text box (not a placeholder) that already shows the slide's number: a slide-number field,
+ * or just the number ("3", "Page 3", "3 / 12", "3 of 12") in the top or bottom fifth of the
+ * slide. Adding a slide number there would show it twice.
+ */
+export function handTypedNumber(deck: Deck, slideIndex: number): Shape | undefined {
+  const slide = deck.slides[slideIndex - 1]!;
+  const h = deck.slideSize.cy;
+  const re = new RegExp(
+    `^(?:(?:page|slide|p\\.)\\s*)?${slideIndex}(?:\\s*(?:/|of)\\s*\\d+)?$`,
+    'i',
+  );
+  return slide.shapes.find((s) => {
+    if (s.placeholder || s.kind !== 'shape' || s.hidden) return false;
+    if (s.paragraphs.some((p) => p.runs.some((r) => r.fieldType === 'slidenum'))) return true;
+    const text = textOf(s).trim();
+    if (!re.test(text)) return false;
+    const b = deck.resolveShape(s.id).bounds.value;
+    return !!b && (b.y + b.cy <= h * 0.2 || b.y >= h * 0.8);
+  });
+}
 
 /**
  * Slide numbers & footer: adds, removes or sets slide numbers, footer text and date using the
@@ -206,6 +232,11 @@ function footerCore(
   const pkg = openPackage(input);
   const deck = loadDeck(pkg);
   const planned = planFooter(deck, options);
+  if (!(planned[0] as { slides: number[] }).slides.length) {
+    const report = emptyReport();
+    report.notes.push('The deck has no slides, so there was nothing to change');
+    return { ...finish(input, beginEdit(deck), { allowedParts: () => false }), report };
+  }
   const chosen = new Set((planned[0] as { slides: number[] }).slides);
   const before = analyseFooter(deck);
   // this tool never removes animations: slides whose removed placeholders are animated keep
@@ -227,6 +258,16 @@ function footerCore(
       )
         guarded.add(slide.index);
     }
+  // slides that already show a hand-typed number get no second one
+  const typed = new Map<number, Shape>();
+  if (options.slideNumber === true)
+    for (const st of before.slides) {
+      if (!chosen.has(st.slide) || st.slideNumber) continue;
+      const t = handTypedNumber(deck, st.slide);
+      if (t) typed.set(st.slide, t);
+    }
+  // elements (`slide:key`) left out because they would cover text already on the slide
+  const blocked = new Map<string, FitRegression>();
   const skipTitles = options.skipTitleSlides ?? true;
   // slides the AI judged title slides get nothing added (like title slides); removals apply
   const asTitle = (n: number): boolean => skipTitles && aiTitle.has(n);
@@ -240,6 +281,10 @@ function footerCore(
         if (options.footerText === null) delete add.footerText;
         if (options.date === false) delete add.date;
       }
+      if (typed.has(n)) delete add.slideNumber;
+      if (blocked.has(`${n}:slideNumber`)) delete add.slideNumber;
+      if (blocked.has(`${n}:footer`)) delete add.footerText;
+      if (blocked.has(`${n}:date`)) delete add.date;
       if (asTitle(n)) {
         const st = before.slides[n - 1]!;
         if (options.slideNumber === true && !st.slideNumber) delete add.slideNumber;
@@ -266,6 +311,30 @@ function footerCore(
     edit = beginEdit(loadDeck(openPackage(input)));
     records = edit.apply(opsFor());
   }
+  // an added slide number, footer or date must not land on text already on the slide
+  const fitBefore = fitSnapshot(loadDeck(openPackage(input)));
+  for (let round = 0; round < 3; round++) {
+    const out = loadDeck(openPackage(edit.write()));
+    let more = false;
+    for (const r of fitRegressions(fitBefore, fitSnapshot(out))) {
+      if (r.kind !== 'overlap' || fitBefore.shapes.has(r.shapeId)) continue;
+      const type = out.getShape(r.shapeId).placeholder?.type;
+      const key =
+        type === 'sldNum'
+          ? 'slideNumber'
+          : type === 'ftr'
+            ? 'footer'
+            : type === 'dt'
+              ? 'date'
+              : null;
+      if (!key || blocked.has(`${r.slide}:${key}`)) continue;
+      blocked.set(`${r.slide}:${key}`, r);
+      more = true;
+    }
+    if (!more) break;
+    edit = beginEdit(loadDeck(openPackage(input)));
+    records = edit.apply(opsFor());
+  }
   const done = finish(input, edit, {
     allowedParts: partSet([...deck.slides.map((s) => s.partName), ...deck.masterParts]),
     footerMayChange: (i) => chosen.has(i),
@@ -279,6 +348,25 @@ function footerCore(
   const skip = options.skipTitleSlides ?? true;
   const report = emptyReport();
   for (const r of records) report.notes.push(...r.notes);
+  for (const [n, t] of typed)
+    report.kept.push({
+      id: t.id,
+      slide: n,
+      text: clip(textOf(t)),
+      reason: 'handTypedNumber',
+      detail: 'The slide already shows its number in a text box, so no second one was added',
+    });
+  for (const [key, r] of blocked) {
+    const what = key.slice(key.indexOf(':') + 1) as keyof typeof LABEL;
+    report.unsure.push({
+      id: `slide:${r.slide}`,
+      slide: r.slide,
+      text: LABEL[what],
+      reason: 'wouldOverlap',
+      detail: `${LABEL[what]} not added: it would cover text already at that place on the slide`,
+      ...(r.other ? { signals: { other: r.other } } : {}),
+    });
+  }
   for (const n of guarded)
     report.kept.push({
       id: `slide:${n}`,
@@ -298,12 +386,14 @@ function footerCore(
     if (!chosen.has(a.slide)) continue;
     const b = before.slides[a.slide - 1]!;
     const removal = (k: 'slideNumber' | 'date' | 'footer'): boolean =>
-      guarded.has(a.slide) &&
-      (k === 'slideNumber'
-        ? options.slideNumber === false
-        : k === 'date'
-          ? options.date === false
-          : options.footerText === null);
+      blocked.has(`${a.slide}:${k}`) ||
+      (k === 'slideNumber' && typed.has(a.slide)) ||
+      (guarded.has(a.slide) &&
+        (k === 'slideNumber'
+          ? options.slideNumber === false
+          : k === 'date'
+            ? options.date === false
+            : options.footerText === null));
     const base = { id: `slide:${a.slide}`, slide: a.slide };
     const element = (
       key: 'slideNumber' | 'date' | 'footer',

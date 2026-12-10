@@ -233,7 +233,7 @@ describe('fit guard: every tool on generated decks', () => {
 });
 
 describe('fit gate in Make it professional', () => {
-  it('skips a step whose new shapes would cover text (slide numbers)', async () => {
+  it('leaves out a slide number that would cover text, and keeps the rest of the step', async () => {
     // slide 2 has a note where the master puts the slide number
     const note = tbox(
       30,
@@ -245,8 +245,10 @@ describe('fit gate in Make it professional', () => {
       .bytes();
     const r = await makeProfessional(input);
     const step = r.report.steps.find((s) => s.tool === 'slideNumbers')!;
-    expect(step.status).toBe('failed');
-    expect(step.notes[0]).toMatch(/would make text no longer fit its box or overlap other text/);
+    expect(step.status).toBe('done');
+    expect(step.unsure).toContainEqual(
+      expect.objectContaining({ id: 'slide:2', reason: 'wouldOverlap' }),
+    );
     expect(regressed(input, r.bytes)).toEqual([]);
     expect(r.fit.regressions).toEqual([]);
   });
