@@ -372,6 +372,23 @@ describe('dataToChart', () => {
     expect(res.changes).toEqual([]);
   });
 
+  it('places the chart over an empty body placeholder (it only shows while editing)', async () => {
+    // pptxgenjs and PowerPoint leave an empty body placeholder on a slide whose text was not
+    // filled in; it is invisible in the show and must not block the chart
+    const empty = sp({
+      id: 8,
+      name: 'Body',
+      ph: { type: 'body', idx: 1 },
+      xfrm: { x: 0.5 * IN, y: 1.4 * IN, cx: 12 * IN, cy: 5.5 * IN },
+      inner: txBody('<a:p><a:endParaRPr lang="en-US"/></a:p>'),
+    });
+    const input = bytesOf([title('Sales') + table(5, SALES) + empty]);
+    const res = await dataToChart({ deck: input, provider: answering() });
+    expect(res.report.kept).toEqual([]);
+    expect(chartsOf(reopen(res.bytes))).toHaveLength(1);
+    expect(res.verify.ok).toBe(true);
+  });
+
   it('places below when the right side is taken, and two charts on one slide do not overlap', async () => {
     const blocker = sp({
       id: 9,

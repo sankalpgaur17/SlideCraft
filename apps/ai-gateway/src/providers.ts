@@ -33,6 +33,13 @@ export function privacyOf(env: Env, name: ProviderName): 'no_retention' | 'may_l
   return 'no_retention';
 }
 
+/**
+ * Extra output tokens for the free models: they are reasoning models (Nemotron 3) that think
+ * before answering, and with only the answer's budget they ran out and answered with empty
+ * content (live quality run, 2026-12-13).
+ */
+export const FREE_REASONING_TOKENS = 4096;
+
 export const betaFreeOnly = (env: Env): boolean => isTrue(env.BETA_FREE_ONLY);
 export const allowMayLog = (env: Env): boolean => betaFreeOnly(env) || isTrue(env.ALLOW_MAY_LOG);
 export type ProviderName = (typeof KNOWN_PROVIDERS)[number];
@@ -139,6 +146,7 @@ export function buildChain(env: Env, deps: ChainDeps = {}): ChainProvider {
         provider: new OpenRouterProvider({
           ...common,
           free: true,
+          reasoningReserveTokens: FREE_REASONING_TOKENS,
           models: {
             fast: env.OPENROUTER_FREE_MODEL_FAST || d.fast,
             strong: env.OPENROUTER_FREE_MODEL_STRONG || d.strong,

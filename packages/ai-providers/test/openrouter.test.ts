@@ -101,6 +101,25 @@ describe('OpenRouterProvider', () => {
     expect(m.calls[1]!.body.provider).toEqual({});
   });
 
+  it('free models get the schema in the system prompt (their endpoints may ignore response_format)', async () => {
+    // live run 2026-12-13: free endpoints are called without require_parameters, so a backend
+    // that ignores json_schema answered in its own shape and most calls failed invalid_output
+    const m = mockFetch([ok(JSON.stringify(VALID)), ok(JSON.stringify(VALID))]);
+    await new OpenRouterProvider({
+      apiKey: 'k',
+      models: MODELS,
+      fetch: m.fetch,
+      free: true,
+    }).complete(req());
+    await new OpenRouterProvider({ apiKey: 'k', models: MODELS, fetch: m.fetch }).complete(req());
+    const system = (i: number) => (m.calls[i]!.body.messages as { content: string }[])[0]!.content;
+    expect(system(0)).toContain('matching this JSON Schema');
+    expect(system(0)).toContain(req().system);
+    expect(m.calls[0]!.body.response_format).toMatchObject({ type: 'json_schema' });
+    // paid models are held to the schema by require_parameters: the prompt stays as it is
+    expect(system(1)).toBe(req().system);
+  });
+
   it('no endpoint for the model under the privacy policy: unavailable (the chain moves on)', async () => {
     const m = mockFetch([
       {

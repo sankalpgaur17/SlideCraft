@@ -18,6 +18,7 @@ import type { AiCommonOptions, AiToolInput, AiToolResult } from './common.js';
 import type { AskItem } from './run.js';
 import {
   checkAltText,
+  isFileNameAlt,
   checkScript,
   checkTokens,
   LANGUAGE_NAMES,
@@ -43,6 +44,9 @@ interface AltAnswer {
   decorative: boolean;
   text: string;
 }
+
+const letterKeyOf = (s: string): string =>
+  (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
 
 export const ALT_ITEM_SCHEMA: JsonSchema = {
   type: 'object',
@@ -217,7 +221,11 @@ export async function generateAltText(args: AiToolInput<AltTextOptions>): Promis
       if (s.hidden) continue;
       const label = shapeLabel(s);
       if (s.decorative) continue;
-      if (s.altText && s.altText.trim() !== '' && o.overwrite !== true) {
+      // a file name or the shape's own name is no description: replaced like missing alt text
+      const placeholderAlt =
+        s.altText !== null &&
+        (isFileNameAlt(s.altText) || letterKeyOf(s.altText) === letterKeyOf(s.name));
+      if (s.altText && s.altText.trim() !== '' && !placeholderAlt && o.overwrite !== true) {
         kept.push(keptItem(s.id, slide.index, label, 'hasAltText', 'Already has alt text'));
         continue;
       }

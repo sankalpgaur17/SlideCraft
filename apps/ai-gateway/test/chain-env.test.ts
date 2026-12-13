@@ -10,7 +10,7 @@ import {
   OPENROUTER_GEMINI_FLASH,
 } from '../src/config.js';
 import { createHandler } from '../src/handler.js';
-import { buildChain, chainOrder, configured } from '../src/providers.js';
+import { buildChain, chainOrder, configured, FREE_REASONING_TOKENS } from '../src/providers.js';
 
 interface Call {
   url: string;
@@ -280,6 +280,29 @@ describe('chain built from the environment', () => {
       OPENROUTER_FREE_MODELS.vision,
       OPENROUTER_FREE_MODELS.strong,
     ]);
+  });
+
+  it('free models (reasoning models) get extra output tokens to think in', async () => {
+    // live run 2026-12-13: Nemotron 3 Ultra spent the whole small budget of Better titles and
+    // Alt text on reasoning and answered with empty content ("invalid answer twice (empty answer)")
+    const v = vendors((_url, body) => chatOk(body.model as string));
+    const req = {
+      task: 'betterTitles' as const,
+      system: 's',
+      input: {},
+      outputSchema: SCHEMA,
+      maxOutputTokens: 100,
+      sensitive: false,
+    };
+    await buildChain(
+      { BETA_FREE_ONLY: 'true', OPENROUTER_API_KEY: 'k' },
+      { fetch: v.fetch },
+    ).complete(req);
+    await buildChain(
+      { AI_CHAIN: 'openrouter', OPENROUTER_API_KEY: 'k' },
+      { fetch: v.fetch },
+    ).complete(req);
+    expect(v.calls.map((c) => c.body.max_tokens)).toEqual([100 + FREE_REASONING_TOKENS, 100]);
   });
 
   it('a removed or exhausted free model (404/429) falls through to paid OpenRouter', async () => {

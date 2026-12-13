@@ -97,6 +97,28 @@ describe('generateAltText', () => {
     expect(res.report.fixed[1]!.detail).toBe('Marked decorative (screen readers skip it)');
   });
 
+  it('treats a file name or the shape name as missing alt text (pptxgenjs, exports)', async () => {
+    // pptxgenjs writes the picture's file name ("preencoded.png") as alt text; Accessibility
+    // reports such alt text as a file name, so Alt text must replace it without `overwrite`
+    const deck = patch(
+      bytesOf([
+        pic(2, 'rIdPhoto', 2, 1.5, { descr: 'preencoded.png' }) +
+          pic(3, 'rIdPhoto', 2, 1.5, { descr: 'Picture 3' }) +
+          pic(4, 'rIdPhoto', 2, 1.5, { descr: 'Our office in Pune' }),
+      ]),
+    )
+      .add('ppt/media/photo.png', PHOTO)
+      .defaultType('png', 'image/png')
+      .rel('ppt/slides/slide1.xml', 'rIdPhoto', REL.image, '../media/photo.png')
+      .bytes();
+    const provider = answering(() => ({ decorative: false, text: 'Colourful abstract pattern' }));
+    const res = await generateAltText({ deck, provider });
+    expect(ids(res.report.fixed)).toEqual(['s1-2', 's1-3']);
+    expect(reasons(res.report.kept)).toEqual({ 's1-4': 'hasAltText' });
+    expect(reopen(res.bytes).getShape('s1-2').altText).toBe('Colourful abstract pattern');
+    expect(res.edits.map((e) => e.before)).toEqual(['preencoded.png', 'Picture 3']);
+  });
+
   it('replaces existing alt text with overwrite, never touching decorative marks', async () => {
     const provider = answering((item) => ({
       decorative: item.id === 's2-3',

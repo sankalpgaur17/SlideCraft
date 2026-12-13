@@ -1,0 +1,21 @@
+{
+  "name": "@slidecraft/ai-quality",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "live": "vitest run --config vitest.live.config.ts"
+  },
+  "devDependencies": {
+    "@slidecraft/ai-providers": "workspace:*",
+    "@slidecraft/pptx-core": "workspace:*",
+    "@slidecraft/tools": "workspace:*",
+    "@types/node": "^22.0.0",
+    "@types/pngjs": "^6.0.5",
+    "pngjs": "^7.0.0",
+    "pptxgenjs": "^4.0.1",
+    "vitest": "^5.0.0"
+  }
+}

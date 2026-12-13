@@ -24,6 +24,7 @@ import type { FixItem, FixReport, FixResult } from '../fixers/common.js';
 import { deltaE00, hexToLab } from '../colour/delta-e.js';
 import type { Lab } from '../colour/delta-e.js';
 import { runJudged } from '../ai/judged.js';
+import { isFileNameAlt } from '../ai-tools/validate.js';
 import type {
   AiOptions,
   JudgeCandidate,
@@ -117,8 +118,6 @@ export const SCRIPT_LANG: Readonly<Partial<Record<Script, string>>> = {
 
 const VAGUE_LINK =
   /^(click here|click|here|link|this link|read more|more|learn more|go|this|details|more info|see here)$/i;
-const FILE_NAME_ALT =
-  /\.(png|jpe?g|gif|bmp|svg|emf|wmf|tiff?|webp)$|^(picture|image|graphic|chart|photo)\s*\d*$/i;
 
 const FOOTERS = new Set(['dt', 'ftr', 'sldNum', 'sldImg', 'hdr']);
 const isFooter = (s: Shape): boolean => !!s.placeholder && FOOTERS.has(s.placeholder.type);
@@ -353,7 +352,7 @@ class Checker {
           });
         else if (alt === '')
           this.add('alt-text', slide.index, s.id, shapeLabel(s), `This ${what} has no alt text`);
-        else if (FILE_NAME_ALT.test(alt))
+        else if (isFileNameAlt(alt))
           this.add(
             'alt-text',
             slide.index,

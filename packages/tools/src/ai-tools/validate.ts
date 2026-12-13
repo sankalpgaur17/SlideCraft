@@ -569,6 +569,15 @@ export function checkTranslated(
 
 // ── alt text ─────────────────────────────────────────────────────────────────
 
+const FILE_NAME_ALT =
+  /\.(png|jpe?g|gif|bmp|svg|emf|wmf|tiff?|webp)$|^(picture|image|graphic|chart|photo)\s*\d*$/i;
+
+/**
+ * Alt text that is only a file name or a default name ("preencoded.png", "Picture 3"), as some
+ * exporters write it: Accessibility reports it, and Alt text treats it as missing.
+ */
+export const isFileNameAlt = (alt: string): boolean => FILE_NAME_ALT.test(alt.trim());
+
 export const MAX_ALT_TEXT = 125;
 
 const GENERIC_ALT = [
