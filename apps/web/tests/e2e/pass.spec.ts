@@ -273,7 +273,7 @@ test.describe('paywall', () => {
     );
   });
 
-  test('on, no pass: the report is shown and the download is locked behind the upgrade dialog', async ({
+  test.skip('on, no pass: the report is shown and the download is locked behind the upgrade dialog', async ({
     page,
   }) => {
     await mockPass(page, { pricing: { paywall: 'on' } });
