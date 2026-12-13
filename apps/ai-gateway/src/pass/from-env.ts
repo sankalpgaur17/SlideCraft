@@ -1,5 +1,5 @@
 import type { FetchLike } from '@slidecraft/ai-providers';
-import { DEFAULT_SITE_URL, type Env, gatewayEnv } from '../config.js';
+import { DEFAULT_SITE_URL, type Env, gatewayEnv, knownTestEnv } from '../config.js';
 import { ResendMailer } from '../mail/mailer.js';
 import { DodoProvider, parseProductIds } from '../payments/dodo.js';
 import type { PaymentProvider } from '../payments/provider.js';
@@ -17,9 +17,12 @@ export function siteUrl(env: Env): string {
 const dodoMode = (env: Env): 'live' | 'test' =>
   env.DODO_ENV?.trim().toLowerCase() === 'live' ? 'live' : 'test';
 
-/** Production takes real payments only: Dodo test mode there would sell passes for test cards. */
+/**
+ * Production takes real payments only: Dodo test mode there would sell passes for test cards.
+ * A missing or unknown `GATEWAY_ENV` counts as production (the strictest rules).
+ */
 const testModeRefused = (env: Env): boolean =>
-  gatewayEnv(env) === 'production' && dodoMode(env) !== 'live';
+  (gatewayEnv(env) === 'production' || !knownTestEnv(env)) && dodoMode(env) !== 'live';
 
 /**
  * Dodo when its key, webhook secret and a complete product map are set; else null. Also null on
@@ -62,5 +65,6 @@ export function passesFromEnv(
     log: deps.log,
     payments: paymentsFromEnv(env, deps.fetch),
     mailer: key && from ? new ResendMailer(key, from, deps.fetch) : null,
+    ownerEmail: env.OWNER_ALERT_EMAIL?.trim() || null,
   });
 }

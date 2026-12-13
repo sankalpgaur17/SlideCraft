@@ -59,11 +59,25 @@ describe('time grants of a pass', () => {
       [0, 30 * DAY],
       [30 * DAY, 60 * DAY],
     ]);
+    // I1: a lower plan starts after the higher plan's time ends (none of it is lost)
     const lower = grantsOf([pay('a', 'max', 'month', 0), pay('b', 'premium', 'month', 10 * DAY)]);
+    expect(lower[1]).toMatchObject({ startsAt: 30 * DAY, endsAt: 60 * DAY });
     expect(scheduleFrom(lower, 10 * DAY)).toEqual([
       { plan: 'max', until: 30 * DAY },
-      { plan: 'premium', until: 40 * DAY },
+      { plan: 'premium', until: 60 * DAY },
     ]);
+    const inYear = grantsOf([pay('a', 'max', 'year', 0), pay('b', 'premium', 'month', 10 * DAY)]);
+    expect(inYear[1]).toMatchObject({ startsAt: 365 * DAY, endsAt: 395 * DAY });
+    // after a scheduled Premium too: after the latest grant of an equal or higher plan
+    const chain = grantsOf([
+      pay('a', 'max', 'month', 0),
+      pay('b', 'premium', 'month', 1 * DAY),
+      pay('c', 'premium', 'day', 2 * DAY),
+    ]);
+    expect(chain[2]).toMatchObject({ startsAt: 60 * DAY, endsAt: 61 * DAY });
+    // a higher plan starts now, with the lower one running underneath
+    const up = grantsOf([pay('a', 'premium', 'year', 0), pay('b', 'max', 'month', 10 * DAY)]);
+    expect(up[1]).toMatchObject({ startsAt: 10 * DAY, endsAt: 40 * DAY });
     // a lapsed grant does not push a new one back
     const late = grantsOf([pay('a', 'premium', 'day', 0), pay('b', 'premium', 'day', 5 * DAY)]);
     expect(late[1]).toMatchObject({ startsAt: 5 * DAY, endsAt: 6 * DAY });

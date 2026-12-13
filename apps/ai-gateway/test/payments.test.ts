@@ -178,11 +178,22 @@ describe('Dodo adapter (UNVERIFIED against the live API)', () => {
       metadata: { plan: 'max', period: 'year', claim: 'abc' },
     });
     // I7: never the plan from metadata; a known product, once, paid in full in its currency
-    const ignored = { id: 'msg_1', type: 'ignored', name: 'payment.succeeded:unreadable' };
-    const mismatch = { id: 'msg_1', type: 'ignored', name: 'payment.succeeded:mismatch' };
+    // I2: an ignored payment carries what the owner needs to find and refund it
+    const ignored = {
+      id: 'msg_1',
+      type: 'ignored',
+      name: 'payment.succeeded:unreadable',
+      issue: { paymentRef: 'pay_1', reason: 'unreadable' },
+    };
+    const mismatch = {
+      id: 'msg_1',
+      type: 'ignored',
+      name: 'payment.succeeded:mismatch',
+      issue: { paymentRef: 'pay_1', reason: 'mismatch' },
+    };
     const withData = (d: Record<string, unknown>) => ({ ...paid, data: { ...paid.data, ...d } });
-    expect(await parse(withData({ product_cart: undefined }))).toEqual(ignored);
-    expect(await parse(withData({ product_cart: [] }))).toEqual(ignored);
+    expect(await parse(withData({ product_cart: undefined }))).toMatchObject(ignored);
+    expect(await parse(withData({ product_cart: [] }))).toMatchObject(ignored);
     for (const bad of [
       { total_amount: 9899 },
       { total_amount: 0 },
@@ -200,7 +211,7 @@ describe('Dodo adapter (UNVERIFIED against the live API)', () => {
         ],
       },
     ])
-      expect(await parse(withData(bad)), JSON.stringify(bad)).toEqual(mismatch);
+      expect(await parse(withData(bad)), JSON.stringify(bad)).toMatchObject(mismatch);
     // taxes added on top are fine
     expect(await parse(withData({ total_amount: 11682 }))).toMatchObject({ type: 'paid' });
     // the USD product in USD, at its price
@@ -218,8 +229,20 @@ describe('Dodo adapter (UNVERIFIED against the live API)', () => {
     expect(
       await parse(withData({ product_cart: mm, currency: 'USD', total_amount: 799 })),
     ).toMatchObject({ type: 'paid', plan: 'max', period: 'month' });
-    expect(await parse(withData({ product_cart: mm, currency: 'INR', total_amount: 799 }))).toEqual(
-      mismatch,
+    expect(
+      await parse(withData({ product_cart: mm, currency: 'INR', total_amount: 799 })),
+    ).toMatchObject(mismatch);
+    expect(await parse(withData({ product_cart: mm, currency: 'EUR', total_amount: 700 }))).toEqual(
+      {
+        ...mismatch,
+        issue: {
+          paymentRef: 'pay_1',
+          reason: 'mismatch',
+          productId: 'pdt_mm',
+          currency: 'EUR',
+          amount: 700,
+        },
+      },
     );
     expect(
       await parse(withData({ product_cart: mm, currency: 'INR', total_amount: 14900 })),
@@ -232,6 +255,13 @@ describe('Dodo adapter (UNVERIFIED against the live API)', () => {
       id: 'msg_1',
       type: 'ignored',
       name: 'payment.succeeded:unreadable',
+      issue: {
+        paymentRef: 'pay_1',
+        reason: 'unreadable',
+        productId: 'pdt_other',
+        currency: 'INR',
+        amount: 9900,
+      },
     });
     expect(
       await parse({

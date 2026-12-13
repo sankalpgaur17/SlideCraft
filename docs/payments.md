@@ -53,8 +53,13 @@ separate pass.
 plan with time running now, and the pass lasts until the last grant ends. Buying the same plan
 again adds its time after that plan's current end. So Premium year + Max day gives Max for that
 day only, then Premium until the year ends; Premium year + Max month gives Max for 30 days; a Max
-year bought on a Premium pass gives Max for a year from that day. Buying Premium on a Max pass
-only adds Premium time. The pass page shows it ("Max until ..., then Premium until ..."). "E-mail me a link" sends links for each active pass of the address.
+year bought on a Premium pass gives Max for a year from that day. A grant starts when it is
+bought, or when the latest grant of the same or a higher plan ends if that is later: so Premium
+bought on a Max pass (running or scheduled) starts when the Max time ends and none of it is lost,
+and its receipt says "starts <date>". Refunds work the pass out again by the same rule. Migration
+`0003` (applied by the deploy) works out the expiry of passes bought before this rule again; its
+SQL is a recursive query that is tested on SQLite: check one pass's expiry on D1 after the first
+deploy. The pass page shows it ("Max until ..., then Premium until ..."). "E-mail me a link" sends links for each active pass of the address.
 
 ## 1. Dodo Payments account
 
@@ -159,6 +164,7 @@ Test set (payments-test gateway):
 | `DODO_TEST_PRODUCT_IDS`    | the JSON text from step 2 with the **test mode** product ids            |
 | `RESEND_API_KEY`           | from step 4 (shared)                                                    |
 | `MAIL_FROM`                | from step 4 (shared)                                                    |
+| `OWNER_ALERT_EMAIL`        | optional: your address, mailed when a paid payment makes no pass        |
 
 And the repository **variable** (Variables tab, not Secrets) `AI_GATEWAY_TEST_ORIGIN`: the address
 of a website preview you will test on, for example `https://pr-42-slidedeck.<...>.workers.dev`
@@ -181,6 +187,7 @@ Production set (step 7):
 | `DODO_PRODUCT_IDS`     | the JSON text from step 2                                                                                                                                     |
 | `RESEND_API_KEY`       | from step 4                                                                                                                                                   |
 | `MAIL_FROM`            | from step 4                                                                                                                                                   |
+| `OWNER_ALERT_EMAIL`    | optional but recommended: your address, mailed when a paid payment makes no pass (see "Payments the gateway refuses")                                         |
 
 `CLOUDFLARE_API_TOKEN` is already there. It now also needs the permission **D1 Edit**:
 Cloudflare dashboard, My Profile, API Tokens, edit the token, add "Account, D1, Edit", save. (The
@@ -237,6 +244,11 @@ answer); share those with Claude (never the keys).
 5. In the website: `apps/web/ai-gateway.json` points at the production gateway, `pricing.json`
    gets `paymentsEnabled: true` and `paywall: "on"`; merge and deploy the site.
 6. Make one real purchase of the cheapest pass yourself, then refund it.
+7. In Dodo turn **off** adaptive / local-currency pricing (prices must be charged in INR or USD
+   only; other currencies are refused, see below), and set the `OWNER_ALERT_EMAIL` secret.
+8. **When the launch offer ends** (`earlyBirdEndsAt` in `pricing.json`): raise the Dodo product
+   prices to the list prices and raise `MIN_PRICE` in `apps/ai-gateway/src/pass/plans.ts` to match
+   in the same release, then deploy the gateway and the site.
 
 To stop selling at any time: deploy the gateway with mode `closed` (AI off, passes kept) and set
 `paymentsEnabled: false` on the site. Passes already bought stay in the database.
@@ -253,9 +265,12 @@ To stop selling at any time: deploy the gateway with mode `closed` (AI off, pass
 - A refund or dispute that arrives **before** its payment was recorded (the payment's delivery
   failed and Dodo retries it later) is kept by payment id; the payment then makes or extends no
   pass when it arrives (the log says `pass: payment reversed before it arrived`).
+- **Partial refunds:** the gateway treats any refund as a full reversal of that payment (its
+  whole time grant goes). Do not use partial refunds to give part of the money back while keeping
+  the pass; refund in full and let the buyer buy again if needed.
 - A dispute (chargeback) of **any** payment of a pass revokes the whole pass at once and signs
-  out its browsers. If you win the dispute, ask Claude to restore the pass by hand (not
-  automated).
+  out its browsers, permanently. A dispute that is **won** or cancelled later does not restore the
+  pass by itself: ask Claude to restore it by hand (not automated).
 - The refund policy text on the pricing page is a placeholder: decide it (for example "full
   refund within 7 days if the AI tools did not work for you") and tell Claude.
 
@@ -273,7 +288,18 @@ the product id, never from metadata), one item with quantity 1, in INR or USD (t
 currency when it has one id per currency), for at least the launch price of that product
 (`MIN_PRICE` in `plans.ts`, equal to the prices in `apps/web/pricing.json`; taxes added on top are
 fine). Anything else is logged as `pass: webhook payment.succeeded:mismatch ignored` (or
-`:unreadable`) and makes no pass: refund it in Dodo, or ask Claude to look. So never create
+`:unreadable`) and makes no pass. Each such payment is also stored in the `payment_issues`
+table (payment id, reason, product, currency, amount, time), and if the `OWNER_ALERT_EMAIL`
+secret is set the gateway mails that address (best effort: a failed mail is only logged). To find
+them:
+
+```sh
+pnpm --filter @slidecraft/ai-gateway exec wrangler d1 execute slidedeck-passes-production \
+  --remote --env production --command "SELECT * FROM payment_issues ORDER BY created_at DESC"
+```
+
+Then refund each one in Dodo (search the payment id), or ask Claude to look. Keep adaptive /
+local-currency pricing off in Dodo so buyers are never charged in a currency the gateway refuses. So never create
 discount codes for these products. When the list prices take over from the launch prices, raise
 `MIN_PRICE` with the website's prices.
 

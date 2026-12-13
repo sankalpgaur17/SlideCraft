@@ -118,8 +118,11 @@ export interface Env {
    * Which deployment this is (`staging`, `payments-test`, `production`; set per environment in
    * wrangler.jsonc). `payments-test`: AI in pass mode also needs the dev token (test-card passes
    * reach paid models only for the owner). `production`: payments only with `DODO_ENV=live`.
+   * Missing or unknown: the strictest rules of both (a manual deploy without `--env`).
    */
   GATEWAY_ENV?: string;
+  /** Where to mail an alert when a payment was taken but made no pass (optional). */
+  OWNER_ALERT_EMAIL?: string;
 
   // ── passes and payments (docs/payments.md); all optional, nothing is sold without them ──
   /** Cloudflare D1 binding with the pass tables (`migrations/`). */
@@ -151,8 +154,18 @@ export type AiMode = 'closed' | 'dev' | 'pass';
 /** The deployment name (`GATEWAY_ENV`), lowercased; empty when unset. */
 export const gatewayEnv = (env: Env): string => env.GATEWAY_ENV?.trim().toLowerCase() ?? '';
 
-/** The payments-test gateway: pass mode AI also needs the dev token. */
-export const passNeedsDevToken = (env: Env): boolean => gatewayEnv(env) === 'payments-test';
+/** `staging` or `payments-test`: Dodo test mode allowed. */
+export const knownTestEnv = (env: Env): boolean =>
+  gatewayEnv(env) === 'staging' || gatewayEnv(env) === 'payments-test';
+
+/**
+ * Pass mode AI also needs the dev token: on payments-test, and (strictest rules) when
+ * `GATEWAY_ENV` is missing or unknown.
+ */
+export const passNeedsDevToken = (env: Env): boolean => {
+  const e = gatewayEnv(env);
+  return e !== 'production' && e !== 'staging';
+};
 
 /** Unknown or missing → `closed`. */
 export function modeOf(env: Env): AiMode {

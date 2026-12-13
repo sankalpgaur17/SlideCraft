@@ -1,4 +1,5 @@
 import type { Currency, Period, Plan } from '../pass/plans.js';
+import type { PaymentIssue } from '../pass/store.js';
 
 /** What the gateway needs from a payment provider (Dodo Payments today, see `dodo.ts`). */
 export interface PaymentProvider {
@@ -33,6 +34,12 @@ export type PaymentEvent =
       metadata: Record<string, string>;
     }
   | { id: string; type: 'refunded' | 'disputed'; paymentRef: string }
-  | { id: string; type: 'ignored'; name: string };
+  | {
+      id: string;
+      type: 'ignored';
+      name: string;
+      /** A payment that was taken but makes no pass: recorded so the owner can refund it. */
+      issue?: Omit<PaymentIssue, 'createdAt'>;
+    };
 
 export class PaymentsUnavailable extends Error {}

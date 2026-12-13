@@ -246,6 +246,8 @@ describe('tool tiers', () => {
     // upgrades: a Max day or month is a temporary upgrade, a Max year replaces Premium
     expect(faq).toMatch(/Max day or month pass .*temporary upgrade/);
     expect(faq).toMatch(/Max year pass .*Max from now on/);
+    // I1: Premium bought on a Max pass is not lost
+    expect(faq).toMatch(/Premium on a Max pass starts when the Max time ends/);
     expect(COMPARE.find((r) => r.label === 'AI writing')?.detail).toBe(
       'Tighten text, Tone, Better titles, Alt text',
     );

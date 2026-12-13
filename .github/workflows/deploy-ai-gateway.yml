@@ -13,7 +13,8 @@ name: Deploy AI gateway
 #     PASS_SIGNING_SECRET  long random string (32+ characters); turns on the pass database
 #     DODO_API_KEY, DODO_WEBHOOK_SECRET, DODO_ENV (live; production refuses test mode),
 #     DODO_PRODUCT_IDS (JSON)
-#     RESEND_API_KEY, MAIL_FROM
+#     RESEND_API_KEY, MAIL_FROM, OWNER_ALERT_EMAIL (optional: alerts about payments that made
+#     no pass)
 #   the separate payments-test gateway (Dodo test mode) uses its own:
 #     PASS_TEST_SIGNING_SECRET, DODO_TEST_API_KEY, DODO_TEST_WEBHOOK_SECRET,
 #     DODO_TEST_PRODUCT_IDS (DODO_ENV is always test there), RESEND_API_KEY, MAIL_FROM
@@ -96,7 +97,9 @@ jobs:
               fi
               PASS_SECRET="$TEST_PASS_SECRET"; DODO_ENV_SET=test; PRODUCT_IDS="$TEST_PRODUCT_IDS" ;;
             production)
-              PASS_SECRET="$PROD_PASS_SECRET"; DODO_ENV_SET="$PROD_DODO_ENV"; PRODUCT_IDS="$PROD_PRODUCT_IDS"
+              PASS_SECRET="$PROD_PASS_SECRET"; PRODUCT_IDS="$PROD_PRODUCT_IDS"
+              # trimmed and lowercased like the gateway reads it (a pasted secret may end in a newline)
+              DODO_ENV_SET=$(printf '%s' "$PROD_DODO_ENV" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
               # test-card passes must never land in the production database
               if [ "$HAS_PROD_DODO" = true ] && [ "$DODO_ENV_SET" != live ]; then
                 echo "::error::production takes live payments only: set DODO_ENV to live (test payments on payments-test, docs/payments.md)"; exit 1
@@ -165,6 +168,7 @@ jobs:
           TEST_DODO_PRODUCT_IDS: ${{ secrets.DODO_TEST_PRODUCT_IDS }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          OWNER_ALERT_EMAIL: ${{ secrets.OWNER_ALERT_EMAIL }}
         run: |
           set +x
           # without its own dev token, payments-test and production get a random one nobody
@@ -190,7 +194,8 @@ jobs:
                 DODO_ENV: $e.PROD_DODO_ENV,
                 DODO_PRODUCT_IDS: $e.PROD_DODO_PRODUCT_IDS,
                 RESEND_API_KEY: $e.RESEND_API_KEY,
-                MAIL_FROM: $e.MAIL_FROM}
+                MAIL_FROM: $e.MAIL_FROM,
+                OWNER_ALERT_EMAIL: $e.OWNER_ALERT_EMAIL}
               elif $env == "payments-test" then {
                 PASS_SIGNING_SECRET: $e.TEST_PASS_SIGNING_SECRET,
                 DODO_API_KEY: $e.TEST_DODO_API_KEY,
@@ -198,7 +203,8 @@ jobs:
                 DODO_ENV: "test",
                 DODO_PRODUCT_IDS: $e.TEST_DODO_PRODUCT_IDS,
                 RESEND_API_KEY: $e.RESEND_API_KEY,
-                MAIL_FROM: $e.MAIL_FROM}
+                MAIL_FROM: $e.MAIL_FROM,
+                OWNER_ALERT_EMAIL: $e.OWNER_ALERT_EMAIL}
               else {} end)
             | with_entries(select(.value != null and .value != ""))' > "$RUNNER_TEMP/secrets.json"
           echo "Secrets to upload: $(jq -r 'keys | join(", ")' "$RUNNER_TEMP/secrets.json") (values hidden)"

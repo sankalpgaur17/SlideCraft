@@ -141,11 +141,26 @@ export class DodoProvider implements PaymentProvider {
       // only our product decides the plan and period (never the metadata)
       const product =
         typeof item.product_id === 'string' ? this.byProduct.get(item.product_id) : undefined;
-      if (!paymentRef || typeof email !== 'string' || !product)
-        return { id: h.id, type: 'ignored', name: `${name}:unreadable` };
-      // one product, once, in its currency, for at least its price
       const currency = data.currency;
       const amount = data.total_amount;
+      // what the owner needs to find and refund a payment that makes no pass
+      const issue = (reason: 'unreadable' | 'mismatch') => ({
+        paymentRef: paymentRef || `webhook:${h.id}`.slice(0, 120),
+        reason,
+        ...(typeof item.product_id === 'string'
+          ? { productId: item.product_id.slice(0, 100) }
+          : {}),
+        ...(typeof currency === 'string' ? { currency: currency.slice(0, 10) } : {}),
+        ...(typeof amount === 'number' && Number.isFinite(amount) ? { amount } : {}),
+      });
+      if (!paymentRef || typeof email !== 'string' || !product)
+        return {
+          id: h.id,
+          type: 'ignored',
+          name: `${name}:unreadable`,
+          issue: issue('unreadable'),
+        };
+      // one product, once, in its currency, for at least its price
       if (
         cart.length !== 1 ||
         item.quantity !== 1 ||
@@ -155,7 +170,7 @@ export class DodoProvider implements PaymentProvider {
         !Number.isInteger(amount) ||
         amount < MIN_PRICE[currency][product.plan][product.period]
       )
-        return { id: h.id, type: 'ignored', name: `${name}:mismatch` };
+        return { id: h.id, type: 'ignored', name: `${name}:mismatch`, issue: issue('mismatch') };
       return {
         id: h.id,
         type: 'paid',

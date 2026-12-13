@@ -1,6 +1,6 @@
 import { AllProvidersFailed, usageOfError } from '@slidecraft/ai-providers';
 import type { AiRequest, Usage } from '@slidecraft/tools/ai';
-import { linksMail, type Mailer, receiptMail } from '../mail/mailer.js';
+import { alertMail, linksMail, type Mailer, receiptMail } from '../mail/mailer.js';
 import type { PaymentEvent, PaymentProvider } from '../payments/provider.js';
 import { emailKey, hmacHex, randomId, randomToken, sha256Hex, TOKEN_RE } from './crypto.js';
 import {
@@ -24,7 +24,7 @@ import {
   utcDay,
 } from './plans.js';
 import { grantsOf, planAt, scheduleFrom } from './grants.js';
-import type { Device, Pass, PassStore, Payment } from './store.js';
+import type { Device, Pass, PassStore, Payment, PaymentIssue } from './store.js';
 
 export interface PassServiceDeps {
   store: PassStore;
@@ -35,6 +35,8 @@ export interface PassServiceDeps {
   now: () => number;
   payments?: PaymentProvider | null;
   mailer?: Mailer | null;
+  /** `OWNER_ALERT_EMAIL`: told when a payment was taken but made no pass. */
+  ownerEmail?: string | null;
   log: (message: string) => void;
 }
 
@@ -219,7 +221,11 @@ export class PassService {
   /** Handles one verified payment event (idempotent by delivery id and by payment). */
   async handleEvent(e: PaymentEvent): Promise<void> {
     if (e.type === 'paid') return this.paid(e);
-    if (e.type === 'ignored') return this.d.log(`pass: webhook ${e.name} ignored`);
+    if (e.type === 'ignored') {
+      this.d.log(`pass: webhook ${e.name} ignored`);
+      if (e.issue) await this.issue(e.issue);
+      return;
+    }
     return this.reversed(e.paymentRef, e.type);
   }
 
@@ -275,6 +281,22 @@ export class PassService {
   }
 
   /**
+   * A payment that was taken but makes no pass: recorded for good (once per payment) and the
+   * owner is mailed, best effort, so it gets refunded.
+   */
+  private async issue(i: Omit<PaymentIssue, 'createdAt'>): Promise<void> {
+    if (!(await this.d.store.recordIssue({ ...i, createdAt: this.d.now() }))) return;
+    this.d.log(`pass: payment issue recorded (${i.reason})`);
+    const to = this.d.ownerEmail;
+    if (!to || !this.d.mailer) return;
+    try {
+      await this.d.mailer.send(alertMail({ to, ...i }));
+    } catch {
+      this.d.log('pass: alert mail failed');
+    }
+  }
+
+  /**
    * Sends the receipt of a payment once. A failed mail is unmarked and fails the delivery (the
    * webhook answers 5xx), so the provider's retry sends it; the pass is kept either way.
    */
@@ -296,6 +318,8 @@ export class PassService {
           to: pass.email,
           plan: grant?.plan ?? pass.plan,
           expiresAt: grant?.endsAt ?? pass.expiresAt,
+          // Premium bought while Max runs starts later
+          ...(grant && grant.startsAt > this.d.now() ? { startsAt: grant.startsAt } : {}),
           connectUrl: this.connectUrl(token),
         }),
       );
@@ -443,8 +467,9 @@ export class PassService {
     const now = this.d.now();
     const grants = grantsOf(await this.d.store.standingPayments(pass.id));
     const p = this.isActive(pass) ? planAt(grants, now) : null;
+    // no grant running now (rows written before time grants): the lowest plan, never more
     return {
-      plan: p?.plan ?? pass.plan,
+      plan: p?.plan ?? 'premium',
       period: p?.period ?? pass.period,
       schedule: p ? scheduleFrom(grants, now) : [],
     };

@@ -9,6 +9,7 @@ import type {
   PassStatus,
   PassStore,
   Payment,
+  PaymentIssue,
   PaymentStatus,
   Reservation,
   ReserveArgs,
@@ -79,6 +80,21 @@ const toLink = (r: Row): LinkToken => ({
 const changed = (r: D1Result): number => r.meta?.changes ?? 0;
 
 /**
+ * The last end of a pass's time grants (`grants.ts`), for use inside `UPDATE passes`: the
+ * standing payments replayed in order; null without any. Also in migrations/0003.
+ */
+export const LAST_END_SQL = `(WITH RECURSIVE o AS (
+    SELECT plan, duration_ms AS d, created_at AS c,
+      ROW_NUMBER() OVER (ORDER BY created_at, provider_ref) AS n
+    FROM payments WHERE pass_id = passes.id AND status = 'paid'),
+  r(n, m, x) AS (SELECT 0, 0, 0 UNION ALL
+    SELECT o.n,
+      MAX(r.m, MAX(o.c, CASE WHEN o.plan = 'max' THEN r.x ELSE r.m END) + o.d),
+      CASE WHEN o.plan = 'max' THEN MAX(o.c, r.x) + o.d ELSE r.x END
+    FROM r JOIN o ON o.n = r.n + 1)
+  SELECT m FROM r WHERE n > 0 ORDER BY n DESC LIMIT 1)`;
+
+/**
  * `PassStore` on Cloudflare D1 (SQLite). Every query is parameterised (never string-built
  * from input). Limits and one-time uses are single conditional statements, so two concurrent
  * requests cannot both pass a check (D1 runs each statement atomically).
@@ -110,20 +126,15 @@ export class D1PassStore implements PassStore {
 
   /**
    * Recomputes a pass from its standing payments, in SQL (no read-modify-write). The expiry is
-   * the last end of the time grants (`grants.ts`): a plan's payments follow one another, so a
-   * chain ends at max over its payments k of (made_k + the durations of k and every later
-   * payment of that plan), in the order (created_at, provider_ref).
+   * the last end of the time grants (`grants.ts`), replayed in payment order (created_at,
+   * provider_ref) by a recursive query: `m` is the last end of every grant so far, `x` of the
+   * Max grants so far; a Premium grant starts after `m`, a Max grant after `x`.
    */
   private recompute(passId: string): D1PreparedStatement {
     const paid = "FROM payments WHERE pass_id = passes.id AND status = 'paid'";
-    const lastEnd = `(SELECT MAX(k.created_at + (SELECT SUM(j.duration_ms) FROM payments j
-        WHERE j.pass_id = k.pass_id AND j.status = 'paid' AND j.plan = k.plan
-        AND (j.created_at > k.created_at
-          OR (j.created_at = k.created_at AND j.provider_ref >= k.provider_ref))))
-      FROM payments k WHERE k.pass_id = passes.id AND k.status = 'paid')`;
     return this.q(
       `UPDATE passes SET
-         expires_at = COALESCE(${lastEnd}, starts_at),
+         expires_at = COALESCE(${LAST_END_SQL}, starts_at),
          plan = COALESCE((SELECT plan ${paid}
            ORDER BY CASE plan WHEN 'max' THEN 2 ELSE 1 END DESC LIMIT 1), plan),
          period = COALESCE((SELECT period ${paid} ORDER BY duration_ms DESC LIMIT 1), period),
@@ -375,6 +386,34 @@ export class D1PassStore implements PassStore {
   }
   async releaseLinkToken(hash: string): Promise<void> {
     await this.q('UPDATE link_tokens SET used_at = NULL WHERE token_hash = ?', hash).run();
+  }
+
+  async recordIssue(i: PaymentIssue): Promise<boolean> {
+    const r = await this.q(
+      `INSERT INTO payment_issues (payment_ref, reason, product_id, currency, amount, created_at)
+       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (payment_ref) DO NOTHING`,
+      i.paymentRef,
+      i.reason,
+      i.productId ?? null,
+      i.currency ?? null,
+      i.amount ?? null,
+      i.createdAt,
+    ).run();
+    return changed(r) === 1;
+  }
+  async paymentIssues(limit: number): Promise<PaymentIssue[]> {
+    const r = await this.q(
+      'SELECT * FROM payment_issues ORDER BY created_at DESC LIMIT ?',
+      limit,
+    ).all();
+    return (r.results ?? []).map((x) => ({
+      paymentRef: str(x.payment_ref),
+      reason: str(x.reason),
+      ...(x.product_id == null ? {} : { productId: str(x.product_id) }),
+      ...(x.currency == null ? {} : { currency: str(x.currency) }),
+      ...(x.amount == null ? {} : { amount: num(x.amount) }),
+      createdAt: num(x.created_at),
+    }));
   }
 
   async markWebhook(id: string, now: number): Promise<boolean> {

@@ -9,6 +9,7 @@ import type {
   PassStatus,
   PassStore,
   Payment,
+  PaymentIssue,
   PaymentStatus,
   Reservation,
   ReserveArgs,
@@ -35,6 +36,7 @@ export class MemoryPassStore implements PassStore {
   readonly usageRows = new Map<string, { runs: number; tokens: number }>();
   readonly runWindows = new Map<string, number>();
   readonly rates = new Map<string, number>();
+  readonly issues = new Map<string, PaymentIssue>();
   readonly reversals = new Map<string, Exclude<PaymentStatus, 'paid'>>();
 
   activePassesByEmail(emailKey: string, now: number, limit: number): Promise<Pass[]> {
@@ -217,6 +219,20 @@ export class MemoryPassStore implements PassStore {
     const t = this.links.get(hash);
     if (t) t.usedAt = null;
     return Promise.resolve();
+  }
+
+  recordIssue(issue: PaymentIssue): Promise<boolean> {
+    if (this.issues.has(issue.paymentRef)) return Promise.resolve(false);
+    this.issues.set(issue.paymentRef, { ...issue });
+    return Promise.resolve(true);
+  }
+  paymentIssues(limit: number): Promise<PaymentIssue[]> {
+    return Promise.resolve(
+      [...this.issues.values()]
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .slice(0, limit)
+        .map((x) => ({ ...x })),
+    );
   }
 
   markWebhook(id: string, now: number): Promise<boolean> {

@@ -116,7 +116,7 @@ describe('modes', () => {
   });
 
   it('pass: browser origin required, entitlement stub denies, a granting one lets through', async () => {
-    const PASS: Env = { AI_MODE: 'pass' };
+    const PASS: Env = { AI_MODE: 'pass', GATEWAY_ENV: 'production' };
     const { handle } = setup();
     const noOrigin = new Request(URL_COMPLETE, { method: 'POST', body: JSON.stringify(aiReq()) });
     expect((await handle(noOrigin, PASS)).status).toBe(403);
@@ -398,7 +398,7 @@ describe('health', () => {
   });
 
   it('pass: ready only when the entitlements say so', async () => {
-    const PASS: Env = { AI_MODE: 'pass' };
+    const PASS: Env = { AI_MODE: 'pass', GATEWAY_ENV: 'production' };
     expect(await health(setup().handle, PASS)).toEqual({ ok: true, mode: 'pass', ready: false });
     const yes = setup({
       entitlements: {

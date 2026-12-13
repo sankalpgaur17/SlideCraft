@@ -52,6 +52,18 @@ export interface LinkToken {
   extend: boolean;
 }
 
+/** A paid payment that made no pass (kept so the owner can refund it). */
+export interface PaymentIssue {
+  paymentRef: string;
+  /** `unreadable` (unknown product, no e-mail) or `mismatch` (currency, amount, quantity). */
+  reason: string;
+  productId?: string;
+  currency?: string;
+  /** Minor units, as the provider sent it. */
+  amount?: number;
+  createdAt: number;
+}
+
 export type ExtendResult = 'extended' | 'duplicate' | 'inactive';
 
 export type Reservation =
@@ -149,6 +161,11 @@ export interface PassStore {
   useLinkToken(hash: string, kinds: readonly LinkKind[], now: number): Promise<LinkToken | null>;
   /** Undoes `useLinkToken` (the device could not be added). */
   releaseLinkToken(hash: string): Promise<void>;
+
+  /** Records a payment issue once per payment ref; false when it was recorded before. */
+  recordIssue(issue: PaymentIssue): Promise<boolean>;
+  /** The latest payment issues, newest first. */
+  paymentIssues(limit: number): Promise<PaymentIssue[]>;
 
   /** Records a webhook id; false when it was seen before. */
   markWebhook(id: string, now: number): Promise<boolean>;

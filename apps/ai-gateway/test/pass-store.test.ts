@@ -3,7 +3,7 @@ import { D1PassStore } from '../src/pass/d1-store.js';
 import { MemoryPassStore } from '../src/pass/memory-store.js';
 import { grantsOf, lastEnd } from '../src/pass/grants.js';
 import type { Pass, PassStore, Payment } from '../src/pass/store.js';
-import { sqliteD1 } from './helpers/sqlite-d1.js';
+import { applyMigration, sqliteD1 } from './helpers/sqlite-d1.js';
 
 const DAY = 86_400_000;
 const pass = (over: Partial<Pass> = {}): Pass => ({
@@ -159,18 +159,20 @@ describe.each(impls)('PassStore contract (%s)', (_, make) => {
     expect(await check()).toBe(365 * DAY);
     await add('pay_3', 'max', 'year', 20 * DAY);
     expect(await check()).toBe(385 * DAY);
+    // Premium bought while Max runs starts when Max ends (385 to 750 days)
     await add('pay_4', 'premium', 'year', 30 * DAY);
-    expect(await check()).toBe(730 * DAY);
+    expect(await check()).toBe(750 * DAY);
+    // Max after Max (385 to 415 days), under the Premium year that waits for it
     await add('pay_5', 'max', 'month', 30 * DAY);
-    // Max month after the Max year: 385 to 415 days; the Premium years end at 730
-    expect(await check()).toBe(730 * DAY);
-    // a refund of the first Premium year moves the second one up to when it was bought (30 to
-    // 395 days), so the Max time (to 415 days) now ends last
+    expect(await check()).toBe(750 * DAY);
+    // refunding the first Premium year: the rest is worked out again by the same rule
     await s.reversePayment('pay_1', 'refunded', 40 * DAY);
-    expect(await check()).toBe(415 * DAY);
+    expect(await check()).toBe(750 * DAY);
+    await s.reversePayment('pay_3', 'refunded', 41 * DAY);
+    // pay_4 now waits only for the Max day (ends day 11): 30 to 395; pay_5 runs 30 to 60
+    expect(await check()).toBe(395 * DAY);
     expect((await s.standingPayments('pass_1')).map((p) => p.providerRef)).toEqual([
       'pay_2',
-      'pay_3',
       'pay_4',
       'pay_5',
     ]);
@@ -231,6 +233,30 @@ describe.each(impls)('PassStore contract (%s)', (_, make) => {
     // reversals outlive the purge
     await s.purge(1000 * DAY);
     expect(await s.reversalOf('pay_1')).toBe('refunded');
+  });
+
+  it('I2: payment issues are recorded once per payment', async () => {
+    const s = make();
+    const issue = {
+      paymentRef: 'pay_9',
+      reason: 'mismatch',
+      productId: 'pdt_1',
+      currency: 'EUR',
+      amount: 500,
+      createdAt: 7,
+    };
+    expect(await s.recordIssue(issue)).toBe(true);
+    expect(await s.recordIssue({ ...issue, createdAt: 8 })).toBe(false);
+    expect(await s.recordIssue({ paymentRef: 'pay_10', reason: 'unreadable', createdAt: 9 })).toBe(
+      true,
+    );
+    expect(await s.paymentIssues(10)).toEqual([
+      { paymentRef: 'pay_10', reason: 'unreadable', createdAt: 9 },
+      issue,
+    ]);
+    // kept through the purge
+    await s.purge(1000 * DAY);
+    expect(await s.paymentIssues(10)).toHaveLength(2);
   });
 
   it('receipts are claimed once; unmark lets a retry send it', async () => {
@@ -423,5 +449,24 @@ describe.each(impls)('PassStore contract (%s)', (_, make) => {
       ok: true,
       newRun: true,
     });
+  });
+});
+
+describe('migration 0003', () => {
+  it('recomputes the expiry of passes written before time grants', async () => {
+    const db = sqliteD1({ before: '0003' });
+    const s = new D1PassStore(db);
+    // Premium year, then Max month: the old rule gave starts + the sum of both
+    await s.createPass(
+      pass({ expiresAt: 365 * DAY }),
+      payment({ period: 'year', durationMs: 365 * DAY }),
+      null,
+    );
+    db.raw.exec(`INSERT INTO payments (provider_ref, pass_id, plan, period, duration_ms, status,
+      created_at) VALUES ('pay_2', 'pass_1', 'max', 'month', ${30 * DAY}, 'paid', ${10 * DAY})`);
+    db.raw.exec(`UPDATE passes SET expires_at = ${395 * DAY}`);
+    applyMigration(db, '0003');
+    expect((await s.passById('pass_1'))!.expiresAt).toBe(365 * DAY);
+    expect(await s.paymentIssues(5)).toEqual([]);
   });
 });

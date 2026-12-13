@@ -107,7 +107,7 @@ export const PRICING_FAQ = [
   },
   {
     q: 'How do I upgrade from Premium to Max?',
-    a: 'Buy Max from a browser that holds your Premium pass. A Max day or month pass is a temporary upgrade: you get Max for that time, then your pass is Premium again until its own end. A Max year pass makes the pass Max from now on, for a year. Buying the same plan again adds its time after the time you already have.',
+    a: 'Buy Max from a browser that holds your Premium pass. A Max day or month pass is a temporary upgrade: you get Max for that time, then your pass is Premium again until its own end. A Max year pass makes the pass Max from now on, for a year. Buying the same plan again adds its time after the time you already have, and buying Premium on a Max pass starts when the Max time ends, so none of it is lost.',
   },
   {
     q: 'What about refunds?',

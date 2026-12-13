@@ -33,11 +33,22 @@ class Statement implements D1PreparedStatement {
   }
 }
 
-export function sqliteD1(): D1Database & { raw: DatabaseSync } {
-  const db = new DatabaseSync(':memory:');
-  for (const f of readdirSync(MIGRATIONS)
+const migrations = (): string[] =>
+  readdirSync(MIGRATIONS)
     .filter((n) => n.endsWith('.sql'))
-    .sort())
+    .sort();
+
+/** Applies the migration whose file name starts with `prefix` (for example `0003`). */
+export function applyMigration(db: { raw: DatabaseSync }, prefix: string): void {
+  const f = migrations().find((n) => n.startsWith(prefix));
+  if (!f) throw new Error(`no migration ${prefix}`);
+  db.raw.exec(readFileSync(new URL(f, MIGRATIONS), 'utf8'));
+}
+
+/** A database with the migrations applied (`before`: only those named before that prefix). */
+export function sqliteD1(o: { before?: string } = {}): D1Database & { raw: DatabaseSync } {
+  const db = new DatabaseSync(':memory:');
+  for (const f of migrations().filter((n) => !o.before || n < o.before))
     db.exec(readFileSync(new URL(f, MIGRATIONS), 'utf8'));
   return {
     raw: db,

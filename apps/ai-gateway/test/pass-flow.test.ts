@@ -21,7 +21,7 @@ const PASS_SECRET = 'test-pass-signing-secret-0123456789abcdef';
 const T0 = Date.UTC(2027, 0, 15, 8);
 const MIN = 60_000;
 const DAY = 86_400_000;
-const PASS: Env = { AI_MODE: 'pass' };
+const PASS: Env = { AI_MODE: 'pass', GATEWAY_ENV: 'production' };
 
 const entry = (task: string) => {
   // the catalogue's tier and picture flag are the allow-list's, not part of a request
@@ -43,7 +43,7 @@ const answer: AiResponse = {
   provider: 'openrouter',
 };
 
-function world(opts: { payments?: boolean; mailer?: boolean } = {}) {
+function world(opts: { payments?: boolean; mailer?: boolean; owner?: string } = {}) {
   const clock = { t: T0 };
   const store = new MemoryPassStore();
   const payments = new FakePaymentProvider();
@@ -57,6 +57,7 @@ function world(opts: { payments?: boolean; mailer?: boolean } = {}) {
     now: () => clock.t,
     payments: opts.payments === false ? null : payments,
     mailer: opts.mailer === false ? null : mailer,
+    ownerEmail: opts.owner ?? null,
     log,
   });
   const failures: (Error | AiResponse)[] = [];
@@ -574,7 +575,8 @@ describe('payment webhooks and claims', () => {
       expiresAt: iso(375),
       schedule: [{ plan: 'max', until: iso(375) }],
     });
-    // the same plan again stacks after its own end; a lower plan only adds Premium time
+    // the same plan again stacks after its own end; Premium bought on a Max pass starts after
+    // the Max time (I1: none of it is lost)
     w.clock.t = T0;
     const d = await w.buy('max', 'month', 'd@example.com');
     w.clock.t = T0 + 10 * DAY;
@@ -582,12 +584,15 @@ describe('payment webhooks and claims', () => {
     await w.buy('premium', 'month', 'd@example.com', d.token);
     expect(await status(d.token)).toMatchObject({
       plan: 'max',
-      expiresAt: iso(60),
-      schedule: [{ plan: 'max', until: iso(60) }],
+      expiresAt: iso(90),
+      schedule: [
+        { plan: 'max', until: iso(60) },
+        { plan: 'premium', until: iso(90) },
+      ],
     });
-    // the receipt names the plan and the end of the time bought
+    // the receipt names the plan, when its time starts and when it ends
     expect(w.mailer.sent.at(-1)!.text).toContain(
-      `Premium pass is active until ${new Date(T0 + 40 * DAY).toUTCString()}`,
+      `Your SlideDeck Premium time starts ${new Date(T0 + 60 * DAY).toUTCString()} and lasts until ${new Date(T0 + 90 * DAY).toUTCString()}`,
     );
   });
 
@@ -632,6 +637,55 @@ describe('payment webhooks and claims', () => {
       expiresAt: new Date(T0 + 30 * DAY).toISOString(),
     });
     expect(w.store.passes.size).toBe(1);
+  });
+
+  it('I2: a paid payment that makes no pass is recorded and the owner is mailed', async () => {
+    const w = world({ owner: 'owner@example.com' });
+    const ev = {
+      type: 'ignored',
+      name: 'payment.succeeded:mismatch',
+      issue: {
+        paymentRef: 'pay_eur',
+        reason: 'mismatch',
+        productId: 'pdt_1',
+        currency: 'EUR',
+        amount: 500,
+      },
+    };
+    expect((await w.webhook(ev, 'msg_e1')).status).toBe(200);
+    expect([...w.store.issues.values()]).toEqual([
+      {
+        paymentRef: 'pay_eur',
+        reason: 'mismatch',
+        productId: 'pdt_1',
+        currency: 'EUR',
+        amount: 500,
+        createdAt: T0,
+      },
+    ]);
+    expect(w.mailer.sent).toHaveLength(1);
+    const mail = w.mailer.sent[0]!;
+    expect(mail.to).toBe('owner@example.com');
+    expect(mail.subject).toBe('SlideDeck: a payment made no pass');
+    expect(mail.text).toContain('pay_eur');
+    expect(mail.text).toContain('EUR');
+    // the same payment again (a new delivery): recorded once, mailed once
+    await w.webhook(ev, 'msg_e2');
+    expect(w.store.issues.size).toBe(1);
+    expect(w.mailer.sent).toHaveLength(1);
+    // a failed alert mail never fails the webhook
+    w.mailer.fail = true;
+    expect(
+      (await w.webhook({ ...ev, issue: { ...ev.issue, paymentRef: 'pay_x' } }, 'msg_e3')).status,
+    ).toBe(200);
+    expect(w.logs).toContain('pass: alert mail failed');
+    expect(w.store.issues.size).toBe(2);
+    // without an owner address: recorded, nothing mailed
+    const quiet = world();
+    await quiet.webhook(ev, 'msg_q');
+    expect(quiet.store.issues.size).toBe(1);
+    expect(quiet.mailer.sent).toHaveLength(0);
+    expect(quiet.logs).toContain('pass: payment issue recorded (mismatch)');
   });
 
   it('B2: a dispute of any payment revokes the whole pass', async () => {
@@ -979,6 +1033,21 @@ describe('AI requests in pass mode', () => {
     expect(st.usage).toMatchObject({ runs: 0, tokens: 0 });
   });
 
+  it('N1: an active pass with no grant running now gets the lowest plan, never the highest', async () => {
+    const w = world();
+    const { token } = await w.buy('max', 'day');
+    // an old row: the pass runs longer than its grants (written before time grants)
+    const p = [...w.store.passes.values()][0]!;
+    p.expiresAt = T0 + 30 * DAY;
+    w.clock.t = T0 + 2 * DAY;
+    expect(await body(await w.call('/v1/pass/status', { token }))).toMatchObject({
+      active: true,
+      plan: 'premium',
+      schedule: [],
+    });
+    expect((await w.call('/v1/complete', { body: aiReq('translate'), token })).status).toBe(403);
+  });
+
   it('daily limits are per plan in force: Premium 10 runs and 100k tokens, Max 30 and 300k', async () => {
     const w = world();
     const usage = async (token: string) =>
@@ -1266,6 +1335,54 @@ describe('AI requests in pass mode', () => {
     ).toBe(200);
   });
 
+  it('N4: without a known GATEWAY_ENV the strictest rules apply', async () => {
+    const w = world();
+    const { token } = await w.buy();
+    for (const GATEWAY_ENV of [undefined, '', 'prod', 'Staging2']) {
+      const env: Env = {
+        AI_MODE: 'pass',
+        DEV_TOKEN: 'dev-secret',
+        ...(GATEWAY_ENV === undefined ? {} : { GATEWAY_ENV }),
+      };
+      expect(
+        (await w.call('/v1/complete', { body: aiReq(), token, env })).status,
+        String(GATEWAY_ENV),
+      ).toBe(401);
+      expect(
+        (
+          await w.call('/v1/complete', {
+            body: aiReq(),
+            token,
+            env,
+            headers: { 'x-dev-token': 'dev-secret' },
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        paymentsFromEnv({
+          ...env,
+          DODO_API_KEY: 'k',
+          DODO_WEBHOOK_SECRET: 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw',
+          DODO_PRODUCT_IDS: JSON.stringify({
+            premium: { day: 'a', month: 'b', year: 'c' },
+            max: { day: 'd', month: 'e', year: 'f' },
+          }),
+          DODO_ENV: 'test',
+        }),
+      ).toBeNull();
+    }
+    // the known environments keep their own rules
+    expect(
+      (
+        await w.call('/v1/complete', {
+          body: aiReq(),
+          token,
+          env: { ...PASS, GATEWAY_ENV: 'staging' },
+        })
+      ).status,
+    ).toBe(200);
+  });
+
   it('logs never hold e-mails, tokens or content', async () => {
     const w = world();
     const { token, session } = await w.buy();
@@ -1294,8 +1411,12 @@ describe('from the environment', () => {
     expect(s.payments).toBeNull();
     expect(paymentsFromEnv({ DODO_API_KEY: 'k', DODO_WEBHOOK_SECRET: WH })).toBeNull();
     expect(
-      paymentsFromEnv({ DODO_API_KEY: 'k', DODO_WEBHOOK_SECRET: WH, DODO_PRODUCT_IDS: DODO_IDS })
-        ?.name,
+      paymentsFromEnv({
+        DODO_API_KEY: 'k',
+        DODO_WEBHOOK_SECRET: WH,
+        DODO_PRODUCT_IDS: DODO_IDS,
+        GATEWAY_ENV: 'staging',
+      })?.name,
     ).toBe('dodo');
     expect(siteUrl({})).toBe('https://slidedeck.in');
     expect(siteUrl({ SITE_URL: 'https://Staging.example.com/' })).toBe(
@@ -1362,6 +1483,7 @@ describe('from the environment', () => {
       DODO_WEBHOOK_SECRET: WH,
       DODO_PRODUCT_IDS: DODO_IDS,
       DODO_ENV: 'test',
+      GATEWAY_ENV: 'staging',
       RESEND_API_KEY: 're_test',
       MAIL_FROM: 'SlideDeck <pass@slidedeck.in>',
     };

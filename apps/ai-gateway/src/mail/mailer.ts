@@ -68,11 +68,15 @@ export function receiptMail(a: {
   plan: 'premium' | 'max';
   expiresAt: number;
   connectUrl: string;
+  /** When the time bought starts, if later than now (Premium bought while Max runs). */
+  startsAt?: number;
 }): Mail {
   const until = new Date(a.expiresAt).toUTCString();
   const plan = PLAN_NAMES[a.plan];
   const paras = [
-    `Thank you. Your SlideDeck ${plan} pass is active until ${until}. It does not renew by itself.`,
+    a.startsAt !== undefined
+      ? `Thank you. Your SlideDeck ${plan} time starts ${new Date(a.startsAt).toUTCString()} and lasts until ${until}, after the higher plan you have now. It does not renew by itself.`
+      : `Thank you. Your SlideDeck ${plan} pass is active until ${until}. It does not renew by itself.`,
     'The browser you paid in is connected already. To use the pass in another browser (up to 3), open the link below there. It works once, for 24 hours; you can ask for a new one on slidedeck.in/pass.',
   ];
   return {
@@ -83,6 +87,30 @@ export function receiptMail(a: {
       href: a.connectUrl,
       label: 'Connect a browser',
     }),
+  };
+}
+
+/**
+ * To the owner (`OWNER_ALERT_EMAIL`): a payment was taken but made no pass, so it should be
+ * refunded. Only the payment id and the facts the provider sent, never the buyer's address.
+ */
+export function alertMail(a: {
+  to: string;
+  paymentRef: string;
+  reason: string;
+  productId?: string | undefined;
+  currency?: string | undefined;
+  amount?: number | undefined;
+}): Mail {
+  const paras = [
+    `A payment was taken but made no pass (${a.reason}). Find it in the Dodo dashboard and refund it (docs/payments.md, "Payments the gateway refuses").`,
+    `Payment: ${a.paymentRef}. Product: ${a.productId ?? 'unknown'}. Amount: ${a.amount ?? 'unknown'} ${a.currency ?? ''} (minor units).`,
+  ];
+  return {
+    to: a.to,
+    subject: 'SlideDeck: a payment made no pass',
+    text: `${paras.join('\n\n')}\n`,
+    html: page('A payment made no pass', paras),
   };
 }
 
