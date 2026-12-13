@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   offPageOf,
@@ -65,7 +65,7 @@ export async function renderPass(
     const dir = join(o.out, 'files', r.caseId);
     mkdirSync(dir, { recursive: true });
     const p = join(dir, 'orig.pptx');
-    if (!existsSync(p)) writeFileSync(p, await o.build(r.caseId));
+    writeFileSync(p, await o.build(r.caseId));
     origs.set(r.caseId, p);
   }
   const files = [...origs.values(), ...saved.map((r) => r.saved![0]!)];

@@ -1,7 +1,14 @@
 // Stress harness CLI: pnpm --filter @slidecraft/stress stress [--family x] [--tool y] [--case id]
 //   [--limit n] [--jobs n] [--render] [--render-tools a,b] [--render-sample n] [--out dir]
 import { cpus, tmpdir } from 'node:os';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FAMILIES } from './corpus/index.js';
@@ -160,7 +167,7 @@ if (render) {
   console.log('render pass ...');
   const rp = await renderPass(results, {
     out: OUT,
-    tmp: join(tmpdir(), 'stress-lo'),
+    tmp: mkdtempSync(join(tmpdir(), 'stress-lo-')),
     parallel: Math.max(1, Math.min(4, jobs)),
     build: async (id) => caseOf.get(id)!.build(),
     nearIdentical: new Set(TOOLS.filter((t) => t.nearIdentical).map(toolKey)),
