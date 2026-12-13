@@ -414,16 +414,18 @@ export function fixAlignment(
   const candidates: JudgeCandidate[] = [];
   for (const u of analyseAlignment(loadDeck(openPackage(input)), options).unsure) {
     const sig = u.signals ?? {};
+    const names = new Set(u.text.split(', '));
     const match = (item: FixItem, group: 'fixed' | 'unsure' | 'kept') =>
       group === 'unsure'
         ? item.id === u.id && item.reason === u.reason && item.text === u.text
         : item.reason === 'moved' &&
           (u.reason === 'nearlyAligned'
             ? item.id === u.id || item.id === sig.other
-            : u.text.split(', ').includes(item.text) && item.slide === u.slide);
+            : names.has(item.text) && item.slide === u.slide);
     if (u.reason === 'nearlyAligned')
       candidates.push({
         id: nearKey(u.id, String(sig.other)),
+        ids: [u.id, String(sig.other)],
         kind: 'alignNearMiss',
         slide: u.slide,
         text: u.text,

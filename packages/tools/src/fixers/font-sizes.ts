@@ -556,6 +556,7 @@ function sizeCandidates(analysis: FontSizeAnalysis): JudgeCandidate[] {
         facts,
         choices: SIZE_CHOICES,
         match,
+        ids: [p.paragraphId],
       });
     else
       out.push({
@@ -569,6 +570,7 @@ function sizeCandidates(analysis: FontSizeAnalysis): JudgeCandidate[] {
           target: p.role ? Math.max(analysis.scale[p.role], analysis.floor) : null,
         },
         match,
+        ids: [p.paragraphId],
       });
   }
   return out;

@@ -102,7 +102,7 @@ export function fixEmptyPlaceholders(input: Uint8Array): FixResult {
     if (c.op.op !== 'deleteShape') continue;
     deleted.add(c.op.id);
     touched.add(c.part);
-    report.notes.push(...c.notes);
+    for (const x of c.notes) report.notes.push(x);
   }
   for (const p of found) {
     if (p.status === 'kept') continue;

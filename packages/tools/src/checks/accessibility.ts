@@ -404,6 +404,7 @@ export function checkAccessibility(
         text: i.text,
         facts: { issue: i.detail, ...readingFacts(deck, i.slide) },
         match,
+        ids: [i.id],
         onApply: 'note',
       });
     else if (i.rule === 'link-text') {
@@ -415,6 +416,7 @@ export function checkAccessibility(
         text: i.text,
         facts: { linkText: i.text, target: ctx.target, paragraph: ctx.paragraph },
         match,
+        ids: [i.id],
         onApply: 'note',
         onKeep: 'note',
       });
@@ -598,7 +600,7 @@ function accessibilityCore(input: Uint8Array, options: AccessibilityOptions): Ac
   }
 
   const issues = checker.issues.sort((a, b) => a.slide - b.slide);
-  report.kept.push(...checker.kept);
+  for (const x of checker.kept) report.kept.push(x);
   report.unsure.push(
     ...issues.map((i) => ({
       id: i.id,

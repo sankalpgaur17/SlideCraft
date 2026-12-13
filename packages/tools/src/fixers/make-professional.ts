@@ -165,7 +165,7 @@ async function fontsStep(
     if (u.size !== undefined) item.size = u.size;
     report.unsure.push(item);
   }
-  report.notes.push(...r.report.aiNotes);
+  for (const x of r.report.aiNotes) report.notes.push(x);
   if (r.report.ai) report.ai = r.report.ai;
   return {
     bytes: r.bytes,
@@ -335,7 +335,7 @@ async function runSteps(
         const fresh = regs.filter((r) => !exclude.has(r.shapeId));
         if (!fresh.length) break;
         for (const r of fresh) exclude.add(r.shapeId);
-        left.push(...fresh);
+        for (const x of fresh) left.push(x);
         out = await runners[tool](bytes, exclude, again);
         regs = out.changes > 0 ? gate.check(out.bytes) : [];
       }
@@ -351,8 +351,8 @@ async function runSteps(
         });
         continue;
       }
-      out.report.unsure.push(...fitItems(left));
-      excluded.push(...left);
+      for (const x of fitItems(left)) out.report.unsure.push(x);
+      for (const x of left) excluded.push(x);
       steps.push({ tool, status: 'done', changes: out.changes, ...out.report });
       if (out.changes > 0) {
         bytes = out.bytes;
@@ -633,7 +633,7 @@ export async function makeProfessional(
       notes.push(
         `review: a re-run could not reuse ${recorder.missed} AI answers, so those items were left to the rules`,
       );
-    report.notes.push(...notes);
+    for (const x of notes) report.notes.push(x);
     ai = report;
   }
   options.onProgress?.(PRO_STEPS.length, PRO_STEPS.length, null);

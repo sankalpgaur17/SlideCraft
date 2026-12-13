@@ -182,6 +182,7 @@ export function fixFooter(
         slide: st.slide,
         text: `Slide ${st.slide}`,
         facts,
+        ids: [`slide:${st.slide}`],
         match: (item: FixItem) => item.id === `slide:${st.slide}`,
       });
     }
@@ -347,7 +348,7 @@ function footerCore(
   const after = analyseFooter(loadDeck(openPackage(done.bytes)));
   const skip = options.skipTitleSlides ?? true;
   const report = emptyReport();
-  for (const r of records) report.notes.push(...r.notes);
+  for (const r of records) for (const x of r.notes) report.notes.push(x);
   for (const [n, t] of typed)
     report.kept.push({
       id: t.id,

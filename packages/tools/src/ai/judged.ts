@@ -84,8 +84,8 @@ export function addAiReport(a: AiReport, b: AiReport): void {
   for (const p of b.providers) if (!a.providers.includes(p)) a.providers.push(p);
   for (const m of b.models) if (!a.models.includes(m)) a.models.push(m);
   a.failed ||= b.failed;
-  a.notes.push(...b.notes);
-  a.decisions.push(...b.decisions);
+  for (const x of b.notes) a.notes.push(x);
+  for (const x of b.decisions) a.decisions.push(x);
 }
 
 /** A judgement item plus how it maps onto the tool's report. */
@@ -97,6 +97,11 @@ export interface JudgeCandidate extends JudgeItem {
    * ends up kept on purpose, e.g. a slide treated as a title slide).
    */
   match: (item: FixItem, group: 'fixed' | 'unsure' | 'kept') => boolean;
+  /**
+   * The ids of every report item `match` can accept, when known: only those items are tried
+   * (fast on slides with thousands of items).
+   */
+  ids?: readonly string[];
   /** `fix` (default): apply runs the rule-planned action; `note`: apply only explains. */
   onApply?: 'fix' | 'note';
   /** `kept` (default): keep moves the item to Kept on purpose; `note`: keep only explains. */
@@ -143,6 +148,37 @@ export async function runJudged<R extends { report: FixReport }>(
     r = run(new Map());
   }
   const rep = r.report;
+  // report items by slide and by id: a candidate's items are on its slide (else the whole list
+  // is searched), or among its `ids`
+  type Group = 'fixed' | 'unsure' | 'kept';
+  const index = (items: FixItem[]) => {
+    const slides = new Map<number, FixItem[]>();
+    const ids = new Map<string, FixItem[]>();
+    const add = (it: FixItem) => {
+      for (const [m, k] of [
+        [slides, it.slide],
+        [ids, it.id],
+      ] as const) {
+        const list = (m as Map<unknown, FixItem[]>).get(k);
+        if (list) list.push(it);
+        else (m as Map<unknown, FixItem[]>).set(k, [it]);
+      }
+    };
+    for (const it of items) add(it);
+    return { slides, ids, add };
+  };
+  const at = { unsure: index(rep.unsure), fixed: index(rep.fixed), kept: index(rep.kept) };
+  /** Unsure items the AI moved to kept. */
+  const gone = new Set<FixItem>();
+  const find = (c: JudgeCandidate, group: Group): FixItem[] => {
+    const ix = at[group];
+    const ok = (u: FixItem) => !gone.has(u) && c.match(u, group);
+    if (c.ids) return [...new Set(c.ids.flatMap((id) => ix.ids.get(id) ?? []))].filter(ok);
+    const here = (ix.slides.get(c.slide) ?? []).filter(ok);
+    if (here.length) return here;
+    const all = group === 'unsure' ? rep.unsure : group === 'fixed' ? rep.fixed : rep.kept;
+    return all.filter((u) => u.slide !== c.slide && ok(u));
+  };
   for (const c of candidates) {
     const d = decisions.get(c.id)!;
     const rec: AiDecisionRecord = {
@@ -156,8 +192,9 @@ export async function runJudged<R extends { report: FixReport }>(
       outcome: 'unsure',
     };
     if (d.choice !== undefined) rec.choice = d.choice;
-    const inUnsure = rep.unsure.filter((u) => c.match(u, 'unsure'));
-    const inFixed = rep.fixed.filter((f) => c.match(f, 'fixed'));
+    const inUnsure = find(c, 'unsure');
+    const inFixed = find(c, 'fixed');
+    let inKept: FixItem[] | undefined;
     const note = (items: FixItem[]) => {
       for (const u of items) u.detail = `${u.detail} (AI: ${d.reason})`;
     };
@@ -165,16 +202,18 @@ export async function runJudged<R extends { report: FixReport }>(
       rec.outcome = inFixed.length && !inUnsure.length ? 'fixed' : 'unsure';
     } else if (d.decision === 'keep' && c.onKeep !== 'note') {
       if (inUnsure.length) {
-        const moved = new Set(inUnsure);
-        rep.unsure = rep.unsure.filter((u) => !moved.has(u));
-        for (const u of inUnsure)
-          rep.kept.push({
+        for (const u of inUnsure) {
+          gone.add(u);
+          const k: FixItem = {
             id: u.id,
             slide: u.slide,
             text: u.text,
             reason: 'aiKept',
             detail: `Kept: ${d.reason}`,
-          });
+          };
+          rep.kept.push(k);
+          at.kept.add(k);
+        }
         rec.outcome = 'kept';
       } else rec.outcome = inFixed.length ? 'fixed' : 'kept';
     } else if (d.decision === 'apply' && c.onApply !== 'note' && !refused && inFixed.length) {
@@ -185,9 +224,9 @@ export async function runJudged<R extends { report: FixReport }>(
       c.onApply !== 'note' &&
       !refused &&
       !inUnsure.length &&
-      rep.kept.some((k) => c.match(k, 'kept'))
+      (inKept ??= find(c, 'kept')).length
     ) {
-      note(rep.kept.filter((k) => c.match(k, 'kept')));
+      note(inKept);
       rec.outcome = 'kept';
     } else {
       note(inUnsure);
@@ -196,6 +235,7 @@ export async function runJudged<R extends { report: FixReport }>(
     }
     report.decisions.push(rec);
   }
+  if (gone.size) rep.unsure = rep.unsure.filter((u) => !gone.has(u));
   rep.ai = report;
   return r;
 }

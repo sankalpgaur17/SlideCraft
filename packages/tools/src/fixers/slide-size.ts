@@ -261,7 +261,7 @@ export function analyseSlideSize(
     for (const slide of deck.slides) {
       const mine = slide.shapes.map((s) => planShape(deck, s, from, to, approved.has(s.id)));
       keepOnSlide(mine, from, to);
-      moves.push(...mine);
+      for (const x of mine) moves.push(x);
       const bg = deck.resolveBackground(slide.index).value;
       if (bg?.type !== 'picture' || bg.mode === 'tile') continue;
       if (deck.backgroundSource(slide.index)?.kind === 'fill')
@@ -400,6 +400,7 @@ export function convertSlideSize(
         newY: back.y / 914400,
         slideWidthIn: a.to.cx / 914400,
       },
+      ids: [m.shapeId],
       match: (item: FixItem, group: 'fixed' | 'unsure' | 'kept') =>
         group === 'unsure'
           ? item.id === m.shapeId && item.reason === 'offSlide'

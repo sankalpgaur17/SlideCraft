@@ -185,7 +185,7 @@ export function batchItems(
   for (const g of groups) {
     const last = out[out.length - 1];
     if (last && last[last.length - 1]!.slide !== g[0]!.slide && fits([...last, ...g]))
-      last.push(...g);
+      for (const x of g) last.push(x);
     else out.push([...g]);
   }
   return out;
