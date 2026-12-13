@@ -178,6 +178,11 @@ function planShape(
  * at the same relative position (a box at the top stays at the top). Their text is scaled with
  * them (`scale`), so nothing that was on the slide ends up off it.
  */
+/** A full-width (or full-height) shape this thin, as a share of the slide, is a bar. */
+const BAR_MAX = 0.03;
+/** Content this near an edge (as a share of the slide) keeps its margin's share. */
+const EDGE_NEAR = 0.1;
+
 function keepOnSlide(
   moves: SizeMove[],
   from: SlideSize,
@@ -198,7 +203,10 @@ function keepOnSlide(
   // stretch but its thickness and text scale with the rest
   const spansX = (m: SizeMove) => m.how === 'stretch' && m.to!.cx !== m.from!.cx;
   const spansY = (m: SizeMove) => m.how === 'stretch' && m.to!.cy !== m.from!.cy;
-  const isBar = (m: SizeMove) => (spansX(m) || spansY(m)) && !hasText(m.shapeId);
+  // only a thin bar (a rule, a stripe) keeps its thickness; a thick band scales like content
+  const thin = (m: SizeMove) =>
+    spansX(m) ? m.from!.cy <= BAR_MAX * from.cy : m.from!.cx <= BAR_MAX * from.cx;
+  const isBar = (m: SizeMove) => (spansX(m) || spansY(m)) && !hasText(m.shapeId) && thin(m);
   const range = (list: SizeMove[], pos: 'x' | 'y', ext: 'cx' | 'cy'): [number, number] =>
     list.length
       ? [
@@ -218,11 +226,30 @@ function keepOnSlide(
   );
   const w = x1 - x0;
   const h = y1 - y0;
-  const k = Math.min(1, w > 0 ? to.cx / w : 1, h > 0 ? to.cy / h : 1);
+  // content near an edge (a footer, a slide number, a title) keeps its margin's share of the
+  // slide: filling the whole new height would leave a footer flush with the edge
+  const kept = (lo: number, hi: number, f: number, t: number): number =>
+    [lo, f - hi].reduce((n, m) => n + (m / f < EDGE_NEAR ? (m / f) * t : 0), 0);
+  const k = Math.min(
+    1,
+    w > 0 ? (to.cx - kept(x0, x1, from.cx, to.cx)) / w : 1,
+    h > 0 ? (to.cy - kept(y0, y1, from.cy, to.cy)) / h : 1,
+  );
   // the common box keeps its relative place in the room left around it
+  // (a margin near an edge keeps its share; the far side takes the rest)
   const place = (p: number, ext: number, f: number, t: number): number => {
     const room = t - ext * k;
-    return f - ext > 0 ? Math.min(Math.max((p * room) / (f - ext), 0), room) : room / 2;
+    if (!(f - ext > 0)) return room / 2;
+    const lo = p;
+    const hi = f - p - ext;
+    const near = (m: number) => m / f < EDGE_NEAR;
+    const nLo = near(lo) ? (lo / f) * t : 0;
+    const nHi = near(hi) ? (hi / f) * t : 0;
+    const extra = room - nLo - nHi;
+    if (extra < 0) return Math.min(Math.max((p * room) / (f - ext), 0), room);
+    const [wLo, wHi] = near(lo) && near(hi) ? [lo, hi] : [near(lo) ? 0 : lo, near(hi) ? 0 : hi];
+    const share = wLo + wHi > 0 ? wLo / (wLo + wHi) : 0.5;
+    return Math.min(Math.max(nLo + extra * share, 0), room);
   };
   const nx = place(x0, w, from.cx, to.cx);
   const ny = place(y0, h, from.cy, to.cy);

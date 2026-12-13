@@ -98,10 +98,10 @@ describe('convertSlideSize 16:9 → 4:3', () => {
     expect(r.verify.ok).toBe(true);
     const out = reopen(r.bytes);
     expect(out.slideSize).toEqual(SLIDE_SIZES['4:3']);
-    // same place relative to the room left around it, same size
+    // same size; its margin to the near (right) edge keeps its share of the slide
     const b = out.resolveShape('s1-4').bounds.value!;
     expect(b).toEqual({
-      x: Math.round((11000000 * (9144000 - 1000000)) / (12192000 - 1000000)),
+      x: 9144000 - 1000000 - Math.round((192000 / 12192000) * 9144000),
       y: 1000000,
       cx: 1000000,
       cy: 500000,
@@ -139,7 +139,9 @@ describe('convertSlideSize 16:9 → 4:3', () => {
     expect(r.verify.ok).toBe(true);
     const out = reopen(r.bytes);
     const to = SLIDE_SIZES['16:9'];
-    const k = to.cy / (9444000 - 457200);
+    // the title's top and the footer's bottom margins keep their share of the slide height
+    const margins = ((457200 + (9906000 - 9444000)) / 9906000) * to.cy;
+    const k = (to.cy - margins) / (9444000 - 457200);
     for (const id of ['s1-4', 's1-5', 's1-6']) {
       const b = out.resolveShape(id).bounds.value!;
       expect(b.x).toBeGreaterThanOrEqual(0);
@@ -155,7 +157,7 @@ describe('convertSlideSize 16:9 → 4:3', () => {
     expect(t).toBeLessThanOrEqual(Math.floor(32 * k * 2) / 2);
     expect(t).toBeGreaterThan(32 * k * 0.9);
     expect(f).toBeLessThanOrEqual(Math.floor(10 * k * 2) / 2);
-    expect(f).toBeGreaterThan(10 * k * 0.8);
+    expect(f).toBeGreaterThanOrEqual(Math.floor(10 * k * 0.8 * 2) / 2);
     expect(r.report.unsure).toEqual([]);
     expect(r.report.fixed[1]!.detail).toMatch(/3 shapes moved and scaled/);
   });

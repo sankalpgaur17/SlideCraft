@@ -122,12 +122,24 @@ The user asked to skip the full 13,662-job run. Re-run with the final code:
 - **Harness:** the honesty fingerprint of a shape now includes its runs' text colours (the contrast fixes were counted as "fixed but unchanged").
 - **Not re-run:** the other 55 tool variants, the rest of each family, the 104 runaway-regex jobs (expected), huge decks, and the real deck.
 
+### Third fix wave (2026-12-13, user: fix every open item)
+
+| Item                                                                                                           | Fix                                                                                                                                                                                                                                                                             | Check                                                                                        |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Words under a card that already covered text (messy-mixed-fonts-2, Make it professional AI 4 → 6)              | The fit guard no longer trusts its estimate there: when two boxes already overlap, any change to either one's box or text lines is an overlap regression for the shape that changed, so the step leaves that box for review                                                     | `fit.test.ts`; re-run below: P0 0 on the deck                                                |
+| Make it professional 5 to 7 s on 6 to 14 slide decks                                                           | Each step reopened the previous output and parsed every part again: parsed XML is now reused by content (a copy per package, `parseXmlBytesCached`) and inflated parts by their compressed bytes; the settle pass is skipped when the first pass changed nothing                | Single run 1.0 to 2.2 s (was 2.9 to 3.8 s); in the 4-worker re-run at most 2.5 s (was 6.9 s) |
+| Alignment moves shapes on a second run (contest-5-cards: 5)                                                    | Snaps and gap evening run as whole passes on their own result, as a second run would, until nothing moves; only the last pass's questions are asked                                                                                                                             | `fixes.test.ts`: second run moves nothing (rules and AI)                                     |
+| 4:3 / 16:9 on poster and portrait: footer or slide number flush with the edge, a thick band kept its thickness | Content near an edge (within 10% of the slide) keeps its margin's share of the new slide; only a thin bar (at most 3% of the slide) keeps its thickness                                                                                                                         | `fixes.test.ts`: no edge shape ends nearer its edge, no shape takes 1.5x its share           |
+| Translate calls near the gateway's 50 s limit                                                                  | At most 12 paragraphs and 2,400 characters of item JSON per call (about 1,500 input tokens at most), asked one after another; a chunk that fails leaves only its own items unchanged and listed (`aiUnavailable`), the rest is still translated; the review screen is unchanged | `ai-translate.test.ts`: chunk sizes, a failed middle chunk                                   |
+
+Re-run of the touched cases with render (12 decks x Make it professional, Font sizes, Alignment (rules, AI), 4:3 and 16:9, Translate de and ja; 120 jobs): P0 2, P1 3, P2 1. Make it professional, Font sizes and Alignment: no failure. The rest is listed below; none comes from this wave (the 4:3 ones fail the same with the old 4:3 code).
+
 ### Still open
 
-- messy-mixed-fonts-2, Make it professional AI: 2 more words under the card on slide 9 in LibreOffice (4 → 6); the estimate's line widths differ from LibreOffice's fonts.
-- Make it professional takes 5 to 7 s on some 12 to 14 slide decks (budget 5 s).
-- Alignment gap evening after snaps can still change a few shapes on a second run (contest-5-cards: 5).
-- Find & replace runaway regex inside the engine (covered by the 2 s worker kill on the site).
+- 4:3 on messy-mixed-fonts-2 and messy-mixed-fonts-5: narrower boxes wrap more words under a card that already covered text (P0 in LibreOffice, 4 → 11 words on slide 9; the fit estimate flags it as P1). Not re-run before this wave on these decks.
+- Translate ja on messy-mixed-fonts-2: Japanese text overlaps more in LibreOffice on slide 4 (P1, 12 → 24); P2 on messy-mixed-fonts-5 (a slide that already overflowed).
+- A second run of the AI judge still changes a few items on some decks (Font sizes AI on messy-mixed-fonts-3: 3, Make it professional AI: 1).
+- Find & replace runaway regex inside the engine (covered by the 2 s worker kill on the site; the CodeQL alert is dismissed by the user).
 
 ## How to run
 

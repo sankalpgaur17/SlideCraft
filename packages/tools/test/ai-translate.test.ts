@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { fitScale, notesParts, translateDeck } from '../src/index.js';
+import {
+  fitScale,
+  notesParts,
+  translateDeck,
+  TRANSLATE_BATCH_CHARS,
+  TRANSLATE_BATCH_ITEMS,
+} from '../src/index.js';
 import { buildDeck } from '../../pptx-core/test/helpers/deck-builder.js';
 import { slideXml } from '../../pptx-core/test/helpers/shape-deck.js';
 import { notesXml } from '../../pptx-core/test/helpers/structure-decks.js';
 import { FakeProvider } from '../src/ai/fake-provider.js';
 import { answering, buildAiDeck, TEXT } from './helpers/ai-deck.js';
-import { bytesOf, reopen } from './helpers.js';
+import { box, bytesOf, para, reopen, run } from './helpers.js';
 
 const input = buildAiDeck();
 const copy = input.slice();
@@ -289,6 +295,62 @@ describe('translateDeck', () => {
     // the short part was asked, the long one never was
     expect(provider.requests).toHaveLength(1);
     expect(notesParts(`a\n${'b'.repeat(3000)}`)).toEqual(['a', 'b'.repeat(3000)]);
+  });
+
+  // free or slow models must answer each call well inside the gateway's 50 s limit
+  it('asks in small chunks, one after another', async () => {
+    const many = bytesOf([
+      box(
+        Array.from({ length: 30 }, (_, i) => para(run(`Point number ${i} about the plan`))).join(
+          '',
+        ),
+      ),
+    ]);
+    const provider = answering((item) => ({
+      text: `Le point ${/\d+/.exec(String(item.text))![0]} sur le plan`,
+      keep: [],
+    }));
+    const res = await translateDeck({ deck: many, provider, options: { to: 'fr' } });
+    expect(res.ai.failed).toBe(false);
+    expect(res.report.fixed).toHaveLength(30);
+    expect(provider.requests.length).toBeGreaterThanOrEqual(3);
+    for (const req of provider.requests) {
+      const items = (req.input as { items: unknown[] }).items;
+      expect(items.length).toBeLessThanOrEqual(TRANSLATE_BATCH_ITEMS);
+      expect(JSON.stringify(items).length).toBeLessThanOrEqual(TRANSLATE_BATCH_CHARS);
+    }
+    expect(TRANSLATE_BATCH_ITEMS).toBeLessThanOrEqual(12);
+  });
+
+  it('a failed chunk leaves only its items untranslated and listed', async () => {
+    const many = bytesOf([
+      box(
+        Array.from({ length: 30 }, (_, i) => para(run(`Point number ${i} about the plan`))).join(
+          '',
+        ),
+      ),
+    ]);
+    const ok = answering((item) => ({
+      text: `Le point ${/\d+/.exec(String(item.text))![0]} sur le plan`,
+      keep: [],
+    }));
+    let n = 0;
+    const provider = new FakeProvider((req) =>
+      ++n === 2 ? new Error('gateway timeout') : (ok.complete(req) as never),
+    );
+    const res = await translateDeck({ deck: many, provider, options: { to: 'fr' } });
+    expect(res.ai.failed).toBe(false);
+    const second = (provider.requests[1]!.input as { items: { id: string }[] }).items.map(
+      (i) => i.id,
+    );
+    expect(res.report.unsure.filter((u) => u.reason === 'aiUnavailable').map((u) => u.id)).toEqual(
+      second,
+    );
+    expect(res.ai.unanswered).toBe(second.length);
+    // the chunks after the failed one were still asked and applied
+    expect(provider.requests.length).toBeGreaterThanOrEqual(3);
+    expect(res.report.fixed.length).toBe(30 - second.length);
+    expect(res.verify.ok).toBe(true);
   });
 
   it('a provider error leaves the deck unchanged', async () => {

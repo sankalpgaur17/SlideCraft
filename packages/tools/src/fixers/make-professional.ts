@@ -409,6 +409,8 @@ async function settle(
   ai: MaybeProvider,
   again: MaybeProvider,
 ): Promise<Pass> {
+  // a pass that changed nothing has nothing to settle
+  if (!pass.allowances.length) return pass;
   let cur = pass;
   const none: MaybeProvider = { provider: undefined };
   for (let k = 0; k < SETTLE_ROUNDS; k++) {

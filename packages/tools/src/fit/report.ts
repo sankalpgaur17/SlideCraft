@@ -94,6 +94,29 @@ const under = (a: ShapeFit, b: ShapeFit): number[] =>
     return area > 0 ? (a.chars?.[i] ?? 0) * Math.min(1, meet(x, b.box ?? b.area) / area) : 0;
   });
 
+/** A paragraph of `a` → `b` has more characters under `b`'s box than before. */
+const more = (before: FitSnapshot, after: FitSnapshot, k: string): boolean => {
+  const c0 = before.covered?.get(k) ?? [];
+  return (after.covered?.get(k) ?? []).some((c1, i) => {
+    const was = c0[i] ?? 0;
+    return c1 > was * (1 + COVER_GROWTH) && c1 - was > COVER_GROWTH_MIN;
+  });
+};
+
+/** Moved, resized or drawn differently (by more than half a point). */
+const MOVE_TOLERANCE = 0.5;
+const sameArea = (a: FitArea | undefined, b: FitArea | undefined): boolean =>
+  !a || !b
+    ? a === b
+    : Math.abs(a.x - b.x) <= MOVE_TOLERANCE &&
+      Math.abs(a.y - b.y) <= MOVE_TOLERANCE &&
+      Math.abs(a.w - b.w) <= MOVE_TOLERANCE &&
+      Math.abs(a.h - b.h) <= MOVE_TOLERANCE;
+const changed = (a: ShapeFit, b: ShapeFit): boolean =>
+  !sameArea(a.box, b.box) ||
+  a.rects.length !== b.rects.length ||
+  a.rects.some((r, i) => !sameArea(r, b.rects[i]));
+
 function shapeFit(deck: Deck, e: FitEstimate, slide: number): ShapeFit {
   const s = deck.getShape(e.shapeId);
   return {
@@ -147,6 +170,7 @@ function obstacleOf(deck: Deck, s: Shape, slide: number): ShapeFit | null {
     maxParagraphLines: 0,
     area,
     rects: [area],
+    box: area,
   };
 }
 
@@ -211,27 +235,31 @@ export function fitRegressions(before: FitSnapshot, after: FitSnapshot): FitRegr
   for (const [key, area] of after.overlaps) {
     const was = before.overlaps.get(key);
     const [x, y] = key.split('|') as [string, string];
-    const more = (k: string): boolean => {
-      const c0 = before.covered?.get(k) ?? [];
-      return (after.covered?.get(k) ?? []).some((c1, i) => {
-        const was = c0[i] ?? 0;
-        return c1 > was * (1 + COVER_GROWTH) && c1 - was > COVER_GROWTH_MIN;
-      });
-    };
-    if (
-      was !== undefined &&
-      !(area > was * (1 + OVERLAP_GROWTH) && area - was > OVERLAP_GROWTH_MIN) &&
-      !more(`${x}>${y}`) &&
-      !more(`${y}>${x}`)
-    )
-      continue;
     // a new shape (e.g. an added slide number) on top of text counts against the new shape
     const had = (id: string) => before.shapes.has(id) || (before.obstacles?.has(id) ?? false);
     const both = had(x) && had(y);
-    for (const [id, other] of [
-      [x, y],
-      [y, x],
-    ] as const) {
+    // text already under another shape: the estimate cannot vouch that a change puts no more
+    // words under it (real fonts wrap differently), so any change to either shape counts
+    // (only where the boxes themselves overlap: a card on text, not text spilling out of its box)
+    const fit = (s: FitSnapshot, id: string) => s.shapes.get(id) ?? s.obstacles?.get(id);
+    const [bx, by] = [fit(before, x), fit(before, y)];
+    const covers = !!bx?.box && !!by?.box && meet(bx.box, by.box) > 0;
+    const moved = (id: string): boolean => {
+      const b = fit(before, id);
+      const a = fit(after, id);
+      return covers && !!a && !!b && changed(a, b);
+    };
+    const blame =
+      was === undefined
+        ? [x, y]
+        : [x, y].filter(
+            (id) =>
+              moved(id) ||
+              (area > was * (1 + OVERLAP_GROWTH) && area - was > OVERLAP_GROWTH_MIN) ||
+              more(before, after, `${id}>${id === x ? y : x}`),
+          );
+    for (const id of blame) {
+      const other = id === x ? y : x;
       if (!both && had(id)) continue;
       // text the estimate cannot judge is not blamed (unless it is new)
       const a = after.shapes.get(id) ?? (both ? undefined : after.obstacles?.get(id));

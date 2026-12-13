@@ -2,7 +2,7 @@ import { ErrorCode, PptxError } from './errors.js';
 import { contentTypeOf, type ContentTypes } from './opc/content-types.js';
 import { canonPart, partKey, relsPartFor, resolveTarget } from './opc/names.js';
 import { parseRels, serializeRels, type Relationship, type RelsPart } from './opc/rels.js';
-import { parseXmlBytes } from './xml/parse.js';
+import { parseXmlBytesCached } from './xml/parse-cache.js';
 import { serializeXmlBytes } from './xml/serialize.js';
 import type { XmlDocument } from './xml/tree.js';
 import { inflateEntry, type ZipEntry } from './zip/read.js';
@@ -106,7 +106,7 @@ export class PptxPackage {
     const key = partKey(name);
     const cached = this.xmlCache.get(key);
     if (cached) return cached;
-    const doc = parseXmlBytes(this.getBytes(name));
+    const doc = parseXmlBytesCached(this.getBytes(name));
     if (!this.dirty.has(key)) this.xmlCache.set(key, doc);
     return doc;
   }

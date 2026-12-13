@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   checkAccessibility,
   convertSlideSize,
+  fixAlignment,
   fitRegressions,
   fitSnapshotOf,
   makeProfessional,
   translateDeck,
 } from '@slidecraft/tools';
+import { loadDeck, openPackage } from '@slidecraft/pptx-core';
 import { fakeProvider } from '../src/harness/providers.js';
 import { deckBytes } from '../src/harness/job.js';
 
@@ -27,6 +29,19 @@ describe('stress fixes', () => {
   );
 });
 
+describe('Alignment settles in one run', () => {
+  // snaps made the middle cards of a row "moved", so their gaps were evened only on a second run
+  it.each([
+    ['real-world-patterns-contest-5-cards', false],
+    ['real-world-patterns-contest-5-cards', true],
+  ] as const)('%s (AI %s): a second run moves nothing', async (id, ai) => {
+    const options = { provider: ai ? fakeProvider('plausible') : undefined, sensitive: true };
+    const once = await fixAlignment(await deckBytes(id), options);
+    const twice = await fixAlignment(once.bytes, options);
+    expect(twice.report.fixed.map((f) => `${f.id}: ${f.detail}`)).toEqual([]);
+  });
+});
+
 describe('4:3 / 16:9 on poster and portrait decks', () => {
   it.each([
     ['custom-sizes-portrait-4x5', '16:9'],
@@ -38,6 +53,50 @@ describe('4:3 / 16:9 on poster and portrait decks', () => {
     const r = convertSlideSize(input, { to });
     const regs = fitRegressions(fitSnapshotOf(input), fitSnapshotOf(r.bytes));
     expect(regs.map((x) => `${x.shapeId}:${x.kind}`)).toEqual([]);
+  });
+});
+
+describe('4:3 / 16:9 keeps the margins', () => {
+  const margins = (bytes: Uint8Array) => {
+    const deck = loadDeck(openPackage(bytes));
+    const { cx: W, cy: H } = deck.slideSize;
+    const out = new Map<string, number[]>();
+    for (const slide of deck.slides)
+      for (const sh of slide.shapes) {
+        const b = deck.resolveShape(sh.id).bounds.value;
+        if (b) out.set(sh.id, [b.x / W, (W - b.x - b.cx) / W, b.y / H, (H - b.y - b.cy) / H]);
+      }
+    return out;
+  };
+  // the refit used to fill the whole new height, so a footer or slide number ended flush with
+  // the edge, and a title band kept its thickness (from a tenth of a poster to 43% of a slide)
+  it.each([
+    ['custom-sizes-portrait-4x5', '16:9'],
+    ['custom-sizes-a4-portrait', '16:9'],
+    ['real-world-patterns-academic-poster', '4:3'],
+    ['real-world-patterns-academic-poster', '16:9'],
+  ] as const)('%s to %s: no shape ends nearer a slide edge than before', async (id, to) => {
+    const input = await deckBytes(id);
+    const before = margins(input);
+    const after = margins(convertSlideSize(input, { to }).bytes);
+    const tighter: string[] = [];
+    for (const [sid, m] of before) {
+      const n = after.get(sid);
+      if (!n || m.some((v) => v < 0)) continue;
+      // shapes near an edge (titles, footers, slide numbers, bands): the margin to that edge
+      for (const [a, b, axis] of [
+        [0, 1, 'x'],
+        [2, 3, 'y'],
+      ] as const) {
+        const i = m[a]! <= m[b]! ? a : b;
+        if (m[i]! < 0.1 && n[i]! < m[i]! - 0.005)
+          tighter.push(`${sid} ${axis} ${m[i]!.toFixed(3)} -> ${n[i]!.toFixed(3)}`);
+      }
+      // nor takes a much larger share of the slide (a band keeping its thickness)
+      const share = (v: number[]) => (1 - v[0]! - v[1]!) * (1 - v[2]! - v[3]!);
+      if (share(n) > share(m) * 1.5 + 0.01) tighter.push(`${sid} grows`);
+    }
+    expect(tighter).toEqual([]);
   });
 });
 

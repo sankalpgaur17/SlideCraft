@@ -77,6 +77,12 @@ export interface AskConfig<A> {
    */
   retryWaitMs?: number;
   maxRetryWaitMs?: number;
+  /**
+   * A batch whose call fails for good leaves only its own items unanswered (`AI_UNREACHABLE`)
+   * and the next batches are still asked; `ProviderFailed` is thrown only when no batch was
+   * answered at all.
+   */
+  keepGoing?: boolean;
 }
 
 export interface AskResult<A> {
@@ -126,6 +132,12 @@ function busyOf(e: unknown): { busy: boolean; retryAfterMs: number | undefined }
     x.status === 429 || x.code === 'AI_BUSY' || (x.status === 503 && retryAfterMs !== undefined);
   return { busy, retryAfterMs };
 }
+
+/** Why an item was left unchanged: its call failed for good. */
+export const AI_UNREACHABLE: Rejection = {
+  reason: 'aiUnavailable',
+  detail: 'the AI could not be reached',
+};
 
 /** Why an item was not asked: the run reached its soft deadline. */
 export const TIME_UP: Rejection = {
@@ -246,6 +258,8 @@ export async function askItems<A extends { id: string }>(
       `Stopped asking the AI at the time limit: ${n} of ${items.length} items were not done, run again for the rest`,
     );
   };
+  let lost = false;
+  let lastError = '';
   for (const [b, batch] of batches.entries()) {
     if (pastDeadline(provider)) {
       stop(b);
@@ -291,6 +305,14 @@ export async function askItems<A extends { id: string }>(
             await sleep(wait);
             continue;
           }
+          if (cfg.keepGoing) {
+            lost = true;
+            lastError = e.message;
+            for (const i of batch)
+              if (!answers.has(i.id) && !rejected.has(i.id)) rejected.set(i.id, AI_UNREACHABLE);
+            output = FAILED;
+            break;
+          }
           info.failed = true;
           const left = items.length - answers.size - rejected.size;
           info.notes.push(
@@ -299,7 +321,7 @@ export async function askItems<A extends { id: string }>(
           throw new ProviderFailed(e.message, { answers, rejected });
         }
       }
-      if (timeUp) break;
+      if (timeUp || output === FAILED) break;
       const schemaErrors = validateJson(output, outputSchema);
       const failed = new Map<string, Rejection>();
       hints = [];
@@ -350,8 +372,24 @@ export async function askItems<A extends { id: string }>(
     done += batch.length;
     cfg.onProgress?.(done, items.length);
   }
+  if (lost) {
+    const n = [...rejected.values()].filter((r) => r === AI_UNREACHABLE).length;
+    if (!answers.size) {
+      info.failed = true;
+      info.notes.push(
+        `AI provider failed (${lastError}); ${n} of ${items.length} items were not answered and were left unchanged`,
+      );
+      throw new ProviderFailed(lastError, { answers, rejected });
+    }
+    info.notes.push(
+      `AI provider failed on part of the deck (${lastError}); ${n} of ${items.length} items were not answered and were left unchanged`,
+    );
+  }
   return { answers, rejected };
 }
+
+/** `output` of a call that failed for good in a `keepGoing` run. */
+const FAILED = Symbol('failed');
 
 /** Windows or old Mac line ends in an answer become plain line breaks. */
 function lineEnds(v: unknown): unknown {

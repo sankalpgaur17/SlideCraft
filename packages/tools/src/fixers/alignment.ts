@@ -38,6 +38,8 @@ export const GAP_UNSURE = Math.round(0.5 * EMU_PER_INCH);
 const SIZE_SPREAD = 0.1;
 /** Most snapping rounds per slide (see `analyseAlignment`). */
 const SNAP_ROUNDS = 4;
+/** Whole snap-and-gap passes per slide (see `analyseAlignment`). */
+const PASSES = 4;
 const FULL = 0.95;
 
 type Edge = 'left' | 'right' | 'top' | 'bottom';
@@ -371,12 +373,30 @@ export function analyseAlignment(
     const keptItems = new Map<string, Item>();
     // snapped edges can bring other edges within the tolerance (clusters chain): snap again
     // until the slide settles, so a second run of the tool has nothing left to snap
-    for (let round = 0; round < SNAP_ROUNDS; round++) {
-      const at = items.map((it) => `${it.x},${it.y}`).join(';');
-      snapEdges(items, tolerance, keptItems);
-      if (items.map((it) => `${it.x},${it.y}`).join(';') === at) break;
+    const where = () => items.map((it) => `${it.x},${it.y}`).join(';');
+    // a whole pass (snaps, then gaps) runs again on its own result as a second run of the tool
+    // would (snapped middle shapes block evening their gaps, and evened gaps can bring edges
+    // within the tolerance), until nothing moves; only the last pass's questions are asked
+    let questions: UnsureFixItem[] = [];
+    for (let pass = 0; pass < PASSES; pass++) {
+      const before = where();
+      if (pass > 0)
+        for (const it of items) {
+          it.movedX = false;
+          it.movedY = false;
+          delete it.anchorX;
+          delete it.anchorY;
+        }
+      for (let round = 0; round < SNAP_ROUNDS; round++) {
+        const at = where();
+        snapEdges(items, tolerance, keptItems);
+        if (where() === at) break;
+      }
+      questions = [];
+      equaliseGaps(items, slide.index, questions, approved);
+      if (pass > 0 && where() === before) break;
     }
-    equaliseGaps(items, slide.index, unsure, approved);
+    for (const q of questions) unsure.push(q);
     nearMisses(items, tolerance, slide.index, unsure, approved);
     for (const it of keptItems.values())
       if (it.reason !== 'excluded')

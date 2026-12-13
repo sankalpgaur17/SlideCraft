@@ -258,8 +258,31 @@ describe('fit report', () => {
       'overlap',
       's1-6',
     ]);
-    // larger text (fewer words under the card) is not a regression of this kind
-    expect(fitRegressions(deck(20), deck(24)).filter((r) => r.kind === 'overlap')).toEqual([]);
+    // the card itself did not change, so only the body is blamed
+    expect(regs.filter((r) => r.shapeId === 's1-6')).toEqual([]);
+  });
+
+  it('flags any change to text already under a card (the estimate cannot vouch for it)', () => {
+    // LibreOffice wraps fonts differently: a small nudge of a body already under a card can put
+    // more words under it even when the estimate says fewer, so no change is accepted there
+    const body = (y: number, colour = '1F4E79') =>
+      tbox(
+        5,
+        { x: 30, y, w: 620, h: 200 },
+        para(
+          run(
+            words(30, 'pipeline'),
+            sz(20),
+            `<a:solidFill><a:srgbClr val="${colour}"/></a:solidFill>`,
+          ),
+        ),
+      );
+    const card = tbox(6, { x: 520, y: 100, w: 160, h: 60 }, para(run('Revenue grew 18%', sz(12))));
+    const deck = (y: number, colour?: string) => fitSnapshot(deckOf([body(y, colour) + card]));
+    const moved = fitRegressions(deck(100), deck(104));
+    expect(moved.map((r) => [r.shapeId, r.kind, r.other])).toEqual([['s1-5', 'overlap', 's1-6']]);
+    // a colour change in place is fine
+    expect(fitRegressions(deck(100), deck(100, '44546A'))).toEqual([]);
   });
 
   it('flags one-line text that wraps although it still fits', () => {
