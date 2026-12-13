@@ -36,6 +36,8 @@ export const GAP_SPREAD = Math.round(0.1 * EMU_PER_INCH);
 export const GAP_UNSURE = Math.round(0.5 * EMU_PER_INCH);
 /** Sizes within this fraction of each other count as near-equal (rows and columns). */
 const SIZE_SPREAD = 0.1;
+/** Most snapping rounds per slide (see `analyseAlignment`). */
+const SNAP_ROUNDS = 4;
 const FULL = 0.95;
 
 type Edge = 'left' | 'right' | 'top' | 'bottom';
@@ -279,16 +281,23 @@ function nearMisses(
 ): void {
   const movable = items.filter((i) => i.movable);
   const seen = new Set<string>();
-  for (const e of ['left', 'right', 'top', 'bottom'] as const)
+  for (const e of ['left', 'right', 'top', 'bottom'] as const) {
+    // a shape that already lines up exactly with another along this axis is settled there:
+    // snapping it would break that line, and after an approved snap both shapes are settled,
+    // so the next run does not ask about a near miss the snap created (idempotence)
+    const anchored = (it: Item) =>
+      e === 'left' || e === 'right' ? !!it.anchorX || it.movedX : !!it.anchorY || it.movedY;
     for (let i = 0; i < movable.length; i++)
       for (let j = i + 1; j < movable.length; j++) {
         const a = movable[i]!;
         const b = movable[j]!;
+        if (anchored(a) || anchored(b)) continue;
         const d = Math.abs(val(a, e) - val(b, e));
         const key = `${a.shape.id}|${b.shape.id}`;
         if (d <= tol || d > 2 * tol || seen.has(key)) continue;
         seen.add(key);
-        if (approved.has(nearKey(a.shape.id, b.shape.id)) && snapPair(a, b, e)) continue;
+        if (approved.has(nearKey(a.shape.id, b.shape.id)) && snapPair(a, b, e, items, tol))
+          continue;
         unsure.push({
           id: a.shape.id,
           slide,
@@ -298,18 +307,31 @@ function nearMisses(
           signals: { edge: e, offsetEmu: d, other: b.shape.id },
         });
       }
+  }
 }
 
 const gapsKey = (first: string, dir: string): string => `gaps:${first}:${dir}`;
 const nearKey = (a: string, b: string): string => `near:${a}|${b}`;
 
-/** Lines up edge `e` of one of the pair with the other's (AI-approved near miss). */
-function snapPair(a: Item, b: Item, e: Edge): boolean {
+/**
+ * Lines up edge `e` of one of the pair with the other's (AI-approved near miss). Not when the
+ * move would bring the mover's edges within `tol` of another shape's (the rules would snap
+ * those on the next run, so one click would not settle the slide).
+ */
+function snapPair(a: Item, b: Item, e: Edge, items: readonly Item[], tol: number): boolean {
   const horizontal = e === 'left' || e === 'right';
   const moved = (it: Item) => (horizontal ? it.movedX : it.movedY);
   const [mover, anchor] = !moved(a) ? [a, b] : !moved(b) ? [b, a] : [null, null];
   if (!mover || !anchor) return false;
   const d = val(anchor, e) - val(mover, e);
+  const edges: Edge[] = horizontal ? ['left', 'right'] : ['top', 'bottom'];
+  for (const other of items) {
+    if (other === mover) continue;
+    for (const x of edges) {
+      const gap = Math.abs(val(mover, x) + d - val(other, x));
+      if (gap > 0 && gap <= tol) return false;
+    }
+  }
   if (horizontal) {
     mover.x += d;
     mover.movedX = true;
@@ -347,7 +369,13 @@ export function analyseAlignment(
   for (const slide of deck.slides) {
     const items = itemsOf(deck, slide.shapes, notes, options.exclude ?? new Set());
     const keptItems = new Map<string, Item>();
-    snapEdges(items, tolerance, keptItems);
+    // snapped edges can bring other edges within the tolerance (clusters chain): snap again
+    // until the slide settles, so a second run of the tool has nothing left to snap
+    for (let round = 0; round < SNAP_ROUNDS; round++) {
+      const at = items.map((it) => `${it.x},${it.y}`).join(';');
+      snapEdges(items, tolerance, keptItems);
+      if (items.map((it) => `${it.x},${it.y}`).join(';') === at) break;
+    }
     equaliseGaps(items, slide.index, unsure, approved);
     nearMisses(items, tolerance, slide.index, unsure, approved);
     for (const it of keptItems.values())

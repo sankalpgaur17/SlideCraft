@@ -372,6 +372,93 @@ async function runSteps(
   return { bytes, steps, allowances, excluded, history };
 }
 
+/**
+ * Steps whose rules depend on what later steps did (Fix fonts decides a heading once Font sizes
+ * set the sizes; Font sizes classes text again once captions shrank; Alignment sees a slide
+ * number added at the end). They run again on the result until nothing changes.
+ */
+const SETTLE_STEPS = new Set<ProStep>(['fonts', 'fontSizes', 'alignment']);
+function mergedAi(a: AiReport, b: AiReport): AiReport {
+  const out: AiReport = {
+    ...a,
+    usage: { ...a.usage },
+    providers: [...a.providers],
+    models: [...a.models],
+    notes: [...a.notes],
+    decisions: [...a.decisions],
+  };
+  addAiReport(out, b);
+  return out;
+}
+
+/** Most extra passes of `SETTLE_STEPS`. */
+const SETTLE_ROUNDS = 2;
+
+/**
+ * Runs the settle steps again on the pass's result (still gated against the original), so that
+ * running Make it professional on its own output changes nothing. The first extra pass asks the
+ * AI (`ai`) about what is new (a heading role once the sizes are set), later ones are rules
+ * only. A step's new fixes are added to its report; items now fixed leave its kept and
+ * left-for-review lists.
+ */
+async function settle(
+  pass: Pass,
+  options: MakeProfessionalOptions,
+  on: (s: ProStep) => boolean,
+  gate: FitGate,
+  ai: MaybeProvider,
+  again: MaybeProvider,
+): Promise<Pass> {
+  let cur = pass;
+  const none: MaybeProvider = { provider: undefined };
+  for (let k = 0; k < SETTLE_ROUNDS; k++) {
+    const next = await runSteps(
+      cur.bytes,
+      options,
+      (s) => on(s) && SETTLE_STEPS.has(s),
+      // the AI is asked once more only while the run has time left
+      k === 0 && ai.provider && !pastDeadline(ai.provider) ? ai : none,
+      k === 0 && ai.provider && !pastDeadline(ai.provider) ? again : none,
+      false,
+      gate,
+    );
+    if (!next.allowances.length) break;
+    const steps = cur.steps.map((s, i) => {
+      const n = next.steps[i]!;
+      if (n.status !== 'done' || n.changes === 0) return s;
+      const had = new Set(s.fixed.map((f) => f.id));
+      const fresh = n.fixed.filter((f) => !had.has(f.id));
+      const now = new Set(fresh.map((f) => f.id));
+      return {
+        ...s,
+        status: 'done' as const,
+        changes: s.changes + n.changes,
+        fixed: [...s.fixed, ...fresh],
+        ...(s.ai && n.ai ? { ai: mergedAi(s.ai, n.ai) } : {}),
+        kept: s.kept.filter((x) => !now.has(x.id)),
+        unsure: s.unsure.filter((x) => !now.has(x.id)),
+      };
+    });
+    const seen = new Set(cur.excluded.map((r) => r.shapeId));
+    cur = {
+      bytes: next.bytes,
+      steps,
+      allowances: [...cur.allowances, ...next.allowances],
+      excluded: [...cur.excluded, ...next.excluded.filter((r) => !seen.has(r.shapeId))],
+      history: [
+        ...cur.history,
+        ...next.history.slice(1).map((h) => ({
+          bytes: h.bytes,
+          allowances: cur.allowances.length + h.allowances,
+          // a later settle state undoes no step of the first pass
+          steps: PRO_STEPS.length,
+        })),
+      ],
+    };
+  }
+  return cur;
+}
+
 /** `slide 3: "Data Extract", …` for a note (at most 5 shapes). */
 function fitList(regs: readonly FitRegression[]): string {
   const ids = [...new Map(regs.map((r) => [r.shapeId, r])).values()];
@@ -582,7 +669,14 @@ export async function makeProfessional(
   });
   const gate = new FitGate(input);
   const replay = aiOf(recorder ? recorder.replay() : undefined);
-  let pass = await runSteps(input, options, on, aiOf(recorder ?? undefined), replay, true, gate);
+  let pass = await settle(
+    await runSteps(input, options, on, aiOf(recorder ?? undefined), replay, true, gate),
+    options,
+    on,
+    gate,
+    aiOf(recorder ?? undefined),
+    replay,
+  );
   let { steps } = pass;
 
   let ai: ProAiReport | undefined;
@@ -592,14 +686,14 @@ export async function makeProfessional(
     if (review.revert.length) {
       const skip = new Set(review.revert.map((r) => r.step));
       try {
-        const again = await runSteps(
-          input,
+        const keep = (s: ProStep) => on(s) && !skip.has(s);
+        const again = await settle(
+          await runSteps(input, options, keep, replay, replay, false, gate),
           options,
-          (s) => on(s) && !skip.has(s),
-          replay,
-          replay,
-          false,
+          keep,
           gate,
+          replay,
+          replay,
         );
         const out = again.bytes === input ? input.slice() : again.bytes;
         assertEditOk(verifyEdit(input, out, unionExpectations(again.allowances)));
