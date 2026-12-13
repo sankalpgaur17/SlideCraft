@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { A11Y_RULES, checkAccessibility, SCRIPT_LANG } from '../src/index.js';
+import { A11Y_RULES, checkAccessibility, contrastRatio, SCRIPT_LANG } from '../src/index.js';
 import type { A11yIssue } from '../src/index.js';
 import { buildDeck, sp, txBody } from '../../pptx-core/test/helpers/deck-builder.js';
 import { slideXml } from '../../pptx-core/test/helpers/shape-deck.js';
@@ -16,7 +16,8 @@ const rulesOf = (issues: A11yIssue[], slide: number) =>
 describe('checkAccessibility', () => {
   const input = buildA11yDeck();
   const copy = input.slice();
-  const res = checkAccessibility(input);
+  // contrast fixes have their own tests below
+  const res = checkAccessibility(input, { fixContrast: false });
 
   it('finds every problem, per slide, with the tool that fixes it', () => {
     expect(res.slides).toBe(4);
@@ -67,13 +68,17 @@ describe('checkAccessibility', () => {
   });
 
   it('a re-check of the output finds only what is left', () => {
-    const again = checkAccessibility(res.bytes);
+    const again = checkAccessibility(res.bytes, { fixContrast: false });
     expect(again.report.fixed).toEqual([]);
     expect(again.issues.map((i) => i.rule)).toEqual(res.issues.map((i) => i.rule));
   });
 
   it('can leave languages and tables alone, or use a chosen Latin language', () => {
-    const off = checkAccessibility(input, { fixLanguage: false, fixTableHeaders: false });
+    const off = checkAccessibility(input, {
+      fixLanguage: false,
+      fixTableHeaders: false,
+      fixContrast: false,
+    });
     expect(off.report.fixed).toEqual([]);
     expect(off.issues.filter((i) => i.rule === 'missing-language').map((i) => i.slide)).toEqual([
       1, 2,
@@ -248,5 +253,75 @@ describe('checkAccessibility', () => {
   it('lists every rule with a title', () => {
     expect(Object.keys(A11Y_RULES)).toHaveLength(9);
     expect(SCRIPT_LANG.Deva).toBe('hi-IN');
+  });
+});
+
+describe('checkAccessibility: low text contrast', () => {
+  const textBox = (id: number, y: number, rPr: string, text: string, name = `Text ${id}`) =>
+    sp({
+      id,
+      name,
+      xfrm: { x: 500000, y, cx: 6000000, cy: 600000 },
+      inner: txBody(
+        `<a:p><a:r><a:rPr lang="en-GB"${rPr}</a:r></a:p>`.replace(
+          '</a:r>',
+          `<a:t>${text}</a:t></a:r>`,
+        ),
+      ),
+    });
+  const grey = (hex: string, attrs = '') =>
+    `${attrs}><a:solidFill><a:srgbClr val="${hex}"/></a:solidFill></a:rPr>`;
+  const deck = () =>
+    buildDeck({
+      slides: [
+        {
+          xml: slideXml(
+            a11yTitle(2, 'Results') +
+              textBox(3, 1500000, grey('CCCCCC', ' sz="1400"'), 'Faint body') +
+              textBox(4, 2500000, grey('AAAAAA', ' sz="2800"'), 'Faint heading') +
+              textBox(5, 3500000, grey('CCCCCC', ' sz="1400"'), 'Acme', 'Company logo') +
+              textBox(6, 4500000, grey('333333', ' sz="1400"'), 'Dark enough'),
+          ),
+        },
+      ],
+    });
+  const ratioOf = (bytes: Uint8Array, id: string) =>
+    contrastRatio(reopen(bytes).resolveRun(id).colour.value!.rgb, 'FFFFFF');
+
+  it('moves only the text colour to the nearest neutral or theme colour that reads well', () => {
+    const input = deck();
+    const r = checkAccessibility(input);
+    expect(r.verify.ok).toBe(true);
+    const out = reopen(r.bytes);
+    // small text reaches 4.5:1, large text 3:1, each as close to its old colour as it can be
+    expect(ratioOf(r.bytes, 's1-3/p0/r0')).toBeGreaterThanOrEqual(4.5);
+    expect(ratioOf(r.bytes, 's1-3/p0/r0')).toBeLessThan(4.8);
+    expect(ratioOf(r.bytes, 's1-4/p0/r0')).toBeGreaterThanOrEqual(3);
+    expect(ratioOf(r.bytes, 's1-4/p0/r0')).toBeLessThan(3.3);
+    expect(out.resolveRun('s1-4/p0/r0').size.value).toBe(28);
+    // a logo keeps its colours (listed), dark text is untouched
+    expect(out.resolveRun('s1-5/p0/r0').colour.value!.rgb).toBe('CCCCCC');
+    expect(out.resolveRun('s1-6/p0/r0').colour.value!.rgb).toBe('333333');
+    expect(r.report.fixed.filter((f) => f.reason === 'contrast').map((f) => f.id)).toEqual([
+      's1-3',
+      's1-4',
+    ]);
+    expect(r.report.fixed.find((f) => f.id === 's1-3')!.detail).toMatch(
+      /^Text colour #CCCCCC → #[0-9A-F]{6}: contrast 1\.6:1 → 4\.[5-9]:1$/,
+    );
+    expect(r.issues.filter((i) => i.rule === 'low-contrast').map((i) => i.id)).toEqual(['s1-5']);
+    // a second run has nothing left to fix
+    expect(checkAccessibility(r.bytes).report.fixed).toEqual([]);
+  });
+
+  it('can be switched off', () => {
+    const input = deck();
+    const r = checkAccessibility(input, { fixContrast: false, fixLanguage: false });
+    expect(r.report.fixed).toEqual([]);
+    expect(r.issues.filter((i) => i.rule === 'low-contrast').map((i) => i.id)).toEqual([
+      's1-3',
+      's1-4',
+      's1-5',
+    ]);
   });
 });

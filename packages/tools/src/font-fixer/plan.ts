@@ -171,6 +171,15 @@ export function planWith(
   }
 
   const before = new Map([...infos.keys()].map((id) => [id, viewOf(deck, id)]));
+  // kept fields drawn in a theme font (slide numbers, dates) follow the theme's new fonts, as
+  // they do in PowerPoint, rather than being pinned to the old font
+  const themeFields = new Set(
+    kept
+      .filter((k) => k.reason === 'field')
+      .map((k) => k.runId)
+      .filter((id) => deck.resolveRun(id).effectiveFont.source === 'theme'),
+  );
+  const followed = new Set<string>();
   const needed = new Set([...roles.keys()].map((id) => infos.get(id)!.script));
   const theme = themeOps(deck, choice, needed);
   const edit = beginEdit(deck);
@@ -231,6 +240,14 @@ export function planWith(
         if (SLOTS.some((s) => now[s] !== old[s])) fixedRuns.push(id);
         continue;
       }
+      if (themeFields.has(id) && deck.resolveRun(id).effectiveFont.source === 'theme') {
+        if (SLOTS.some((s) => now[s] !== old[s])) {
+          expectedFonts.set(id, definedSlots(now));
+          fixedRuns.push(id);
+          followed.add(id);
+        }
+        continue;
+      }
       for (const s of SLOTS) {
         if (now[s] === old[s]) continue;
         if (old[s] !== undefined) pins.push(runOp(id, s, old[s]!));
@@ -256,7 +273,7 @@ export function planWith(
       ops: [...theme, ...fontOps, ...pins],
       expectedFonts,
       fixedRuns,
-      kept,
+      kept: kept.filter((k) => !followed.has(k.runId)),
       unsure,
       fontNowDefined: [...fontNowDefined],
     };

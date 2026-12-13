@@ -486,7 +486,7 @@ export const CHECK_PAGES = {
     howTitle: 'How to check a PowerPoint for accessibility',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Keep the two safe fixes ticked (text language and table header rows), or untick them.',
+      'Keep the three safe fixes ticked (text language, table header rows and faint text), or untick them.',
       'Press Check accessibility, open each group, and use the links to fix the rest; download the fixed deck if anything was fixed.',
     ],
     faq: [
@@ -497,11 +497,11 @@ export const CHECK_PAGES = {
       },
       {
         q: 'What does it change?',
-        a: 'Only two safe things, both switchable: text without a language gets one from its script (for example en-GB for English text when the rest of the deck is en-GB, hi-IN for Devanagari), and tables whose first row is bold get their header row marked - only when the table looks exactly the same afterwards.',
+        a: 'Only three safe things, each switchable: text without a language gets one from its script (for example en-GB for English text when the rest of the deck is en-GB, hi-IN for Devanagari), tables whose first row is bold get their header row marked - only when the table looks exactly the same afterwards - and text below the contrast minimum gets the nearest theme or neutral colour that reads well (only the text colour changes; logos are left alone).',
       },
       {
         q: 'How do I fix the rest?',
-        a: 'Each finding links to the tool that fixes it - Font sizes for small text, Colours & theme for contrast, Fix Canva/Google exports for missing titles, Find & replace for link text. Alt text and reading order are yours to decide.',
+        a: 'Each finding links to the tool that fixes it - Font sizes for small text, Colours & theme for contrast it could not fix, Fix Canva/Google exports for missing titles, Find & replace for link text. Alt text and reading order are yours to decide.',
       },
       FREE('The accessibility checker'),
     ],

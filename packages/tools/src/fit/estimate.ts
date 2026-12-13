@@ -55,6 +55,8 @@ function charClass(ch: string): number {
     (c >= 0xff00 && c <= 0xffef)
   )
     return -1; // full width: one em
+  if (/\p{M}/u.test(ch)) return 0; // combining signs (Devanagari vowel signs, accents) sit on a letter
+  if (/\p{Script=Devanagari}/u.test(ch)) return 1.25;
   if (ch >= '0' && ch <= '9') return 1.12;
   if (ch !== ch.toLowerCase()) return 1.33;
   if (/[.,;:'"!|()[\]{}\-/]/.test(ch)) return 0.63;
@@ -123,6 +125,11 @@ export interface FitEstimate {
   paragraphLines: number[];
   /** Where the text is drawn (anchor applied; may reach outside the box). */
   area: FitArea;
+  /**
+   * Where each paragraph's text is drawn: its lines' height, and its widest line placed by its
+   * alignment (a short left-aligned line covers only the left of the box).
+   */
+  rects: FitArea[];
 }
 
 interface Glyph {
@@ -152,6 +159,14 @@ function wrap(glyphs: readonly Glyph[], width: number): { lines: number; widest:
     line += g.w;
     word += g.w;
     if (line > width) {
+      if (word === g.w || charClass(g.ch) < 0) {
+        // full-width text breaks before any character
+        widest = Math.max(widest, line - g.w);
+        lines++;
+        line = g.w;
+        word = charClass(g.ch) < 0 ? 0 : g.w;
+        continue;
+      }
       widest = Math.max(widest, line - word);
       lines++;
       // the word moves to the next line; a word longer than a line breaks between letters
@@ -160,7 +175,7 @@ function wrap(glyphs: readonly Glyph[], width: number): { lines: number; widest:
         line = g.w;
         word = g.w;
       }
-    }
+    } else if (charClass(g.ch) < 0) word = 0;
   }
   return { lines, widest: Math.max(widest, line) };
 }
@@ -201,9 +216,15 @@ export function estimateFit(
   let need = 0;
   let widest = 0;
   let lastSize = DEFAULT_SIZE;
+  // left-aligned text only covers its widest line, so its area ends there
+  let allLeft = true;
   const paragraphLines: number[] = [];
+  // per paragraph: top offset (pt from the first line), height, left offset and width
+  const spans: Array<{ top: number; h: number; left: number; w: number }> = [];
   shape.paragraphs.forEach((p, i) => {
     const pr = deck.resolveParagraph(p.id);
+    const align = pr.alignment.value ?? 'l';
+    if (align !== 'l' || pr.rtl.value) allLeft = false;
     const { glyphs, size } = glyphsOf(deck, p, overrides.runs, scale, lastSize);
     lastSize = size;
     const indent = Math.max(
@@ -219,8 +240,23 @@ export function estimateFit(
       ls?.unit === 'pt'
         ? ls.value
         : size * LINE_HEIGHT * Math.max(0.1, (ls?.value ?? 1) - reduction);
-    need += lines * lineH;
     need += spacingPt(pr.spaceBefore.value, size);
+    // the paragraph's ink: its widest line (as the margin shrank the wrap width, widen it back)
+    const room = Math.max(0, innerW - indent);
+    const inkW = body.wrap === 'none' ? wd : Math.min(room, wd / (1 - margin));
+    const left =
+      align === 'ctr'
+        ? indent + (room - inkW) / 2
+        : (align === 'r') !== !!pr.rtl.value
+          ? indent + room - inkW
+          : indent;
+    spans.push({
+      top: need,
+      h: lines * lineH,
+      left,
+      w: align === 'just' || align === 'dist' ? (lines > 1 ? room : inkW) : inkW,
+    });
+    need += lines * lineH;
     if (i < shape.paragraphs.length - 1) need += spacingPt(pr.spaceAfter.value, size);
   });
 
@@ -244,7 +280,18 @@ export function estimateFit(
     fits,
     lines: paragraphLines.reduce((n, l) => n + l, 0),
     paragraphLines,
-    area: { x, y, w: Math.max(innerW, body.wrap === 'none' ? widest : 0), h: need },
+    rects: spans.map((sp) => ({ x: x + sp.left, y: y + sp.top, w: sp.w, h: sp.h })),
+    area: {
+      x,
+      y,
+      w:
+        body.wrap === 'none'
+          ? Math.max(innerW, widest)
+          : allLeft
+            ? Math.min(innerW, widest / (1 - margin))
+            : innerW,
+      h: need,
+    },
   };
 }
 

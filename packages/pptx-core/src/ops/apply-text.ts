@@ -94,6 +94,7 @@ export function applyFontSize(deck: Deck, op: Extract<Operation, { op: 'setFontS
       before,
       summary: `Slide ${slideIndex} run ${id}: size ${fmtPt(from)} → ${fmtPt(op.size)}`,
       undo: rec.done(),
+      local: r,
     };
   }
   const t = op.target as Extract<FontTarget, { kind: 'level' }>;
@@ -188,6 +189,7 @@ export function applyRunColour(
     before,
     summary: `Slide ${slideIndex} run ${id}: text colour ${from ? `#${from}` : 'unknown'} → ${describeColour(op.colour)}`,
     undo: rec.done(),
+    local: r,
   };
 }
 
@@ -413,6 +415,7 @@ export function applyLang(deck: Deck, op: Extract<Operation, { op: 'setLang' }>)
     before,
     summary: `Slide ${slideIndex} run ${op.runId}: language ${from ?? 'not set'} → ${op.lang}`,
     undo: rec.done(),
+    local: r,
   };
 }
 
@@ -437,6 +440,7 @@ export function applyRunStyle(deck: Deck, op: Extract<Operation, { op: 'setRunSt
     before,
     summary: `Slide ${slideIndex} run ${op.runId}: ${said.join(', ')}`,
     undo: rec.done(),
+    local: r,
   };
 }
 

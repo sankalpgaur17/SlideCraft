@@ -169,3 +169,45 @@ describe('fixFooter', () => {
     ]);
   });
 });
+
+describe('fixFooter: hand-typed numbers, covered text and empty decks', () => {
+  const box = (id: number, text: string, x: number, y: number, cx: number, cy: number) =>
+    sp({ id, name: `Text ${id}`, xfrm: { x, y, cx, cy }, inner: txBody(para(run(text))) });
+  const one = (extra: string) =>
+    buildDeck({ layouts: [FOOTER_LAYOUT], slides: [{ xml: slideXml(title() + extra) }] });
+
+  it('adds no second number to a slide that shows a hand-typed one', () => {
+    const r = fixFooter(one(box(9, '1', 8229600, 6400800, 548640, 365760)), {
+      slideNumber: true,
+      skipTitleSlides: false,
+    });
+    expect(analyseFooter(reopen(r.bytes)).counts.slideNumber).toBe(0);
+    expect(r.report.kept.map((k) => [k.id, k.reason])).toEqual([['s1-9', 'handTypedNumber']]);
+    // a number elsewhere on the slide (e.g. "1" in the body) is not a slide number
+    const mid = fixFooter(one(box(9, '1', 3000000, 3000000, 548640, 365760)), {
+      slideNumber: true,
+      skipTitleSlides: false,
+    });
+    expect(analyseFooter(reopen(mid.bytes)).counts.slideNumber).toBe(1);
+  });
+
+  it('leaves a footer out where it would cover text already on the slide', () => {
+    const plain = fixFooter(one(''), { footerText: 'Confidential', skipTitleSlides: false });
+    const out = reopen(plain.bytes);
+    const placed = out.slides[0]!.shapes.find((s) => s.placeholder?.type === 'ftr')!;
+    const b = out.resolveShape(placed.id).bounds.value!;
+    const covered = one(
+      box(9, 'Source: audited accounts for the year to 31 March 2026', 0, b.y, 9144000, b.cy),
+    );
+    const r = fixFooter(covered, { footerText: 'Confidential', skipTitleSlides: false });
+    expect(analyseFooter(reopen(r.bytes)).counts.footer).toBe(0);
+    expect(r.report.unsure.map((u) => [u.id, u.reason])).toEqual([['slide:1', 'wouldOverlap']]);
+  });
+
+  it('accepts a deck without slides and changes nothing', () => {
+    const empty = buildDeck({ slides: [] });
+    const r = fixFooter(empty, { slideNumber: true });
+    expect(r.report.fixed).toEqual([]);
+    expect(r.report.notes).toContain('The deck has no slides, so there was nothing to change');
+  });
+});

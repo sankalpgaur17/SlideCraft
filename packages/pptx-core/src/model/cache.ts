@@ -65,6 +65,17 @@ export class DeckCache {
   /** `undefined`: not loaded yet; `null`: the deck has no usable table styles part. */
   styleList: StyleList | null | undefined = undefined;
 
+  /** Drops the resolved values only; shape trees, themes and colour maps stay. */
+  resetResolved(): void {
+    this.paraContexts = new Map();
+    this.runs = new Map();
+    this.paragraphs = new Map();
+    this.shapes = new Map();
+    this.cellFills = new Map();
+    this.fontInheritors = new Map();
+    this.backgrounds = new Map();
+  }
+
   reset(): void {
     this.themes = new Map();
     this.colourMaps = new Map();

@@ -97,6 +97,7 @@ export function applyColour(deck: Deck, op: Extract<Operation, { op: 'setColour'
     summary: `Slide ${at.slideIndex} shape ${t.id}: ${what} ${fmtFill(from)} → ${describeColour(op.colour)}`,
     undo: rec.done(),
     targets: [t.id],
+    local: at.sEl,
   };
 }
 
@@ -337,6 +338,7 @@ export function applyShapeBounds(
     undo: rec.done(),
     targets: touched,
     notes,
+    ...(touched.length === 1 ? { local: at.sEl } : {}),
   };
 }
 
@@ -402,6 +404,7 @@ export function applyPictureFit(
     undo: rec.done(),
     targets: touched,
     notes,
+    ...(touched.length === 1 ? { local: at.sEl } : {}),
   };
 }
 

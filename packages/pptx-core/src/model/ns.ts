@@ -67,6 +67,58 @@ export class NsView {
     }
   }
 
+  /**
+   * Re-reads the subtree under `el` after an edit inside it (new or replaced descendants).
+   * False when `el` itself is unknown to the view.
+   */
+  refresh(el: XmlElement): boolean {
+    const scope = this.scopes.get(el);
+    if (!scope) return false;
+    const stack: Array<{ el: XmlElement; parentScope: Scope }> = [];
+    for (const c of el.children)
+      if (c.type === 'element') {
+        this.parents.set(c, el);
+        stack.push({ el: c, parentScope: scope });
+      }
+    while (stack.length > 0) {
+      const { el: e, parentScope } = stack.pop()!;
+      let bindings: Map<string, string> | null = null;
+      for (const [k, v] of e.attrs) {
+        if (k === 'xmlns' || k.startsWith('xmlns:')) {
+          bindings ??= new Map();
+          bindings.set(k === 'xmlns' ? '' : k.slice(6), v);
+        }
+      }
+      const s: Scope = bindings ? { parent: parentScope, bindings } : parentScope;
+      this.scopes.set(e, s);
+      for (const c of e.children)
+        if (c.type === 'element') {
+          this.parents.set(c, e);
+          stack.push({ el: c, parentScope: s });
+        }
+    }
+    return true;
+  }
+
+  /**
+   * Child indexes from the root down to `el`, climbing the recorded parents (each step checked
+   * against the parent's children). Null when the climb fails: `el` is not in the tree, or the
+   * view has not seen where it is now (callers then search the tree).
+   */
+  pathTo(root: XmlElement, el: XmlElement): number[] | null {
+    const path: number[] = [];
+    let cur = el;
+    while (cur !== root) {
+      const p = this.parents.get(cur);
+      if (!p) return null;
+      const i = p.children.indexOf(cur);
+      if (i < 0) return null;
+      path.push(i);
+      cur = p;
+    }
+    return path.reverse();
+  }
+
   /** The element's namespace URI, or null when unbound. */
   uri(el: XmlElement): string | null {
     const { prefix } = splitName(el.name);
@@ -145,6 +197,12 @@ export function nsView(doc: XmlDocument): NsView {
 }
 
 /** Drops the namespace view of a document; call after its tree was edited in place. */
+/** After an edit inside `el`: false when the document's view must be rebuilt instead. */
+export function refreshNsView(doc: XmlDocument, el: XmlElement): boolean {
+  const v = cache.get(doc);
+  return !v || v.refresh(el);
+}
+
 export function forgetNsView(doc: XmlDocument): void {
   cache.delete(doc);
 }

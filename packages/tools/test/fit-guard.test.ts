@@ -181,7 +181,12 @@ describe('fit guard: Alignment & spacing', () => {
     const input = bytesOf([
       tbox(5, { x: 100, y: 100, w: 200, h: 30 }, t('Top box'), tight) +
         tbox(6, { x: 103, y: 200, w: 200, h: 30 }, t('Second box'), tight) +
-        tbox(7, { x: 0, y: 200, w: 102.5, h: 30 }, t('Left neighbour text'), tight),
+        tbox(
+          7,
+          { x: 0, y: 200, w: 102.5, h: 30 },
+          para(run('Right-aligned label', ' sz="1200"'), '<a:pPr algn="r"/>'),
+          tight,
+        ),
     ]);
     const r = fixAlignment(input);
     expect(regressed(input, r.bytes)).toEqual([]);
@@ -228,7 +233,7 @@ describe('fit guard: every tool on generated decks', () => {
 });
 
 describe('fit gate in Make it professional', () => {
-  it('skips a step whose new shapes would cover text (slide numbers)', async () => {
+  it('leaves out a slide number that would cover text, and keeps the rest of the step', async () => {
     // slide 2 has a note where the master puts the slide number
     const note = tbox(
       30,
@@ -240,8 +245,10 @@ describe('fit gate in Make it professional', () => {
       .bytes();
     const r = await makeProfessional(input);
     const step = r.report.steps.find((s) => s.tool === 'slideNumbers')!;
-    expect(step.status).toBe('failed');
-    expect(step.notes[0]).toMatch(/would make text no longer fit its box or overlap other text/);
+    expect(step.status).toBe('done');
+    expect(step.unsure).toContainEqual(
+      expect.objectContaining({ id: 'slide:2', reason: 'wouldOverlap' }),
+    );
     expect(regressed(input, r.bytes)).toEqual([]);
     expect(r.fit.regressions).toEqual([]);
   });

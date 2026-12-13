@@ -211,7 +211,50 @@ export function readZip(bytes: Uint8Array, limits: Limits = DEFAULT_LIMITS): Zip
 }
 
 /** Returns the decompressed bytes of an entry, verifying size and CRC. */
+/**
+ * Inflated parts by their compressed bytes, shared across archives: a chain of tools reopens
+ * each output, whose unchanged parts keep their compressed bytes. Callers must not mutate the
+ * result (as with `PptxPackage.getBytes`).
+ */
+const INFLATE_CACHE_MAX = 16 * 1024 * 1024;
+const INFLATE_CACHE_ENTRY_MAX = 1024 * 1024;
+const inflated = new Map<string, { raw: Uint8Array; out: Uint8Array }>();
+let inflatedHeld = 0;
+
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+
 export function inflateEntry(entry: ZipEntry): Uint8Array {
+  const cacheable = entry.method !== 0 && entry.uncompressedSize <= INFLATE_CACHE_ENTRY_MAX;
+  const key = `${entry.crc32}:${entry.uncompressedSize}:${entry.raw.length}`;
+  if (cacheable) {
+    const hit = inflated.get(key);
+    if (hit && sameBytes(hit.raw, entry.raw)) return hit.out;
+  }
+  const out = inflateFresh(entry);
+  if (cacheable) {
+    const old = inflated.get(key);
+    if (old) {
+      inflated.delete(key);
+      inflatedHeld -= old.raw.length + old.out.length;
+    }
+    // a view into the whole archive would keep the archive alive
+    inflated.set(key, { raw: entry.raw.slice(), out });
+    inflatedHeld += entry.raw.length + out.length;
+    for (const [k, e] of inflated) {
+      if (inflatedHeld <= INFLATE_CACHE_MAX) break;
+      inflated.delete(k);
+      inflatedHeld -= e.raw.length + e.out.length;
+    }
+  }
+  return out;
+}
+
+function inflateFresh(entry: ZipEntry): Uint8Array {
   let out: Uint8Array;
   if (entry.method === 0) {
     out = entry.raw.slice();

@@ -149,6 +149,8 @@ export function applyReplaceParagraphText(
     summary: `Slide ${slideIndex} paragraph ${op.paragraphId}: "${old}" → "${op.text}"`,
     undo: rec.done(),
     targets: para.runs.map((r) => r.id),
+    local: p,
+    runsOf: op.paragraphId,
   };
 }
 
@@ -220,6 +222,7 @@ export function applyTextFit(deck: Deck, op: Extract<Operation, { op: 'setTextFi
     undo: rec.done(),
     targets: [op.id],
     notes,
+    local: sEl,
   };
 }
 
@@ -245,5 +248,6 @@ export function applyParagraphRtl(
     ...(created ? { beforeXml: '' } : {}),
     summary: `Slide ${slideIndex} paragraph ${op.paragraphId}: right-to-left ${op.rtl ? 'on' : 'off'}`,
     undo: rec.done(),
+    local: p,
   };
 }

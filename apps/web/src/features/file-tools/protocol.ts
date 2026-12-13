@@ -131,6 +131,7 @@ export interface ProChoices {
 export interface A11yChoices {
   fixLanguage: boolean;
   fixTableHeaders: boolean;
+  fixContrast: boolean;
 }
 
 export interface SpellingChoices {

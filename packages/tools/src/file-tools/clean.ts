@@ -133,7 +133,7 @@ export function cleanFile(bytes: Uint8Array, options: CleanOptions = {}): CleanR
     sizeAfter: bytes.length,
   };
   const pruned = (list: string[]): void => {
-    report.prunedParts.push(...list);
+    for (const x of list) report.prunedParts.push(x);
   };
 
   if (o.hiddenSlides) {
