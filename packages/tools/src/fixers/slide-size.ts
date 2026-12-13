@@ -10,6 +10,8 @@ import type { Bounds, Deck, Operation, Shape, SlideSize, SrcRect } from '@slidec
 import { ToolError, ToolErrorCode } from '../errors.js';
 import { emptyReport, finish, flatShapes, inches, partSet, shapeLabel } from './common.js';
 import type { FixItem, FixResult } from './common.js';
+import { estimateFit } from '../fit/estimate.js';
+import type { RunOverride } from '../fit/estimate.js';
 import { runJudged } from '../ai/judged.js';
 import type {
   AiOptions,
@@ -176,7 +178,12 @@ function planShape(
  * at the same relative position (a box at the top stays at the top). Their text is scaled with
  * them (`scale`), so nothing that was on the slide ends up off it.
  */
-function keepOnSlide(moves: SizeMove[], from: SlideSize, to: SlideSize): void {
+function keepOnSlide(
+  moves: SizeMove[],
+  from: SlideSize,
+  to: SlideSize,
+  hasText: (id: string) => boolean,
+): void {
   const free = moves.filter(
     (m) =>
       (m.how === 'shift' || m.how === 'stretch') &&
@@ -187,8 +194,11 @@ function keepOnSlide(moves: SizeMove[], from: SlideSize, to: SlideSize): void {
   );
   if (!free.some((m) => !inside(m.to!, to))) return;
   // a bar keeps its stretch along the axis it spans; it is placed like the rest on the other
+  // a full-width box with text (a poster's title band) is content, not a bar: it keeps its
+  // stretch but its thickness and text scale with the rest
   const spansX = (m: SizeMove) => m.how === 'stretch' && m.to!.cx !== m.from!.cx;
   const spansY = (m: SizeMove) => m.how === 'stretch' && m.to!.cy !== m.from!.cy;
+  const isBar = (m: SizeMove) => (spansX(m) || spansY(m)) && !hasText(m.shapeId);
   const range = (list: SizeMove[], pos: 'x' | 'y', ext: 'cx' | 'cy'): [number, number] =>
     list.length
       ? [
@@ -218,7 +228,7 @@ function keepOnSlide(moves: SizeMove[], from: SlideSize, to: SlideSize): void {
   const ny = place(y0, h, from.cy, to.cy);
   for (const m of free) {
     const b = m.from!;
-    const bar = spansX(m) || spansY(m);
+    const bar = isBar(m);
     m.to = {
       x: spansX(m) ? m.to!.x : Math.round(nx + (b.x - x0) * k),
       y: spansY(m) ? m.to!.y : Math.round(ny + (b.y - y0) * k),
@@ -260,7 +270,9 @@ export function analyseSlideSize(
   if (!unchanged)
     for (const slide of deck.slides) {
       const mine = slide.shapes.map((s) => planShape(deck, s, from, to, approved.has(s.id)));
-      keepOnSlide(mine, from, to);
+      keepOnSlide(mine, from, to, (id) =>
+        deck.getShape(id).paragraphs.some((p) => p.runs.some((r) => r.text.trim() !== '')),
+      );
       for (const x of mine) moves.push(x);
       const bg = deck.resolveBackground(slide.index).value;
       if (bg?.type !== 'picture' || bg.mode === 'tile') continue;
@@ -269,6 +281,36 @@ export function analyseSlideSize(
       else pictureBackgrounds.push(slide.index);
     }
   return { from, to, unchanged, moves, backgroundCrops, pictureBackgrounds };
+}
+
+/** Text scale steps tried for a box the new size makes smaller (see `textFactor`). */
+const TEXT_STEP = 0.05;
+
+/**
+ * The factor a smaller box's text is scaled by (1: unchanged) so that it fits its new box as
+ * well as before: no overflow where it fitted, no more lines than it had. Tried from 1 down in
+ * 5% steps to the box's own factor (the smaller of its width and height change), which is
+ * used when nothing fits better.
+ */
+function textFactor(deck: Deck, id: string, from: Bounds, to: Bounds): number {
+  const lo = Math.min(to.cx / from.cx, to.cy / from.cy);
+  if (!(lo < 0.995) || !deck.getShape(id).paragraphs.length) return 1;
+  const before = estimateFit(deck, id);
+  if (!before) return 1;
+  const ok = (f: number): boolean => {
+    const runs = new Map<string, RunOverride>();
+    if (f < 1)
+      for (const p of deck.getShape(id).paragraphs)
+        for (const r of p.runs) {
+          const size = deck.resolveRun(r.id).size.value;
+          if (size) runs.set(r.id, { size: Math.max(1, Math.floor(size * f * 2) / 2) });
+        }
+    const e = estimateFit(deck, id, { bounds: to, runs });
+    return !!e && (e.fits || !before.fits) && e.lines <= before.lines;
+  };
+  const floor = Math.max(0.1, lo);
+  for (let f = 1; f > floor + 1e-6; f -= TEXT_STEP) if (ok(f)) return f;
+  return floor;
 }
 
 export function planSlideSize(
@@ -303,6 +345,19 @@ export function planSlideSize(
       const cb = deck.resolveShape(c.id).bounds.value;
       if (cb) expectedBounds.set(c.id, k === 1 ? { x: map(cb).x, y: map(cb).y } : map(cb));
     }
+    // a box made smaller by the new size (a bar or placeholder narrowed, a slide number box
+    // flattened) keeps its text as it was: the text shrinks as little as needed, at most by
+    // the box's own factor, so it fits (and keeps its lines) as well as before
+    const kf = k < 0.995 ? 1 : textFactor(deck, shape.id, m.from, m.to);
+    if (kf < 0.995)
+      for (const p of shape.paragraphs)
+        for (const r of p.runs) {
+          const size = deck.resolveRun(r.id).size.value;
+          if (!size) continue;
+          const nsz = Math.max(1, Math.floor(size * kf * 2) / 2);
+          ops.push({ op: 'setFontSize', target: { kind: 'run', id: r.id }, size: nsz });
+          expectedSizes.set(r.id, nsz);
+        }
     // text scales with a shrunk shape (half points)
     if (k < 0.995)
       for (const t of [shape, ...flatShapes(shape.children)]) {

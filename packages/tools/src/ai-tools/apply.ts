@@ -285,8 +285,9 @@ export function applyAiEdits(
   }
 
   // the fit estimate has the last word: a box whose translated text fits worse than the
-  // original (overflows, or runs onto other text) shrinks further in 5 % steps; below
-  // `minScale` its text stays in the original language
+  // original (overflows, runs onto other text, or a one-line text now wraps, as the fit guard
+  // judges it) shrinks further in 5 % steps; below `minScale` its text stays in the original
+  // language
   const fitted = (id: string) =>
     [...done.keys()].filter(
       (e): e is Extract<AiEdit, { kind: 'paragraph' }> =>
@@ -298,7 +299,7 @@ export function applyAiEdits(
       const now = fitSnapshot(loadDeck(openPackage(edit.write())));
       const bad = new Set(
         fitRegressions(before, now)
-          .filter((r) => r.kind !== 'moreLines' && original.has(r.shapeId))
+          .filter((r) => original.has(r.shapeId))
           .map((r) => r.shapeId)
           .filter((id) => fitted(id).length),
       );
