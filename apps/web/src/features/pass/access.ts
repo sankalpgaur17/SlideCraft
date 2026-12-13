@@ -27,7 +27,7 @@ export interface AccessInput {
 /**
  * Whether a tool that needs `need` is open in this browser. Free tools are always open; with the
  * paywall `off` (the default of pricing.json) or the gateway in `dev` mode everything is open
- * (the beta); otherwise an active pass of the needed plan or higher opens it. Paid non-AI tools
+ * (while payments are off); otherwise an active pass of the needed plan or higher opens it. Paid non-AI tools
  * run in the browser, so this gate is client-side only (accepted in the design); AI calls are
  * checked by the gateway itself.
  */

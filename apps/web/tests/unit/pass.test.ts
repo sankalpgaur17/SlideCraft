@@ -81,7 +81,7 @@ const mem = () => {
 beforeEach(() => writePassToken(null));
 
 describe('pricing.json', () => {
-  it('ships locked-beta-safe defaults', () => {
+  it('ships safe defaults (payments and paywall off)', () => {
     expect(PRICING.paywall).toBe('off');
     expect(PRICING.paymentsEnabled).toBe(false);
     expect(PRICING.earlyBirdEndsAt).toBeNull();

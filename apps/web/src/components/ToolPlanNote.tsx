@@ -7,8 +7,8 @@ import { effectivePricing, PLAN_LABEL, PRICING } from '@/lib/pricing';
 import type { Tier } from '@/lib/pricing';
 
 /**
- * The plan line under a paid tool's H1: its chip, and either "free during the beta" (paywall
- * off) or what the free preview covers. Nothing for free tools.
+ * The plan line under a paid tool's H1: its chip, and what the free preview covers (nothing
+ * extra while the paywall is off). Nothing for free tools.
  */
 export function ToolPlanNote({ plan, ai }: { plan: Tier; ai: boolean }) {
   // the build's switch in the HTML; the e2e override (localhost only) after mount
@@ -22,9 +22,7 @@ export function ToolPlanNote({ plan, ai }: { plan: Tier; ai: boolean }) {
       data-testid="tool-plan"
     >
       <PlanChip plan={plan} />
-      {paywall === 'off' ? (
-        <span>Free to use during the beta.</span>
-      ) : (
+      {paywall === 'off' ? null : (
         <span>
           {ai
             ? `Needs ${needs}.`
