@@ -397,6 +397,27 @@ describe('PassClient', () => {
     expect(full.mock.calls[0]?.body).toEqual({ session: MOCK_SESSION, label: 'Chrome on Mac' });
   });
 
+  it('reads a stored status from an older version (no schedule) as a full status', async () => {
+    writePassToken('o'.repeat(43));
+    const old = {
+      active: true,
+      plan: 'premium',
+      period: 'month',
+      expiresAt: '2099-01-01T00:00:00.000Z',
+    };
+    writeLastStatus(old);
+    const down = new PassClient(URL_, async () => {
+      throw new TypeError('offline');
+    });
+    const s = await down.status(true);
+    expect(s).toMatchObject({ plan: 'premium', stale: true, schedule: [] });
+    expect(scheduleLine(s!)).toBeNull();
+    writeStatusCache(old);
+    expect((await down.status())?.schedule).toEqual([]);
+    writeStatusCache({ nonsense: true });
+    await expect(down.status()).resolves.toMatchObject({ stale: true, plan: 'premium' });
+  });
+
   it('uses the last known status when the gateway cannot be reached, never after a no', async () => {
     const { c } = client({ plan: 'max' });
     await c.redeem('t'.repeat(20), 'x');

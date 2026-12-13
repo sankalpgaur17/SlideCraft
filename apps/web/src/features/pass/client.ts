@@ -338,7 +338,8 @@ export class PassClient {
   async status(fresh = false): Promise<PassStatus | null> {
     if (!this.token()) return null;
     if (!fresh) {
-      const cached = readStatusCache<PassStatus>();
+      // stored by this or an older version of the site: read it like a gateway answer
+      const cached = parseStatus(readStatusCache<unknown>());
       if (cached) return cached;
     }
     try {
@@ -356,7 +357,7 @@ export class PassClient {
         return null;
       }
       // unreachable, busy or failing (no answer about the pass): what this browser last saw
-      const last = readLastStatus<PassStatus>();
+      const last = parseStatus(readLastStatus<{ expiresAt: string }>());
       if (last && isTransient(e)) return { ...last, stale: true };
       throw e;
     }
