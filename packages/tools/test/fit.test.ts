@@ -9,7 +9,7 @@ import {
   unchangedResult,
 } from '../src/index.js';
 import type { FixReport } from '../src/index.js';
-import { bytesOf, deckOf, para, run, tbox } from './helpers.js';
+import { bytesOf, deckOf, para, run, tbox, words } from './helpers.js';
 
 const PT = 12700;
 const sz = (pt: number, bold = false): string => ` sz="${pt * 100}"${bold ? ' b="1"' : ''}`;
@@ -140,6 +140,21 @@ describe('estimateFit', () => {
     expect(estimateFit(deck, 's1-5')!.lines).toBeGreaterThan(4);
   });
 
+  it('breaks Japanese text between any two characters, filling each line', () => {
+    // 10 full-width characters of 10 pt in a 46 pt line (42.3 pt after the margin): 4 per line
+    const deck = deckOf([
+      tbox(5, { x: 0, y: 0, w: 46, h: 200 }, para(run('ab 四半期の業績と見通し', sz(10)))),
+    ]);
+    expect(estimateFit(deck, 's1-5')!.lines).toBe(3);
+  });
+
+  it('measures Devanagari letters wider than Latin ones; combining signs take no width', () => {
+    expect(textWidthPt('नमस्ते', 'Calibri', false, 10)).toBeGreaterThan(
+      textWidthPt('abcd', 'Calibri', false, 10),
+    );
+    expect(textWidthPt('क्', 'Calibri', false, 10)).toBe(textWidthPt('क', 'Calibri', false, 10));
+  });
+
   it('places the text area by the vertical anchor; growing boxes always fit', () => {
     const p = para(run('Hi', sz(10)));
     const at = (anchor: string, kids = '') =>
@@ -214,7 +229,8 @@ describe('fit report', () => {
       fits: true,
       lines: 1,
     });
-    expect([...snap.overlaps]).toEqual(['s1-5|s1-6']);
+    expect([...snap.overlaps.keys()]).toEqual(['s1-5|s1-6']);
+    expect(snap.overlaps.get('s1-5|s1-6')).toBeGreaterThan(0);
   });
 
   it('finds text that no longer fits, wraps or newly overlaps', () => {
@@ -230,6 +246,45 @@ describe('fit report', () => {
     expect(fitRegressions(before, before)).toEqual([]);
   });
 
+  it('flags smaller text that puts more words under a card that already covered it', () => {
+    // a body box running under a card on its right; at a smaller size more of its words sit there
+    const body = (pt: number) =>
+      tbox(5, { x: 30, y: 100, w: 620, h: 200 }, para(run(words(60, 'pipeline'), sz(pt))));
+    const card = tbox(6, { x: 520, y: 100, w: 160, h: 60 }, para(run('Revenue grew 18%', sz(12))));
+    const deck = (pt: number) => fitSnapshot(deckOf([body(pt) + card]));
+    const regs = fitRegressions(deck(24), deck(20));
+    expect(regs.map((r) => [r.shapeId, r.kind, r.other])).toContainEqual([
+      's1-5',
+      'overlap',
+      's1-6',
+    ]);
+    // the card itself did not change, so only the body is blamed
+    expect(regs.filter((r) => r.shapeId === 's1-6')).toEqual([]);
+  });
+
+  it('flags any change to text already under a card (the estimate cannot vouch for it)', () => {
+    // LibreOffice wraps fonts differently: a small nudge of a body already under a card can put
+    // more words under it even when the estimate says fewer, so no change is accepted there
+    const body = (y: number, colour = '1F4E79') =>
+      tbox(
+        5,
+        { x: 30, y, w: 620, h: 200 },
+        para(
+          run(
+            words(30, 'pipeline'),
+            sz(20),
+            `<a:solidFill><a:srgbClr val="${colour}"/></a:solidFill>`,
+          ),
+        ),
+      );
+    const card = tbox(6, { x: 520, y: 100, w: 160, h: 60 }, para(run('Revenue grew 18%', sz(12))));
+    const deck = (y: number, colour?: string) => fitSnapshot(deckOf([body(y, colour) + card]));
+    const moved = fitRegressions(deck(100), deck(104));
+    expect(moved.map((r) => [r.shapeId, r.kind, r.other])).toEqual([['s1-5', 'overlap', 's1-6']]);
+    // a colour change in place is fine
+    expect(fitRegressions(deck(100), deck(100, '44546A'))).toEqual([]);
+  });
+
   it('flags one-line text that wraps although it still fits', () => {
     const tall = { ...CARD, h: 80 };
     const before = fitSnapshot(deckOf([tbox(5, tall, heading('Owner alerts'))]));
@@ -237,12 +292,66 @@ describe('fit report', () => {
     expect(fitRegressions(before, after)).toMatchObject([{ shapeId: 's1-5', kind: 'moreLines' }]);
   });
 
+  it('counts text that already overlapped other text and now overlaps it clearly more', () => {
+    // a card already sitting on the last line of a body; bigger body text runs further under it
+    const body = { x: 50, y: 100, w: 300, h: 120 };
+    const card = { x: 60, y: 120, w: 150, h: 120 };
+    const words = 'Revenue grew strongly this year across every region we serve today';
+    const at = (pt: number) =>
+      fitSnapshot(
+        deckOf([tbox(5, body, para(run(words, sz(pt)))) + tbox(6, card, para(run(words, sz(10))))]),
+      );
+    const before = at(12);
+    expect(before.overlaps.has('s1-5|s1-6')).toBe(true);
+    expect(fitRegressions(before, at(12))).toEqual([]);
+    expect(fitRegressions(before, at(20)).map((r) => [r.shapeId, r.kind])).toEqual([
+      ['s1-5', 'overlap'],
+      ['s1-6', 'overlap'],
+    ]);
+  });
+
+  it('measures overlaps paragraph by paragraph: a short line beside a card does not count', () => {
+    const body = { x: 50, y: 100, w: 400, h: 120 };
+    const card = { x: 300, y: 100, w: 140, h: 40 };
+    const snap = (first: string) =>
+      fitSnapshot(
+        deckOf([
+          tbox(5, body, para(run(first, sz(14))) + para(run('Second line', sz(14)))) +
+            tbox(6, card, para(run('Card', sz(12)))),
+        ]),
+      );
+    expect(snap('Short').overlaps.size).toBe(0);
+    const long = snap('A much longer first line that runs under the card on the right');
+    expect([...long.overlaps.keys()]).toEqual(['s1-5|s1-6']);
+    expect(fitRegressions(snap('Short'), long).map((r) => [r.shapeId, r.kind])).toEqual([
+      ['s1-5', 'overlap'],
+      ['s1-6', 'overlap'],
+    ]);
+  });
+
+  it('counts text moving onto vertical text the estimate cannot judge, blaming the moved text', () => {
+    const vert = tbox(
+      6,
+      { x: 300, y: 100, w: 40, h: 200 },
+      para(run('Vertical label', sz(12))),
+      'vert="eaVert" wrap="square"',
+    );
+    const at = (t: string) =>
+      fitSnapshot(deckOf([tbox(5, { x: 50, y: 100, w: 300, h: 40 }, para(run(t, sz(14)))) + vert]));
+    const before = at('Short');
+    expect(before.obstacles?.has('s1-6')).toBe(true);
+    const after = at('A much longer line that runs onto the label');
+    expect(fitRegressions(before, after).map((r) => [r.shapeId, r.kind, r.other])).toEqual([
+      ['s1-5', 'overlap', 's1-6'],
+    ]);
+  });
+
   it('ignores text that overflowed before and does not overflow more', () => {
     const before = fitSnapshot(
       deckOf([tbox(5, CARD, heading('Owner and approver alerts by email'))]),
     );
     expect(fitRegressions(before, before)).toEqual([]);
-    expect(fitRegressions(before, { shapes: new Map(), overlaps: new Set() })).toEqual([]);
+    expect(fitRegressions(before, { shapes: new Map(), overlaps: new Map() })).toEqual([]);
   });
 });
 

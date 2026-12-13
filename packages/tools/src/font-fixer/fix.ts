@@ -163,7 +163,7 @@ class AiTally {
     this.usage.inputTokens += step.usage.inputTokens;
     this.usage.outputTokens += step.usage.outputTokens;
     this.usage.calls += step.calls;
-    this.notes.push(...step.notes);
+    for (const x of step.notes) this.notes.push(x);
   }
 }
 

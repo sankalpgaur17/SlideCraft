@@ -17,6 +17,10 @@ import type {
 } from '@slidecraft/pptx-core';
 import { clip, emptyReport, partSet, shapeIdOf } from '../fixers/common.js';
 import type { FixReport } from '../fixers/common.js';
+import { fitRegressions, fitSnapshot } from '../fit/report.js';
+
+/** Rounds of the fit check (each shrinks the boxes still too full by 5 %). */
+const FIT_ROUNDS_MAX = 10;
 
 /** One accepted AI proposal, as shown before/after in the review and applied by the engine. */
 export type AiEdit =
@@ -180,6 +184,7 @@ export function applyAiEdits(
   // shapes whose translated text needs shrinking: decided before any edit
   const fitOf = new Map<string, TextFit>();
   const tooLong = new Set<string>();
+  const underBox = new Set<string>();
   const longerTables = new Set<string>();
   const byShape = new Map<string, Array<Extract<AiEdit, { kind: 'paragraph' }>>>();
   for (const e of edits)
@@ -202,21 +207,47 @@ export function applyAiEdits(
     const after = new Map(list.map((e) => [e.id, e.after]));
     const before = o.paras.map((p) => p.text).join('\n');
     const now = o.paras.map((p) => after.get(p.id) ?? p.text).join('\n');
-    const fit = o.fit;
-    const current = fit?.type === 'normal' ? Math.round(fit.fontScale * 100) : 100;
-    const scale = fitScale(before, now, current);
+    const scale = fitScale(before, now, currentScale(id));
     if (scale === null) return null;
+    return { scale, fit: fitAt(id, scale) };
+  };
+  /** The shape's font scale (%) before any edit. */
+  const currentScale = (id: string): number => {
+    const fit = original.get(id)!.fit;
+    return fit?.type === 'normal' ? Math.round(fit.fontScale * 100) : 100;
+  };
+  /** The fit that draws the shape's text at `scale` %. */
+  const fitAt = (id: string, scale: number): TextFit => {
+    const fit = original.get(id)!.fit;
     return {
-      scale,
-      fit: {
-        fontScale: scale,
-        ...(fit?.type === 'normal' && fit.lineSpacingReduction > 0
-          ? { lnSpcReduction: Math.round(fit.lineSpacingReduction * 100) }
-          : scale <= 80
-            ? { lnSpcReduction: 10 }
-            : {}),
-      },
+      fontScale: scale,
+      ...(fit?.type === 'normal' && fit.lineSpacingReduction > 0
+        ? { lnSpcReduction: Math.round(fit.lineSpacingReduction * 100) }
+        : scale <= 80
+          ? { lnSpcReduction: 10 }
+          : {}),
     };
+  };
+  let covered: Set<string> | undefined;
+  /** Text shapes with characters under another shape's box. */
+  const coveredText = (): Set<string> => {
+    if (!covered) {
+      covered = new Set();
+      const snap = fitSnapshot(deck);
+      const boxOf = (id: string) => (snap.shapes.get(id) ?? snap.obstacles?.get(id))?.box;
+      for (const [k, list] of snap.covered ?? []) {
+        const [a, b] = k.split('>') as [string, string];
+        const [x, y] = [boxOf(a), boxOf(b)];
+        // a box on the text (a card), not text spilling out of its own box onto the next
+        const on =
+          !!x &&
+          !!y &&
+          Math.min(x.x + x.w, y.x + y.w) > Math.max(x.x, y.x) &&
+          Math.min(x.y + x.h, y.y + y.h) > Math.max(x.y, y.y);
+        if (on && list.some((n) => n > 0.5)) covered.add(a);
+      }
+    }
+    return covered;
   };
   for (const [id, list] of byShape) {
     const shape = deck.getShape(id);
@@ -229,6 +260,13 @@ export function applyAiEdits(
       paras: shape.paragraphs.map((p) => ({ id: p.id, text: p.runs.map((r) => r.text).join('') })),
       fit: deck.resolveShape(id).autofit.value,
     });
+    // text partly under another box (or a box lying on text) keeps its language: the fit
+    // estimate cannot vouch for a new script's line breaks there, and a renderer that draws a
+    // shrunk box at full size would run the text further under that box
+    if (coveredText().has(id)) {
+      underBox.add(id);
+      continue;
+    }
     const planned = planFit(id, list);
     if (planned === null) continue;
     if (planned.scale < minScale) tooLong.add(id);
@@ -241,6 +279,14 @@ export function applyAiEdits(
         e,
         'tooLongToFit',
         `The translation would need the text shrunk below ${minScale}%: left in the original language`,
+      );
+      continue;
+    }
+    if (e.kind === 'paragraph' && e.fit && underBox.has(shapeIdOf(e.id))) {
+      refuse(
+        e,
+        'wouldOverlap',
+        'This text and another box overlap, so new line breaks could run words under that box: left in the original language',
       );
       continue;
     }
@@ -271,6 +317,64 @@ export function applyAiEdits(
           'engineRefused',
           `Left unchanged: the text could not be shrunk (${refusal(err)})`,
         );
+      }
+    }
+  }
+
+  // the fit estimate has the last word: a box whose translated text fits worse than the
+  // original (overflows, runs onto other text, or a one-line text now wraps, as the fit guard
+  // judges it) shrinks further in 5 % steps; below `minScale` its text stays in the original
+  // language
+  const fitted = (id: string) =>
+    [...done.keys()].filter(
+      (e): e is Extract<AiEdit, { kind: 'paragraph' }> =>
+        e.kind === 'paragraph' && e.fit === true && shapeIdOf(e.id) === id,
+    );
+  if (original.size && [...original.keys()].some((id) => fitted(id).length)) {
+    const before = fitSnapshot(loadDeck(openPackage(input)));
+    for (let round = 0; round < FIT_ROUNDS_MAX; round++) {
+      const now = fitSnapshot(loadDeck(openPackage(edit.write())));
+      const bad = new Set(
+        fitRegressions(before, now, { textChanges: true })
+          .filter((r) => original.has(r.shapeId))
+          .map((r) => r.shapeId)
+          .filter((id) => fitted(id).length),
+      );
+      if (!bad.size) break;
+      const last = round === FIT_ROUNDS_MAX - 1;
+      for (const id of bad) {
+        const recs = fitRecords.get(id);
+        const scale = (recs ? fitOf.get(id)!.fontScale : currentScale(id)) - 5;
+        if (recs) undoRecords(edit, recs);
+        fitRecords.delete(id);
+        fitOf.delete(id);
+        if (scale < minScale || last) {
+          for (const e of fitted(id)) {
+            undoRecords(edit, done.get(e)!);
+            done.delete(e);
+            refuse(
+              e,
+              'tooLongToFit',
+              `The translation would not fit its box even at ${minScale}%: left in the original language`,
+            );
+          }
+          continue;
+        }
+        const fit = fitAt(id, scale);
+        try {
+          fitRecords.set(id, edit.apply([{ op: 'setTextFit', id, fit }]));
+          fitOf.set(id, fit);
+        } catch (err) {
+          for (const e of fitted(id)) {
+            undoRecords(edit, done.get(e)!);
+            done.delete(e);
+            refuse(
+              e,
+              'engineRefused',
+              `Left unchanged: the text could not be shrunk (${refusal(err)})`,
+            );
+          }
+        }
       }
     }
   }

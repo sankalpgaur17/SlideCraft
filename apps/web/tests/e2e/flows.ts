@@ -204,7 +204,7 @@ export const FLOWS: Record<string, (page: Page) => Promise<void>> = {
     await page.goto('/tools/accessibility');
     await upload(page, DECKS.a11y());
     await page.getByRole('button', { name: 'Check accessibility' }).click();
-    await expect(page.getByTestId('result-title')).toHaveText('9 issues to look at');
+    await expect(page.getByTestId('result-title')).toHaveText('8 issues to look at');
   },
   'brand-compliance': async (page) => {
     await page.goto('/tools/brand-compliance');

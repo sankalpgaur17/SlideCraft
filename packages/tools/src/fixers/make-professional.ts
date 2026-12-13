@@ -1,3 +1,4 @@
+import { unionExpectations } from './settle.js';
 import { assertEditOk, loadDeck, openPackage, verifyEdit } from '@slidecraft/pptx-core';
 import type { EditExpectations, EditReport } from '@slidecraft/pptx-core';
 import { ToolError, ToolErrorCode } from '../errors.js';
@@ -165,7 +166,7 @@ async function fontsStep(
     if (u.size !== undefined) item.size = u.size;
     report.unsure.push(item);
   }
-  report.notes.push(...r.report.aiNotes);
+  for (const x of r.report.aiNotes) report.notes.push(x);
   if (r.report.ai) report.ai = r.report.ai;
   return {
     bytes: r.bytes,
@@ -210,61 +211,7 @@ function slideNumbersStep(input: Uint8Array, ai: MaybeProvider): Promise<StepOut
   return sync((b) => fixFooter(b, { slideNumber: true, ...ai }))(input);
 }
 
-function mergeMaps<V>(
-  maps: Array<ReadonlyMap<string, V> | undefined>,
-  combine: (a: V, b: V) => V = (_, b) => b,
-): Map<string, V> | undefined {
-  const present = maps.filter((m): m is ReadonlyMap<string, V> => m !== undefined);
-  if (!present.length) return undefined;
-  const out = new Map<string, V>();
-  for (const m of present)
-    for (const [k, v] of m) out.set(k, out.has(k) ? combine(out.get(k)!, v) : v);
-  return out;
-}
-
-const anyOf =
-  <A extends unknown[]>(fns: Array<((...a: A) => boolean) | undefined>) =>
-  (...a: A): boolean =>
-    fns.some((f) => f?.(...a) ?? false);
-
-/**
- * The union of several steps' allowances, for verifying the final output against the
- * original: a later step's value wins for the same id (bounds and fonts merge per field).
- */
-export function unionExpectations(list: readonly EditExpectations[]): EditExpectations {
-  const pick = <K extends keyof EditExpectations>(k: K) => list.map((e) => e[k]);
-  const out: EditExpectations = { allowedParts: anyOf(pick('allowedParts')) };
-  const set = <K extends keyof EditExpectations>(k: K, v: EditExpectations[K] | undefined) => {
-    if (v !== undefined) out[k] = v;
-  };
-  set(
-    'expectedFonts',
-    mergeMaps(pick('expectedFonts'), (a, b) => ({ ...a, ...b })),
-  );
-  set('expectedSizes', mergeMaps(pick('expectedSizes')));
-  set('expectedRunColours', mergeMaps(pick('expectedRunColours')));
-  set('expectedFillColours', mergeMaps(pick('expectedFillColours')));
-  set('expectedLineColours', mergeMaps(pick('expectedLineColours')));
-  set(
-    'expectedBounds',
-    mergeMaps(pick('expectedBounds'), (a, b) => ({ ...a, ...b })),
-  );
-  set('expectedText', mergeMaps(pick('expectedText')));
-  set('expectedPartText', mergeMaps(pick('expectedPartText')));
-  set('expectedAltText', mergeMaps(pick('expectedAltText')));
-  set('expectedCrops', mergeMaps(pick('expectedCrops')));
-  const deleted = pick('deletedShapes').filter((s) => s !== undefined);
-  if (deleted.length) out.deletedShapes = new Set(deleted.flatMap((s) => [...s!]));
-  const footers = pick('footerMayChange').filter((f) => f !== undefined);
-  if (footers.length) out.footerMayChange = anyOf(footers);
-  const footerSteps = list.filter((e) => e.footerMayChange);
-  if (footerSteps.length && footerSteps.every((e) => e.footerTypes))
-    out.footerTypes = new Set(footerSteps.flatMap((e) => [...e.footerTypes!]));
-  if (list.some((e) => e.themeColoursChanged)) out.themeColoursChanged = true;
-  const mayGo = pick('partMayGo').filter((f) => f !== undefined);
-  if (mayGo.length) out.partMayGo = anyOf(mayGo);
-  return out;
-}
+export { unionExpectations };
 
 const errorText = (e: unknown): string => {
   const code =
@@ -335,7 +282,7 @@ async function runSteps(
         const fresh = regs.filter((r) => !exclude.has(r.shapeId));
         if (!fresh.length) break;
         for (const r of fresh) exclude.add(r.shapeId);
-        left.push(...fresh);
+        for (const x of fresh) left.push(x);
         out = await runners[tool](bytes, exclude, again);
         regs = out.changes > 0 ? gate.check(out.bytes) : [];
       }
@@ -351,8 +298,8 @@ async function runSteps(
         });
         continue;
       }
-      out.report.unsure.push(...fitItems(left));
-      excluded.push(...left);
+      for (const x of fitItems(left)) out.report.unsure.push(x);
+      for (const x of left) excluded.push(x);
       steps.push({ tool, status: 'done', changes: out.changes, ...out.report });
       if (out.changes > 0) {
         bytes = out.bytes;
@@ -370,6 +317,95 @@ async function runSteps(
     }
   }
   return { bytes, steps, allowances, excluded, history };
+}
+
+/**
+ * Steps whose rules depend on what later steps did (Fix fonts decides a heading once Font sizes
+ * set the sizes; Font sizes classes text again once captions shrank; Colours and Alignment
+ * see a slide number added at the end). They run again on the result until nothing changes.
+ */
+const SETTLE_STEPS = new Set<ProStep>(['fonts', 'fontSizes', 'colours', 'alignment']);
+function mergedAi(a: AiReport, b: AiReport): AiReport {
+  const out: AiReport = {
+    ...a,
+    usage: { ...a.usage },
+    providers: [...a.providers],
+    models: [...a.models],
+    notes: [...a.notes],
+    decisions: [...a.decisions],
+  };
+  addAiReport(out, b);
+  return out;
+}
+
+/** Most extra passes of `SETTLE_STEPS`. */
+const SETTLE_ROUNDS = 2;
+
+/**
+ * Runs the settle steps again on the pass's result (still gated against the original), so that
+ * running Make it professional on its own output changes nothing. The first extra pass asks the
+ * AI (`ai`) about what is new (a heading role once the sizes are set), later ones are rules
+ * only. A step's new fixes are added to its report; items now fixed leave its kept and
+ * left-for-review lists.
+ */
+async function settle(
+  pass: Pass,
+  options: MakeProfessionalOptions,
+  on: (s: ProStep) => boolean,
+  gate: FitGate,
+  ai: MaybeProvider,
+  again: MaybeProvider,
+): Promise<Pass> {
+  // a pass that changed nothing has nothing to settle
+  if (!pass.allowances.length) return pass;
+  let cur = pass;
+  const none: MaybeProvider = { provider: undefined };
+  for (let k = 0; k < SETTLE_ROUNDS; k++) {
+    const next = await runSteps(
+      cur.bytes,
+      options,
+      (s) => on(s) && SETTLE_STEPS.has(s),
+      // the AI is asked once more only while the run has time left
+      k === 0 && ai.provider && !pastDeadline(ai.provider) ? ai : none,
+      k === 0 && ai.provider && !pastDeadline(ai.provider) ? again : none,
+      false,
+      gate,
+    );
+    if (!next.allowances.length) break;
+    const steps = cur.steps.map((s, i) => {
+      const n = next.steps[i]!;
+      if (n.status !== 'done' || n.changes === 0) return s;
+      const had = new Set(s.fixed.map((f) => f.id));
+      const fresh = n.fixed.filter((f) => !had.has(f.id));
+      const now = new Set(fresh.map((f) => f.id));
+      return {
+        ...s,
+        status: 'done' as const,
+        changes: s.changes + n.changes,
+        fixed: [...s.fixed, ...fresh],
+        ...(s.ai && n.ai ? { ai: mergedAi(s.ai, n.ai) } : {}),
+        kept: s.kept.filter((x) => !now.has(x.id)),
+        unsure: s.unsure.filter((x) => !now.has(x.id)),
+      };
+    });
+    const seen = new Set(cur.excluded.map((r) => r.shapeId));
+    cur = {
+      bytes: next.bytes,
+      steps,
+      allowances: [...cur.allowances, ...next.allowances],
+      excluded: [...cur.excluded, ...next.excluded.filter((r) => !seen.has(r.shapeId))],
+      history: [
+        ...cur.history,
+        ...next.history.slice(1).map((h) => ({
+          bytes: h.bytes,
+          allowances: cur.allowances.length + h.allowances,
+          // a later settle state undoes no step of the first pass
+          steps: PRO_STEPS.length,
+        })),
+      ],
+    };
+  }
+  return cur;
 }
 
 /** `slide 3: "Data Extract", …` for a note (at most 5 shapes). */
@@ -582,7 +618,14 @@ export async function makeProfessional(
   });
   const gate = new FitGate(input);
   const replay = aiOf(recorder ? recorder.replay() : undefined);
-  let pass = await runSteps(input, options, on, aiOf(recorder ?? undefined), replay, true, gate);
+  let pass = await settle(
+    await runSteps(input, options, on, aiOf(recorder ?? undefined), replay, true, gate),
+    options,
+    on,
+    gate,
+    aiOf(recorder ?? undefined),
+    replay,
+  );
   let { steps } = pass;
 
   let ai: ProAiReport | undefined;
@@ -592,14 +635,14 @@ export async function makeProfessional(
     if (review.revert.length) {
       const skip = new Set(review.revert.map((r) => r.step));
       try {
-        const again = await runSteps(
-          input,
+        const keep = (s: ProStep) => on(s) && !skip.has(s);
+        const again = await settle(
+          await runSteps(input, options, keep, replay, replay, false, gate),
           options,
-          (s) => on(s) && !skip.has(s),
-          replay,
-          replay,
-          false,
+          keep,
           gate,
+          replay,
+          replay,
         );
         const out = again.bytes === input ? input.slice() : again.bytes;
         assertEditOk(verifyEdit(input, out, unionExpectations(again.allowances)));
@@ -633,7 +676,7 @@ export async function makeProfessional(
       notes.push(
         `review: a re-run could not reuse ${recorder.missed} AI answers, so those items were left to the rules`,
       );
-    report.notes.push(...notes);
+    for (const x of notes) report.notes.push(x);
     ai = report;
   }
   options.onProgress?.(PRO_STEPS.length, PRO_STEPS.length, null);

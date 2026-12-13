@@ -48,12 +48,13 @@ describe('accessibility job', () => {
       'missing-title',
       'duplicate-title',
       'reading-order',
-      'low-contrast',
       'small-text',
       'table-header',
       'link-text',
     ]);
-    expect(r.summary.report.fixed).toHaveLength(4);
+    // languages (3), the table header and the faint text's colour
+    expect(r.summary.report.fixed).toHaveLength(5);
+    expect(r.summary.report.fixed.map((f) => f.reason)).toContain('contrast');
     expect(r.download?.name).toBe('Talk-accessible.pptx');
     expect(ok(r.download!.bytes).tableHeaderRow('s2-3')).toBe(true);
   });
@@ -63,7 +64,7 @@ describe('accessibility job', () => {
       {
         tool: 'a11y',
         file: file(buildA11yDeck()),
-        options: { fixLanguage: false, fixTableHeaders: false },
+        options: { fixLanguage: false, fixTableHeaders: false, fixContrast: false },
       },
       base,
       () => {},

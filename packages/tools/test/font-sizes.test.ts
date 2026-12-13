@@ -35,7 +35,7 @@ const deckBytes = (): Uint8Array =>
       box(para(run('Source: company data', sz(10))), 6000000),
     titlePh(para(run('Next steps'))) +
       bodyPh(para(run(BODY3, sz(36)))) +
-      box(para(run('45%', `${sz(60)} b="1"`)), 300000) +
+      box(para(run('45%', `${sz(60)} b="1"`)), 5800000) +
       box(para(run('Mixed ', sz(20)) + run(`${words(14, 'emphasis')}`, sz(28))), 4500000),
   ]);
 

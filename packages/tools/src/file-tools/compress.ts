@@ -187,7 +187,7 @@ export async function compressDeck(
     report.layoutsRemoved = r.layouts;
     const unusedMedia = removeUnusedMedia(pkg);
     for (const m of unusedMedia) unused.add(m.toLowerCase());
-    report.prunedParts.push(...r.prunedParts, ...unusedMedia);
+    for (const x of [...r.prunedParts, ...unusedMedia]) report.prunedParts.push(x);
   }
   const dedupe = deduplicateMedia(pkg).replaced;
   report.duplicatesRemoved = dedupe.size;
@@ -303,7 +303,7 @@ export async function compressDeck(
     });
   }
   options.onProgress?.(media.length, media.length);
-  report.prunedParts.push(...pruneUnreachable(pkg));
+  for (const x of pruneUnreachable(pkg)) report.prunedParts.push(x);
 
   const out = writePackage(pkg);
   report.after = out.length;

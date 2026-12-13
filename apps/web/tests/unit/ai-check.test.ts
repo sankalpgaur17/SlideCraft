@@ -101,7 +101,7 @@ const JOBS: Record<(typeof AI_CHECK_TOOLS)[number], () => ToolJob> = {
   a11y: () => ({
     tool: 'a11y',
     file: file(buildA11yDeck()),
-    options: { fixLanguage: true, fixTableHeaders: true },
+    options: { fixLanguage: true, fixTableHeaders: true, fixContrast: true },
   }),
   brand: () => ({
     tool: 'brand',
@@ -218,15 +218,20 @@ describe('AiCheckProvider', () => {
 });
 
 describe('fix and check jobs with the AI check', () => {
-  it('without a gateway: rules only, nothing called, no AI parts', async () => {
-    const g = gateway();
-    for (const tool of AI_CHECK_TOOLS) {
-      const r = await run(JOBS[tool](), g.fetch);
-      expect(r.aiCheck, tool).toBeUndefined();
-      expect(aiReportOf(r.summary), tool).toBeUndefined();
-    }
-    expect(g.fetch).not.toHaveBeenCalled();
-  });
+  // runs every AI-check tool in turn (Make it professional settles in an extra pass)
+  it(
+    'without a gateway: rules only, nothing called, no AI parts',
+    { timeout: 30_000 },
+    async () => {
+      const g = gateway();
+      for (const tool of AI_CHECK_TOOLS) {
+        const r = await run(JOBS[tool](), g.fetch);
+        expect(r.aiCheck, tool).toBeUndefined();
+        expect(aiReportOf(r.summary), tool).toBeUndefined();
+      }
+      expect(g.fetch).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(AI_CHECK_TOOLS)('%s: the AI decides, every request is sensitive', async (tool) => {
     const g = gateway();

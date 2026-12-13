@@ -279,27 +279,24 @@ describe('Stretched images, Slide numbers, 4:3 to 16:9 with AI', () => {
     expect(q.requests).toHaveLength(0);
   });
 
-  it('moves a shape pushed off the slide back inside when the AI approves', async () => {
+  it('keeps a shape the new size would push off the slide on it, without asking the AI', async () => {
     const input = buildDeck({
       slides: [{ xml: slideXml(rect(4, 11000000, 1000000, 1000000, 500000)) }],
     });
-    expect(convertSlideSize(input, { to: '4:3' }).report.unsure.map((u) => u.reason)).toEqual([
-      'offSlide',
-    ]);
+    let asked = 0;
     const r = await convertSlideSize(input, {
       to: '4:3',
-      provider: judgeProvider(() => ({ decision: 'apply', reason: 'Should be visible' })),
+      provider: judgeProvider(() => {
+        asked++;
+        return { decision: 'apply', reason: 'Should be visible' };
+      }),
     });
+    expect(asked).toBe(0);
     expect(r.verify.ok).toBe(true);
     const b = reopen(r.bytes).resolveShape('s1-4').bounds.value!;
     expect(b.x + b.cx).toBeLessThanOrEqual(9144000);
     expect(b.cx).toBe(1000000);
-    expect(r.report.fixed.find((f) => f.reason === 'movedInside')!.detail).toMatch(
-      /AI: Should be visible/,
-    );
     expect(r.report.unsure).toEqual([]);
-    const kept = await convertSlideSize(input, { to: '4:3', provider: keepAll() });
-    expect(kept.report.kept.map((k) => k.reason)).toEqual(['aiKept']);
   });
 });
 

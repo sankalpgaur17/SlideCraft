@@ -63,8 +63,13 @@ export const TRANSLATE_ITEM_SCHEMA: JsonSchema = {
   additionalProperties: false,
 };
 
-/** Items per request. */
-export const TRANSLATE_BATCH_ITEMS = 15;
+/**
+ * Items, and characters of item JSON, per request: small enough that a free or slow model
+ * answers well inside the gateway's 50 s limit (about 1,500 input tokens at most, even for
+ * scripts with a token per character or two).
+ */
+export const TRANSLATE_BATCH_ITEMS = 12;
+export const TRANSLATE_BATCH_CHARS = 2400;
 
 export const TRANSLATE_SYSTEM = (to: AiLanguage, from: AiLanguage | undefined): string =>
   [
@@ -224,7 +229,9 @@ export async function translateDeck(args: AiToolInput<TranslateOptions>): Promis
       settings: { to, from: from ?? 'auto', localiseDigits: localise },
       itemSchema: TRANSLATE_ITEM_SCHEMA,
       maxItems: TRANSLATE_BATCH_ITEMS,
-      maxChars: 3500,
+      maxChars: TRANSLATE_BATCH_CHARS,
+      // a failed chunk leaves only its own items untranslated
+      keepGoing: true,
       outputTokens: (list) => 200 + list.reduce((n, i) => n + source.get(i.id)!.length * 2 + 40, 0),
       check,
     },

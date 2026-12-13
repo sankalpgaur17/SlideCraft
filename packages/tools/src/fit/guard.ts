@@ -104,7 +104,7 @@ export class FitGate {
   ): { result: T; fit: FitCheck } | null | undefined {
     const regs = this.check(result.bytes);
     if (!regs.length) {
-      result.report.unsure.push(...fitItems(excluded));
+      for (const x of fitItems(excluded)) result.report.unsure.push(x);
       return { result, fit: { shapes: this.before.shapes.size, excluded, regressions: [] } };
     }
     const fresh = regs.filter((r) => !exclude.has(r.shapeId));

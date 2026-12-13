@@ -7,7 +7,7 @@ import { clip, flatShapes } from '../fixers/common.js';
 import type { FixItem, FixResult, UnsureFixItem } from '../fixers/common.js';
 import { applyAiEdits } from './apply.js';
 import type { AiEdit } from './apply.js';
-import { askItems, newRunInfo, ProviderFailed } from './run.js';
+import { AI_UNREACHABLE, askItems, newRunInfo, ProviderFailed } from './run.js';
 import type { AiRunInfo, AskConfig, AskItem } from './run.js';
 import { AI_LANGUAGES } from './validate.js';
 import type { AiLanguage, Rejection } from './validate.js';
@@ -228,10 +228,7 @@ export interface RunToolConfig<A extends { id: string }> {
   minFontScale?: number;
 }
 
-const UNREACHABLE: Rejection = {
-  reason: 'aiUnavailable',
-  detail: 'the AI could not be reached',
-};
+const UNREACHABLE = AI_UNREACHABLE;
 
 /**
  * The shared tool pipeline: ask the AI (validated, one repair retry), turn answers into edits,

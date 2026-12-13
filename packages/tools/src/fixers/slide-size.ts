@@ -10,6 +10,8 @@ import type { Bounds, Deck, Operation, Shape, SlideSize, SrcRect } from '@slidec
 import { ToolError, ToolErrorCode } from '../errors.js';
 import { emptyReport, finish, flatShapes, inches, partSet, shapeLabel } from './common.js';
 import type { FixItem, FixResult } from './common.js';
+import { estimateFit } from '../fit/estimate.js';
+import type { RunOverride } from '../fit/estimate.js';
 import { runJudged } from '../ai/judged.js';
 import type {
   AiOptions,
@@ -44,7 +46,7 @@ export interface SizeMove {
   shapeId: string;
   slide: number;
   name: string;
-  how: 'stretch' | 'scale' | 'follow' | 'fit' | 'shift' | 'kept';
+  how: 'stretch' | 'scale' | 'follow' | 'fit' | 'shift' | 'shrink' | 'kept';
   from: Bounds | null;
   to: Bounds | null;
   /** Inside the old slide but (partly) outside the new one. */
@@ -56,6 +58,11 @@ export interface SizeMove {
   crop: { rect: SrcRect; own: boolean } | null;
   /** Pushed off the new slide, then moved back inside it (AI-approved). */
   movedInside?: boolean;
+  /**
+   * `shrink`: the factor its box (and its text) is scaled by so that the slide's free-standing
+   * content stays on the new slide (1 when it only moves).
+   */
+  scale?: number;
 }
 
 export interface SlideSizeAnalysis {
@@ -164,6 +171,143 @@ function planShape(
   return move;
 }
 
+/**
+ * When re-centring would push a slide's free-standing shapes (not placeholders, not bars)
+ * off the new slide, they are moved and scaled together instead: their common box is scaled
+ * down (never up) just enough to fit, keeping proportions and the gaps between them, and placed
+ * at the same relative position (a box at the top stays at the top). Their text is scaled with
+ * them (`scale`), so nothing that was on the slide ends up off it.
+ */
+/** A full-width (or full-height) shape this thin, as a share of the slide, is a bar. */
+const BAR_MAX = 0.03;
+/** Content this near an edge (as a share of the slide) keeps its margin's share. */
+const EDGE_NEAR = 0.1;
+
+function keepOnSlide(
+  moves: SizeMove[],
+  from: SlideSize,
+  to: SlideSize,
+  hasText: (id: string) => boolean,
+): void {
+  const free = moves.filter(
+    (m) =>
+      (m.how === 'shift' || m.how === 'stretch') &&
+      m.from &&
+      m.to &&
+      !m.movedInside &&
+      inside(m.from, from),
+  );
+  if (!free.some((m) => !inside(m.to!, to))) return;
+  // a bar keeps its stretch along the axis it spans; it is placed like the rest on the other
+  // a full-width box with text (a poster's title band) is content, not a bar: it keeps its
+  // stretch but its thickness and text scale with the rest
+  const spansX = (m: SizeMove) => m.how === 'stretch' && m.to!.cx !== m.from!.cx;
+  const spansY = (m: SizeMove) => m.how === 'stretch' && m.to!.cy !== m.from!.cy;
+  // only a thin bar (a rule, a stripe) keeps its thickness; a thick band scales like content
+  const thin = (m: SizeMove) =>
+    spansX(m) ? m.from!.cy <= BAR_MAX * from.cy : m.from!.cx <= BAR_MAX * from.cx;
+  const isBar = (m: SizeMove) => (spansX(m) || spansY(m)) && !hasText(m.shapeId) && thin(m);
+  const range = (list: SizeMove[], pos: 'x' | 'y', ext: 'cx' | 'cy'): [number, number] =>
+    list.length
+      ? [
+          Math.min(...list.map((m) => m.from![pos])),
+          Math.max(...list.map((m) => m.from![pos] + m.from![ext])),
+        ]
+      : [0, 0];
+  const [x0, x1] = range(
+    free.filter((m) => !spansX(m)),
+    'x',
+    'cx',
+  );
+  const [y0, y1] = range(
+    free.filter((m) => !spansY(m)),
+    'y',
+    'cy',
+  );
+  const w = x1 - x0;
+  const h = y1 - y0;
+  // content near an edge (a footer, a slide number, a title) keeps its margin's share of the
+  // slide: filling the whole new height would leave a footer flush with the edge
+  const kept = (lo: number, hi: number, f: number, t: number): number =>
+    [lo, f - hi].reduce((n, m) => n + (m / f < EDGE_NEAR ? (m / f) * t : 0), 0);
+  const k = Math.min(
+    1,
+    w > 0 ? (to.cx - kept(x0, x1, from.cx, to.cx)) / w : 1,
+    h > 0 ? (to.cy - kept(y0, y1, from.cy, to.cy)) / h : 1,
+  );
+  // the common box keeps its relative place in the room left around it
+  // (a margin near an edge keeps its share; the far side takes the rest)
+  const place = (p: number, ext: number, f: number, t: number): number => {
+    const room = t - ext * k;
+    if (!(f - ext > 0)) return room / 2;
+    const lo = p;
+    const hi = f - p - ext;
+    const near = (m: number) => m / f < EDGE_NEAR;
+    const nLo = near(lo) ? (lo / f) * t : 0;
+    const nHi = near(hi) ? (hi / f) * t : 0;
+    const extra = room - nLo - nHi;
+    if (extra < 0) return Math.min(Math.max((p * room) / (f - ext), 0), room);
+    const [wLo, wHi] = near(lo) && near(hi) ? [lo, hi] : [near(lo) ? 0 : lo, near(hi) ? 0 : hi];
+    const share = wLo + wHi > 0 ? wLo / (wLo + wHi) : 0.5;
+    return Math.min(Math.max(nLo + extra * share, 0), room);
+  };
+  const nx = place(x0, w, from.cx, to.cx);
+  const ny = place(y0, h, from.cy, to.cy);
+  for (const m of free) {
+    const b = m.from!;
+    const bar = isBar(m);
+    m.to = {
+      x: spansX(m) ? m.to!.x : Math.round(nx + (b.x - x0) * k),
+      y: spansY(m) ? m.to!.y : Math.round(ny + (b.y - y0) * k),
+      cx: spansX(m) ? m.to!.cx : Math.round(b.cx * (bar ? 1 : k)),
+      cy: spansY(m) ? m.to!.cy : Math.round(b.cy * (bar ? 1 : k)),
+    };
+    // a bar keeps its thickness (its text is not scaled), so it is kept inside the slide
+    if (bar) {
+      m.to.x = Math.min(Math.max(m.to.x, 0), Math.max(0, to.cx - m.to.cx));
+      m.to.y = Math.min(Math.max(m.to.y, 0), Math.max(0, to.cy - m.to.cy));
+    }
+    m.offSlide = false;
+    m.crop = null;
+    if (bar) continue;
+    m.how = 'shrink';
+    m.scale = k;
+  }
+}
+
+/**
+ * A shape re-centred at its size (`shift`) that sits on a text box which stretches (a card on
+ * body text) keeps its distance from that box's top: placed on its own it would land on other
+ * lines of the text. Not when that would put it off the new slide.
+ */
+function stayOnHost(moves: SizeMove[], to: SlideSize, hasText: (id: string) => boolean): void {
+  const meets = (a: Bounds, b: Bounds) =>
+    Math.min(a.x + a.cx, b.x + b.cx) > Math.max(a.x, b.x) &&
+    Math.min(a.y + a.cy, b.y + b.cy) > Math.max(a.y, b.y);
+  for (const m of moves) {
+    if (m.how !== 'shift' || !m.from || !m.to || m.movedInside || !hasText(m.shapeId)) continue;
+    const host = moves
+      .filter(
+        (h) =>
+          h !== m &&
+          (h.how === 'scale' || h.how === 'stretch') &&
+          h.from &&
+          h.to &&
+          h.from.cx * h.from.cy > m.from!.cx * m.from!.cy &&
+          meets(h.from, m.from!) &&
+          hasText(h.shapeId),
+      )
+      .sort((a, b) => b.from!.cx * b.from!.cy - a.from!.cx * a.from!.cy)[0];
+    if (!host) continue;
+    // down, at the same distance from its top (its lines stay where they were); across, it is
+    // placed as before
+    const x = m.to.x;
+    const y = host.to!.y + (m.from.y - host.from!.y);
+    if (x < 0 || y < 0 || x + m.to.cx > to.cx || y + m.to.cy > to.cy) continue;
+    m.to = { ...m.to, x, y };
+  }
+}
+
 /** Plans the new slide size: where every top-level shape of every slide goes. */
 export function analyseSlideSize(
   deck: Deck,
@@ -185,7 +329,12 @@ export function analyseSlideSize(
   const k = aspectChange({ x: 0, y: 0, ...from }, { x: 0, y: 0, ...to });
   if (!unchanged)
     for (const slide of deck.slides) {
-      for (const s of slide.shapes) moves.push(planShape(deck, s, from, to, approved.has(s.id)));
+      const mine = slide.shapes.map((s) => planShape(deck, s, from, to, approved.has(s.id)));
+      const hasText = (id: string) =>
+        deck.getShape(id).paragraphs.some((p) => p.runs.some((r) => r.text.trim() !== ''));
+      keepOnSlide(mine, from, to, hasText);
+      stayOnHost(mine, to, hasText);
+      for (const x of mine) moves.push(x);
       const bg = deck.resolveBackground(slide.index).value;
       if (bg?.type !== 'picture' || bg.mode === 'tile') continue;
       if (deck.backgroundSource(slide.index)?.kind === 'fill')
@@ -195,6 +344,36 @@ export function analyseSlideSize(
   return { from, to, unchanged, moves, backgroundCrops, pictureBackgrounds };
 }
 
+/** Text scale steps tried for a box the new size makes smaller (see `textFactor`). */
+const TEXT_STEP = 0.05;
+
+/**
+ * The factor a smaller box's text is scaled by (1: unchanged) so that it fits its new box as
+ * well as before: no overflow where it fitted, no more lines than it had. Tried from 1 down in
+ * 5% steps to the box's own factor (the smaller of its width and height change), which is
+ * used when nothing fits better.
+ */
+function textFactor(deck: Deck, id: string, from: Bounds, to: Bounds): number {
+  const lo = Math.min(to.cx / from.cx, to.cy / from.cy);
+  if (!(lo < 0.995) || !deck.getShape(id).paragraphs.length) return 1;
+  const before = estimateFit(deck, id);
+  if (!before) return 1;
+  const ok = (f: number): boolean => {
+    const runs = new Map<string, RunOverride>();
+    if (f < 1)
+      for (const p of deck.getShape(id).paragraphs)
+        for (const r of p.runs) {
+          const size = deck.resolveRun(r.id).size.value;
+          if (size) runs.set(r.id, { size: Math.max(1, Math.floor(size * f * 2) / 2) });
+        }
+    const e = estimateFit(deck, id, { bounds: to, runs });
+    return !!e && (e.fits || !before.fits) && e.lines <= before.lines;
+  };
+  const floor = Math.max(0.1, lo);
+  for (let f = 1; f > floor + 1e-6; f -= TEXT_STEP) if (ok(f)) return f;
+  return floor;
+}
+
 export function planSlideSize(
   deck: Deck,
   analysis: SlideSizeAnalysis,
@@ -202,24 +381,69 @@ export function planSlideSize(
   ops: Operation[];
   expectedBounds: Map<string, Partial<Bounds>>;
   expectedCrops: Map<string, SrcRect>;
+  expectedSizes: Map<string, number>;
 } {
   const ops: Operation[] = [];
   const last: Operation[] = [];
   const expectedBounds = new Map<string, Partial<Bounds>>();
   const expectedCrops = new Map<string, SrcRect>();
-  if (analysis.unchanged) return { ops, expectedBounds, expectedCrops };
+  const expectedSizes = new Map<string, number>();
+  if (analysis.unchanged) return { ops, expectedBounds, expectedCrops, expectedSizes };
   ops.push({ op: 'setSlideSize', cx: analysis.to.cx, cy: analysis.to.cy });
   for (const m of analysis.moves) {
     if (m.how === 'kept' || !m.to || !m.from) continue;
     expectedBounds.set(m.shapeId, { ...m.to });
     const shape = deck.getShape(m.shapeId);
-    // children of a group move with it (groups are only ever shifted)
-    const dx = m.to.x - m.from.x;
-    const dy = m.to.y - m.from.y;
+    // children of a group move (and scale) with it
+    const k = m.scale ?? 1;
+    const map = (cb: Bounds): Bounds => ({
+      x: Math.round(m.to!.x + (cb.x - m.from!.x) * k),
+      y: Math.round(m.to!.y + (cb.y - m.from!.y) * k),
+      cx: Math.round(cb.cx * k),
+      cy: Math.round(cb.cy * k),
+    });
     for (const c of flatShapes(shape.children)) {
       const cb = deck.resolveShape(c.id).bounds.value;
-      if (cb) expectedBounds.set(c.id, { x: cb.x + dx, y: cb.y + dy });
+      if (cb) expectedBounds.set(c.id, k === 1 ? { x: map(cb).x, y: map(cb).y } : map(cb));
     }
+    // a box made smaller by the new size (a bar or placeholder narrowed, a slide number box
+    // flattened) keeps its text as it was: the text shrinks as little as needed, at most by
+    // the box's own factor, so it fits (and keeps its lines) as well as before
+    const kf = k < 0.995 ? 1 : textFactor(deck, shape.id, m.from, m.to);
+    if (kf < 0.995)
+      for (const p of shape.paragraphs)
+        for (const r of p.runs) {
+          const size = deck.resolveRun(r.id).size.value;
+          if (!size) continue;
+          const nsz = Math.max(1, Math.floor(size * kf * 2) / 2);
+          ops.push({ op: 'setFontSize', target: { kind: 'run', id: r.id }, size: nsz });
+          expectedSizes.set(r.id, nsz);
+        }
+    // text scales with a shrunk shape (half points)
+    if (k < 0.995)
+      for (const t of [shape, ...flatShapes(shape.children)]) {
+        // the insets do not shrink, so the text shrinks a little more to keep its line breaks
+        const tb = t.paragraphs.length ? deck.textBodyProps(t.id) : null;
+        const tbox = deck.resolveShape(t.id).bounds.value;
+        const room = (ext: number, pad: number): number =>
+          ext - pad > 0 ? (k * ext - pad) / (ext - pad) : k;
+        const kt = Math.max(
+          0.1,
+          Math.min(
+            k,
+            tb && tbox ? room(tbox.cx, tb.insets.l + tb.insets.r) : k,
+            tb && tbox ? room(tbox.cy, tb.insets.t + tb.insets.b) : k,
+          ),
+        );
+        for (const p of t.paragraphs)
+          for (const r of p.runs) {
+            const size = deck.resolveRun(r.id).size.value;
+            if (!size) continue;
+            const nsz = Math.max(1, Math.floor(size * kt * 2) / 2);
+            ops.push({ op: 'setFontSize', target: { kind: 'run', id: r.id }, size: nsz });
+            expectedSizes.set(r.id, nsz);
+          }
+      }
     if (m.crop) expectedCrops.set(m.shapeId, m.crop.rect);
     // an inherited picture fill is cropped on its layout by setSlideSize
     if (m.how === 'follow' && !m.crop?.own) continue;
@@ -232,7 +456,7 @@ export function planSlideSize(
     // connectors last, so that shapes they follow do not move them again
     (shape.kind === 'connector' ? last : ops).push(op);
   }
-  return { ops: [...ops, ...last], expectedBounds, expectedCrops };
+  return { ops: [...ops, ...last], expectedBounds, expectedCrops, expectedSizes };
 }
 
 const HOW: Record<string, string> = {
@@ -241,6 +465,7 @@ const HOW: Record<string, string> = {
   follow: 'stretched with the layout',
   fit: 'fitted at its proportions',
   shift: 're-centred',
+  shrink: 'moved and scaled with the slide content so they stay on the slide',
 };
 
 /**
@@ -291,6 +516,7 @@ export function convertSlideSize(
         newY: back.y / 914400,
         slideWidthIn: a.to.cx / 914400,
       },
+      ids: [m.shapeId],
       match: (item: FixItem, group: 'fixed' | 'unsure' | 'kept') =>
         group === 'unsure'
           ? item.id === m.shapeId && item.reason === 'offSlide'
@@ -390,6 +616,7 @@ function slideSizeCore(
     allowedParts: (p) => listed(p) || /\/presentation\.xml$/i.test(p),
     expectedBounds: plan.expectedBounds,
     expectedCrops: plan.expectedCrops,
+    expectedSizes: plan.expectedSizes,
     expectedBackgroundCrops: analysis.backgroundCrops,
     ...(analysis.unchanged ? {} : { expectedSlideSize: analysis.to }),
   });

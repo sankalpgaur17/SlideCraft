@@ -455,7 +455,7 @@ export function analyseCanvaExport(
           m.blocked = null;
         merges.push(m);
       }
-    splitWords.push(...findSplitWords(slide.index, boxes));
+    for (const x of findSplitWords(slide.index, boxes)) splitWords.push(x);
     if (options.titles !== false) {
       // a merged chain counts as one box (its first) for the title
       const gone = new Set(
@@ -470,7 +470,7 @@ export function analyseCanvaExport(
       if (t && t.status !== 'promote' && approved.has(titleKey(t.shapeId))) t.status = 'promote';
       if (t) titles.push(t);
     }
-    tiles.push(...findTiles(deck, slide.index));
+    for (const x of findTiles(deck, slide.index)) tiles.push(x);
   }
   // fonts after the name fixes, against the theme fonts of each slide's master
   const renamed = new Map(
@@ -636,6 +636,7 @@ export function fixCanvaExport(
         lines: m.ids.map((id) => clip(textOf(deck.getShape(id)), 60)).join(' | '),
         why: m.blocked.reason === 'mergeWidths' ? 'differentWidths' : 'unusualLineSpacing',
       },
+      ids: [first],
       match: (item: FixItem, group: 'fixed' | 'unsure' | 'kept') =>
         item.id === first &&
         (group === 'fixed'
@@ -658,6 +659,7 @@ export function fixCanvaExport(
         why: t.status,
         otherText: clip(others.join(' / '), 160),
       },
+      ids: [t.shapeId],
       match: (item: FixItem, group: 'fixed' | 'unsure' | 'kept') =>
         item.id === t.shapeId &&
         (group === 'fixed'
