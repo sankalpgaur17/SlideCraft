@@ -14,3 +14,4 @@ apps/web/public/dict
 .wrangler
 apps/web/.lighthouseci
 !packages/stress/src/corpus
+packages/stress/out
