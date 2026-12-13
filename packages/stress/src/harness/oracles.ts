@@ -322,6 +322,8 @@ function fingerprint(deck: Deck, id: string): string | null {
         r.outline,
         r.rotation,
         s.paragraphs.map((p) => p.runs.map((x) => x.text).join('')),
+        // text colours (Accessibility fixes contrast on a shape's runs)
+        s.paragraphs.map((p) => p.runs.map((x) => deck.resolveRun(x.id).colour.value?.rgb ?? null)),
         s.kind === 'picture' ? deck.pictureInfo(id) : null,
         s.kind === 'table' ? deck.tableHeaderRow(id) : null,
       ]);

@@ -91,12 +91,42 @@ The whole corpus was run again with render (`pnpm stress --render --render-sampl
 
 Every tool now finishes the huge decks within the 60 s budget. Normal decks still go over 5 s in a few places (Make it professional on tables-heavy-5 at 5.1 s and hostile-huge-attributes at 8 to 10 s; Find & replace and scan on hostile-repetitive-xml).
 
+### Second fix wave (2026-12-13, after merging `main`)
+
+| Open item                               | Fix                                                                                                                                                                                                                                                                                                                                           | Result                                                                                     |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Make it professional second run         | After the pass, Fix fonts, Font sizes and Alignment run again on the result (gated against the original; the AI is asked once more only while there is time) until nothing changes. The causes were order effects: a heading role decided only once Font sizes ran, roles changing once captions shrank, a slide number added after Alignment | Second-run extra fixes over the corpus (no huge decks): rules 145 → 15, AI 928 → 33        |
+| Alignment in AI mode                    | Edges snap until the slide settles; an approved near miss never moves a shape that already lines up exactly with another on that axis, nor brings its edges within the tolerance of a third shape                                                                                                                                             | Second-run extra fixes with an AI that approves everything: 741 → 36                       |
+| 4:3 / 16:9 poster and portrait          | A full-width box with text (a poster's title band) scales with the content instead of keeping its thickness; a box the new size makes smaller (a flattened slide number box) shrinks its text just enough to fit as well as before                                                                                                            | No fit regression on custom-sizes-portrait-4x5 and the academic poster, either direction   |
+| Translated one-line text that now wraps | Treated like overflow: the box shrinks in 5% steps (to `minFontScale`), else stays in the original language                                                                                                                                                                                                                                   | Over de and ja on the corpus, 1 more box out of 8,124 is left in the original language     |
+| Low-contrast text (new safe fix)        | Accessibility (`fixContrast`, on by default, a switch on the page) gives text below 4.5:1 (3:1 large) on a known backdrop the nearest (ΔE00) theme or neutral colour that reaches it; only the text colour changes, verified, reported; logos (named so, or grouped with a picture) and text on pictures are left alone                       | 337 shapes fixed across the corpus, 0 low-contrast issues left; a second run fixes nothing |
+
+Tests: `packages/stress/test/fixes.test.ts` (each fix on its corpus decks), `packages/tools/test/accessibility.test.ts` (contrast), web unit and e2e updated for the third Accessibility switch.
+
+#### Subset re-run (not the full corpus)
+
+The user asked to skip the full 13,662-job run. Re-run with the final code:
+
+| Run                                                                                           | Jobs | P0  | P1  | P2  |
+| --------------------------------------------------------------------------------------------- | ---- | --- | --- | --- |
+| Make it professional (rules, AI) and Alignment (rules, AI), 2 decks per family, render 2/tool | 192  | 2   | 0   | 2   |
+| 4:3 / 16:9 both ways, custom-sizes and legacy-4x3 (render 2/tool) plus the academic poster    | 24   | 0   | 0   | 0   |
+| Translate de and ja, 1 deck per family, render 2/tool                                         | 48   | 0   | 0   | 1   |
+| Accessibility (rules, AI), 2 decks per family                                                 | 96   | 0   | 0   | 0   |
+| The idempotence cases from the report (5 decks x 4 variants)                                  | 20   | 0   | 0   | 5   |
+| **Total**                                                                                     | 380  | 2   | 0   | 8   |
+
+- **The 2 P0** are one deck (messy-mixed-fonts-2, Make it professional rules and AI): in LibreOffice a grey card already covers the body text in the original; Font sizes takes the body from 24 to 20 pt, the lines get longer and more words run under the card (overlapping words 4 → 11 on slide 9). Not caused by this wave: it is the same with the old Make it professional and the old Alignment, after merging `main`. The fit estimate does not see the growth.
+- **P2:** Make it professional over the 5 s budget on 12 to 14 slide decks (5.4 to 6.9 s, the settle pass costs time), and Alignment on contest-5-cards fixes 5 more on a second run (gaps evened out after snaps).
+- **Harness:** the honesty fingerprint of a shape now includes its runs' text colours (the contrast fixes were counted as "fixed but unchanged").
+- **Not re-run:** the other 55 tool variants, the rest of each family, the 104 runaway-regex jobs (expected), huge decks, and the real deck.
+
 ### Still open
 
-- **Idempotence of Make it professional.** Each run is fit-checked against its own input, so a second run accepts changes the first refused against the original. Examples: Alignment snaps a few edges once the first run's text sizes are in place; Font sizes grows body text one more step ("the largest that fits"); a title that the first run left for review gets the heading font. A second run fixes 0 to 65 more items (1,038 in total, before 2,193).
-- **Alignment in AI mode** is not idempotent: each approved near miss can create a new near miss, which the next run asks about again (the fake judge approves everything). The rules-only run is idempotent.
-- **Translated one-line text that wraps but fits** is accepted (no shrink); it could shrink to stay on one line where the box allows.
-- **4:3 / 16:9 poster and portrait decks:** the scaled refit can leave the slide number box and the poster title tighter than before.
+- messy-mixed-fonts-2: smaller body text runs further under a card that already covered it (render P0 above).
+- Make it professional takes 5 to 7 s on some 12 to 14 slide decks (budget 5 s).
+- Alignment gap evening after snaps can still change a few shapes on a second run (contest-5-cards: 5).
+- Find & replace runaway regex inside the engine (covered by the 2 s worker kill on the site).
 
 ## How to run
 
