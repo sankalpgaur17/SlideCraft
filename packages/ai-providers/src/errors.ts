@@ -15,6 +15,8 @@ export type ProviderErrorKind =
   | 'network'
   | 'unavailable';
 
+import type { Usage } from '@slidecraft/tools/ai';
+
 export class ProviderError extends Error {
   override readonly name = 'ProviderError';
   readonly kind: ProviderErrorKind;
@@ -22,18 +24,43 @@ export class ProviderError extends Error {
   readonly retryAfterMs: number | undefined;
   /** HTTP status of the vendor answer, when there was one. */
   readonly status: number | undefined;
+  /**
+   * Tokens of earlier calls of the same `complete` that the vendor answered (and billed) before
+   * this failure, for example the first call before a failed repair call.
+   */
+  readonly usage: Usage | undefined;
 
   constructor(
     kind: ProviderErrorKind,
     message: string,
-    opts: { retryAfterMs?: number | undefined; status?: number | undefined } = {},
+    opts: {
+      retryAfterMs?: number | undefined;
+      status?: number | undefined;
+      usage?: Usage | undefined;
+    } = {},
   ) {
     super(message);
     this.kind = kind;
     this.retryAfterMs = opts.retryAfterMs;
     this.status = opts.status;
+    this.usage = opts.usage;
+  }
+
+  /** The same error with `usage` added to what it carries (none added: itself). */
+  withUsage(usage: Usage): ProviderError {
+    if (usage.inputTokens <= 0 && usage.outputTokens <= 0) return this;
+    return new ProviderError(this.kind, this.message, {
+      retryAfterMs: this.retryAfterMs,
+      status: this.status,
+      usage: addUsage(this.usage, usage),
+    });
   }
 }
+
+const addUsage = (a: Usage | undefined, b: Usage): Usage => ({
+  inputTokens: (a?.inputTokens ?? 0) + b.inputTokens,
+  outputTokens: (a?.outputTokens ?? 0) + b.outputTokens,
+});
 
 /** One provider's reason in an `AllProvidersFailed`. */
 export interface ProviderFailure {
@@ -45,6 +72,8 @@ export interface ProviderFailure {
   reason:
     ProviderErrorKind | 'cooldown' | 'disabled' | 'unsupported' | 'privacy' | 'deadline' | 'error';
   message: string;
+  /** Tokens the vendor answered with before this provider failed (billed), when any. */
+  usage?: Usage;
 }
 
 export class AllProvidersFailed extends Error {
@@ -60,3 +89,15 @@ export class AllProvidersFailed extends Error {
     this.failures = failures;
   }
 }
+
+/**
+ * Tokens a failed `complete` was billed for, as far as the vendors reported them: the usage of a
+ * `ProviderError`, or the sum over an `AllProvidersFailed`'s failures; zero for anything else.
+ */
+export function usageOfError(e: unknown): Usage {
+  if (e instanceof ProviderError) return addUsage(undefined, e.usage ?? ZERO);
+  if (e instanceof AllProvidersFailed)
+    return e.failures.reduce<Usage>((n, f) => addUsage(n, f.usage ?? ZERO), { ...ZERO });
+  return { ...ZERO };
+}
+const ZERO: Usage = { inputTokens: 0, outputTokens: 0 };

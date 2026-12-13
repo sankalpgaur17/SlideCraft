@@ -1,3 +1,4 @@
+import { passDetails } from '../ai-tools/gateway';
 import { checkFile, MAX_FILE_BYTES, messageFor } from '../fix-fonts/messages';
 import type { Problem } from '../fix-fonts/messages';
 
@@ -52,6 +53,45 @@ export function problemFor(code: string | null, message = ''): Problem {
         title: 'We stopped to keep your deck safe',
         detail:
           'A change didn’t come out as asked, so nothing was changed. Your original file is untouched.',
+      };
+    case 'LIMIT_REACHED': {
+      if (passDetails(message).limit === 'failures')
+        return {
+          title: 'Too many failed AI runs today',
+          detail:
+            'To keep things fair, AI runs stop after too many failures in a day. Please try again tomorrow. Nothing was changed.',
+        };
+      const at = passDetails(message).resetsAt;
+      const t = at ? Date.parse(at) : NaN;
+      const when = Number.isFinite(t)
+        ? new Date(t).toLocaleString('en-GB', {
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZoneName: 'short',
+          })
+        : 'tomorrow';
+      return {
+        title: 'You have used today’s AI runs',
+        detail: `Your pass allows a set number of AI runs a day. They start again at ${when}. Nothing was changed.`,
+      };
+    }
+    case 'PASS_REQUIRED':
+      return {
+        title: 'This needs a pass',
+        detail: 'Get Premium or Max, or connect this browser to your pass. Nothing was changed.',
+      };
+    case 'PLAN_TOO_LOW':
+      return {
+        title: 'This needs Max',
+        detail:
+          'Your pass does not include this tool. Max includes every tool. Nothing was changed.',
+      };
+    case 'PASS_EXPIRED':
+      return {
+        title: 'Your pass has ended',
+        detail: 'Get a new pass to keep using the paid tools. Nothing renews on its own.',
       };
     case 'AI_BUSY':
       return {

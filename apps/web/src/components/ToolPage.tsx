@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { JsonLd } from '@/components/JsonLd';
+import { ToolPlanNote } from '@/components/ToolPlanNote';
+import { toolForPath } from '@/lib/tools';
 import { faqJsonLd, pageMetadata, pageTitle, softwareAppJsonLd } from '@/lib/seo';
 
 export interface ToolPageContent {
@@ -29,6 +31,7 @@ export function ToolPage({
   content: ToolPageContent;
   children: ReactNode;
 }) {
+  const tool = toolForPath(c.path);
   return (
     <>
       <JsonLd
@@ -44,6 +47,7 @@ export function ToolPage({
         <h1 className="text-[28px] leading-tight font-bold tracking-tight text-ink sm:text-[32px]">
           {c.title}
         </h1>
+        <ToolPlanNote plan={tool?.plan ?? 'free'} ai={tool?.category === 'ai'} />
         <p className="mt-2 text-muted">{c.lead}</p>
         <div className="mt-6">{children}</div>
       </section>

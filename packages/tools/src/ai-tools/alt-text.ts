@@ -44,7 +44,7 @@ interface AltAnswer {
   text: string;
 }
 
-const ITEM: JsonSchema = {
+export const ALT_ITEM_SCHEMA: JsonSchema = {
   type: 'object',
   properties: {
     id: { type: 'string' },
@@ -54,6 +54,9 @@ const ITEM: JsonSchema = {
   required: ['id', 'decorative', 'text'],
   additionalProperties: false,
 };
+
+/** Items per request. */
+export const ALT_BATCH_ITEMS = 8;
 
 export const ALT_SYSTEM = (language: AiLanguage): string =>
   [
@@ -338,8 +341,8 @@ export async function generateAltText(args: AiToolInput<AltTextOptions>): Promis
       tier: 'fast',
       system: ALT_SYSTEM(language),
       settings: { language },
-      itemSchema: ITEM,
-      maxItems: 8,
+      itemSchema: ALT_ITEM_SCHEMA,
+      maxItems: ALT_BATCH_ITEMS,
       maxChars: 12000,
       maxImages: 4,
       // the gateway takes at most 4 MB per request: base64 adds a third

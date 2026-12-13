@@ -114,6 +114,10 @@ const required = [
   'help.html',
   'about.html',
   'feedback.html',
+  'pricing.html',
+  'pass.html',
+  'pass/welcome.html',
+  'pass/connect.html',
   'social-1200x630.png',
   ...toolSlugs.map((s) => `tools/${s}.html`),
   `${DICT_DIR}/en-US.aff`,
@@ -130,6 +134,15 @@ const sitemap = existsSync(join(root, 'sitemap.xml'))
   ? readFileSync(join(root, 'sitemap.xml'), 'utf8')
   : '';
 if (!sitemap.includes('<loc>https://slidedeck.in')) problems.push('sitemap.xml has no site URLs');
+if (!sitemap.includes('<loc>https://slidedeck.in/pricing</loc>'))
+  problems.push('sitemap.xml has no /pricing');
+if (sitemap.includes('/pass')) problems.push('sitemap.xml lists a /pass page (they are noindex)');
+for (const p of ['pass.html', 'pass/welcome.html', 'pass/connect.html'])
+  if (
+    existsSync(join(root, p)) &&
+    !/<meta name="robots" content="noindex/.test(readFileSync(join(root, p), 'utf8'))
+  )
+    problems.push(`${p}: not noindex`);
 for (const p of ['index.html', 'tools/fix-fonts.html'])
   if (
     existsSync(join(root, p)) &&

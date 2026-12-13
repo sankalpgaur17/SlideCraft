@@ -1,3 +1,4 @@
+import { readPassToken } from '../pass/store';
 import type { GatewayConfig } from './gateway';
 
 /** The gateway from `ai-gateway.json`, inlined at build time ('' = AI is not switched on). */
@@ -20,6 +21,8 @@ interface Env {
   buildUrl: string;
   origin: string;
   storage: Pick<Storage, 'getItem'> | null;
+  /** This browser's pass token (default: read from the pass store). */
+  passToken?: string | null;
 }
 
 const read = (storage: Env['storage'], key: string): string | null => {
@@ -50,5 +53,6 @@ export function gatewayConfig(env?: Env): GatewayConfig | null {
   }
   if (!url) return null;
   const devToken = read(e.storage, DEV_TOKEN_KEY)?.trim();
-  return devToken ? { url, devToken } : { url };
+  const passToken = e.passToken !== undefined ? e.passToken : readPassToken();
+  return { url, ...(devToken ? { devToken } : {}), ...(passToken ? { passToken } : {}) };
 }

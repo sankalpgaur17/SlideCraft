@@ -1,3 +1,5 @@
+import type { Tier } from './pricing';
+
 /**
  * The tool catalogue: the single source for the sidebar, the home list and the sitemap.
  * Live tools have a page at `/tools/<slug>`; the rest are shown greyed with "Soon".
@@ -20,9 +22,32 @@ export interface ToolInfo {
   /** One short line for lists. */
   blurb: string;
   live: boolean;
+  /** The pass a tool needs (`free`: none). Tiers: docs/superpowers/specs/2026-12-09-passes-and-pricing-design-plan.md. */
+  plan: Tier;
 }
 
 export type LiveTool = ToolInfo & { live: true };
+
+/** Tools that need Max; the other non-free tools need Premium. */
+const MAX: ReadonlySet<string> = new Set([
+  'translate',
+  'speaker-notes',
+  'data-to-chart',
+  'brand-compliance',
+  'apply-company-template',
+]);
+/** Free tools (no pass needed). */
+const FREE: ReadonlySet<string> = new Set([
+  'find-and-replace',
+  'compress',
+  'merge',
+  'split',
+  'clean-file',
+  'pdf-to-ppt',
+  'ppt-to-pdf-images',
+  'extract',
+  'quality-scan',
+]);
 
 const t = (
   category: CategoryId,
@@ -30,7 +55,14 @@ const t = (
   name: string,
   blurb: string,
   live = false,
-): ToolInfo => ({ category, slug, name, blurb, live });
+): ToolInfo => ({
+  category,
+  slug,
+  name,
+  blurb,
+  live,
+  plan: FREE.has(slug) ? 'free' : MAX.has(slug) ? 'max' : 'premium',
+});
 
 export const TOOLS: readonly ToolInfo[] = [
   t(
@@ -119,3 +151,14 @@ export const TOOLS_BY_CATEGORY = CATEGORIES.map((c) => ({
   ...c,
   tools: TOOLS.filter((x) => x.category === c.id),
 }));
+
+/** Plans in order: a pass of a higher plan includes the lower ones. */
+export const TIER_RANK: Record<Tier, number> = { free: 0, premium: 1, max: 2 };
+
+/** Whether a pass of `have` (null: none) covers a tool that needs `need`. */
+export const tierCovers = (have: Tier | null, need: Tier): boolean =>
+  TIER_RANK[have ?? 'free'] >= TIER_RANK[need];
+
+/** The catalogue entry of a page path such as `/tools/fix-fonts` (undefined elsewhere). */
+export const toolForPath = (path: string): ToolInfo | undefined =>
+  TOOLS.find((x) => toolHref(x) === path.replace(/\/+$/, ''));

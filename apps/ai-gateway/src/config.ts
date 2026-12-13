@@ -1,3 +1,5 @@
+import type { D1Database } from './pass/d1-store.js';
+
 // Every default of the gateway in one place. Vendor models, limits and prices change often:
 // check each vendor's console before relying on these (docs/ai-gateway.md).
 
@@ -111,9 +113,59 @@ export interface Env {
   RATE_LIMIT_PER_MINUTE?: string;
   /** UTC hour at which daily vendor quotas count as reset (default 0). */
   QUOTA_RESET_UTC_HOUR?: string;
+
+  /**
+   * Which deployment this is (`staging`, `payments-test`, `production`; set per environment in
+   * wrangler.jsonc). `payments-test`: AI in pass mode also needs the dev token (test-card passes
+   * reach paid models only for the owner). `production`: payments only with `DODO_ENV=live`.
+   * Missing or unknown: the strictest rules of both (a manual deploy without `--env`).
+   */
+  GATEWAY_ENV?: string;
+  /** Where to mail an alert when a payment was taken but made no pass (optional). */
+  OWNER_ALERT_EMAIL?: string;
+
+  // ── passes and payments (docs/payments.md); all optional, nothing is sold without them ──
+  /** Cloudflare D1 binding with the pass tables (`migrations/`). */
+  DB?: D1Database;
+  /** Long random secret (32+ characters): keys link hashes and rate-limit keys. */
+  PASS_SIGNING_SECRET?: string;
+  /** The website (links in e-mails, checkout return address); default `https://slidedeck.in`. */
+  SITE_URL?: string;
+  DODO_API_KEY?: string;
+  /** `whsec_...` signing secret of the Dodo webhook endpoint. */
+  DODO_WEBHOOK_SECRET?: string;
+  /** `test` (default) or `live`. */
+  DODO_ENV?: string;
+  /** JSON: plan -> period -> product id, or -> { INR, USD } product ids. */
+  DODO_PRODUCT_IDS?: string;
+  RESEND_API_KEY?: string;
+  /** Sender, for example `SlideDeck <pass@slidedeck.in>` (a domain verified in Resend). */
+  MAIL_FROM?: string;
 }
 
+export const DEFAULT_SITE_URL = 'https://slidedeck.in';
+/** Pass endpoints read at most this much JSON. */
+export const MAX_PASS_BODY_BYTES = 4096;
+/** Webhook deliveries are read up to this size. */
+export const MAX_WEBHOOK_BYTES = 64 * 1024;
+
 export type AiMode = 'closed' | 'dev' | 'pass';
+
+/** The deployment name (`GATEWAY_ENV`), lowercased; empty when unset. */
+export const gatewayEnv = (env: Env): string => env.GATEWAY_ENV?.trim().toLowerCase() ?? '';
+
+/** `staging` or `payments-test`: Dodo test mode allowed. */
+export const knownTestEnv = (env: Env): boolean =>
+  gatewayEnv(env) === 'staging' || gatewayEnv(env) === 'payments-test';
+
+/**
+ * Pass mode AI also needs the dev token: on payments-test, and (strictest rules) when
+ * `GATEWAY_ENV` is missing or unknown.
+ */
+export const passNeedsDevToken = (env: Env): boolean => {
+  const e = gatewayEnv(env);
+  return e !== 'production' && e !== 'staging';
+};
 
 /** Unknown or missing → `closed`. */
 export function modeOf(env: Env): AiMode {

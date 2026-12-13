@@ -191,6 +191,16 @@ export function batchItems(
   return out;
 }
 
+/** The output schema of every `askItems` request: `{ items: [<itemSchema>] }`, at most `maxItems`. */
+export function itemsOutputSchema(itemSchema: JsonSchema, maxItems: number): JsonSchema {
+  return {
+    type: 'object',
+    properties: { items: { type: 'array', maxItems, items: itemSchema } },
+    required: ['items'],
+    additionalProperties: false,
+  };
+}
+
 /**
  * Asks the AI about the items in small batches and checks every answer. A batch whose answer
  * breaks the schema, or items whose answers are missing, repeated or refused by `check`, are
@@ -210,12 +220,7 @@ export async function askItems<A extends { id: string }>(
 ): Promise<AskResult<A>> {
   const answers = new Map<string, A>();
   const rejected = new Map<string, Rejection>();
-  const outputSchema: JsonSchema = {
-    type: 'object',
-    properties: { items: { type: 'array', maxItems: cfg.maxItems, items: cfg.itemSchema } },
-    required: ['items'],
-    additionalProperties: false,
-  };
+  const outputSchema = itemsOutputSchema(cfg.itemSchema, cfg.maxItems);
   const fitting: AskItem[] = [];
   for (const item of items)
     if (cfg.outputTokens([item]) > MAX_OUTPUT_TOKENS)

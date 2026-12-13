@@ -110,7 +110,7 @@ export const REVIEW_SYSTEM = [
   'If previousErrors is present, fix those errors.',
 ].join(' ');
 
-const OUTPUT_SCHEMA: JsonSchema = {
+export const REVIEW_OUTPUT_SCHEMA: JsonSchema = {
   type: 'object',
   properties: {
     findings: {
@@ -154,7 +154,7 @@ export async function reviewFix(
       task: 'reviewFontFix',
       system: REVIEW_SYSTEM,
       input: { ...brief },
-      outputSchema: OUTPUT_SCHEMA,
+      outputSchema: REVIEW_OUTPUT_SCHEMA,
       maxOutputTokens: 4000,
     },
     (out) => [

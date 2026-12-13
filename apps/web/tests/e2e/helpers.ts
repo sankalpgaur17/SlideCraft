@@ -51,7 +51,7 @@ export const MOCK_GATEWAY_PATH = '/__e2e-ai';
  * carry deck data off the device. AI calls are allowed only to the configured gateway
  * (`ai-gateway.json`, when set) and, with `ai`, to the e2e mock gateway.
  */
-export function watchRequests(page: Page, o: { ai?: boolean } = {}) {
+export function watchRequests(page: Page, o: { ai?: boolean; pass?: boolean } = {}) {
   const seen: { method: string; url: string }[] = [];
   page.on('request', (r) => seen.push({ method: r.method(), url: r.url() }));
   return () =>
@@ -60,14 +60,18 @@ export function watchRequests(page: Page, o: { ai?: boolean } = {}) {
       if (u.protocol === 'blob:' || u.protocol === 'data:') return false;
       const gateway =
         (AI_GATEWAY_ORIGIN && u.origin === AI_GATEWAY_ORIGIN) ||
-        (o.ai && u.origin === 'http://localhost:3100' && u.pathname.startsWith(MOCK_GATEWAY_PATH));
+        ((o.ai || o.pass) &&
+          u.origin === 'http://localhost:3100' &&
+          u.pathname.startsWith(MOCK_GATEWAY_PATH));
       // completions (POST) and the readiness question (GET /v1/health, no content)
       if (gateway && method === 'POST' && u.pathname.endsWith('/v1/complete')) return false;
       if (gateway && method === 'GET' && u.pathname.endsWith('/v1/health')) return false;
+      // pass endpoints carry an email, a plan or this browser's pass token, never deck content
+      if (gateway && /\/v1\/(checkout|pass\/[a-z/]+)$/.test(u.pathname)) return false;
       const sameOrigin = u.origin === 'http://localhost:3100';
       // the static export prefetches pages as `<page>/__next.*.txt` (GET) and probes them (HEAD)
       const asset =
-        /^\/(_next\/static\/|pdfjs\/|dict\/|(tools\/[a-z0-9-]+|help|about|feedback)(\/__next[\w.-]*\.txt)?$|$|[\w.-]+\.(svg|png|ico|txt|xml)$)/.test(
+        /^\/(_next\/static\/|pdfjs\/|dict\/|(tools\/[a-z0-9-]+|help|about|feedback|pricing|pass(\/welcome|\/connect)?)(\/__next[\w.-]*\.txt)?$|$|[\w.-]+\.(svg|png|ico|txt|xml)$)/.test(
           u.pathname,
         );
       return !(sameOrigin && (method === 'GET' || method === 'HEAD') && asset);

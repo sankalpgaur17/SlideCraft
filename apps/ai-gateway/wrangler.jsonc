@@ -1,6 +1,8 @@
 // AI gateway Worker: proxies AI calls from the website to the vendor chain (docs/ai-gateway.md).
 // No secrets here: keys are Worker secrets (`wrangler secret put OPENROUTER_API_KEY --env staging`).
 // Not deployed by CI. No routes yet: only `<name>.<subdomain>.workers.dev`.
+// Passes (docs/payments.md): the D1 binding `DB` is added by the deploy workflow
+// (scripts/with-d1.mjs writes wrangler.deploy.json), so this file deploys without a database.
 {
   "name": "slidedeck-ai",
   "main": "src/index.ts",
@@ -12,6 +14,8 @@
     "@slidecraft/ai-providers": "../../packages/ai-providers/src/index.ts",
     "@slidecraft/tools/ai": "../../packages/tools/src/ai/index.ts",
   },
+  // daily clean-up of old rate-limit rows, links and webhook ids (passes, D1); a no-op without D1
+  "triggers": { "crons": ["17 3 * * *"] },
   // request bodies are never logged; logs only name a provider and why it failed
   "observability": { "enabled": false },
   // `vars` are not inherited by environments, so each one lists its own
@@ -24,7 +28,22 @@
   "env": {
     "staging": {
       "name": "slidedeck-ai-staging",
+      "triggers": { "crons": ["17 3 * * *"] },
       "vars": {
+        "GATEWAY_ENV": "staging",
+        "AI_MODE": "closed",
+        "AI_CHAIN": "openrouter-free,openrouter",
+        "ALLOW_MAY_LOG": "false",
+        "BETA_FREE_ONLY": "true",
+      },
+    },
+    // a separate gateway to test passes and payments (Dodo test mode) with a website preview;
+    // the live beta site never points at it (docs/payments.md, section 6)
+    "payments-test": {
+      "name": "slidedeck-ai-payments-test",
+      "triggers": { "crons": ["17 3 * * *"] },
+      "vars": {
+        "GATEWAY_ENV": "payments-test",
         "AI_MODE": "closed",
         "AI_CHAIN": "openrouter-free,openrouter",
         "ALLOW_MAY_LOG": "false",
@@ -33,7 +52,9 @@
     },
     "production": {
       "name": "slidedeck-ai-production",
+      "triggers": { "crons": ["17 3 * * *"] },
       "vars": {
+        "GATEWAY_ENV": "production",
         "AI_MODE": "closed",
         "AI_CHAIN": "openrouter-free,openrouter",
         "ALLOW_MAY_LOG": "false",

@@ -52,7 +52,7 @@ interface TranslateAnswer {
   keep: string[];
 }
 
-const ITEM: JsonSchema = {
+export const TRANSLATE_ITEM_SCHEMA: JsonSchema = {
   type: 'object',
   properties: {
     id: { type: 'string' },
@@ -62,6 +62,9 @@ const ITEM: JsonSchema = {
   required: ['id', 'text', 'keep'],
   additionalProperties: false,
 };
+
+/** Items per request. */
+export const TRANSLATE_BATCH_ITEMS = 15;
 
 export const TRANSLATE_SYSTEM = (to: AiLanguage, from: AiLanguage | undefined): string =>
   [
@@ -219,8 +222,8 @@ export async function translateDeck(args: AiToolInput<TranslateOptions>): Promis
       tier: 'strong',
       system: TRANSLATE_SYSTEM(to, from),
       settings: { to, from: from ?? 'auto', localiseDigits: localise },
-      itemSchema: ITEM,
-      maxItems: 15,
+      itemSchema: TRANSLATE_ITEM_SCHEMA,
+      maxItems: TRANSLATE_BATCH_ITEMS,
       maxChars: 3500,
       outputTokens: (list) => 200 + list.reduce((n, i) => n + source.get(i.id)!.length * 2 + 40, 0),
       check,

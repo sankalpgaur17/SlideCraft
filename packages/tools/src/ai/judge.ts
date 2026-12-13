@@ -94,7 +94,7 @@ export const JUDGE_SYSTEM = [
   'If previousErrors is present, fix those errors.',
 ].join(' ');
 
-const ITEM_SCHEMA: JsonSchema = {
+export const JUDGE_ITEM_SCHEMA: JsonSchema = {
   type: 'object',
   properties: {
     id: { type: 'string' },
@@ -186,7 +186,7 @@ export async function judgeItems(
         task: 'judgeItems',
         tier: 'strong',
         system: JUDGE_SYSTEM,
-        itemSchema: ITEM_SCHEMA,
+        itemSchema: JUDGE_ITEM_SCHEMA,
         settings: { kinds: Object.fromEntries(kinds.map((k) => [k, JUDGE_KINDS[k]])) },
         maxItems: JUDGE_BATCH_ITEMS,
         maxChars: JUDGE_BATCH_CHARS,

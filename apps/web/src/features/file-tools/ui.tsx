@@ -2,6 +2,7 @@
 
 import { useId } from 'react';
 import type { ReactNode } from 'react';
+import { DownloadAction } from '../pass/ui';
 import type { Problem } from './messages';
 import { formatSize } from './messages';
 import type { Progress } from './client';
@@ -220,17 +221,7 @@ export function DoneCard({
       </StepHeading>
       {children && <div className="mt-2 text-muted">{children}</div>}
       <Actions>
-        {download && (
-          <a
-            href={download.url}
-            download={download.name}
-            className={btnPrimary}
-            data-testid="download"
-            aria-describedby="download-name"
-          >
-            {label}
-          </a>
-        )}
+        {download && <DownloadAction download={download} label={label} className={btnPrimary} />}
         <button type="button" onClick={onReset} className={btnSecondary}>
           {resetLabel}
         </button>

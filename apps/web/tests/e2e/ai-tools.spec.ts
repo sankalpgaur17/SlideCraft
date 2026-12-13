@@ -165,7 +165,10 @@ test.describe('AI tools', () => {
       expect(body).not.toMatch(/[–—]/);
       expect(body).not.toMatch(/never leaves? your device/);
       await expect(
-        page.getByTestId('sidebar').getByRole('link', { name: /AI$/ }).first(),
+        page
+          .getByTestId('sidebar')
+          .getByRole('link', { name: /AI (Premium|Max)$/ })
+          .first(),
       ).toBeVisible();
     }
   });

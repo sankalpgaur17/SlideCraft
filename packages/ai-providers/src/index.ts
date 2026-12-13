@@ -1,4 +1,4 @@
-export { AllProvidersFailed, ProviderError } from './errors.js';
+export { AllProvidersFailed, ProviderError, usageOfError } from './errors.js';
 export type { ProviderErrorKind, ProviderFailure } from './errors.js';
 export { IMAGE_TASKS, needsImages, TASK_TIERS, tierOf } from './tiers.js';
 export {
