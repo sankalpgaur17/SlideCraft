@@ -116,14 +116,15 @@ The user asked to skip the full 13,662-job run. Re-run with the final code:
 | The idempotence cases from the report (5 decks x 4 variants)                                  | 20   | 0   | 0   | 5   |
 | **Total**                                                                                     | 380  | 2   | 0   | 8   |
 
-- **The 2 P0** are one deck (messy-mixed-fonts-2, Make it professional rules and AI): in LibreOffice a grey card already covers the body text in the original; Font sizes takes the body from 24 to 20 pt, the lines get longer and more words run under the card (overlapping words 4 → 11 on slide 9). Not caused by this wave: it is the same with the old Make it professional and the old Alignment, after merging `main`. The fit estimate does not see the growth.
+- **The 2 P0** were one deck (messy-mixed-fonts-2, Make it professional rules and AI): in LibreOffice a grey card already covers the body text in the original; Font sizes takes the body from 24 to 20 pt and more words run under the card (overlapping words 4 → 11 on slide 9). Not caused by this wave (same with the old code after merging `main`).
+- **Fixed after the run:** the fit guard now counts the characters of each paragraph that lie under another shape's box (`covered` in `fitSnapshot`); a paragraph with clearly more characters under a card that already covered it (more than 10% and 2 characters) is an overlap regression, so Font sizes leaves that box for review and Make it professional's gate does the same. Re-run of messy-mixed-fonts-1/2/3 x Make it professional and Font sizes (rules, AI), with render, 12 jobs: P0 1, P1 0, P2 1. The P0 left is Make it professional AI on slide 9, overlapping words 4 → 6 (was 4 → 10), the render looks like the original; the P2 is Font sizes AI on a slide that already overflowed.
 - **P2:** Make it professional over the 5 s budget on 12 to 14 slide decks (5.4 to 6.9 s, the settle pass costs time), and Alignment on contest-5-cards fixes 5 more on a second run (gaps evened out after snaps).
 - **Harness:** the honesty fingerprint of a shape now includes its runs' text colours (the contrast fixes were counted as "fixed but unchanged").
 - **Not re-run:** the other 55 tool variants, the rest of each family, the 104 runaway-regex jobs (expected), huge decks, and the real deck.
 
 ### Still open
 
-- messy-mixed-fonts-2: smaller body text runs further under a card that already covered it (render P0 above).
+- messy-mixed-fonts-2, Make it professional AI: 2 more words under the card on slide 9 in LibreOffice (4 → 6); the estimate's line widths differ from LibreOffice's fonts.
 - Make it professional takes 5 to 7 s on some 12 to 14 slide decks (budget 5 s).
 - Alignment gap evening after snaps can still change a few shapes on a second run (contest-5-cards: 5).
 - Find & replace runaway regex inside the engine (covered by the 2 s worker kill on the site).

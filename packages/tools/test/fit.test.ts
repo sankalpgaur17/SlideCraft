@@ -9,7 +9,7 @@ import {
   unchangedResult,
 } from '../src/index.js';
 import type { FixReport } from '../src/index.js';
-import { bytesOf, deckOf, para, run, tbox } from './helpers.js';
+import { bytesOf, deckOf, para, run, tbox, words } from './helpers.js';
 
 const PT = 12700;
 const sz = (pt: number, bold = false): string => ` sz="${pt * 100}"${bold ? ' b="1"' : ''}`;
@@ -244,6 +244,22 @@ describe('fit report', () => {
     ]);
     // the same deck has no regressions against itself
     expect(fitRegressions(before, before)).toEqual([]);
+  });
+
+  it('flags smaller text that puts more words under a card that already covered it', () => {
+    // a body box running under a card on its right; at a smaller size more of its words sit there
+    const body = (pt: number) =>
+      tbox(5, { x: 30, y: 100, w: 620, h: 200 }, para(run(words(60, 'pipeline'), sz(pt))));
+    const card = tbox(6, { x: 520, y: 100, w: 160, h: 60 }, para(run('Revenue grew 18%', sz(12))));
+    const deck = (pt: number) => fitSnapshot(deckOf([body(pt) + card]));
+    const regs = fitRegressions(deck(24), deck(20));
+    expect(regs.map((r) => [r.shapeId, r.kind, r.other])).toContainEqual([
+      's1-5',
+      'overlap',
+      's1-6',
+    ]);
+    // larger text (fewer words under the card) is not a regression of this kind
+    expect(fitRegressions(deck(20), deck(24)).filter((r) => r.kind === 'overlap')).toEqual([]);
   });
 
   it('flags one-line text that wraps although it still fits', () => {
