@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkAccessibility,
   convertSlideSize,
   fitRegressions,
   fitSnapshotOf,
@@ -54,5 +55,14 @@ describe('Translate keeps one-line text on one line', () => {
     });
     const regs = fitRegressions(fitSnapshotOf(input), fitSnapshotOf(r.bytes));
     expect(regs.map((x) => `${x.shapeId}:${x.kind}`)).toEqual([]);
+  });
+});
+
+describe('Accessibility raises low contrast', () => {
+  it('grey text on a light card reaches 4.5:1 and nothing is left to fix', async () => {
+    const r = checkAccessibility(await deckBytes('messy-mixed-fonts-1'));
+    expect(r.report.fixed.filter((f) => f.reason === 'contrast').length).toBeGreaterThan(0);
+    expect(r.issues.filter((i) => i.rule === 'low-contrast')).toEqual([]);
+    expect(checkAccessibility(r.bytes).report.fixed).toEqual([]);
   });
 });
