@@ -120,6 +120,33 @@ importers:
         specifier: ^5.0.0
         version: 5.1.2(@types/node@22.20.7)(@vitest/coverage-v8@5.1.2)(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))
 
+  packages/ai-quality:
+    devDependencies:
+      '@slidecraft/ai-providers':
+        specifier: workspace:*
+        version: link:../ai-providers
+      '@slidecraft/pptx-core':
+        specifier: workspace:*
+        version: link:../pptx-core
+      '@slidecraft/tools':
+        specifier: workspace:*
+        version: link:../tools
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.7
+      '@types/pngjs':
+        specifier: ^6.0.5
+        version: 6.0.5
+      pngjs:
+        specifier: ^7.0.0
+        version: 7.0.0
+      pptxgenjs:
+        specifier: ^4.0.1
+        version: 4.0.1
+      vitest:
+        specifier: ^5.0.0
+        version: 5.1.2(@types/node@22.20.7)(@vitest/coverage-v8@5.1.2)(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))
+
   packages/pptx-core:
     dependencies:
       fflate:

@@ -1,0 +1,23 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "noEmit": true,
+    "paths": {
+      "@slidecraft/pptx-core": ["../pptx-core/src/index.ts"],
+      "@slidecraft/tools": ["../tools/src/index.ts"],
+      "@slidecraft/tools/ai": ["../tools/src/ai/index.ts"],
+      "@slidecraft/ai-providers": ["../ai-providers/src/index.ts"],
+      "@slidecraft/ai-gateway/providers": ["../../apps/ai-gateway/src/providers.ts"]
+    }
+  },
+  "include": [
+    "src",
+    "test",
+    "live",
+    "vitest.config.ts",
+    "vitest.live.config.ts",
+    "vitest.shared.ts"
+  ]
+}

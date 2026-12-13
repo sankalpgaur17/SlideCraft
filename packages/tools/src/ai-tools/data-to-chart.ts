@@ -1,3 +1,4 @@
+import { analyseEmptyPlaceholders } from '../fixers/empty-placeholders.js';
 import { beginEdit, PptxError, verifyEdit } from '@slidecraft/pptx-core';
 import type {
   Bounds,
@@ -307,11 +308,18 @@ export function placeBeside(deck: Deck, table: Shape, taken: readonly Bounds[]):
   const tb = deck.resolveShape(table.id).bounds.value;
   if (!tb) return null;
   const size = deck.slideSize;
+  // empty placeholders only show "Click to add text" while editing: free space in the show
+  const invisible = new Set(
+    analyseEmptyPlaceholders(deck)
+      .filter((e) => e.slide === table.slideIndex && e.status === 'remove')
+      .map((e) => e.shapeId),
+  );
   const others = [
     ...taken,
     ...deck.slides[table.slideIndex - 1]!.shapes.filter(
       (s) =>
         s.id !== table.id &&
+        !invisible.has(s.id) &&
         !(s.placeholder && ['dt', 'ftr', 'sldNum'].includes(s.placeholder.type)),
     )
       .map((s) => deck.resolveShape(s.id).bounds.value)
