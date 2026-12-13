@@ -326,6 +326,18 @@ export type Autofit =
   | { type: 'normal'; fontScale: number; lineSpacingReduction: number }
   | { type: 'shape' };
 
+/** Text-body layout settings of a shape (`a:bodyPr`), inherited through its placeholder chain. */
+export interface TextBodyProps {
+  /** Insets in EMU (defaults 0.1 in left/right, 0.05 in top/bottom). */
+  insets: { l: number; t: number; r: number; b: number };
+  /** Vertical anchor: `t`, `ctr`, `b`, `just` or `dist` (default `t`). */
+  anchor: string;
+  /** `square` wraps lines at the box width, `none` does not (default `square`). */
+  wrap: 'square' | 'none';
+  /** Text direction (`horz` unless vertical or stacked text). */
+  vert: string;
+}
+
 export interface ResolvedShape {
   readonly id: string;
   /** Slide coordinates in EMU, group mapping applied (rotation of ancestors not applied). */

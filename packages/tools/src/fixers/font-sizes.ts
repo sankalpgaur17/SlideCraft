@@ -6,7 +6,6 @@ import { ToolError, ToolErrorCode } from '../errors.js';
 import {
   checkNumber,
   clip,
-  EMU_PER_PT,
   emptyReport,
   finish,
   flatShapes,
@@ -14,6 +13,10 @@ import {
   shapeParagraphs,
 } from './common.js';
 import type { FixItem, FixReport, FixResult, UnsureFixItem } from './common.js';
+import { estimateFit } from '../fit/estimate.js';
+import type { RunOverride } from '../fit/estimate.js';
+import { FitGate, unchangedResult } from '../fit/guard.js';
+import type { ExcludeOptions } from '../fit/guard.js';
 import { runJudged } from '../ai/judged.js';
 import type {
   AiOptions,
@@ -47,7 +50,7 @@ export const DEFAULT_TYPE_SCALE: Readonly<TypeScale> = Object.freeze({
 });
 export const DEFAULT_SIZE_FLOOR = 12;
 
-export interface FontSizeOptions extends AiOptions {
+export interface FontSizeOptions extends AiOptions, ExcludeOptions {
   scale?: Partial<TypeScale>;
   /** Smallest size any text may end up at (pt); default 12. */
   floor?: number;
@@ -81,10 +84,14 @@ export interface ParagraphSizeInfo {
    */
   status: 'fix' | 'ok' | 'kept' | 'unsure' | 'skip';
   /**
-   * kept: `display` (heading larger than the title size), `wordart`, `unknownSize`;
-   * unsure: `role` (heading or body could not be told), `mixedSizes`.
+   * kept: `display` (heading larger than the title size), `wordart`, `unknownSize`, `alike`
+   * (stays at the size of the boxes drawn like it);
+   * unsure: `role` (heading or body could not be told), `mixedSizes`, `wouldNotFit` (the
+   * larger size would not fit its box); skip: `excluded` (the caller asked to leave it).
    */
   reason: string | null;
+  /** The type-scale size when the text could only grow part of the way (or not at all). */
+  wanted?: number;
   signals: RunFontInfo['signals'] | null;
 }
 
@@ -96,10 +103,6 @@ export interface FontSizeAnalysis {
 
 const FOOTER = new Set(['dt', 'ftr', 'sldNum', 'hdr', 'sldImg']);
 const SHORT = 12;
-const BOX_INSET_X = 14.4; // default lIns + rIns, pt
-const BOX_INSET_Y = 7.2; // default tIns + bIns, pt
-const LINE = 1.2;
-const CHAR_WIDTH = 0.5;
 
 function checkOptions(o: FontSizeOptions): { scale: TypeScale; floor: number } {
   const floor = o.floor ?? DEFAULT_SIZE_FLOOR;
@@ -248,6 +251,129 @@ function decide(
   return out(sizes.every((s) => Math.abs(s - target) < 0.005) ? 'ok' : 'fix', role, target);
 }
 
+const STEP = 1;
+
+/** Sizes from `target` down to just above `from`, whole points below the target. */
+function candidates(target: number, from: number): number[] {
+  const out = [target];
+  for (let v = Math.ceil(target) - STEP; v > from + 0.005; v -= STEP) if (v < target) out.push(v);
+  return out;
+}
+
+/**
+ * Keeps enlarged text inside its box (the fit guard of Font sizes): a paragraph planned to grow
+ * gets the largest size up to its target at which its shape still fits (fit estimate with a
+ * safety margin) and a one-line box stays on one line; paragraphs of one role that had the same
+ * size grow by the same amount (the smallest any of them can take), so a grid of card headings
+ * stays alike. Text that cannot grow at all is left for review (`wouldNotFit`). Shrinking is
+ * never limited. Paragraphs of `exclude`d shapes are left unchanged. Mutates `analysis`.
+ */
+export function limitSizesToFit(
+  deck: Deck,
+  analysis: FontSizeAnalysis,
+  exclude: ReadonlySet<string> = new Set(),
+): void {
+  for (const p of analysis.paragraphs)
+    if (exclude.has(p.shapeId) && p.status === 'fix') {
+      p.status = 'skip';
+      p.target = null;
+      p.reason = 'excluded';
+    }
+  const fixes = analysis.paragraphs.filter((p) => p.status === 'fix');
+  const cur = (p: ParagraphSizeInfo) => Math.max(...p.sizes);
+  const growing = fixes.filter((p) => p.target! > cur(p) + 0.005);
+  const best = new Map<string, number>();
+  const byShape = new Map<string, ParagraphSizeInfo[]>();
+  for (const p of growing) byShape.set(p.shapeId, [...(byShape.get(p.shapeId) ?? []), p]);
+  for (const [shapeId, list] of byShape) {
+    const base = estimateFit(deck, shapeId);
+    if (!base) {
+      for (const p of list) best.set(p.paragraphId, p.target!);
+      continue;
+    }
+    const here = fixes.filter((q) => q.shapeId === shapeId);
+    const sizes = new Map(here.map((q) => [q.paragraphId, list.includes(q) ? cur(q) : q.target!]));
+    const fits = (try_: ReadonlyMap<string, number>): boolean => {
+      const runs = new Map<string, RunOverride>();
+      for (const q of here)
+        for (const id of q.runIds) runs.set(id, { size: try_.get(q.paragraphId)! });
+      const e = estimateFit(deck, shapeId, { runs });
+      return !!e && e.fits && !(base.lines === 1 && Math.max(...e.paragraphLines) > 1);
+    };
+    for (const p of list) {
+      const pick = candidates(p.target!, cur(p)).find((v) =>
+        fits(new Map([...sizes, [p.paragraphId, v]])),
+      );
+      best.set(p.paragraphId, pick ?? cur(p));
+    }
+    // together: lower every growing paragraph a step at a time until the shape fits
+    const joint = new Map([
+      ...sizes,
+      ...list.map((p) => [p.paragraphId, best.get(p.paragraphId)!] as const),
+    ]);
+    while (!fits(joint) && list.some((p) => joint.get(p.paragraphId)! > cur(p) + 0.005))
+      for (const p of list)
+        joint.set(p.paragraphId, Math.max(cur(p), Math.ceil(joint.get(p.paragraphId)!) - STEP));
+    for (const p of list) best.set(p.paragraphId, joint.get(p.paragraphId)!);
+  }
+  // one size per role and starting size, so alike text stays alike
+  const groupKey = (p: ParagraphSizeInfo) => `${p.role ?? 'floor'}|${p.sizes.join(',')}`;
+  const groupMin = new Map<string, number>();
+  for (const p of growing) {
+    const k = groupKey(p);
+    groupMin.set(k, Math.min(groupMin.get(k) ?? Infinity, best.get(p.paragraphId)!));
+  }
+  for (const p of growing) {
+    const size = groupMin.get(groupKey(p))!;
+    if (size >= p.target! - 0.005) continue;
+    p.wanted = p.target!;
+    if (size <= cur(p) + 0.005) {
+      p.status = 'unsure';
+      p.reason = 'wouldNotFit';
+      p.target = null;
+    } else p.target = size;
+  }
+  sameSizeForAlikeBoxes(deck, analysis);
+}
+
+/**
+ * Boxes drawn alike (same box size, starting size, font and weight, e.g. the sub texts of a
+ * row of cards) end at one size: the smallest any of them ends at, so a card whose text was
+ * classed as a caption and one classed as body text do not end up at different sizes.
+ */
+function sameSizeForAlikeBoxes(deck: Deck, analysis: FontSizeAnalysis): void {
+  const keyOf = (p: ParagraphSizeInfo): string | null => {
+    const shape = deck.getShape(p.shapeId);
+    const b = shape.kind === 'shape' ? deck.resolveShape(p.shapeId).bounds.value : undefined;
+    if (!b || (p.status === 'skip' && p.reason !== 'excluded')) return null;
+    const run = deck.resolveRun(p.runIds[0]!);
+    const box = `${Math.round(b.cx / 12700)}x${Math.round(b.cy / 12700)}`;
+    // the same paragraph of boxes with as many paragraphs (never two paragraphs of one box)
+    const at = `${shape.paragraphs.length}/${p.paragraphId.slice(p.paragraphId.lastIndexOf('/'))}`;
+    return `${box}|${at}|${p.sizes.join(',')}|${run.effectiveFont.value}|${run.bold.value}`;
+  };
+  const groups = new Map<string, ParagraphSizeInfo[]>();
+  for (const p of analysis.paragraphs) {
+    const k = keyOf(p);
+    if (k) groups.set(k, [...(groups.get(k) ?? []), p]);
+  }
+  const cur = (p: ParagraphSizeInfo) => Math.max(...p.sizes);
+  const endOf = (p: ParagraphSizeInfo) => (p.status === 'fix' ? p.target! : cur(p));
+  for (const list of groups.values()) {
+    if (list.length < 2 || !list.some((p) => p.status === 'fix')) continue;
+    const size = Math.min(...list.map(endOf));
+    for (const p of list) {
+      if (p.status !== 'fix' || Math.abs(p.target! - size) < 0.005) continue;
+      if (Math.abs(size - cur(p)) < 0.005) {
+        p.status = 'kept';
+        p.reason = 'alike';
+        p.wanted = p.target!;
+        p.target = null;
+      } else p.target = size;
+    }
+  }
+}
+
 export interface FontSizePlan {
   ops: Operation[];
   /** Run id → size (pt) after the fix (verifier expectations). */
@@ -340,34 +466,13 @@ function allRuns(deck: Deck): string[] {
 
 const fmt = (n: number): string => `${Math.round(n * 10) / 10} pt`;
 
-/** Likely overflow of a text box without autofit (characters × size estimate; report only). */
-function overflow(deck: Deck, shape: Shape, sizeOf: (runId: string) => number | undefined) {
-  if (shape.kind !== 'shape' || !shape.paragraphs.length) return null;
-  const r = deck.resolveShape(shape.id);
-  const b = r.bounds.value;
-  if (!b || (r.autofit.value && r.autofit.value.type !== 'none')) return null;
-  const width = b.cx / EMU_PER_PT - BOX_INSET_X;
-  const height = b.cy / EMU_PER_PT - BOX_INSET_Y;
-  if (width <= 0) return null;
-  let need = 0;
-  for (const p of shape.paragraphs) {
-    const sizes = p.runs.map((x) => sizeOf(x.id)).filter((x): x is number => x !== undefined);
-    const size = sizes.length ? Math.max(...sizes) : 0;
-    const chars = p.runs.reduce((n, x) => n + (x.kind === 'break' ? 0 : x.text.length), 0);
-    const lines =
-      Math.max(1, Math.ceil((chars * size * CHAR_WIDTH) / width)) +
-      p.runs.filter((x) => x.kind === 'break').length;
-    need += lines * size * LINE;
-  }
-  return need > height ? { need, height } : null;
-}
-
 function reportOf(deck: Deck, analysis: FontSizeAnalysis): FixReport {
   const report = emptyReport();
   const KEPT: Record<string, string> = {
     display: 'Large display text (bigger than the title size) is kept as designed',
     wordart: 'Styled text (WordArt-like) keeps its size',
     unknownSize: 'Its size cannot be read, so it is left as it is',
+    alike: 'Kept at the size of the text boxes drawn like it, so they stay alike',
   };
   const UNSURE: Record<string, string> = {
     role: 'Could not tell whether this is a heading or body text',
@@ -379,12 +484,16 @@ function reportOf(deck: Deck, analysis: FontSizeAnalysis): FixReport {
       report.fixed.push({
         ...base,
         reason: p.role ?? 'floor',
-        detail: `${p.role ? ROLE_LABEL[p.role] : 'Table text'}: ${p.sizes.map(fmt).join(', ')} → ${fmt(p.target!)}`,
+        detail: `${p.role ? ROLE_LABEL[p.role] : 'Table text'}: ${p.sizes.map(fmt).join(', ')} → ${fmt(p.target!)}${p.wanted !== undefined ? ` (the largest that fits; ${fmt(p.wanted)} would not)` : ''}`,
       });
     else if (p.status === 'kept')
       report.kept.push({ ...base, reason: p.reason!, detail: KEPT[p.reason!]! });
     else if (p.status === 'unsure') {
-      const item: UnsureFixItem = { ...base, reason: p.reason!, detail: UNSURE[p.reason!]! };
+      const detail =
+        p.reason === 'wouldNotFit'
+          ? `Left at ${p.sizes.map(fmt).join(', ')}: ${fmt(p.wanted!)} would not fit its box`
+          : UNSURE[p.reason!]!;
+      const item: UnsureFixItem = { ...base, reason: p.reason!, detail };
       const size = deck.resolveRun(p.runIds[0]!).renderedSize;
       if (size !== undefined) item.size = size;
       if (p.signals) item.signals = { ...p.signals };
@@ -397,9 +506,11 @@ function reportOf(deck: Deck, analysis: FontSizeAnalysis): FixReport {
 /**
  * Font sizes: one type scale per role (title / subtitle / body levels 1-3 / caption) with a
  * floor; tables only get the floor. Applies at the defining style level where every inheritor
- * is planned the same, else per run; normAutofit stays in place. Warns about likely overflow
- * (characters × size × 0.5 against the box) under "Left for review" (`mayOverflow`). Never
- * mutates `input`; the output is verified (sizes only) before it is returned.
+ * is planned the same, else per run; normAutofit stays in place. Text never grows past what
+ * its box holds (`limitSizesToFit`; `wouldNotFit` under "Left for review"), and the output is
+ * fit-checked against the input (`FitGate`): a shape that would overflow, wrap or overlap
+ * other text is left unchanged and listed. Never mutates `input`; the output is verified
+ * (sizes only) before it is returned.
  */
 export function fixFontSizes(
   input: Uint8Array,
@@ -468,27 +579,29 @@ function fontSizesCore(
   options: FontSizeOptions,
   approved: ReadonlyMap<string, JudgeDecision> = new Map(),
 ): FixResult {
+  const gate = new FitGate(input);
+  const guarded = gate.guard(
+    (exclude) => fontSizesOnce(input, options, approved, exclude),
+    options.exclude,
+  );
+  if (guarded) return { ...guarded.result, fit: guarded.fit };
+  return unchangedResult(input, emptyReport());
+}
+
+function fontSizesOnce(
+  input: Uint8Array,
+  options: FontSizeOptions,
+  approved: ReadonlyMap<string, JudgeDecision>,
+  exclude: ReadonlySet<string>,
+): FixResult {
   const pkg = openPackage(input);
   const deck = loadDeck(pkg);
   const analysis = analyseFontSizes(deck, options, approved);
+  limitSizesToFit(deck, analysis, exclude);
   const plan = planFontSizes(deck, analysis);
   const edit = beginEdit(deck);
   if (plan.ops.length) edit.apply(plan.ops);
   const report = reportOf(deck, analysis);
-  const changedShapes = new Set(plan.fixed.map((p) => p.shapeId));
-  for (const id of changedShapes) {
-    const shape = deck.getShape(id);
-    const o = overflow(deck, shape, (r) => deck.resolveRun(r).size.value);
-    if (o)
-      report.unsure.push({
-        id,
-        slide: shape.slideIndex,
-        text: clip(shape.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ')),
-        reason: 'mayOverflow',
-        detail: 'The text may no longer fit its box at the new size',
-        signals: { neededPt: Math.round(o.need), boxPt: Math.round(o.height) },
-      });
-  }
   const allowed = partSet([
     ...deck.slides.map((s) => s.partName),
     ...deck.layoutParts,

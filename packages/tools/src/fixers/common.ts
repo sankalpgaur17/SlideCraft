@@ -9,6 +9,7 @@ import type {
   Shape,
 } from '@slidecraft/pptx-core';
 import type { AiReport } from '../ai/judged.js';
+import type { FitCheck } from '../fit/guard.js';
 import { ToolError, ToolErrorCode } from '../errors.js';
 
 /**
@@ -55,6 +56,8 @@ export interface FixResult {
   verify: EditReport;
   /** What the verifier allowed (against the input), so a pipeline can verify the union. */
   expectations: EditExpectations;
+  /** The fit check against the input (tools that change text size, fonts or boxes). */
+  fit?: FitCheck;
 }
 
 export const emptyReport = (): FixReport => ({ fixed: [], kept: [], unsure: [], notes: [] });

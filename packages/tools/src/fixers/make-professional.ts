@@ -19,6 +19,9 @@ import { AI_CALL_TIMEOUT_MS, pastDeadline } from '../ai/provider.js';
 import type { AiProvider, JsonSchema } from '../ai/provider.js';
 import { RecordingProvider } from '../ai/recorder.js';
 import { validateJson } from '../ai/validate-json.js';
+import { FIT_ROUNDS, FitGate, fitItems } from '../fit/guard.js';
+import type { FitCheck } from '../fit/guard.js';
+import type { FitRegression } from '../fit/report.js';
 
 /** The steps of Make it professional, in the order they run. */
 export const PRO_STEPS = [
@@ -82,6 +85,12 @@ export interface MakeProfessionalResult {
   report: MakeProfessionalReport;
   /** The final output verified against the original with every step's allowances. */
   verify: EditReport;
+  /**
+   * The final output's fit check against the original: no text shape that fit no longer fits,
+   * wraps a one-line text or newly overlaps other text (`regressions` is always empty; the
+   * shapes the steps left unchanged for this are in `excluded`).
+   */
+  fit: FitCheck;
 }
 
 interface StepOutput {
@@ -96,10 +105,12 @@ async function fontsStep(
   input: Uint8Array,
   choice: Partial<FontChoice> | undefined,
   ai: AiOptions,
+  exclude: ReadonlySet<string>,
 ): Promise<StepOutput> {
   const before = analyseFonts(loadDeck(openPackage(input)));
   const r = await fixFonts(input, {
     ...(choice ? { choice } : {}),
+    ...(exclude.size ? { exclude } : {}),
     ...(ai.provider
       ? {
           provider: ai.provider,
@@ -128,6 +139,8 @@ async function fontsStep(
     });
   }
   for (const k of r.report.kept) {
+    // shapes the pipeline's fit gate left out are listed once, by the gate
+    if (k.reason === 'excluded') continue;
     const run = byId.get(k.runId);
     report.kept.push({
       id: k.runId,
@@ -143,7 +156,10 @@ async function fontsStep(
       slide: u.slide,
       text: clip(u.text),
       reason: u.reason,
-      detail: `${name(u.currentFont)}: heading or body could not be decided`,
+      detail:
+        u.reason === 'wouldNotFit'
+          ? `${name(u.currentFont)} kept: the new font is wider, so the text would no longer fit its box`
+          : `${name(u.currentFont)}: heading or body could not be decided`,
       signals: { ...u.signals },
     };
     if (u.size !== undefined) item.size = u.size;
@@ -256,28 +272,54 @@ const errorText = (e: unknown): string => {
   return `${code}${e instanceof Error ? e.message : String(e)}`;
 };
 
-/** One pass over the steps (`off`: steps switched off). */
+/** Steps that can leave chosen shapes unchanged (the fit gate re-runs them without those). */
+const EXCLUDABLE = new Set<ProStep>(['fonts', 'fontSizes', 'alignment']);
+
+interface Pass {
+  bytes: Uint8Array;
+  steps: ProStepReport[];
+  allowances: EditExpectations[];
+  /** Shapes the fit gate left unchanged. */
+  excluded: FitRegression[];
+  /** Accepted states, oldest first (the input, then after each step that changed something). */
+  history: Array<{ bytes: Uint8Array; allowances: number; steps: number }>;
+}
+
+/**
+ * One pass over the steps (`off`: steps switched off). Every step's output goes through the
+ * fit gate against the original (`gate`): if a text shape would no longer fit, wrap a one-line
+ * text or newly overlap other text, the step runs again leaving those shapes unchanged (at most
+ * `FIT_ROUNDS` times, AI answers replayed through `again`), and a step that still makes text
+ * worse is skipped. So every accepted state has no fit regression.
+ */
 async function runSteps(
   input: Uint8Array,
   options: MakeProfessionalOptions,
   on: (s: ProStep) => boolean,
   ai: MaybeProvider,
+  again: MaybeProvider,
   progress: boolean,
-): Promise<{ bytes: Uint8Array; steps: ProStepReport[]; allowances: EditExpectations[] }> {
-  const runners: Record<ProStep, (b: Uint8Array) => Promise<StepOutput>> = {
-    fonts: (b) => fontsStep(b, options.fonts, ai),
-    fontSizes: sync((b) => fixFontSizes(b, ai)),
-    colours: sync((b) => fixColours(b, { map: true, ...ai })),
-    alignment: sync((b) => fixAlignment(b, ai)),
-    stretchedImages: sync((b) => fixStretchedImages(b, ai)),
-    emptyPlaceholders: sync((b) => fixEmptyPlaceholders(b)),
-    offSlide: sync((b) => fixOffSlide(b)),
-    slideNumbers: (b) => slideNumbersStep(b, ai),
+  gate: FitGate,
+): Promise<Pass> {
+  const runners: Record<
+    ProStep,
+    (b: Uint8Array, ex: ReadonlySet<string>, ai: MaybeProvider) => Promise<StepOutput>
+  > = {
+    fonts: (b, ex, ai) => fontsStep(b, options.fonts, ai, ex),
+    fontSizes: (b, ex, ai) => sync((x) => fixFontSizes(x, { ...ai, exclude: ex }))(b),
+    colours: (b, _ex, ai) => sync((x) => fixColours(x, { map: true, ...ai }))(b),
+    alignment: (b, ex, ai) => sync((x) => fixAlignment(x, { ...ai, exclude: ex }))(b),
+    stretchedImages: (b, _ex, ai) => sync((x) => fixStretchedImages(x, ai))(b),
+    emptyPlaceholders: (b) => sync((x) => fixEmptyPlaceholders(x))(b),
+    offSlide: (b) => sync((x) => fixOffSlide(x))(b),
+    slideNumbers: (b, _ex, ai) => slideNumbersStep(b, ai),
   };
 
   let bytes = input;
   const steps: ProStepReport[] = [];
   const allowances: EditExpectations[] = [];
+  const excluded: FitRegression[] = [];
+  const history: Pass['history'] = [{ bytes, allowances: 0, steps: 0 }];
   for (const [i, tool] of PRO_STEPS.entries()) {
     if (!on(tool)) {
       steps.push({ tool, status: 'off', changes: 0, ...emptyReport() });
@@ -285,11 +327,37 @@ async function runSteps(
     }
     if (progress) options.onProgress?.(i, PRO_STEPS.length, tool);
     try {
-      const out = await runners[tool](bytes);
+      const exclude = new Set<string>();
+      const left: FitRegression[] = [];
+      let out = await runners[tool](bytes, exclude, ai);
+      let regs = out.changes > 0 ? gate.check(out.bytes) : [];
+      for (let round = 0; regs.length && EXCLUDABLE.has(tool) && round < FIT_ROUNDS; round++) {
+        const fresh = regs.filter((r) => !exclude.has(r.shapeId));
+        if (!fresh.length) break;
+        for (const r of fresh) exclude.add(r.shapeId);
+        left.push(...fresh);
+        out = await runners[tool](bytes, exclude, again);
+        regs = out.changes > 0 ? gate.check(out.bytes) : [];
+      }
+      if (regs.length) {
+        steps.push({
+          tool,
+          status: 'failed',
+          changes: 0,
+          ...emptyReport(),
+          notes: [
+            `This step was skipped: its changes would make text no longer fit its box or overlap other text (${fitList(regs)})`,
+          ],
+        });
+        continue;
+      }
+      out.report.unsure.push(...fitItems(left));
+      excluded.push(...left);
       steps.push({ tool, status: 'done', changes: out.changes, ...out.report });
       if (out.changes > 0) {
         bytes = out.bytes;
         allowances.push(out.expectations);
+        history.push({ bytes, allowances: allowances.length, steps: steps.length });
       }
     } catch (e) {
       steps.push({
@@ -301,7 +369,57 @@ async function runSteps(
       });
     }
   }
-  return { bytes, steps, allowances };
+  return { bytes, steps, allowances, excluded, history };
+}
+
+/** `slide 3: "Data Extract", …` for a note (at most 5 shapes). */
+function fitList(regs: readonly FitRegression[]): string {
+  const ids = [...new Map(regs.map((r) => [r.shapeId, r])).values()];
+  const shown = ids.slice(0, 5).map((r) => `slide ${r.slide}: "${clip(r.text, 30)}"`);
+  return ids.length > 5 ? `${shown.join(', ')} and ${ids.length - 5} more` : shown.join(', ');
+}
+
+/**
+ * The fit check of the final output (the verifier's fit mode): when it still finds a regressed
+ * shape, the latest earlier accepted state without one is returned instead, and the steps
+ * after it are marked failed with the reason; the original when no state passes.
+ */
+function finalFit(gate: FitGate, pass: Pass): Pass & { fit: FitCheck } {
+  const check = (b: Uint8Array) => gate.check(b);
+  let regs = check(pass.bytes);
+  const fit = (r: FitRegression[]): FitCheck => ({
+    shapes: gate.before.shapes.size,
+    excluded: pass.excluded,
+    regressions: r,
+  });
+  if (!regs.length) return { ...pass, fit: fit([]) };
+  for (let k = pass.history.length - 2; k >= 0; k--) {
+    const h = pass.history[k]!;
+    regs = check(h.bytes);
+    if (regs.length) continue;
+    const steps = pass.steps.map((s, i) =>
+      i < h.steps || s.status !== 'done' || s.changes === 0
+        ? s
+        : {
+            ...s,
+            status: 'failed' as const,
+            changes: 0,
+            notes: [
+              ...s.notes,
+              'Undone: the final check found text that would no longer fit its box or would overlap other text',
+            ],
+          },
+    );
+    return {
+      ...pass,
+      bytes: h.bytes,
+      steps,
+      allowances: pass.allowances.slice(0, h.allowances),
+      fit: fit([]),
+    };
+  }
+  /* c8 ignore next 2 -- the input itself never regresses against itself */
+  return { ...pass, fit: fit(regs) };
 }
 
 /** Most items per group and step shown to the final review. */
@@ -432,8 +550,12 @@ async function finalReview(
  * Alignment & spacing → Stretched images → empty-placeholder removal → off-slide nudges →
  * slide numbers (made consistent only when some slides have them). Each step works on the
  * previous step's output and verifies itself; a step that fails is skipped (reported) and the
- * run goes on. The final output is verified against the original with the union of every
- * step's allowances. Never mutates `input`.
+ * run goes on. Every step's output also passes the fit gate against the original (no text that
+ * fit may stop fitting, no one-line text may wrap, no text may newly overlap other text): the
+ * step is re-run leaving the offending shapes unchanged (listed under "Left for review"), or
+ * skipped. The final output is verified against the original with the union of every step's
+ * allowances, and fit-checked once more (`fit`; on a failure the latest earlier state that
+ * passes is returned). Never mutates `input`.
  *
  * With `provider`, every step gets its AI judgements, then ONE final review call returns a
  * short summary and any step to revert; reverted steps are skipped by re-running without them
@@ -458,13 +580,10 @@ export async function makeProfessional(
     ...(options.sensitive !== undefined ? { sensitive: options.sensitive } : {}),
     ...(options.aiTimeoutMs !== undefined ? { aiTimeoutMs: options.aiTimeoutMs } : {}),
   });
-  let { bytes, steps, allowances } = await runSteps(
-    input,
-    options,
-    on,
-    aiOf(recorder ?? undefined),
-    true,
-  );
+  const gate = new FitGate(input);
+  const replay = aiOf(recorder ? recorder.replay() : undefined);
+  let pass = await runSteps(input, options, on, aiOf(recorder ?? undefined), replay, true, gate);
+  let { steps } = pass;
 
   let ai: ProAiReport | undefined;
   if (recorder) {
@@ -477,12 +596,15 @@ export async function makeProfessional(
           input,
           options,
           (s) => on(s) && !skip.has(s),
-          aiOf(recorder.replay()),
+          replay,
+          replay,
           false,
+          gate,
         );
         const out = again.bytes === input ? input.slice() : again.bytes;
         assertEditOk(verifyEdit(input, out, unionExpectations(again.allowances)));
-        ({ bytes, steps, allowances } = again);
+        pass = again;
+        ({ steps } = again);
         for (const r of review.revert) {
           const s = steps.find((x) => x.tool === r.step)!;
           s.notes.push(`Undone after the AI review: ${r.reason}`);
@@ -509,15 +631,18 @@ export async function makeProfessional(
     report.failed = recorder.failures > 0 || recorder.missed > 0;
     if (recorder.missed > 0)
       notes.push(
-        `review: the re-run after the undo could not reuse ${recorder.missed} AI answers, so those items were left to the rules`,
+        `review: a re-run could not reuse ${recorder.missed} AI answers, so those items were left to the rules`,
       );
     report.notes.push(...notes);
     ai = report;
   }
   options.onProgress?.(PRO_STEPS.length, PRO_STEPS.length, null);
 
+  const checked = finalFit(gate, pass);
+  ({ steps } = checked);
+  let { bytes } = checked;
   if (bytes === input) bytes = input.slice();
-  const verify = verifyEdit(input, bytes, unionExpectations(allowances));
+  const verify = verifyEdit(input, bytes, unionExpectations(checked.allowances));
   assertEditOk(verify);
   const count = (k: 'fixed' | 'kept' | 'unsure') => steps.reduce((n, s) => n + s[k].length, 0);
   return {
@@ -533,6 +658,7 @@ export async function makeProfessional(
       ...(ai ? { ai } : {}),
     },
     verify,
+    fit: checked.fit,
   };
 }
 

@@ -242,7 +242,7 @@ export const FIX_PAGES = {
       SAFE,
       {
         q: 'What is “Left for review”?',
-        a: 'Things the rules can’t decide safely - for example a colour that may be a deliberate accent, or two text boxes that overlap. They are left unchanged and listed so you can check them.',
+        a: 'Things the rules can’t decide safely - for example a colour that may be a deliberate accent, or two text boxes that overlap. They are left unchanged and listed so you can check them. A change that would make text overflow its box, wrap a one-line heading or cover other text is never made: that text keeps its look and is listed here too.',
       },
       FREE('Make it professional'),
     ],
@@ -267,7 +267,7 @@ export const FIX_PAGES = {
       },
       {
         q: 'Will text overflow its box?',
-        a: 'Boxes that shrink text to fit keep doing so. Where bigger text may no longer fit, the box is listed under “Left for review”.',
+        a: 'No. Text only grows as far as its box allows, and a one-line heading stays on one line. Text that cannot grow without overflowing or covering other text keeps its size and is listed under “Left for review”.',
       },
       {
         q: 'What about big numbers and tables?',

@@ -82,3 +82,16 @@ export const shapeAt = (
 
 /** Re-opens output bytes as a deck. */
 export const reopen = (bytes: Uint8Array): Deck => loadDeck(openPackage(bytes));
+
+/** A text box at (x, y, w, h) pt with its own bodyPr attributes / children. */
+export const tbox = (
+  id: number,
+  b: { x: number; y: number; w: number; h: number },
+  paras: string,
+  bodyPr = 'wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"',
+  bodyKids = '',
+  xfrmAttrs = '',
+): string =>
+  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Box ${id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>` +
+  `<p:spPr><a:xfrm${xfrmAttrs}><a:off x="${b.x * 12700}" y="${b.y * 12700}"/><a:ext cx="${b.w * 12700}" cy="${b.h * 12700}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
+  `<p:txBody><a:bodyPr ${bodyPr}>${bodyKids}</a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`;
