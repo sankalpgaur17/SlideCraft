@@ -11,7 +11,11 @@ import { OptionsCard } from '../fix-tools/common';
 import { itemLines } from '../fix-tools/report';
 import { FixLink, IssueLine } from './common';
 
-export const A11Y_DEFAULTS: A11yChoices = { fixLanguage: true, fixTableHeaders: true };
+export const A11Y_DEFAULTS: A11yChoices = {
+  fixLanguage: true,
+  fixTableHeaders: true,
+  fixContrast: true,
+};
 
 /** Issues by rule, in the order of `A11Y_RULES`. */
 export function issuesByRule(issues: readonly A11yIssue[]): Array<[A11yRule, A11yIssue[]]> {
@@ -100,7 +104,7 @@ export function AccessibilityTool() {
         >
           <p className="text-sm text-muted">
             Every slide is checked for alt text, titles, reading order, contrast, small text, table
-            headers, language and link text. Only these two fixes are made for you:
+            headers, language and link text. Only these fixes are made for you:
           </p>
           <Checkbox
             label="Set missing text languages"
@@ -113,6 +117,12 @@ export function AccessibilityTool() {
             hint="Only when the table looks exactly the same afterwards."
             checked={options.fixTableHeaders}
             onChange={(fixTableHeaders) => setOptions({ ...options, fixTableHeaders })}
+          />
+          <Checkbox
+            label="Make faint text easier to read"
+            hint="Text below the contrast minimum gets the nearest theme or neutral colour that reads well. Logos are left alone."
+            checked={options.fixContrast}
+            onChange={(fixContrast) => setOptions({ ...options, fixContrast })}
           />
         </OptionsCard>
       )}

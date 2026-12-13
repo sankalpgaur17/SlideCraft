@@ -20,7 +20,9 @@ import {
   shapeLabel,
   shapeParagraphs,
 } from '../fixers/common.js';
-import type { FixItem, FixResult } from '../fixers/common.js';
+import type { FixItem, FixReport, FixResult } from '../fixers/common.js';
+import { deltaE00, hexToLab } from '../colour/delta-e.js';
+import type { Lab } from '../colour/delta-e.js';
 import { runJudged } from '../ai/judged.js';
 import type {
   AiOptions,
@@ -80,6 +82,11 @@ export interface AccessibilityOptions extends AiOptions {
   fixLanguage?: boolean;
   /** Switch the header-row flag on for tables whose first row is bold (default true). */
   fixTableHeaders?: boolean;
+  /**
+   * Give text below the contrast minimum (4.5:1, 3:1 for large text) the nearest theme or
+   * neutral colour that reaches it, on a known backdrop (default true). Logos are left alone.
+   */
+  fixContrast?: boolean;
   /**
    * Language for Latin-script text without one; default: the language most Latin text in the
    * deck already has, else `en-US`.
@@ -187,6 +194,98 @@ function firstRowBold(deck: Deck, s: Shape): boolean {
     .flatMap((c) => c.paragraphs.flatMap((p) => p.runs))
     .filter((r) => r.kind === 'text' && r.text.trim() !== '');
   return runs.length > 0 && runs.every((r) => deck.resolveRun(r.id).bold.value === true);
+}
+
+const LOGO = /logo|brand|wordmark/i;
+
+/** A shape that is (part of) a logo: named so, or grouped with a picture. */
+function logoLike(deck: Deck, s: Shape): boolean {
+  for (let x: Shape | null = s; x; x = x.parentId ? deck.getShape(x.parentId) : null) {
+    if (LOGO.test(x.name ?? '')) return true;
+    if (x !== s && x.kind === 'group' && flatShapes(x.children).some((c) => c.kind === 'picture'))
+      return true;
+  }
+  return false;
+}
+
+/** Neutral greys, black to white. */
+const GREYS = Array.from({ length: 256 }, (_, i) =>
+  i.toString(16).padStart(2, '0').repeat(3).toUpperCase(),
+);
+
+/**
+ * Text below the contrast minimum on a known backdrop (opaque text, not a logo) gets the
+ * nearest colour (ΔE00) among the slide's theme colours and neutral greys that reaches the
+ * minimum on every colour behind it; only the text colour changes, each change is checked.
+ */
+function fixContrast(
+  deck: Deck,
+  edit: EditSession,
+  slide: Slide,
+  report: FixReport,
+  expected: Map<string, string>,
+): void {
+  const all = flatShapes(slide.shapes);
+  const theme = deck.themeColours({ slide: slide.index });
+  const pool: Array<{ rgb: string; spec: { scheme: string } | { srgb: string } }> = [
+    ...[...(theme ?? [])]
+      .filter(([k]) => /^(dk|lt)[12]$|^accent[1-6]$/.test(k))
+      .map(([k, rgb]) => ({ rgb: rgb.toUpperCase(), spec: { scheme: k } })),
+    ...GREYS.map((g) => ({ rgb: g, spec: { srgb: g } })),
+  ];
+  const labs = new Map<string, Lab>();
+  const lab = (rgb: string): Lab => {
+    let v = labs.get(rgb);
+    if (!v) labs.set(rgb, (v = hexToLab(rgb)));
+    return v;
+  };
+  for (const s of all) {
+    if (s.hidden || logoLike(deck, s)) continue;
+    const changes: string[] = [];
+    for (const { para, cellId } of shapeParagraphs(s))
+      for (const r of para.runs) {
+        if (r.kind === 'break' || r.text.trim() === '') continue;
+        const rr = deck.resolveRun(r.id);
+        const c = rr.colour.value;
+        const size = rr.renderedSize ?? rr.size.value;
+        if (!c || c.alpha < 1 || size === undefined || rr.highlight.value) continue;
+        const behind = backdropOf(deck, slide, all, s, cellId);
+        if (!behind?.length) continue;
+        const need = size >= 18 || (rr.bold.value === true && size >= 14) ? 3 : 4.5;
+        const ratio = (rgb: string) => Math.min(...behind.map((bg) => contrastRatio(rgb, bg)));
+        const was = ratio(c.rgb);
+        if (was >= need) continue;
+        let best: (typeof pool)[number] | null = null;
+        let bestD = Infinity;
+        for (const p of pool) {
+          if (ratio(p.rgb) < need) continue;
+          const d = deltaE00(lab(c.rgb), lab(p.rgb));
+          if (d < bestD) [best, bestD] = [p, d];
+        }
+        if (!best) continue;
+        const want = best.rgb;
+        if (
+          !tryApply(
+            edit,
+            { op: 'setColour', target: { kind: 'runText', id: r.id }, colour: best.spec },
+            () => deck.resolveRun(r.id).colour.value?.rgb.toUpperCase() === want,
+          )
+        )
+          continue;
+        expected.set(r.id, want);
+        changes.push(
+          `Text colour #${c.rgb.toUpperCase()} → #${want}: contrast ${was.toFixed(1)}:1 → ${ratio(want).toFixed(1)}:1`,
+        );
+      }
+    if (changes.length)
+      report.fixed.push({
+        id: s.id,
+        slide: slide.index,
+        text: shapeLabel(s),
+        reason: 'contrast',
+        detail: [...new Set(changes)].join('; '),
+      });
+  }
 }
 
 /** Applies one operation and keeps it only when `same` holds afterwards. */
@@ -468,9 +567,13 @@ function accessibilityCore(input: Uint8Array, options: AccessibilityOptions): Ac
   const deck = loadDeck(openPackage(input));
   const report = emptyReport();
   const checker = new Checker(deck);
+  const edit = beginEdit(deck);
+  const expectedRunColours = new Map<string, string>();
+  // contrast first, so the checks below see the fixed colours
+  if (options.fixContrast !== false)
+    for (const slide of deck.slides) fixContrast(deck, edit, slide, report, expectedRunColours);
   for (const slide of deck.slides) checker.slide(slide);
 
-  const edit = beginEdit(deck);
   const expectedRunProps = new Map<string, RunPropsExpect>();
   const expectedTableHeaders = new Map<string, boolean>();
   const languages = deckLanguages(deck);
@@ -614,6 +717,7 @@ function accessibilityCore(input: Uint8Array, options: AccessibilityOptions): Ac
     allowedParts: partSet(deck.slides.map((s) => s.partName)),
     expectedRunProps,
     expectedTableHeaders,
+    ...(expectedRunColours.size ? { expectedRunColours } : {}),
   });
   return { ...done, report, issues, slides: deck.slides.length };
 }

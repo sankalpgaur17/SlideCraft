@@ -101,7 +101,7 @@ const JOBS: Record<(typeof AI_CHECK_TOOLS)[number], () => ToolJob> = {
   a11y: () => ({
     tool: 'a11y',
     file: file(buildA11yDeck()),
-    options: { fixLanguage: true, fixTableHeaders: true },
+    options: { fixLanguage: true, fixTableHeaders: true, fixContrast: true },
   }),
   brand: () => ({
     tool: 'brand',

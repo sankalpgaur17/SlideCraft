@@ -14,9 +14,11 @@ test.describe('check tools', () => {
     const alt = page.getByTestId('rule-alt-text');
     await expect(alt).toHaveAttribute('open', '');
     await expect(alt).toContainText('This picture has no alt text');
-    await page.getByTestId('rule-low-contrast').locator('summary').click();
+    // the faint text was given a readable colour, so contrast is not listed
+    await expect(page.getByTestId('rule-low-contrast')).toHaveCount(0);
+    await page.getByTestId('rule-small-text').locator('summary').click();
     await expect(
-      page.getByTestId('rule-low-contrast').getByRole('link', { name: 'Fix with Colours & theme' }),
+      page.getByTestId('rule-small-text').getByRole('link', { name: 'Fix with Font sizes' }),
     ).toBeVisible();
     await page.getByTestId('rule-reading-order').locator('summary').click();
     await expect(page.getByTestId('rule-reading-order')).toContainText(
@@ -24,22 +26,25 @@ test.describe('check tools', () => {
     );
     await page.getByTestId('group-fixed').locator('summary').click();
     await expect(page.getByTestId('group-fixed')).toContainText('Language set to hi-IN');
+    await expect(page.getByTestId('group-fixed')).toContainText('Text colour #CCCCCC');
     await expect(page.getByTestId('group-kept')).toHaveCount(1);
     const out = await download(page);
     expect(out.name).toBe('Town hall-accessible.pptx');
     const deck = loadDeck(checkDeck(out.bytes));
     expect(deck.tableHeaderRow('s2-3')).toBe(true);
     expect(deck.resolveRun('s1-6/p1/r0').lang.value).toBe('hi-IN');
+    expect(deck.resolveRun('s2-6/p0/r0').colour.value?.rgb).not.toBe('CCCCCC');
     expect(offending()).toEqual([]);
   });
 
-  test('Accessibility: with both fixes off nothing changes and nothing downloads', async ({
+  test('Accessibility: with the fixes off nothing changes and nothing downloads', async ({
     page,
   }) => {
     await page.goto('/tools/accessibility');
     await upload(page, DECKS.a11y());
     await page.getByLabel('Set missing text languages').uncheck();
     await page.getByLabel('Mark bold first rows as table headers').uncheck();
+    await page.getByLabel('Make faint text easier to read').uncheck();
     await page.getByRole('button', { name: 'Check accessibility' }).click();
     await expect(page.getByTestId('result-title')).toHaveText('12 issues to look at');
     await expect(page.getByTestId('download')).toHaveCount(0);
