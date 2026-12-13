@@ -29,12 +29,17 @@ interface TextAnswer {
   text: string;
 }
 
-const TEXT_ITEM: JsonSchema = {
+export const TEXT_ITEM_SCHEMA: JsonSchema = {
   type: 'object',
   properties: { id: { type: 'string' }, text: { type: 'string', maxLength: 2000 } },
   required: ['id', 'text'],
   additionalProperties: false,
 };
+
+/** Items per request: Tighten text and Tone. */
+export const REWRITE_BATCH_ITEMS = 12;
+/** Items per request: Better titles. */
+export const TITLES_BATCH_ITEMS = 8;
 
 const REPLY = [
   'Reply with JSON only: {"items":[{"id":"<an id from the input>","text":"<the new text>"}]}, one entry per input item, ids unchanged.',
@@ -184,8 +189,8 @@ export async function tightenText(args: AiToolInput<TightenOptions>): Promise<Ai
       tier: 'fast',
       system: TIGHTEN_SYSTEM(strength, keepLength),
       settings: { strength, keepLength },
-      itemSchema: TEXT_ITEM,
-      maxItems: 12,
+      itemSchema: TEXT_ITEM_SCHEMA,
+      maxItems: REWRITE_BATCH_ITEMS,
       maxChars: 4000,
       outputTokens: (items) =>
         200 + items.reduce((n, i) => n + (text.get(i.id)!.length >> 1) + 30, 0),
@@ -259,8 +264,8 @@ export async function changeTone(args: AiToolInput<ToneOptions>): Promise<AiTool
       tier: 'fast',
       system: TONE_SYSTEM(tone),
       settings: { tone },
-      itemSchema: TEXT_ITEM,
-      maxItems: 12,
+      itemSchema: TEXT_ITEM_SCHEMA,
+      maxItems: REWRITE_BATCH_ITEMS,
       maxChars: 4000,
       outputTokens: (items) => 200 + items.reduce((n, i) => n + text.get(i.id)!.length + 30, 0),
       check: (item, a) => {
@@ -402,8 +407,8 @@ export async function betterTitles(args: AiToolInput<TitleOptions>): Promise<AiT
       task: 'betterTitles',
       tier: 'fast',
       system: TITLES_SYSTEM,
-      itemSchema: TEXT_ITEM,
-      maxItems: 8,
+      itemSchema: TEXT_ITEM_SCHEMA,
+      maxItems: TITLES_BATCH_ITEMS,
       maxChars: 8000,
       outputTokens: (list) => 100 + list.length * 60,
       check: (item, a) => {

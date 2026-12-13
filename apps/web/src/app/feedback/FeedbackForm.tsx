@@ -14,7 +14,7 @@ export function FeedbackForm() {
   const [email, setEmail] = useState('');
   const [opened, setOpened] = useState(false);
 
-  const subject = `SlideDeck beta feedback: ${kind}${tool ? ` (${tool})` : ''}`;
+  const subject = `SlideDeck feedback: ${kind}${tool ? ` (${tool})` : ''}`;
   const body = `${message.trim()}\n\n---\nKind: ${kind}\nTool: ${tool || 'not specified'}${
     email.trim() ? `\nReply to: ${email.trim()}` : ''
   }`;

@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { HomeDropZone } from '@/components/HomeDropZone';
 import { JsonLd } from '@/components/JsonLd';
+import { LaunchOffer } from '@/components/LaunchOffer';
 import { ToolList } from '@/components/ToolList';
-import { isAiTool, LIVE_TOOLS } from '@/lib/tools';
+import { PRICING } from '@/lib/pricing';
+import { LIVE_TOOLS } from '@/lib/tools';
 import {
   organizationJsonLd,
   pageMetadata,
@@ -19,6 +21,7 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default function HomePage() {
+  const free = LIVE_TOOLS.filter((t) => t.plan === 'free').length;
   return (
     <>
       <JsonLd data={organizationJsonLd()} />
@@ -27,26 +30,13 @@ export default function HomePage() {
         <h1 className="text-[28px] leading-tight font-bold tracking-tight text-ink sm:text-[32px]">
           Fix any PowerPoint in seconds
         </h1>
-        <p className="mt-3 rounded-md border border-line bg-surface-2 px-4 py-2 text-sm text-ink">
-          <strong>Beta:</strong> SlideDeck is open for everyone and we want your feedback.{' '}
-          <Link
-            href="/feedback"
-            className="font-medium text-brand-text underline-offset-2 hover:underline"
-          >
-            Send feedback
-          </Link>{' '}
-          ·{' '}
-          <Link
-            href="/about"
-            className="font-medium text-brand-text underline-offset-2 hover:underline"
-          >
-            About SlideDeck
-          </Link>
-        </p>
         <p className="mt-4 text-muted">
           Make a deck look professional in one click, or fix fonts, sizes, colours and alignment;
-          compress, merge, split, clean and check. Free, no sign-up.
+          compress, merge, split, clean and check. No sign-up.
         </p>
+        <div className="mt-5">
+          <LaunchOffer />
+        </div>
         <div className="mt-6">
           <HomeDropZone />
         </div>
@@ -67,8 +57,9 @@ export default function HomePage() {
           All tools
         </h2>
         <p className="mt-1 mb-6 text-sm text-muted">
-          {LIVE_TOOLS.length} tools are live, {LIVE_TOOLS.filter((t) => !isAiTool(t)).length} of
-          them free. The rest are on the way.
+          {LIVE_TOOLS.length} tools are live, {free} of them always free.{' '}
+          {PRICING.paywall === 'off' ? '' : 'Premium and Max unlock the rest. '}
+          More are on the way.
         </p>
         <ToolList />
       </section>

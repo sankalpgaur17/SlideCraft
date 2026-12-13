@@ -161,7 +161,12 @@ export class ChainProvider implements AiProvider {
           continue;
         }
         if (e.kind === 'bad_request') throw e;
-        failures.push({ provider: name, reason: e.kind, message: e.message });
+        failures.push({
+          provider: name,
+          reason: e.kind,
+          message: e.message,
+          ...(e.usage ? { usage: e.usage } : {}),
+        });
         const now = this.now();
         if (e.kind === 'auth') this.disabled.add(name);
         else if (e.kind === 'quota')

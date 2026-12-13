@@ -1,13 +1,21 @@
 import { AllProvidersFailed, type FetchLike, ProviderError } from '@slidecraft/ai-providers';
-import type { AiProvider } from '@slidecraft/tools/ai';
+import type { AiProvider, AiResponse } from '@slidecraft/tools/ai';
+import { allowedPrompt } from './allowlist.js';
 import {
   DEFAULT_MAX_BODY_BYTES,
   DEFAULT_RATE_LIMIT_PER_MINUTE,
   type Env,
   intVar,
+  MAX_PASS_BODY_BYTES,
+  MAX_WEBHOOK_BYTES,
   modeOf,
+  passNeedsDevToken,
 } from './config.js';
 import { denyAll, type Entitlements } from './entitlements.js';
+import { passesFromEnv } from './pass/from-env.js';
+import { PASS_ROUTES, passRoute, WEBHOOK_ROUTE, webhookRoute } from './pass/routes.js';
+import { RATE } from './pass/plans.js';
+import type { CallOutcome, PassService } from './pass/service.js';
 import { allowedOrigins, originMatcher } from './origins.js';
 import { allowMayLog, betaFreeOnly, buildChain, chainSignature, configured } from './providers.js';
 import { TokenBucketLimiter } from './rate-limit.js';
@@ -19,13 +27,24 @@ export interface HandlerDeps {
   now?: () => number;
   /** The fetch the vendor adapters use (tests pass a fake). */
   fetch?: FetchLike;
+  /**
+   * Replaces the pass entitlement check (tests of the stub). Production leaves it out: in pass
+   * mode the pass service (with the prompt allow-list) decides, or nobody when passes are off.
+   */
   entitlements?: Entitlements;
+  /** Replaces the env-built pass service (tests); null: passes are off. */
+  passes?: (env: Env) => PassService | null;
   /** Replaces the env-built provider chain (tests). */
   chain?: (env: Env) => ChainLike;
   log?: (message: string) => void;
 }
 
-export type Handler = (request: Request, env: Env) => Promise<Response>;
+/** The part of the Worker's execution context we use. */
+export interface WaitUntil {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
+export type Handler = (request: Request, env: Env, ctx?: WaitUntil) => Promise<Response>;
 
 const BASE_HEADERS = {
   'content-type': 'application/json; charset=utf-8',
@@ -100,6 +119,17 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     return cached.chain;
   };
 
+  let passCache: { env: Env; service: PassService | null } | undefined;
+  const passesFor = (env: Env): PassService | null => {
+    if (deps.passes) return deps.passes(env);
+    if (passCache?.env !== env)
+      passCache = {
+        env,
+        service: passesFromEnv(env, { now, log, ...(deps.fetch ? { fetch: deps.fetch } : {}) }),
+      };
+    return passCache.service;
+  };
+
   const limiterFor = (env: Env): TokenBucketLimiter => {
     const perMinute = intVar(env.RATE_LIMIT_PER_MINUTE, DEFAULT_RATE_LIMIT_PER_MINUTE);
     if (limiter?.perMinute !== perMinute)
@@ -107,7 +137,7 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     return limiter.bucket;
   };
 
-  return async (request, env) => {
+  return async (request, env, ctx) => {
     const origin = request.headers.get('origin');
     const allowed = originMatcher(env.ALLOWED_ORIGINS);
     const originOk = origin !== null && allowed(origin);
@@ -126,10 +156,70 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
       });
 
     const path = new URL(request.url).pathname;
+    // payment provider deliveries: no browser, no CORS, the signature decides
+    if (path === WEBHOOK_ROUTE) {
+      const plain = (status: number, b: unknown) =>
+        new Response(JSON.stringify(b), { status, headers: BASE_HEADERS });
+      if (request.method !== 'POST') return plain(405, { error: 'METHOD_NOT_ALLOWED' });
+      const service = passesFor(env);
+      if (!service) return plain(503, { error: 'PAYMENTS_UNAVAILABLE' });
+      const raw = await readCapped(request, MAX_WEBHOOK_BYTES);
+      if (raw === null) return plain(413, { error: 'TOO_LARGE' });
+      const res = await webhookRoute(service, request.headers, raw, now(), log);
+      return plain(res.status, res.body);
+    }
+    const passMethod = PASS_ROUTES[path];
     const route = path === '/v1/complete' || path === '/v1/health' ? path : null;
-    if (!route) return json(404, { error: 'NOT_FOUND' });
+    if (!route && !passMethod) return json(404, { error: 'NOT_FOUND' });
     if (origin !== null && !originOk) return json(403, { error: 'ORIGIN_NOT_ALLOWED' });
+    // on Cloudflare every request has it; local `wrangler dev` callers share one bucket
+    const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
 
+    if (passMethod) {
+      if (request.method === 'OPTIONS')
+        return new Response(null, {
+          status: 204,
+          headers: {
+            ...cors,
+            'cache-control': 'no-store',
+            'access-control-allow-methods': `${passMethod}, OPTIONS`,
+            'access-control-allow-headers': 'content-type, x-pass-token',
+            'access-control-max-age': '600',
+          },
+        });
+      // browser endpoints only: a page on an allowed origin
+      if (!originOk) return json(403, { error: 'ORIGIN_NOT_ALLOWED' });
+      if (request.method !== passMethod)
+        return json(405, { error: 'METHOD_NOT_ALLOWED' }, { allow: `${passMethod}, OPTIONS` });
+      const service = passesFor(env);
+      if (!service)
+        return json(503, {
+          error: path === '/v1/checkout' ? 'PAYMENTS_UNAVAILABLE' : 'PASSES_UNAVAILABLE',
+        });
+      let parsedBody: unknown = undefined;
+      if (passMethod === 'POST') {
+        const raw = await readCapped(request, MAX_PASS_BODY_BYTES);
+        if (raw === null) return json(413, { error: 'TOO_LARGE', maxBytes: MAX_PASS_BODY_BYTES });
+        try {
+          parsedBody = raw ? JSON.parse(raw) : {};
+        } catch {
+          return json(400, { error: 'BAD_JSON' });
+        }
+      }
+      const res = await passRoute(service, {
+        path,
+        ip,
+        token: request.headers.get('x-pass-token'),
+        body: parsedBody,
+        later: async (work) => {
+          if (ctx) ctx.waitUntil(work);
+          else await work;
+        },
+      });
+      return json(res.status, res.body, res.headers);
+    }
+
+    const mode = modeOf(env);
     if (request.method === 'OPTIONS')
       return new Response(null, {
         status: 204,
@@ -138,14 +228,12 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
           'cache-control': 'no-store',
           'access-control-allow-methods':
             route === '/v1/complete' ? 'POST, OPTIONS' : 'GET, OPTIONS',
-          'access-control-allow-headers': 'content-type, x-dev-token',
+          // the same in every mode: a browser that holds a pass sends its token everywhere
+          'access-control-allow-headers': 'content-type, x-dev-token, x-pass-token',
           'access-control-max-age': '600',
         },
       });
 
-    const mode = modeOf(env);
-    // on Cloudflare every request has it; local `wrangler dev` callers share one bucket
-    const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
     const limited = (): Response | null => {
       const take = limiterFor(env).take(ip);
       return take.ok
@@ -155,6 +243,22 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
             { error: 'RATE_LIMITED' },
             { 'retry-after': String(Math.ceil(take.retryAfterMs / 1000)) },
           );
+    };
+    /** Pass mode: whether this browser's pass may use AI, and why not (none, expired). */
+    const passState = async (
+      req: Request,
+      e: Env,
+    ): Promise<{ ready: boolean; pass?: 'active' | 'expired' | 'none' }> => {
+      if (deps.entitlements) return { ready: (await deps.entitlements.ready?.(req)) ?? false };
+      const service = passesFor(e);
+      if (!service) return { ready: false };
+      const passToken = req.headers.get('x-pass-token');
+      const s = await service.session(passToken);
+      // a wrong token counts as a guess, like on the other endpoints (only ready: false shows)
+      if (!s && passToken !== null) await service.allow(`badtoken:${ip}`, RATE.badTokenPerMinute);
+      if (!s) return { ready: false, pass: 'none' };
+      const active = s.pass.status === 'active' && s.pass.expiresAt > now();
+      return { ready: active, pass: active ? 'active' : 'expired' };
     };
     const token = env.DEV_TOKEN?.trim();
     const given = request.headers.get('x-dev-token');
@@ -168,13 +272,17 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
         const busy = limited();
         if (busy) return busy;
       }
-      const ready =
+      const state =
         mode === 'dev'
-          ? tokenOk
+          ? { ready: tokenOk }
           : mode === 'pass'
-            ? originOk && ((await entitlements.ready?.(request)) ?? false)
-            : false;
-      if (!tokenOk) return json(200, { ok: true, mode, ready });
+            ? originOk
+              ? await passState(request, env)
+              : { ready: false }
+            : { ready: false };
+      if (mode === 'pass' && passNeedsDevToken(env) && !tokenOk) state.ready = false;
+      const ready = state.ready;
+      if (!tokenOk) return json(200, { ok: true, mode, ...state });
       const states = new Map(
         (mode === 'closed' ? [] : (chainFor(env).status?.() ?? [])).map((s) => [s.name, s.state]),
       );
@@ -198,7 +306,9 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     // before the dev token check, so token guesses are rate limited too
     const busy = limited();
     if (busy) return busy;
-    if (mode === 'dev' && !tokenOk) return json(401, { error: 'DEV_TOKEN_REQUIRED' });
+    // the payments-test gateway: a test-card pass alone never reaches the paid models
+    if ((mode === 'dev' || (mode === 'pass' && passNeedsDevToken(env))) && !tokenOk)
+      return json(401, { error: 'DEV_TOKEN_REQUIRED' });
 
     const max = intVar(env.MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES);
     const text = await readCapped(request, max);
@@ -212,17 +322,57 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     const parsed = parseAiRequest(body);
     if ('errors' in parsed) return json(400, { error: 'BAD_REQUEST', details: parsed.errors });
 
-    if (mode === 'pass') {
+    let settle: ((outcome: CallOutcome) => Promise<void>) | undefined;
+    let request1 = parsed.request;
+    const service = mode === 'pass' && !deps.entitlements ? passesFor(env) : null;
+    if (mode === 'pass' && service) {
+      // only the tools' own prompts, so the gateway is no general model proxy; pictures only
+      // with the prompts that send them, and the model tier the tool uses (never the caller's)
+      const entry = await allowedPrompt(parsed.request);
+      if (!entry || (parsed.request.images?.length && !entry.images))
+        return json(400, { error: 'PROMPT_NOT_ALLOWED' });
+      const { tier: _asked, ...rest } = parsed.request;
+      void _asked;
+      request1 = entry.tier ? { ...rest, tier: entry.tier } : rest;
+      const auth = await service.authorize(
+        request.headers.get('x-pass-token'),
+        ip,
+        request1,
+        intVar(env.RATE_LIMIT_PER_MINUTE, DEFAULT_RATE_LIMIT_PER_MINUTE),
+      );
+      if (!auth.ok) return json(auth.reply.status, auth.reply.body, auth.reply.headers);
+      settle = auth.settle;
+    } else if (mode === 'pass') {
       const decision = await entitlements.check({ request, aiRequest: parsed.request });
       if (!decision.allowed) return json(402, { error: 'PASS_REQUIRED', reason: decision.reason });
     }
 
     try {
-      // beta: free models answer everything (they may log prompts), so nothing is "sensitive"
-      const aiRequest = betaFreeOnly(env)
-        ? { ...parsed.request, sensitive: false }
-        : parsed.request;
-      const res = await chainFor(env).complete(aiRequest);
+      // beta: free models answer everything (they may log prompts), so nothing is "sensitive";
+      // never in pass mode: paying users' decks always stay with no-retention providers
+      const aiRequest =
+        mode === 'pass'
+          ? { ...request1, sensitive: true }
+          : betaFreeOnly(env)
+            ? { ...parsed.request, sensitive: false }
+            : parsed.request;
+      const chainEnv = mode === 'pass' ? { ...env, BETA_FREE_ONLY: 'false' } : env;
+      // recording usage must never cost the caller the answer (or hide the real error)
+      const record = async (outcome: CallOutcome) => {
+        try {
+          await settle?.(outcome);
+        } catch (e) {
+          log(`pass: usage not recorded (${e instanceof Error ? e.name : 'error'})`);
+        }
+      };
+      let res: AiResponse;
+      try {
+        res = await chainFor(chainEnv).complete(aiRequest);
+      } catch (e) {
+        await record({ error: e });
+        throw e;
+      }
+      await record({ usage: res.usage });
       return json(200, {
         output: res.output,
         usage: res.usage,

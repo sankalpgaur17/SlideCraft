@@ -19,6 +19,8 @@ export interface GatewayConfig {
   url: string;
   /** Sent as `X-Dev-Token` (only the gateway's `dev` mode reads it; harmless otherwise). */
   devToken?: string;
+  /** This browser's pass (`X-Pass-Token`), read by the gateway's `pass` mode. */
+  passToken?: string;
 }
 
 /**
@@ -27,10 +29,16 @@ export interface GatewayConfig {
  *   missing pass): the calm "AI tools are coming soon" state;
  * - `AI_BUSY`: too many requests (429);
  * - `AI_NETWORK`: the gateway could not be reached;
- * - `AI_TOO_LARGE`, `AI_REFUSED`, `AI_UNAVAILABLE`: the other gateway answers.
+ * - `AI_TOO_LARGE`, `AI_REFUSED`, `AI_UNAVAILABLE`: the other gateway answers;
+ * - pass mode: `PASS_REQUIRED` (no pass in this browser), `PLAN_TOO_LOW` (the tool needs Max),
+ *   `PASS_EXPIRED`, `LIMIT_REACHED` (the day's AI runs or tokens are used up).
  */
 export type GatewayErrorCode =
   | 'AI_NOT_SWITCHED_ON'
+  | 'PASS_REQUIRED'
+  | 'PLAN_TOO_LOW'
+  | 'PASS_EXPIRED'
+  | 'LIMIT_REACHED'
   | 'AI_BUSY'
   | 'AI_NETWORK'
   | 'AI_TOO_LARGE'
@@ -39,6 +47,10 @@ export type GatewayErrorCode =
 
 export class GatewayError extends Error {
   readonly code: GatewayErrorCode;
+  /**
+   * The gateway's HTTP status (null: no answer). Null too for `LIMIT_REACHED`: the tools ask a
+   * 429 again after a wait, and a used-up daily allowance must not be asked again.
+   */
   readonly status: number | null;
   /** The wait the gateway asked for (`Retry-After`), on 429 and 503. */
   readonly retryAfterMs: number | undefined;
@@ -65,8 +77,16 @@ export function retryAfterMs(value: string | null, now = Date.now()): number | u
   return Number.isFinite(at) ? Math.max(0, at - now) : undefined;
 }
 
+const PASS_CODES: ReadonlySet<string> = new Set([
+  'PASS_REQUIRED',
+  'PLAN_TOO_LOW',
+  'PASS_EXPIRED',
+  'LIMIT_REACHED',
+]);
+
 /** Gateway status (and its `error` field) → error code. */
 export function codeForStatus(status: number, error: string | null): GatewayErrorCode {
+  if (error && PASS_CODES.has(error)) return error as GatewayErrorCode;
   if (status === 402 || status === 401) return 'AI_NOT_SWITCHED_ON';
   if (status === 429) return 'AI_BUSY';
   if (status === 413) return 'AI_TOO_LARGE';
@@ -76,8 +96,40 @@ export function codeForStatus(status: number, error: string | null): GatewayErro
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
-const devHeaders = (config: GatewayConfig): Record<string, string> =>
-  config.devToken ? { 'x-dev-token': config.devToken } : {};
+const authHeaders = (config: GatewayConfig): Record<string, string> => ({
+  ...(config.devToken ? { 'x-dev-token': config.devToken } : {}),
+  ...(config.passToken ? { 'x-pass-token': config.passToken } : {}),
+});
+
+/**
+ * Pass details of an error answer, appended to the message so they survive the trip from the
+ * worker to the page (`needed=max`, `resets=<ISO>`); read back by `passDetails`.
+ */
+function passSuffix(obj: Record<string, unknown> | null): string {
+  if (!obj) return '';
+  const parts: string[] = [];
+  if (obj.needed === 'premium' || obj.needed === 'max') parts.push(`needed=${obj.needed}`);
+  if (typeof obj.resetsAt === 'string' && /^[\dT:.+Z-]{10,40}$/.test(obj.resetsAt))
+    parts.push(`resets=${obj.resetsAt}`);
+  if (obj.limit === 'failures') parts.push('limit=failures');
+  return parts.length ? ` ${parts.join(' ')}` : '';
+}
+
+/** The pass details of a gateway error message (see `passSuffix`). */
+export function passDetails(message: string): {
+  needed?: 'premium' | 'max';
+  resetsAt?: string;
+  limit?: 'failures';
+} {
+  const needed = /\bneeded=(premium|max)\b/.exec(message)?.[1] as 'premium' | 'max' | undefined;
+  const resetsAt = /\bresets=(\S+)/.exec(message)?.[1];
+  const failures = /\blimit=failures\b/.test(message);
+  return {
+    ...(needed ? { needed } : {}),
+    ...(resetsAt ? { resetsAt } : {}),
+    ...(failures ? { limit: 'failures' as const } : {}),
+  };
+}
 
 /**
  * Asks `GET <url>/v1/health` whether this browser may use AI right now (`ready`: the gateway is
@@ -93,7 +145,7 @@ export async function gatewayReady(
   try {
     res = await fetchFn(`${config.url}/v1/health`, {
       method: 'GET',
-      headers: devHeaders(config),
+      headers: authHeaders(config),
       credentials: 'omit',
       cache: 'no-store',
       referrerPolicy: 'no-referrer',
@@ -121,10 +173,25 @@ export async function gatewayReady(
   } catch {
     // not JSON: not ready
   }
-  const ready = res.ok && !!body && (body as Record<string, unknown>).ready === true;
-  return ready
-    ? null
-    : new GatewayError('AI_NOT_SWITCHED_ON', res.status, 'The AI service is not switched on');
+  const obj = body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
+  const ready = res.ok && obj?.ready === true;
+  if (ready) return null;
+  // pass mode: open, but not for this browser (no pass, or one that ended)
+  if (obj?.mode === 'pass') {
+    const error = typeof obj.error === 'string' ? obj.error : null;
+    const code =
+      error && PASS_CODES.has(error)
+        ? (error as GatewayErrorCode)
+        : obj.pass === 'expired'
+          ? 'PASS_EXPIRED'
+          : 'PASS_REQUIRED';
+    return new GatewayError(
+      code,
+      res.status,
+      `The AI service needs a pass ${code}${passSuffix(obj)}`,
+    );
+  }
+  return new GatewayError('AI_NOT_SWITCHED_ON', res.status, 'The AI service is not switched on');
 }
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -166,7 +233,7 @@ export class GatewayProvider implements AiProvider {
     }
     const headers: Record<string, string> = {
       'content-type': 'application/json',
-      ...devHeaders(this.config),
+      ...authHeaders(this.config),
     };
     let res: Response;
     try {
@@ -190,12 +257,14 @@ export class GatewayProvider implements AiProvider {
     const obj = body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
     if (!res.ok) {
       const error = typeof obj?.error === 'string' ? obj.error : null;
+      const code = codeForStatus(res.status, error);
+      const final = code === 'LIMIT_REACHED';
       return this.fail(
         new GatewayError(
-          codeForStatus(res.status, error),
-          res.status,
-          `The AI service answered ${res.status}${error ? ` ${error}` : ''}`,
-          retryAfterMs(res.headers.get('retry-after')),
+          code,
+          final ? null : res.status,
+          `The AI service answered ${res.status}${error ? ` ${error}` : ''}${passSuffix(obj)}`,
+          final ? undefined : retryAfterMs(res.headers.get('retry-after')),
         ),
       );
     }

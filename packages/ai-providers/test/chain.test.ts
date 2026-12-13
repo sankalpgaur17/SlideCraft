@@ -1,7 +1,13 @@
 import { FakeProvider } from '@slidecraft/tools/ai';
 import type { AiRequest, AiResponse } from '@slidecraft/tools/ai';
 import { describe, expect, it } from 'vitest';
-import { AllProvidersFailed, ChainProvider, nextUtcHour, ProviderError } from '../src/index.js';
+import {
+  AllProvidersFailed,
+  ChainProvider,
+  nextUtcHour,
+  ProviderError,
+  usageOfError,
+} from '../src/index.js';
 import type { ProviderErrorKind } from '../src/index.js';
 import { req } from './helpers.js';
 
@@ -264,5 +270,30 @@ describe('ChainProvider', () => {
     const f = await allFailed(tight.complete(req(), { timeoutMs: 1000 }));
     expect(f.failures).toEqual([{ provider: 'a', reason: 'deadline', message: 'no time left' }]);
     expect(new ChainProvider([]).deadlineMs).toBeUndefined();
+  });
+
+  it('B1: usage of failed calls is kept on the failures and summed by usageOfError', async () => {
+    const used = (i: number, o: number) =>
+      new ProviderError('overloaded', 'x', { usage: { inputTokens: i, outputTokens: o } });
+    const chain = new ChainProvider([
+      { name: 'a', provider: new FakeProvider([used(100, 10)]) },
+      { name: 'b', provider: new FakeProvider([err('rate_limit')]) },
+      { name: 'c', provider: new FakeProvider([used(5, 1)]) },
+    ]);
+    const e = await allFailed(chain.complete(req()));
+    expect(e.failures.map((f) => f.usage)).toEqual([
+      { inputTokens: 100, outputTokens: 10 },
+      undefined,
+      { inputTokens: 5, outputTokens: 1 },
+    ]);
+    expect(usageOfError(e)).toEqual({ inputTokens: 105, outputTokens: 11 });
+    // a bad request is thrown as it is, with its usage
+    const bad = new ProviderError('bad_request', 'x', {
+      usage: { inputTokens: 7, outputTokens: 3 },
+    });
+    const c2 = new ChainProvider([{ name: 'a', provider: new FakeProvider([bad]) }]);
+    const e2 = await c2.complete(req()).catch((x: unknown) => x);
+    expect(usageOfError(e2)).toEqual({ inputTokens: 7, outputTokens: 3 });
+    expect(usageOfError(new Error('x'))).toEqual({ inputTokens: 0, outputTokens: 0 });
   });
 });

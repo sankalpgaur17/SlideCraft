@@ -6,7 +6,7 @@ import { pageMetadata, pageTitle } from '@/lib/seo';
 export const metadata: Metadata = pageMetadata({
   title: pageTitle('About SlideDeck'),
   description:
-    'SlideDeck is a set of tools that fix, clean and check existing PowerPoint decks, right in your browser. Free tools, AI tools in beta, no sign-up.',
+    'SlideDeck is a set of tools that fix, clean and check existing PowerPoint decks, right in your browser. Free tools, AI tools, no sign-up.',
   path: '/about',
 });
 
@@ -23,17 +23,6 @@ export default function AboutPage() {
       <p className="mt-2 text-muted">
         SlideDeck is a toolkit for the PowerPoint decks you already have: fix what looks wrong,
         clean what is messy, check what matters, and get a normal, editable .pptx back.
-      </p>
-
-      <p className="mt-4 rounded-md border border-line bg-surface-2 px-4 py-3 text-sm text-ink">
-        <strong>SlideDeck is in beta.</strong> It is open for everyone and we want your feedback.{' '}
-        <Link
-          href="/feedback"
-          className="font-medium text-brand-text underline-offset-2 hover:underline"
-        >
-          Tell us what works and what does not
-        </Link>
-        .
       </p>
 
       <h2 className={H2}>What it does</h2>
@@ -66,12 +55,34 @@ export default function AboutPage() {
       <p className="mt-2 text-muted">
         The fix, check and file tools run inside your browser: your file is not uploaded. The AI
         tools send only the text they work on (or the picture, for Alt text) to our AI, and nothing
-        is stored by us. During the beta the AI uses free models, which may keep what they receive,
-        so please do not use confidential decks with the AI tools. There is no sign-up and no
-        tracking of your slides.
+        is stored by us, and the AI providers we use are asked not to keep it or train on it. There
+        is no sign-up and no tracking of your slides.
       </p>
 
-      <h2 className={H2}>Beta</h2>
+      <h2 className={H2}>Plans</h2>
+      <p className="mt-2 text-muted">
+        The file tools stay free. Premium and Max passes unlock the fix, check and AI tools for a
+        day, a month or a year, with no sign-up and no auto-renewal: you pay once and your email is
+        used only for the receipt and the links to your pass.{' '}
+        <Link
+          href="/pricing"
+          className="font-medium text-brand-text underline-offset-2 hover:underline"
+        >
+          See pricing
+        </Link>
+        .
+      </p>
+
+      <h2 className={H2}>No sign-up, your browser is your account</h2>
+      <p className="mt-2 text-muted">
+        There is nothing to sign up for and no password to remember. Everything stays in your
+        browser. When the paid plans (Premium and Max) launch, you pay with just an email address.
+        The plan is linked to the browser you bought it in, and we email you a link that connects up
+        to 2 more browsers or devices (3 in all) to the same plan. We do not keep your slides, and
+        we do not collect a profile of what you do on the site.
+      </p>
+
+      <h2 className={H2}>Feedback</h2>
       <p className="mt-2 text-muted">
         We test on many kinds of decks, but real decks are full of surprises. If a tool breaks
         something, looks wrong or misses something obvious, please tell us. Every report helps.

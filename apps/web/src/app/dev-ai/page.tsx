@@ -13,7 +13,7 @@ export default function DevAiPage() {
         Test access
       </h1>
       <p className="mt-2 text-muted">
-        Beta testers only. Paste the test token once; then the AI tools work in this browser.
+        Testers only. Paste the test token once; then the AI tools work in this browser.
       </p>
       <DevAccess />
     </article>

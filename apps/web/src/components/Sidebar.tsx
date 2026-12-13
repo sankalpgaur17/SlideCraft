@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { BetaBadge } from './BetaBadge';
 import { Logo } from './Logo';
 import { ThemeToggle } from './ThemeToggle';
 import { ToolNav } from './ToolNav';
@@ -19,7 +18,6 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         >
           <Logo className="h-6 w-auto" />
         </Link>
-        <BetaBadge />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-6">
         <ToolNav {...(onNavigate ? { onNavigate } : {})} />
@@ -27,6 +25,8 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       <div className="shrink-0 border-t border-line px-5 py-3">
         <div className="flex flex-col gap-1.5">
           {[
+            ['/pricing', 'Pricing'],
+            ['/pass', 'Your pass'],
             ['/about', 'About SlideDeck'],
             ['/feedback', 'Send feedback'],
             ['/help', 'Help and contact'],

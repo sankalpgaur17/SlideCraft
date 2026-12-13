@@ -90,7 +90,11 @@ describe('modes', () => {
     expect((await handle(post(aiReq(), { 'x-dev-token': '' }), { AI_MODE: 'dev' })).status).toBe(
       401,
     );
-    const res = await handle(post(aiReq(), devHeaders), { ...DEV, AI_MODE: ' DEV ' });
+    // a pass token sent along (a browser that holds a pass) changes nothing in dev mode
+    const res = await handle(post(aiReq(), { ...devHeaders, 'x-pass-token': 'x'.repeat(43) }), {
+      ...DEV,
+      AI_MODE: ' DEV ',
+    });
     expect(res.status).toBe(200);
     expect(await body(res)).toEqual({
       output: { items: [] },
@@ -112,7 +116,7 @@ describe('modes', () => {
   });
 
   it('pass: browser origin required, entitlement stub denies, a granting one lets through', async () => {
-    const PASS: Env = { AI_MODE: 'pass' };
+    const PASS: Env = { AI_MODE: 'pass', GATEWAY_ENV: 'production' };
     const { handle } = setup();
     const noOrigin = new Request(URL_COMPLETE, { method: 'POST', body: JSON.stringify(aiReq()) });
     expect((await handle(noOrigin, PASS)).status).toBe(403);
@@ -195,7 +199,10 @@ describe('origins and CORS', () => {
     expect(ok.status).toBe(204);
     expect(ok.headers.get('access-control-allow-origin')).toBe(SITE);
     expect(ok.headers.get('access-control-allow-methods')).toBe('POST, OPTIONS');
-    expect(ok.headers.get('access-control-allow-headers')).toBe('content-type, x-dev-token');
+    // the same in every mode, so a browser that holds a pass never fails its preflight (I4)
+    expect(ok.headers.get('access-control-allow-headers')).toBe(
+      'content-type, x-dev-token, x-pass-token',
+    );
     expect(ok.headers.get('access-control-max-age')).toBe('600');
     expect((await pre(URL_HEALTH, SITE)).headers.get('access-control-allow-methods')).toBe(
       'GET, OPTIONS',
@@ -391,7 +398,7 @@ describe('health', () => {
   });
 
   it('pass: ready only when the entitlements say so', async () => {
-    const PASS: Env = { AI_MODE: 'pass' };
+    const PASS: Env = { AI_MODE: 'pass', GATEWAY_ENV: 'production' };
     expect(await health(setup().handle, PASS)).toEqual({ ok: true, mode: 'pass', ready: false });
     const yes = setup({
       entitlements: {

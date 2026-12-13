@@ -1,7 +1,10 @@
 name: Check AI gateway
 
-# Manual check of a deployed AI gateway: asks /v1/health and sends one tiny test request with the
-# DEV_TOKEN repository secret. Prints the answers (never the token or the key).
+# Manual check of a deployed AI gateway: asks /v1/health, sends one tiny test request with that
+# gateway's dev token secret (DEV_TOKEN_STAGING, or DEV_TOKEN; DEV_TOKEN_PAYMENTS_TEST;
+# DEV_TOKEN_PRODUCTION, picked by the address; answers only in dev mode), and checks that the pass endpoints
+# refuse what they must (no pass token, an unsigned webhook). Prints the answers (never the
+# token or the key). Nothing here can buy, claim or change anything.
 
 on:
   workflow_dispatch:
@@ -20,16 +23,24 @@ jobs:
       - name: Health and one test request
         env:
           URL: ${{ inputs.url }}
-          DEV_TOKEN: ${{ secrets.DEV_TOKEN }}
+          STAGING_TOKEN: ${{ secrets.DEV_TOKEN_STAGING || secrets.DEV_TOKEN }}
+          TEST_TOKEN: ${{ secrets.DEV_TOKEN_PAYMENTS_TEST }}
+          PROD_TOKEN: ${{ secrets.DEV_TOKEN_PRODUCTION }}
         run: |
           set +x
+          # each gateway has its own dev token (docs/ai-gateway.md)
+          case "$URL" in
+            *payments-test*) DEV_TOKEN="$TEST_TOKEN" ;;
+            *production*) DEV_TOKEN="$PROD_TOKEN" ;;
+            *) DEV_TOKEN="$STAGING_TOKEN" ;;
+          esac
           DEV_TOKEN=$(printf %s "$DEV_TOKEN" | tr -d "\r\n ")
           case "$URL" in https://*.workers.dev) ;; *) echo "::error::url must be an https workers.dev address"; exit 1;; esac
           echo "--- health without token"
           curl -s -m 30 "$URL/v1/health"; echo
           echo "--- health with token"
           curl -s -m 30 -H "X-Dev-Token: $DEV_TOKEN" "$URL/v1/health"; echo
-          echo "--- test request"
+          echo "--- test request (dev mode only; pass mode answers 401 or 403)"
           cat > "$RUNNER_TEMP/req.json" <<'JSON'
           {"task":"tightenText","system":"Shorten the text. Answer as JSON.","input":{"text":"We are very pleased to announce that our quarterly sales have gone up a lot."},"outputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]},"maxOutputTokens":200,"sensitive":false}
           JSON
@@ -39,3 +50,15 @@ jobs:
             -H "X-Dev-Token: $DEV_TOKEN" -H 'content-type: application/json' \
             --data-binary @"$RUNNER_TEMP/req-min.json"
           echo
+      - name: Pass endpoints refuse without a pass
+        env:
+          URL: ${{ inputs.url }}
+        run: |
+          set +x
+          code() { curl -s -o /dev/null -w '%{http_code}' -m 30 "$@"; }
+          STATUS=$(code -H 'Origin: https://slidedeck.in' "$URL/v1/pass/status")
+          echo "pass status without a token: $STATUS (401 = passes on, 503 = passes not set up)"
+          HOOK=$(code -X POST -H 'content-type: application/json' --data '{}' "$URL/v1/webhooks/dodo")
+          echo "unsigned webhook: $HOOK (401 = payments on, 503 = payments not set up)"
+          case "$STATUS" in 401|503) ;; *) echo "::error::pass status should be 401 or 503"; exit 1;; esac
+          case "$HOOK" in 401|503) ;; *) echo "::error::an unsigned webhook must be refused"; exit 1;; esac

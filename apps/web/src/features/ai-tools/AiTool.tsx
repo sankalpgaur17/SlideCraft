@@ -29,6 +29,8 @@ import {
 } from '../file-tools/ui';
 import { itemLines, ReportGroups } from '../fix-tools/report';
 import { ChartPreview } from './ChartPreview';
+import { useAccess } from '../pass/access';
+import { PassNeeded, usePagePlan } from '../pass/ui';
 import { gatewayConfig } from './config';
 import type { GatewayConfig } from './gateway';
 import type { AiChoices, AiToolName, SlideRange } from './protocol';
@@ -84,7 +86,15 @@ type State<O> =
       ai: AiRunInfo;
     }
   | { step: 'soon' }
+  | { step: 'pass'; code: PassCode }
   | { step: 'error'; problem: Problem };
+
+type PassCode = 'PASS_REQUIRED' | 'PLAN_TOO_LOW' | 'PASS_EXPIRED';
+const PASS_CODES: ReadonlySet<string> = new Set<PassCode>([
+  'PASS_REQUIRED',
+  'PLAN_TOO_LOW',
+  'PASS_EXPIRED',
+]);
 
 export interface AiOptionsProps<O> {
   options: O;
@@ -257,9 +267,13 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
     latest.current = props;
   });
   useEffect(() => setGateway(gatewayConfig()), []);
+  const need = usePagePlan();
+  const { access } = useAccess(need);
 
   const fail = (e: unknown) => {
     if (e instanceof EngineError && e.code === 'AI_NOT_SWITCHED_ON') setState({ step: 'soon' });
+    else if (e instanceof EngineError && e.code && PASS_CODES.has(e.code))
+      setState({ step: 'pass', code: e.code as PassCode });
     else
       setState({
         step: 'error',
@@ -294,6 +308,8 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
 
   const start = async (file: InFile, options: O, slides: SlideRange) => {
     if (!gateway) return setState({ step: 'soon' });
+    // paywall on and no pass of the needed plan: ask nothing (the gateway would refuse anyway)
+    if (access === 'locked') return setState({ step: 'pass', code: 'PASS_REQUIRED' });
     setState({ step: 'running', name: file.name, progress: null, label: props.busyLabel });
     try {
       const choices = { ...options, tool: props.tool, slides } as unknown as AiChoices;
@@ -362,9 +378,11 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
               ? 'Changes applied. Your file is ready to download.'
               : state.step === 'soon'
                 ? 'AI tools are coming soon.'
-                : state.step === 'error'
-                  ? state.problem.title
-                  : '';
+                : state.step === 'pass'
+                  ? 'This tool needs a pass.'
+                  : state.step === 'error'
+                    ? state.problem.title
+                    : '';
 
   return (
     <div ref={root} data-testid={props.testId} data-step={state.step}>
@@ -445,6 +463,9 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
         <ResultView state={state} title={props.doneTitle} reset={reset} />
       )}
       {state.step === 'soon' && <ComingSoon onReset={reset} />}
+      {state.step === 'pass' && (
+        <PassNeeded need={need === 'free' ? 'premium' : need} code={state.code} onReset={reset} />
+      )}
       {state.step === 'error' && <ErrorView problem={state.problem} onReset={reset} />}
     </div>
   );

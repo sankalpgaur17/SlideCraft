@@ -38,12 +38,15 @@ interface NotesAnswer {
   notes: string;
 }
 
-const ITEM: JsonSchema = {
+export const NOTES_ITEM_SCHEMA: JsonSchema = {
   type: 'object',
   properties: { id: { type: 'string' }, notes: { type: 'string', maxLength: 3000 } },
   required: ['id', 'notes'],
   additionalProperties: false,
 };
+
+/** Slides per request. */
+export const NOTES_BATCH_ITEMS = 4;
 
 /** Character limits per length: [min, max]. */
 export const NOTES_LIMITS: Record<NotesLength, [number, number]> = {
@@ -158,8 +161,8 @@ export async function generateSpeakerNotes(
       tier: 'fast',
       system: NOTES_SYSTEM(length, language),
       settings: { length, language },
-      itemSchema: ITEM,
-      maxItems: 4,
+      itemSchema: NOTES_ITEM_SCHEMA,
+      maxItems: NOTES_BATCH_ITEMS,
       maxChars: 7000,
       outputTokens: (list) => 100 + list.length * Math.ceil(max / 2),
       check,
