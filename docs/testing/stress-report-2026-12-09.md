@@ -44,6 +44,60 @@ Branch `claude/stress-tests`. Harness and corpus in `packages/stress`. Every dec
    - Make it professional times out at 900 s on the 1,000-row table.
    - 4:3 / 16:9 takes 577 s on 5,000 shapes.
 
+## After fixes (fix wave, 2026-12-10 to 2026-12-13)
+
+The whole corpus was run again with render (`pnpm stress --render --render-sample 4`, 207 decks x 66 variants, 13,662 jobs, 96 min). The two P0s that run still found were fixed afterwards and checked again on their deck (see the last row).
+
+| Severity | Before (triaged) | After (full rerun) | After the last fix |
+| -------- | ---------------- | ------------------ | ------------------ |
+| P0       | 39               | 2                  | 0                  |
+| P1       | 547              | 247                | 246                |
+| P2       | 189              | 212                | 212                |
+
+- **P0 render failures: 0** (before: 25 on Make it professional / Font sizes / Fix fonts, 8 on Slide numbers & footer, 2 on 4:3 / 16:9).
+- **Of the 246 P1 left:**
+  - 104 are the deliberate runaway regex in Find & replace (skipped, covered by the 2 s worker kill on the site).
+  - 76 are translated one-line text that now wraps but still fits its box (`moreLines`; overflow and overlap after Translate: 0, before 120 plus 29 render).
+  - 32 are Alignment in AI mode not being idempotent, 4 Make it professional in AI mode, 1 Font sizes (AI), 1 Colours (palette).
+  - 11 fit findings on 4:3 / 16:9 for the poster and portrait decks: a slide number box (`s1-25`) and the poster title, which the scaled refit squeezes; nothing goes off the slide any more.
+  - 5 Fix fonts `role` items reported as left for review but changed through a shared master style (masters-layouts decks), and 1 Canva `splitWords` item; both were there before.
+- **The P2 count went up** because idempotence and wrapping findings that were P1 before are now small (they count as P2 below the harness threshold), not because anything new broke.
+
+### What was fixed
+
+| Priority                        | Fix                                                                                                                                                                                                                                                                                               | Commit(s)                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| 1. 4:3 / 16:9 on portrait decks | Content that would leave the new slide is moved and scaled as one block (bars keep their thickness), text shrinks with it                                                                                                                                                                         | `e3b2fcb`                       |
+| 2. Fit guard                    | Text that already overflowed counts again when it overflows more; overlaps are measured paragraph by paragraph and count again when they clearly grow; text the estimate cannot judge (vertical, rotated) is an obstacle                                                                          | `725cbf4`, `f38b5e9`            |
+| 3. Slide numbers & footer       | Hand-typed page numbers are found and their slides kept; a number or footer that would cover text is left out for that slide (reported); a deck without slides is "nothing to do"                                                                                                                 | `f7c6592`                       |
+| 4. Idempotence                  | Alignment keeps shapes that already share an exact edge with another shape, so a second rules run changes nothing (before: 41 decks); Make it professional's second-run extra fixes 2,193 → 1,038 items                                                                                           | `0ca8bc0`                       |
+| 5. Translate overflow           | The fit estimate checks every translated box: it shrinks in 5% steps while the text fits worse than before (overflow or overlap), and below `minFontScale` leaves it in the original language (`tooLongToFit`); the estimate breaks Japanese between any characters and measures Devanagari wider | `a7e56ac`                       |
+| 6. Huge decks                   | Engine: edits inside one run, shape or paragraph keep the slide model (only that part is re-read), undo of such edits too, and change paths climb parent links; tools: no `push(...list)` on big lists, AI judgements matched by slide and id                                                     | `05e8a81`, `0b117a2`, `6471a0d` |
+| 7. Smaller                      | Fix fonts lets a slide number or date field on the theme font follow the theme (no longer pinned while reported as kept); Clean file removing ActiveX controls and their pictures is by design (it is in the report), so the harness no longer counts it as media loss                            | `42a9679`                       |
+
+### Huge decks, before and after
+
+| Tool                         | Deck                     | Before         | After |
+| ---------------------------- | ------------------------ | -------------- | ----- |
+| Font sizes                   | 1,000-row table          | 340 s          | 10 s  |
+| Colours                      | 5,000 shapes             | 141 to 171 s   | 4 s   |
+| Make it professional (rules) | 1,000-row table          | timeout, 900 s | 15 s  |
+| Make it professional (AI)    | 5,000 shapes             | 154 to 186 s   | 28 s  |
+| 4:3 / 16:9                   | 5,000 shapes             | 577 s          | 12 s  |
+| 4:3 / 16:9                   | 4,000 boxes on one slide | timeout, 180 s | 6 s   |
+| Translate                    | 1,000-row table          | 88 to 152 s    | 3 s   |
+| Translate                    | 4,000 boxes on one slide | timeout, 180 s | 32 s  |
+| Alignment (AI)               | 5,000 shapes             | timeout, 900 s | 14 s  |
+
+Every tool now finishes the huge decks within the 60 s budget. Normal decks still go over 5 s in a few places (Make it professional on tables-heavy-5 at 5.1 s and hostile-huge-attributes at 8 to 10 s; Find & replace and scan on hostile-repetitive-xml).
+
+### Still open
+
+- **Idempotence of Make it professional.** Each run is fit-checked against its own input, so a second run accepts changes the first refused against the original. Examples: Alignment snaps a few edges once the first run's text sizes are in place; Font sizes grows body text one more step ("the largest that fits"); a title that the first run left for review gets the heading font. A second run fixes 0 to 65 more items (1,038 in total, before 2,193).
+- **Alignment in AI mode** is not idempotent: each approved near miss can create a new near miss, which the next run asks about again (the fake judge approves everything). The rules-only run is idempotent.
+- **Translated one-line text that wraps but fits** is accepted (no shrink); it could shrink to stay on one line where the box allows.
+- **4:3 / 16:9 poster and portrait decks:** the scaled refit can leave the slide number box and the poster title tighter than before.
+
 ## How to run
 
 ```
