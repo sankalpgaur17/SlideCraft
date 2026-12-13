@@ -6,7 +6,7 @@ export const OFFER_BAR_KEY = 'slidedeck.offerBar';
  * session (`data-offer="hidden"` on `<html>`), so closing it never makes the page jump later.
  * Plain ES5; it gets its own CSP hash like the theme script.
  */
-export const OFFER_BAR_SCRIPT = `(function(){try{if(window.sessionStorage.getItem(${JSON.stringify(OFFER_BAR_KEY)})==='hidden')document.documentElement.setAttribute('data-offer','hidden')}catch(e){}})();`;
+export const OFFER_BAR_SCRIPT = `(function(){try{if(window.sessionStorage.getItem('slidedeck.offerBar')==='hidden')document.documentElement.setAttribute('data-offer','hidden')}catch(e){}})();`;
 
 /** Hides the bar for the rest of the session. */
 export function hideOfferBar(): void {

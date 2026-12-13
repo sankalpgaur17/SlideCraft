@@ -10,7 +10,8 @@ const SITE_RE = /^(?:https:\/\/[a-z0-9.-]+|http:\/\/localhost)(?::\d{1,5})?$/;
 
 /** `SITE_URL` when it is one https origin (http only for localhost), else the production site. */
 export function siteUrl(env: Env): string {
-  const s = env.SITE_URL?.trim().replace(/\/+$/, '').toLowerCase();
+  let s = env.SITE_URL?.trim().toLowerCase() ?? '';
+  while (s.endsWith('/')) s = s.slice(0, -1);
   return s && SITE_RE.test(s) ? s : DEFAULT_SITE_URL;
 }
 

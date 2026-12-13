@@ -882,7 +882,7 @@ describe('pass pages', () => {
   });
 
   it('hides the offer bar before paint once closed this session', () => {
-    expect(OFFER_BAR_SCRIPT).toContain(JSON.stringify(OFFER_BAR_KEY));
+    expect(OFFER_BAR_SCRIPT).toContain(`'${OFFER_BAR_KEY}'`);
     const attrs: Record<string, string> = {};
     const win = { sessionStorage: { getItem: () => 'hidden' } };
     const doc = { documentElement: { setAttribute: (k: string, v: string) => (attrs[k] = v) } };
