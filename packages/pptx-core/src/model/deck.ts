@@ -17,7 +17,11 @@ import { findPlaceholderChain } from './placeholders.js';
 import type { PlaceholderChain } from './placeholders.js';
 import { paragraphContext, runInput } from './text-chain.js';
 import type { ParagraphContext } from './text-chain.js';
-import { resolveShapeModel, resolveSlideBackground } from './shape-resolve.js';
+import {
+  resolveShapeModel,
+  resolveSlideBackground,
+  resolveTextBodyProps,
+} from './shape-resolve.js';
 import { headerStyleBordersOf, resolveCellFillOf, tableHeaderRowOf } from './tables.js';
 import { fontInheritorsOf, fontOriginOf } from './font-origin.js';
 import { sizeInheritorsOf, sizeOriginOf } from './size-origin.js';
@@ -44,6 +48,7 @@ import type {
   SkippedItem,
   Slide,
   SlideSize,
+  TextBodyProps,
   Theme,
 } from './types.js';
 
@@ -522,6 +527,11 @@ export class Deck {
     const resolved = resolveParagraphProps(id, para.level, ctx.levels, ctx.env);
     this.cache.paragraphs.set(id, resolved);
     return resolved;
+  }
+
+  /** Text-body insets, anchor, wrap and direction of a slide shape (through its placeholder chain). */
+  textBodyProps(shapeId: string): TextBodyProps {
+    return resolveTextBodyProps(this, this.getShape(shapeId));
   }
 
   /** Resolved geometry, fill, outline and autofit of a shape (cached, frozen). */

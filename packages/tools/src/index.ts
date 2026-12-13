@@ -88,10 +88,30 @@ export { deltaE00, hexToLab, srgbToLab } from './colour/delta-e.js';
 export type { Lab } from './colour/delta-e.js';
 export type { FixItem, FixReport, FixResult, UnsureFixItem } from './fixers/common.js';
 export {
+  estimateFit,
+  FIT_MARGIN,
+  FONT_WIDTHS,
+  LINE_HEIGHT,
+  textWidthPt,
+  UNKNOWN_FONT_WIDTH,
+} from './fit/estimate.js';
+export type { FitArea, FitEstimate, FitOverrides, RunOverride } from './fit/estimate.js';
+export {
+  FIT_DETAIL,
+  FIT_REASON,
+  fitRegressions,
+  fitSnapshot,
+  fitSnapshotOf,
+} from './fit/report.js';
+export type { FitRegression, FitRegressionKind, FitSnapshot, ShapeFit } from './fit/report.js';
+export { FIT_ROUNDS, FitGate, fitItems, unchangedResult } from './fit/guard.js';
+export type { ExcludeOptions, FitCheck } from './fit/guard.js';
+export {
   analyseFontSizes,
   DEFAULT_SIZE_FLOOR,
   DEFAULT_TYPE_SCALE,
   fixFontSizes,
+  limitSizesToFit,
   planFontSizes,
 } from './fixers/font-sizes.js';
 export type {

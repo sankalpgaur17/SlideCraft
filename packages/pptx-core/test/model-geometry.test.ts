@@ -179,3 +179,48 @@ describe('autofit', () => {
     expect(run.renderedSize).toBe(20);
   });
 });
+
+describe('textBodyProps', () => {
+  const box = (bodyPr: string): string =>
+    `<p:sp><p:nvSpPr><p:cNvPr id="5" name="T"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody>${bodyPr}<a:lstStyle/><a:p/></p:txBody></p:sp>`;
+
+  it('reads insets, anchor, wrap and direction from the shape', () => {
+    const deck = deckOf(
+      box(
+        '<a:bodyPr lIns="0" tIns="12700" rIns="25400" bIns="1" anchor="ctr" wrap="none" vert="vert"/>',
+      ),
+    );
+    expect(deck.textBodyProps('s1-5')).toEqual({
+      insets: { l: 0, t: 12700, r: 25400, b: 1 },
+      anchor: 'ctr',
+      wrap: 'none',
+      vert: 'vert',
+    });
+  });
+
+  it('uses the defaults without settings, and for bad inset values', () => {
+    expect(deckOf(box('<a:bodyPr lIns="x" tIns="-5"/>')).textBodyProps('s1-5')).toEqual({
+      insets: { l: 91440, t: 45720, r: 91440, b: 45720 },
+      anchor: 't',
+      wrap: 'square',
+      vert: 'horz',
+    });
+    expect(deckOf(rect(6, 'R', '')).textBodyProps('s1-6').anchor).toBe('t');
+  });
+
+  it('inherits each setting through the placeholder chain', () => {
+    const layout = `<?xml version="1.0"?><p:sldLayout ${NSDECL}><p:cSld><p:spTree>${GP}<p:sp><p:nvSpPr><p:cNvPr id="3" name="C"/><p:cNvSpPr/><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr anchor="b" lIns="0"/><a:lstStyle/><a:p/></p:txBody></p:sp></p:spTree></p:cSld></p:sldLayout>`;
+    const deck = deckOf(
+      sp({
+        id: 3,
+        name: 'C',
+        ph: { idx: 1 },
+        inner: txBody('<a:p><a:r><a:t>x</a:t></a:r></a:p>', { bodyPr: 'rIns="0"' }),
+      }),
+      { layouts: [layout] },
+    );
+    const p = deck.textBodyProps('s1-3');
+    expect(p.anchor).toBe('b');
+    expect(p.insets).toEqual({ l: 0, t: 45720, r: 0, b: 45720 });
+  });
+});

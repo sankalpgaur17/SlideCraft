@@ -39,6 +39,7 @@ export type {
   SkippedItem,
   Source,
   Spacing,
+  TextBodyProps,
   ThemeFonts,
   TableCell,
   TableModel,

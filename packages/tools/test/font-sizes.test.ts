@@ -212,15 +212,17 @@ describe('fixFontSizes', () => {
     expect(sizeIn(result.bytes, 'Short line here')).toBe(28);
   });
 
-  it('warns when text may overflow its box', () => {
+  it('never makes text bigger than its box holds', () => {
     const small =
       '<p:sp><p:nvSpPr><p:cNvPr id="70" name="Small"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>' +
       '<p:spPr><a:xfrm><a:off x="500000" y="3000000"/><a:ext cx="1500000" cy="400000"/></a:xfrm></p:spPr>' +
       `<p:txBody><a:bodyPr/><a:lstStyle/>${para(run(words(30, 'longword'), sz(14)))}</p:txBody></p:sp>`;
     const result = fixFontSizes(bytesOf([titlePh(para(run('Plan'))) + small]));
-    const warn = result.report.unsure.find((u) => u.reason === 'mayOverflow');
-    expect(warn).toMatchObject({ id: 's1-70', slide: 1 });
-    expect(warn!.signals!.neededPt).toBeGreaterThan(warn!.signals!.boxPt as number);
+    const left = result.report.unsure.find((u) => u.reason === 'wouldNotFit');
+    expect(left).toMatchObject({ id: 's1-70/p0', slide: 1 });
+    expect(left!.detail).toBe('Left at 14 pt: 20 pt would not fit its box');
+    expect(sizeIn(result.bytes, words(30, 'longword'))).toBe(14);
+    expect(result.fit).toMatchObject({ regressions: [], excluded: [] });
   });
 
   it('keeps unknown sizes and plans nothing for a deck already at scale', () => {
