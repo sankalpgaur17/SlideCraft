@@ -11,7 +11,7 @@ import { slideXml } from '../../pptx-core/test/helpers/shape-deck.js';
 import { notesXml } from '../../pptx-core/test/helpers/structure-decks.js';
 import { FakeProvider } from '../src/ai/fake-provider.js';
 import { answering, buildAiDeck, TEXT } from './helpers/ai-deck.js';
-import { box, bytesOf, para, reopen, run } from './helpers.js';
+import { box, bytesOf, para, reopen, run, tbox } from './helpers.js';
 
 const input = buildAiDeck();
 const copy = input.slice();
@@ -351,6 +351,47 @@ describe('translateDeck', () => {
     expect(provider.requests.length).toBeGreaterThanOrEqual(3);
     expect(res.report.fixed.length).toBe(30 - second.length);
     expect(res.verify.ok).toBe(true);
+  });
+
+  // LibreOffice (and PowerPoint once the text is edited) may draw a shrunk box at full size, so
+  // a longer translation under a card would run further under it
+  it('keeps text under a card (and the card) in the original language', async () => {
+    const body = (text: string) =>
+      tbox(5, { x: 30, y: 100, w: 620, h: 200 }, para(run(text, ' sz="1800"')));
+    const card = tbox(
+      6,
+      { x: 470, y: 100, w: 200, h: 80 },
+      para(run('Revenue grew', ' sz="1200"')),
+    );
+    const src = 'Gross margin improved after the hosting migration this quarter';
+    const deck = bytesOf([body(src) + card]);
+    const longer = answering((item) =>
+      item.id === 's1-5/p0'
+        ? {
+            text: "La marge brute s'est nettement améliorée après la migration de l'hébergement au cours de ce trimestre, ce qui est une très bonne nouvelle pour toute l'équipe",
+            keep: [],
+          }
+        : { text: 'Revenu accru', keep: [] },
+    );
+    const res = await translateDeck({ deck, provider: longer, options: { to: 'fr' } });
+    expect(reasons(res.report.unsure)).toEqual({
+      's1-5/p0': 'wouldOverlap',
+      's1-6/p0': 'wouldOverlap',
+    });
+    expect(textOf(res.bytes, 's1-5/p0')).toBe(src);
+    // the same body away from the card is translated
+    const apart = bytesOf([
+      body(src) +
+        tbox(6, { x: 470, y: 320, w: 200, h: 80 }, para(run('Revenue grew', ' sz="1200"'))),
+    ]);
+    const same = answering((item) =>
+      item.id === 's1-5/p0'
+        ? { text: 'La marge brute a progressé après la migration cette fois', keep: [] }
+        : { text: 'Revenu accru', keep: [] },
+    );
+    const ok = await translateDeck({ deck: apart, provider: same, options: { to: 'fr' } });
+    expect(ok.report.unsure).toEqual([]);
+    expect(textOf(ok.bytes, 's1-5/p0')).not.toBe(src);
   });
 
   it('a provider error leaves the deck unchanged', async () => {

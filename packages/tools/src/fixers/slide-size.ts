@@ -275,6 +275,39 @@ function keepOnSlide(
   }
 }
 
+/**
+ * A shape re-centred at its size (`shift`) that sits on a text box which stretches (a card on
+ * body text) keeps its distance from that box's top: placed on its own it would land on other
+ * lines of the text. Not when that would put it off the new slide.
+ */
+function stayOnHost(moves: SizeMove[], to: SlideSize, hasText: (id: string) => boolean): void {
+  const meets = (a: Bounds, b: Bounds) =>
+    Math.min(a.x + a.cx, b.x + b.cx) > Math.max(a.x, b.x) &&
+    Math.min(a.y + a.cy, b.y + b.cy) > Math.max(a.y, b.y);
+  for (const m of moves) {
+    if (m.how !== 'shift' || !m.from || !m.to || m.movedInside || !hasText(m.shapeId)) continue;
+    const host = moves
+      .filter(
+        (h) =>
+          h !== m &&
+          (h.how === 'scale' || h.how === 'stretch') &&
+          h.from &&
+          h.to &&
+          h.from.cx * h.from.cy > m.from!.cx * m.from!.cy &&
+          meets(h.from, m.from!) &&
+          hasText(h.shapeId),
+      )
+      .sort((a, b) => b.from!.cx * b.from!.cy - a.from!.cx * a.from!.cy)[0];
+    if (!host) continue;
+    // down, at the same distance from its top (its lines stay where they were); across, it is
+    // placed as before
+    const x = m.to.x;
+    const y = host.to!.y + (m.from.y - host.from!.y);
+    if (x < 0 || y < 0 || x + m.to.cx > to.cx || y + m.to.cy > to.cy) continue;
+    m.to = { ...m.to, x, y };
+  }
+}
+
 /** Plans the new slide size: where every top-level shape of every slide goes. */
 export function analyseSlideSize(
   deck: Deck,
@@ -297,9 +330,10 @@ export function analyseSlideSize(
   if (!unchanged)
     for (const slide of deck.slides) {
       const mine = slide.shapes.map((s) => planShape(deck, s, from, to, approved.has(s.id)));
-      keepOnSlide(mine, from, to, (id) =>
-        deck.getShape(id).paragraphs.some((p) => p.runs.some((r) => r.text.trim() !== '')),
-      );
+      const hasText = (id: string) =>
+        deck.getShape(id).paragraphs.some((p) => p.runs.some((r) => r.text.trim() !== ''));
+      keepOnSlide(mine, from, to, hasText);
+      stayOnHost(mine, to, hasText);
       for (const x of mine) moves.push(x);
       const bg = deck.resolveBackground(slide.index).value;
       if (bg?.type !== 'picture' || bg.mode === 'tile') continue;

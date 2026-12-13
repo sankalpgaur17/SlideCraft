@@ -3,6 +3,7 @@ import {
   checkAccessibility,
   convertSlideSize,
   fixAlignment,
+  fixFontSizes,
   fitRegressions,
   fitSnapshotOf,
   makeProfessional,
@@ -42,6 +43,25 @@ describe('Alignment settles in one run', () => {
   });
 });
 
+describe('the AI judge settles in one run', () => {
+  const ai = () => ({ provider: fakeProvider('plausible'), sensitive: true });
+  it('Font sizes AI: a second run changes nothing (messy-mixed-fonts-3)', async () => {
+    const once = await fixFontSizes(await deckBytes('messy-mixed-fonts-3'), ai());
+    const twice = await fixFontSizes(once.bytes, ai());
+    expect(twice.report.fixed.map((f) => `${f.id}: ${f.detail}`)).toEqual([]);
+  });
+  it.each(['messy-mixed-fonts-3', 'real-world-patterns-contest-5-cards'])(
+    'Make it professional AI: a second run changes nothing (%s)',
+    async (id) => {
+      const once = await makeProfessional(await deckBytes(id), ai());
+      const twice = await makeProfessional(once.bytes, ai());
+      expect(
+        twice.report.steps.flatMap((s) => s.fixed.map((f) => `${s.tool} ${f.id}: ${f.detail}`)),
+      ).toEqual([]);
+    },
+  );
+});
+
 describe('4:3 / 16:9 on poster and portrait decks', () => {
   it.each([
     ['custom-sizes-portrait-4x5', '16:9'],
@@ -53,6 +73,22 @@ describe('4:3 / 16:9 on poster and portrait decks', () => {
     const r = convertSlideSize(input, { to });
     const regs = fitRegressions(fitSnapshotOf(input), fitSnapshotOf(r.bytes));
     expect(regs.map((x) => `${x.shapeId}:${x.kind}`)).toEqual([]);
+  });
+});
+
+describe('4:3 / 16:9 with a card on the text', () => {
+  // a card over body text was placed by its own relative position while the body stretched,
+  // so it landed on other lines of the body
+  it.each([
+    ['messy-mixed-fonts-2', '4:3'],
+    ['messy-mixed-fonts-5', '4:3'],
+    ['messy-mixed-fonts-2', '16:9'],
+    ['messy-mixed-fonts-5', '16:9'],
+  ] as const)('%s to %s: no text fits worse than before', async (id, to) => {
+    const input = await deckBytes(id);
+    const r = convertSlideSize(input, { to });
+    const regs = fitRegressions(fitSnapshotOf(input), fitSnapshotOf(r.bytes));
+    expect(regs.map((x) => `${x.shapeId}:${x.kind}:${x.other ?? ''}`)).toEqual([]);
   });
 });
 

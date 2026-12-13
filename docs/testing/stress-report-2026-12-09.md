@@ -134,12 +134,22 @@ The user asked to skip the full 13,662-job run. Re-run with the final code:
 
 Re-run of the touched cases with render (12 decks x Make it professional, Font sizes, Alignment (rules, AI), 4:3 and 16:9, Translate de and ja; 120 jobs): P0 2, P1 3, P2 1. Make it professional, Font sizes and Alignment: no failure. The rest is listed below; none comes from this wave (the 4:3 ones fail the same with the old 4:3 code).
 
+### Fourth fix wave (2026-12-13, the items the third wave left open)
+
+| Item                                                                       | Fix                                                                                                                                                                                                                                                                                                                                                                                                              | Check                                                                                                                                                       |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 16:9 to 4:3 on messy-mixed-fonts-2 and -5 (P0, words 4 to 11 under a card) | The cause was placement, not wrapping: the body box stretched down while the card on it was re-centred on its own, so it landed on other lines. A text box sitting on a stretched text box now keeps its distance from that box's top (its lines stay where they were). The fit guard judges overlapping boxes in each other's frame, so moving both together (a new slide size) is not a change                 | `fixes.test.ts`: no fit regression on both decks, both directions                                                                                           |
+| Translate ja on messy-mixed-fonts-2 (slide 4: 12 to 24 words under cards)  | The fit estimate cannot vouch for a new script's line breaks under a card, and LibreOffice draws a box shrunk by autofit at full size. Text in a box that overlaps another box (and the box lying on it) now stays in the original language, listed as "wouldOverlap"; the Translate fit gate counts any growth in characters under another box                                                                  | `ai-translate.test.ts`: under a card kept, the same text away from it translated                                                                            |
+| A second run of the AI judge changing a few items                          | Font sizes with the AI now runs again on its own result with the AI's answers replayed (no new call), until nothing changes; a run that would change an item the AI chose to keep, fail verification against the original, or make text fit worse is dropped (`settleRuns`). Make it professional's settle pass also includes Colours (a slide number added at the end got its colour changed on the second run) | `fixes.test.ts`: Font sizes AI on messy-mixed-fonts-3 and Make it professional AI on messy-mixed-fonts-3 and contest-5-cards change nothing on a second run |
+
+Re-run of those cases with render (messy-mixed-fonts-2, -3, -5 and contest-5-cards x 4:3, 16:9, Translate ja and de, Font sizes AI, Make it professional rules and AI; 28 jobs): P0 0, P1 0, P2 0, and no second-run changes.
+
+Translate now asks at most 12 items per call, so the gateway's prompt allow-list was regenerated: the AI gateway must be deployed again with this change.
+
 ### Still open
 
-- 4:3 on messy-mixed-fonts-2 and messy-mixed-fonts-5: narrower boxes wrap more words under a card that already covered text (P0 in LibreOffice, 4 → 11 words on slide 9; the fit estimate flags it as P1). Not re-run before this wave on these decks.
-- Translate ja on messy-mixed-fonts-2: Japanese text overlaps more in LibreOffice on slide 4 (P1, 12 → 24); P2 on messy-mixed-fonts-5 (a slide that already overflowed).
-- A second run of the AI judge still changes a few items on some decks (Font sizes AI on messy-mixed-fonts-3: 3, Make it professional AI: 1).
 - Find & replace runaway regex inside the engine (covered by the 2 s worker kill on the site; the CodeQL alert is dismissed by the user).
+- Not re-run: the full corpus (only the touched cases above).
 
 ## How to run
 

@@ -1,3 +1,4 @@
+import { unionExpectations } from './settle.js';
 import { assertEditOk, loadDeck, openPackage, verifyEdit } from '@slidecraft/pptx-core';
 import type { EditExpectations, EditReport } from '@slidecraft/pptx-core';
 import { ToolError, ToolErrorCode } from '../errors.js';
@@ -210,61 +211,7 @@ function slideNumbersStep(input: Uint8Array, ai: MaybeProvider): Promise<StepOut
   return sync((b) => fixFooter(b, { slideNumber: true, ...ai }))(input);
 }
 
-function mergeMaps<V>(
-  maps: Array<ReadonlyMap<string, V> | undefined>,
-  combine: (a: V, b: V) => V = (_, b) => b,
-): Map<string, V> | undefined {
-  const present = maps.filter((m): m is ReadonlyMap<string, V> => m !== undefined);
-  if (!present.length) return undefined;
-  const out = new Map<string, V>();
-  for (const m of present)
-    for (const [k, v] of m) out.set(k, out.has(k) ? combine(out.get(k)!, v) : v);
-  return out;
-}
-
-const anyOf =
-  <A extends unknown[]>(fns: Array<((...a: A) => boolean) | undefined>) =>
-  (...a: A): boolean =>
-    fns.some((f) => f?.(...a) ?? false);
-
-/**
- * The union of several steps' allowances, for verifying the final output against the
- * original: a later step's value wins for the same id (bounds and fonts merge per field).
- */
-export function unionExpectations(list: readonly EditExpectations[]): EditExpectations {
-  const pick = <K extends keyof EditExpectations>(k: K) => list.map((e) => e[k]);
-  const out: EditExpectations = { allowedParts: anyOf(pick('allowedParts')) };
-  const set = <K extends keyof EditExpectations>(k: K, v: EditExpectations[K] | undefined) => {
-    if (v !== undefined) out[k] = v;
-  };
-  set(
-    'expectedFonts',
-    mergeMaps(pick('expectedFonts'), (a, b) => ({ ...a, ...b })),
-  );
-  set('expectedSizes', mergeMaps(pick('expectedSizes')));
-  set('expectedRunColours', mergeMaps(pick('expectedRunColours')));
-  set('expectedFillColours', mergeMaps(pick('expectedFillColours')));
-  set('expectedLineColours', mergeMaps(pick('expectedLineColours')));
-  set(
-    'expectedBounds',
-    mergeMaps(pick('expectedBounds'), (a, b) => ({ ...a, ...b })),
-  );
-  set('expectedText', mergeMaps(pick('expectedText')));
-  set('expectedPartText', mergeMaps(pick('expectedPartText')));
-  set('expectedAltText', mergeMaps(pick('expectedAltText')));
-  set('expectedCrops', mergeMaps(pick('expectedCrops')));
-  const deleted = pick('deletedShapes').filter((s) => s !== undefined);
-  if (deleted.length) out.deletedShapes = new Set(deleted.flatMap((s) => [...s!]));
-  const footers = pick('footerMayChange').filter((f) => f !== undefined);
-  if (footers.length) out.footerMayChange = anyOf(footers);
-  const footerSteps = list.filter((e) => e.footerMayChange);
-  if (footerSteps.length && footerSteps.every((e) => e.footerTypes))
-    out.footerTypes = new Set(footerSteps.flatMap((e) => [...e.footerTypes!]));
-  if (list.some((e) => e.themeColoursChanged)) out.themeColoursChanged = true;
-  const mayGo = pick('partMayGo').filter((f) => f !== undefined);
-  if (mayGo.length) out.partMayGo = anyOf(mayGo);
-  return out;
-}
+export { unionExpectations };
 
 const errorText = (e: unknown): string => {
   const code =
@@ -374,10 +321,10 @@ async function runSteps(
 
 /**
  * Steps whose rules depend on what later steps did (Fix fonts decides a heading once Font sizes
- * set the sizes; Font sizes classes text again once captions shrank; Alignment sees a slide
- * number added at the end). They run again on the result until nothing changes.
+ * set the sizes; Font sizes classes text again once captions shrank; Colours and Alignment
+ * see a slide number added at the end). They run again on the result until nothing changes.
  */
-const SETTLE_STEPS = new Set<ProStep>(['fonts', 'fontSizes', 'alignment']);
+const SETTLE_STEPS = new Set<ProStep>(['fonts', 'fontSizes', 'colours', 'alignment']);
 function mergedAi(a: AiReport, b: AiReport): AiReport {
   const out: AiReport = {
     ...a,

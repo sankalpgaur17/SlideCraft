@@ -119,6 +119,8 @@ export async function runJudged<R extends { report: FixReport }>(
   ai: WithProvider,
   candidates: readonly JudgeCandidate[],
   run: (approved: ReadonlyMap<string, JudgeDecision>) => R,
+  /** Runs the tool again on its own result with the same answers (see `settleRuns`). */
+  settle?: (first: R, approved: ReadonlyMap<string, JudgeDecision>, kept: ReadonlySet<string>) => R,
 ): Promise<R> {
   if (!candidates.length) {
     const r = run(new Map());
@@ -139,6 +141,15 @@ export async function runJudged<R extends { report: FixReport }>(
   let refused = false;
   try {
     r = run(approved);
+    // (only after AI choices: without them the result is the rules-only one)
+    if (settle && approved.size) {
+      // what the AI chose to keep stays as it is in the extra runs too
+      const kept = new Set<string>();
+      for (const c of candidates)
+        if (decisions.get(c.id)?.source === 'ai' && !approved.has(c.id))
+          for (const id of c.ids ?? [c.id]) kept.add(id);
+      r = settle(r, approved, kept);
+    }
   } catch (e) {
     if (!approved.size) throw e;
     refused = true;

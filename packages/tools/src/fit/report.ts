@@ -77,12 +77,9 @@ const meets = (a: ShapeFit, b: ShapeFit): number => {
 /** An overlap that already existed counts again when it grows by this share and area (pt²). */
 const OVERLAP_GROWTH = 0.2;
 const OVERLAP_GROWTH_MIN = 50;
-/**
- * ... or when a paragraph's characters under the other box grow by this share and count. Lower
- * than the area rule: text already under a card is a known problem, so any clear growth counts.
- */
-const COVER_GROWTH = 0.1;
-const COVER_GROWTH_MIN = 2;
+/** ... or when a paragraph's characters under the other box grow at all (half a character). */
+const COVER_GROWTH = 0;
+const COVER_GROWTH_MIN = 0.5;
 
 /** Characters of `a`'s text under `b`'s whole text area (a card covers its box, not only its words). */
 const under = (a: ShapeFit, b: ShapeFit): number[] =>
@@ -93,6 +90,14 @@ const under = (a: ShapeFit, b: ShapeFit): number[] =>
     const area = x.w * x.h;
     return area > 0 ? (a.chars?.[i] ?? 0) * Math.min(1, meet(x, b.box ?? b.area) / area) : 0;
   });
+
+export interface FitRegressionOptions {
+  /**
+   * The text itself changes (a translation): text under another box is judged by the
+   * characters under it, not by any change of its lines.
+   */
+  textChanges?: boolean;
+}
 
 /** A paragraph of `a` → `b` has more characters under `b`'s box than before. */
 const more = (before: FitSnapshot, after: FitSnapshot, k: string): boolean => {
@@ -112,10 +117,34 @@ const sameArea = (a: FitArea | undefined, b: FitArea | undefined): boolean =>
       Math.abs(a.y - b.y) <= MOVE_TOLERANCE &&
       Math.abs(a.w - b.w) <= MOVE_TOLERANCE &&
       Math.abs(a.h - b.h) <= MOVE_TOLERANCE;
-const changed = (a: ShapeFit, b: ShapeFit): boolean =>
-  !sameArea(a.box, b.box) ||
-  a.rects.length !== b.rects.length ||
-  a.rects.some((r, i) => !sameArea(r, b.rects[i]));
+/** `a` in the frame of `o`'s box (its box's place, and its text, relative to `o`). */
+const frame = (a: ShapeFit, o: ShapeFit): FitArea[] => {
+  const ox = o.box?.x ?? o.area.x;
+  const oy = o.box?.y ?? o.area.y;
+  const at = (r: FitArea): FitArea => ({ ...r, x: r.x - ox, y: r.y - oy });
+  return [at({ ...(a.box ?? a.area), w: 0, h: 0 }), ...a.rects.map(at)];
+};
+const ORIGIN: ShapeFit = {
+  id: '',
+  slide: 0,
+  text: '',
+  fits: true,
+  overflowPt: 0,
+  lines: 0,
+  maxParagraphLines: 0,
+  area: { x: 0, y: 0, w: 0, h: 0 },
+  rects: [],
+  box: { x: 0, y: 0, w: 0, h: 0 },
+};
+
+/**
+ * `a`'s box or text moved relative to `o`'s box (by more than half a point): a nudge, a new
+ * size or font, a rewrap. Moving or growing both together (a new slide size) is not a change.
+ */
+const changed = (a1: ShapeFit, o1: ShapeFit, a0: ShapeFit, o0: ShapeFit): boolean => {
+  const [x, y] = [frame(a1, o1), frame(a0, o0)];
+  return x.length !== y.length || x.some((r, i) => !sameArea(r, y[i]));
+};
 
 function shapeFit(deck: Deck, e: FitEstimate, slide: number): ShapeFit {
   const s = deck.getShape(e.shapeId);
@@ -222,7 +251,11 @@ export const fitSnapshotOf = (bytes: Uint8Array): FitSnapshot =>
  * clearly more than before (a shape new in `after` counts when its text overlaps any other
  * text). Shapes deleted or merged away are not compared.
  */
-export function fitRegressions(before: FitSnapshot, after: FitSnapshot): FitRegression[] {
+export function fitRegressions(
+  before: FitSnapshot,
+  after: FitSnapshot,
+  options: FitRegressionOptions = {},
+): FitRegression[] {
   const out: FitRegression[] = [];
   for (const [id, a] of after.shapes) {
     const b = before.shapes.get(id);
@@ -245,9 +278,12 @@ export function fitRegressions(before: FitSnapshot, after: FitSnapshot): FitRegr
     const [bx, by] = [fit(before, x), fit(before, y)];
     const covers = !!bx?.box && !!by?.box && meet(bx.box, by.box) > 0;
     const moved = (id: string): boolean => {
-      const b = fit(before, id);
-      const a = fit(after, id);
-      return covers && !!a && !!b && changed(a, b);
+      const o = id === x ? y : x;
+      const [a1, o1, a0, o0] = [fit(after, id), fit(after, o), fit(before, id), fit(before, o)];
+      if (options.textChanges) return false;
+      if (!covers || !a1 || !o1 || !a0 || !o0 || !changed(a1, o1, a0, o0)) return false;
+      // blamed only when it changed itself (a card left where it was is not to blame)
+      return changed(a1, ORIGIN, a0, ORIGIN);
     };
     const blame =
       was === undefined

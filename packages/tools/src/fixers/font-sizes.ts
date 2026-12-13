@@ -18,6 +18,7 @@ import type { RunOverride } from '../fit/estimate.js';
 import { FitGate, unchangedResult } from '../fit/guard.js';
 import type { ExcludeOptions } from '../fit/guard.js';
 import { runJudged } from '../ai/judged.js';
+import { settleRuns } from './settle.js';
 import type {
   AiOptions,
   JudgeCandidate,
@@ -528,8 +529,14 @@ export function fixFontSizes(
   if (!options.provider) return fontSizesCore(input, options);
   const ai = options as FontSizeOptions & WithProvider;
   const analysis = analyseFontSizes(loadDeck(openPackage(input)), options);
-  return runJudged(ai, sizeCandidates(analysis), (approved) =>
-    fontSizesCore(input, options, approved),
+  return runJudged(
+    ai,
+    sizeCandidates(analysis),
+    (approved) => fontSizesCore(input, options, approved),
+    // roles the AI chose change what the rules see on the result (a heading set at one size
+    // turns its neighbour into body text): run again until nothing changes
+    (first, approved, kept) =>
+      settleRuns(input, first, (bytes) => fontSizesCore(bytes, options, approved), kept),
   );
 }
 
