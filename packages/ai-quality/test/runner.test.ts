@@ -103,7 +103,7 @@ describe('runOne with a scripted model', () => {
     ];
     const lines: string[] = [];
     const recs = await runPlan(plan, decks, { ...ctx, log: (l) => lines.push(l) });
-    expect(lines).toHaveLength(plan.length);
+    expect(lines.filter((l) => l.startsWith('['))).toHaveLength(plan.length);
     const [tr, alt, notes, chart, titles, tone] = recs;
     expect(tr!.items.length).toBeGreaterThan(0);
     expect(tr!.items[0]!.checks.find((c) => c.name === 'script')!.ok).toBe(true);

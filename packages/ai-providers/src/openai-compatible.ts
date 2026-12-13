@@ -260,6 +260,23 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
 
   private readonly free: boolean;
 
+  /**
+   * Free endpoints are called without `require_parameters`, so a backend may ignore
+   * `response_format`: the schema also goes into the system prompt, or the model never sees it.
+   */
+  protected override bodyFor(
+    req: AiRequest,
+    model: string,
+    repair?: Repair,
+  ): Record<string, unknown> {
+    const body = super.bodyFor(req, model, repair);
+    if (this.free) {
+      const messages = body.messages as { role: string; content: Content }[];
+      messages[0] = { role: 'system', content: systemWithSchema(req) };
+    }
+    return body;
+  }
+
   protected override errorFor(
     status: number,
     json: unknown,

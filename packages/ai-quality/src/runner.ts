@@ -474,6 +474,7 @@ export async function runPlan(
   for (const [i, spec] of plan.entries()) {
     const deck = byName.get(spec.deck);
     if (!deck) throw new Error(`unknown deck in the plan: ${spec.deck}`);
+    const first = ctx.calls.length;
     const rec = await runOne(spec, deck, ctx);
     const fails =
       rec.items.flatMap((x) => failures(x.checks, 'fail')).length +
@@ -481,6 +482,12 @@ export async function runPlan(
     ctx.log?.(
       `[${i + 1}/${plan.length}] ${rec.label} on ${rec.deck}: ${rec.status}, ${rec.items.length} changed, ${rec.unsure.length} for review, ${fails} check failures, ${rec.calls} calls, ${(rec.ms / 1000).toFixed(1)} s${rec.error ? ` (${rec.error.slice(0, 160)})` : ''}`,
     );
+    // the details people need without the artifact: why calls failed and which deck checks broke
+    for (const c of ctx.calls.slice(first))
+      if (!c.ok)
+        ctx.log?.(`    call failed (${c.task}, ${c.errorKind}): ${(c.error ?? '').slice(0, 400)}`);
+    for (const c of failures(rec.deckChecks, 'fail'))
+      ctx.log?.(`    deck check failed: ${c.name}: ${(c.detail ?? '').slice(0, 300)}`);
     out.push(rec);
   }
   return out;
