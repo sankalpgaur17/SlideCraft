@@ -256,13 +256,13 @@ test.describe('pass pages', () => {
 });
 
 test.describe('paywall', () => {
-  test('off (the default): paid tools download as before and say free during the beta', async ({
+  test('off (the default): paid tools download as before and show only the plan chip', async ({
     page,
   }) => {
     await fixFonts(page);
     await expect(page.getByTestId('download')).toBeVisible();
     await expect(page.getByTestId('unlock-download')).toHaveCount(0);
-    await expect(page.getByTestId('tool-plan')).toContainText('Free to use during the beta.');
+    await expect(page.getByTestId('tool-plan')).not.toContainText(/beta/i);
     await expect(page.getByTestId('tool-plan').getByTestId('plan-chip')).toHaveText('Premium');
     const nav = page.getByTestId('sidebar').getByTestId('tool-nav');
     await expect(nav.getByRole('link', { name: /^Translate/ }).getByTestId('plan-chip')).toHaveText(

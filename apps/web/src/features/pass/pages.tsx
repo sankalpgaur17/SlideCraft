@@ -63,7 +63,6 @@ function NotOpen() {
     <Card testId="pass-not-open">
       <h2 className="text-lg font-semibold text-ink">Passes are not open yet</h2>
       <p className="mt-1 text-muted">
-        During the beta every tool is free to use.{' '}
         <Link href="/pricing" className={link}>
           See the launch prices
         </Link>

@@ -18,9 +18,7 @@ test.describe('site', () => {
     await expect(list.getByText('Soon', { exact: true })).toHaveCount(2);
     await expect(list.getByRole('link')).toHaveCount(27);
     await expect(
-      page.getByText(
-        '27 tools are live, 8 of them always free. During the beta every tool is free to use. More are on the way.',
-      ),
+      page.getByText('27 tools are live, 8 of them always free. More are on the way.'),
     ).toBeVisible();
     // secondary link to Fix fonts under the drop zone
     await expect(page.getByRole('main').getByRole('link', { name: 'Fix fonts' })).toHaveCount(2);
@@ -79,17 +77,16 @@ test.describe('site', () => {
     await expect(page.getByRole('link', { name: 'Help and contact' }).first()).toBeVisible();
   });
 
-  test('about and feedback pages, beta labels', async ({ page }) => {
+  test('about and feedback pages, no beta labels', async ({ page }) => {
     await page.goto('/about');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('About SlideDeck');
-    await expect(page.getByText('SlideDeck is in beta.')).toBeVisible();
+    expect(await page.locator('body').innerText()).not.toMatch(/beta/i);
     expect(await page.locator('body').innerText()).not.toMatch(/[\u2013\u2014]/);
     await page.goto('/feedback');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Send feedback');
     await expect(page.getByLabel('Your feedback')).toBeVisible();
     await page.goto('/');
-    await expect(page.getByText('Beta:', { exact: false }).first()).toBeVisible();
-    await expect(page.getByTestId('sidebar').getByText('Beta', { exact: true })).toBeVisible();
+    expect(await page.locator('body').innerText()).not.toMatch(/beta/i);
   });
 
   test('sitemap and robots', async ({ request }) => {

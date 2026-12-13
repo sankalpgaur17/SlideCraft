@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { BetaBadge } from './BetaBadge';
 import { Logo } from './Logo';
 import { SidebarContent } from './Sidebar';
 
@@ -109,7 +108,6 @@ export function MobileBar() {
         <Link href="/" aria-label="SlideDeck home" className="flex items-center rounded-md">
           <Logo className="h-6 w-auto" />
         </Link>
-        <BetaBadge />
       </div>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" onKeyDown={onKeyDown}>
