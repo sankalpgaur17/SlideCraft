@@ -146,6 +146,8 @@ export function renderReport(
   if (models.length) out.push(`Models that answered: ${models.map((m) => `\`${m}\``).join(', ')}.`);
   out.push(
     '',
+    'Translate runs send one or two slides only: on free models a full batch (15 paragraphs) takes longer than the gateway deadline of 50 s and fails, so big decks cannot be translated there in one go.',
+    '',
     'Checks are rules, not an AI judge. FAIL = a hard rule broken (numbers, addresses, script, empty, refusal text, file-name alt text, chart numbers not from the table, invalid output, fit regression). warn = worth a human look (names dropped, length, title style).',
     '',
     '## Summary',

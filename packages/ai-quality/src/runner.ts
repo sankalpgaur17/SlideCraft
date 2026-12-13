@@ -100,6 +100,9 @@ export interface RunContext {
   aiTimeoutMs: number;
   now?: () => number;
   log?: (line: string) => void;
+  /** Called before and after each run (recording, state). */
+  beforeRun?: (spec: RunSpec) => void;
+  afterRun?: (spec: RunSpec, rec: RunRecord) => void;
 }
 
 /** A short label of the options (`translate to=hi`). */
@@ -475,7 +478,9 @@ export async function runPlan(
     const deck = byName.get(spec.deck);
     if (!deck) throw new Error(`unknown deck in the plan: ${spec.deck}`);
     const first = ctx.calls.length;
+    ctx.beforeRun?.(spec);
     const rec = await runOne(spec, deck, ctx);
+    ctx.afterRun?.(spec, rec);
     const fails =
       rec.items.flatMap((x) => failures(x.checks, 'fail')).length +
       failures(rec.deckChecks, 'fail').length;

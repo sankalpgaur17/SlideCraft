@@ -14,3 +14,5 @@ apps/web/public/dict
 .wrangler
 apps/web/.lighthouseci
 packages/ai-quality/out
+packages/ai-quality/fixtures
+packages/ai-quality/state.json

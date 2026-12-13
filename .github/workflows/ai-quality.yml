@@ -1,34 +1,40 @@
 name: AI quality (live, free models)
 
-# Runs every AI tool on generated test decks with the real free models (the gateway's beta
-# chain), checks the output with rules and uploads a report for people to read. Not part of
-# the required `ci` check: free models are slow and rate limited, and their answers vary.
+# Runs the AI tools on generated test decks with the real free models (the gateway's beta chain)
+# and uploads a report. It spends the shared OpenRouter free allowance (about 50 calls a day for
+# everyone, real users included), so it never runs on a push: only by hand (Run workflow) or when
+# the label `run-live-ai` is added to a pull request. Normal CI replays recorded answers offline.
+# Guide: docs/testing/ai-quality.md
 on:
   workflow_dispatch:
     inputs:
       max_calls:
-        description: Most AI calls in the run
-        default: '100'
+        description: Most AI calls in this run (retries count); keep it at 25 or less
+        default: '25'
       only:
-        description: Only these tools, comma separated (tighten, tone, titles, translate, altText, notes, dataToChart, aiCheck); empty for all
+        description: Only these tools or run ids, comma separated (e.g. tighten,aiCheck:alignment); empty for all
         default: ''
+      mode:
+        description: all, or failed-only (the runs that did not pass last time, from state.json)
+        type: choice
+        options: [all, failed-only]
+        default: all
   pull_request:
-    paths:
-      - 'packages/ai-quality/**'
-      - '.github/workflows/ai-quality.yml'
+    types: [labeled]
 
 permissions:
   contents: read
 
 concurrency:
   group: ai-quality-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   live:
     name: live AI quality run
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-live-ai'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - name: Check for the OpenRouter key
         id: key
@@ -50,12 +56,15 @@ jobs:
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           AIQ_OUT: ${{ runner.temp }}/ai-quality
-          AIQ_MAX_CALLS: ${{ inputs.max_calls || '100' }}
+          AIQ_MAX_CALLS: ${{ inputs.max_calls || '25' }}
           AIQ_ONLY: ${{ inputs.only || '' }}
+          AIQ_MODE: ${{ inputs.mode || 'all' }}
         run: pnpm --filter @slidecraft/ai-quality live
       - uses: actions/upload-artifact@v7
         if: always() && steps.key.outputs.present == 'true'
         with:
           name: ai-quality-report
-          path: ${{ runner.temp }}/ai-quality/
+          path: |
+            ${{ runner.temp }}/ai-quality/
+            packages/ai-quality/fixtures/
           if-no-files-found: warn
