@@ -58,14 +58,6 @@ export const AI_FLOWS: Record<string, (page: Page) => Promise<void>> = {
     'Apply 1 change',
     '1 paragraph rewritten',
   ),
-  'better-titles': aiFlow(
-    'better-titles',
-    DECKS.ai,
-    'Suggest better titles',
-    '1 new title to review',
-    'Apply 1 change',
-    '1 title improved',
-  ),
   translate: aiFlow(
     'translate',
     DECKS.ai,
@@ -78,14 +70,6 @@ export const AI_FLOWS: Record<string, (page: Page) => Promise<void>> = {
       await page.getByRole('radio', { name: 'Slides', exact: true }).check();
       await page.getByLabel('To slide').fill('2');
     },
-  ),
-  'alt-text': aiFlow(
-    'alt-text',
-    DECKS.ai,
-    'Write alt text',
-    '1 description to review',
-    'Apply 1 change',
-    'Alt text added to 1 item',
   ),
   'speaker-notes': aiFlow(
     'speaker-notes',
@@ -200,12 +184,6 @@ export const FLOWS: Record<string, (page: Page) => Promise<void>> = {
     await page.getByRole('button', { name: 'Fix export problems' }).click();
     await expect(page.getByTestId('result-title')).toHaveText('3 export problems fixed');
   },
-  accessibility: async (page) => {
-    await page.goto('/tools/accessibility');
-    await upload(page, DECKS.a11y());
-    await page.getByRole('button', { name: 'Check accessibility' }).click();
-    await expect(page.getByTestId('result-title')).toHaveText('8 issues to look at');
-  },
   'brand-compliance': async (page) => {
     await page.goto('/tools/brand-compliance');
     await upload(page, DECKS.offBrand());
@@ -221,16 +199,6 @@ export const FLOWS: Record<string, (page: Page) => Promise<void>> = {
     await expect(page.getByTestId('result-title')).toHaveText('10 things to check');
     await page.getByRole('button', { name: /^Change to “The” \(for “Teh”, slide \d+\)$/ }).click();
     await expect(page.getByTestId('result-title')).toHaveText('9 things to check');
-  },
-  'find-and-replace': async (page) => {
-    await page.goto('/tools/find-and-replace');
-    await upload(page, DECKS.mixed());
-    await page.getByLabel('Find', { exact: true }).fill('alpha');
-    await page.getByLabel('Replace with').fill('omega');
-    await page.getByRole('button', { name: 'Find matches' }).click();
-    await expect(page.getByTestId('preview-title')).toHaveText('20 matches');
-    await page.getByRole('button', { name: 'Replace 20 matches' }).click();
-    await expect(page.getByTestId('result-title')).toHaveText('Replaced 20 matches');
   },
   'pdf-to-ppt': async (page) => {
     await page.goto('/tools/pdf-to-ppt');

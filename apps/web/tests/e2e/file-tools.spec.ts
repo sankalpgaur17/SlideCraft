@@ -213,7 +213,7 @@ test.describe('file tools', () => {
         '/tools/alignment-and-spacing',
         '/tools/stretched-images',
         '/tools/slide-numbers-and-footer',
-        '/tools/find-and-replace',
+        '/tools/fix-canva-google-exports',
       ]).toContain(href);
     await expect(page.getByRole('link', { name: 'Fix with Clean file' }).first()).toBeVisible();
     const out = await download(page);

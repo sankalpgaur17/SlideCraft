@@ -11,8 +11,7 @@ import type {
 import type { GatewayConfig } from './gateway';
 
 /** The AI tools, by the name the worker knows them. */
-export type AiToolName =
-  'tighten' | 'tone' | 'titles' | 'translate' | 'altText' | 'notes' | 'chart';
+export type AiToolName = 'tighten' | 'tone' | 'translate' | 'notes' | 'chart';
 
 /** Slides to work on: all, or a range (1-based, inclusive). */
 export type SlideRange = { all: true } | { all: false; from: number; to: number };
@@ -20,7 +19,6 @@ export type SlideRange = { all: true } | { all: false; from: number; to: number 
 export type AiChoices =
   | { tool: 'tighten'; slides: SlideRange; strength: TightenStrength; keepLength: boolean }
   | { tool: 'tone'; slides: SlideRange; tone: Tone }
-  | { tool: 'titles'; slides: SlideRange }
   | {
       tool: 'translate';
       slides: SlideRange;
@@ -30,7 +28,6 @@ export type AiChoices =
       notes: boolean;
       altText: boolean;
     }
-  | { tool: 'altText'; slides: SlideRange; language: AiLanguage; overwrite: boolean }
   | {
       tool: 'notes';
       slides: SlideRange;
@@ -63,9 +60,9 @@ export type AiSummary =
       aiTool: AiToolName;
       /** The run's report: what was kept and what the checks refused (`unsure`). */
       report: FixReport;
-      /** Proposals that passed every check, for the review (paragraph, notes, alt text tools). */
+      /** Proposals that passed every check, for the review (paragraph and notes tools). */
       edits: AiEdit[];
-      /** Proposed charts (Data to chart). */
+      /** Proposed charts (Make charts). */
       charts: ChartPlan[];
       ai: AiRunInfo;
     }

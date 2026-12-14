@@ -1,10 +1,8 @@
 import en from 'dictionary-en';
-import { loadDeck, openPackage, verifyPackage } from '@slidecraft/pptx-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runJob } from '@/features/file-tools/engine';
 import type { EngineDeps } from '@/features/file-tools/engine';
 import { problemFor } from '@/features/file-tools/messages';
-import { A11Y_DEFAULTS, issuesByRule } from '@/features/check-tools/AccessibilityTool';
 import { brandDefaults, brandReady, bySlide } from '@/features/check-tools/BrandTool';
 import {
   BRAND_KIT_KEY,
@@ -19,7 +17,6 @@ import {
 import { brandReportMarkdown } from '@/features/check-tools/reports';
 import { applyLabel, itemsByRule, SPELLING_DEFAULTS } from '@/features/check-tools/SpellingTool';
 import { loadSpeller } from '@/features/check-tools/speller';
-import { buildA11yDeck } from '../../../../packages/tools/test/helpers/a11y-deck';
 import {
   buildOffBrandDeck,
   buildReferenceDeck,
@@ -30,48 +27,6 @@ import { enGB } from '../../../../packages/tools/test/helpers/speller';
 const file = (bytes: Uint8Array, name = 'Deck.pptx') => ({ name, bytes });
 const base = { codec: () => ({}), renderPdf: async () => [] } as unknown as EngineDeps;
 const deps: EngineDeps = { ...base, speller: async () => enGB };
-const ok = (bytes: Uint8Array) => {
-  expect(verifyPackage(bytes).ok).toBe(true);
-  return loadDeck(openPackage(bytes));
-};
-
-describe('accessibility job', () => {
-  it('lists issues by rule, makes the safe fixes and names the file -accessible', async () => {
-    const r = await runJob(
-      { tool: 'a11y', file: file(buildA11yDeck(), 'Talk.pptx'), options: A11Y_DEFAULTS },
-      base,
-      () => {},
-    );
-    if (r.summary.tool !== 'a11y') throw new Error('wrong summary');
-    expect(issuesByRule(r.summary.issues).map(([rule]) => rule)).toEqual([
-      'alt-text',
-      'missing-title',
-      'duplicate-title',
-      'reading-order',
-      'small-text',
-      'table-header',
-      'link-text',
-    ]);
-    // languages (3), the table header and the faint text's colour
-    expect(r.summary.report.fixed).toHaveLength(5);
-    expect(r.summary.report.fixed.map((f) => f.reason)).toContain('contrast');
-    expect(r.download?.name).toBe('Talk-accessible.pptx');
-    expect(ok(r.download!.bytes).tableHeaderRow('s2-3')).toBe(true);
-  });
-
-  it('offers no download when nothing was fixed', async () => {
-    const r = await runJob(
-      {
-        tool: 'a11y',
-        file: file(buildA11yDeck()),
-        options: { fixLanguage: false, fixTableHeaders: false, fixContrast: false },
-      },
-      base,
-      () => {},
-    );
-    expect(r.download).toBeNull();
-  });
-});
 
 describe('brand job', () => {
   it('checks against a reference deck and writes a Markdown report', async () => {

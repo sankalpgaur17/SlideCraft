@@ -4,9 +4,7 @@ import type { AiToolName } from './protocol';
 export const AI_SLUG: Record<AiToolName, string> = {
   tighten: 'tighten-text',
   tone: 'tone',
-  titles: 'better-titles',
   translate: 'translate',
-  altText: 'alt-text',
   notes: 'speaker-notes',
   chart: 'data-to-chart',
 };

@@ -47,7 +47,7 @@ import {
 
 /** Shown on every AI page (plain; never "files never leave your device"). */
 export const CONSENT =
-  'Your slide text (and pictures, for Alt text) is sent to our AI to do this. It is not stored. Your file stays on your device.';
+  'Your slide text is sent to our AI to do this. It is not stored. Your file stays on your device.';
 
 export const AI_GROUP_TITLES = {
   fixed: 'Fixed',
@@ -116,8 +116,6 @@ interface Props<T extends AiToolName> {
   reviewTitle: (n: number) => string;
   /** Result headline for `n` applied: "3 paragraphs tightened". */
   doneTitle: (n: number) => string;
-  /** What the review item calls a change ("Title" for Better titles). */
-  titles?: boolean;
 }
 
 const usageLine = (ai: AiRunInfo): string =>
@@ -477,7 +475,6 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
       {state.step === 'review' && (
         <ReviewView
           state={state}
-          titles={props.titles ?? false}
           chart={props.tool === 'chart'}
           title={props.reviewTitle}
           setSkipped={(skipped) => setState((s) => (s.step === 'review' ? { ...s, skipped } : s))}
@@ -499,7 +496,6 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
 
 function ReviewView({
   state,
-  titles,
   chart,
   title,
   setSkipped,
@@ -507,7 +503,6 @@ function ReviewView({
   reset,
 }: {
   state: Extract<State<unknown>, { step: 'review' }>;
-  titles: boolean;
   chart: boolean;
   title: (n: number) => string;
   setSkipped: (s: Set<string>) => void;
@@ -515,7 +510,7 @@ function ReviewView({
   reset: () => void;
 }) {
   const { run, skipped } = state;
-  const items = useMemo(() => reviewItems(run.edits, titles), [run.edits, titles]);
+  const items = useMemo(() => reviewItems(run.edits), [run.edits]);
   const keys = chart ? run.charts.map(chartKey) : items.map((i) => i.key);
   const n = keys.filter((k) => !skipped.has(k)).length;
   const toggle = (key: string, use: boolean) => {

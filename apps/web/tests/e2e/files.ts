@@ -11,14 +11,12 @@ import {
 import { buildMessyDeck } from '../../../../packages/tools/test/helpers/messy-deck';
 import { buildCanvaDeck } from '../../../../packages/tools/test/helpers/canva-deck';
 import { deck43 } from '../../../../packages/tools/test/helpers/slide-size-deck';
-import { buildA11yDeck } from '../../../../packages/tools/test/helpers/a11y-deck';
 import {
   buildOffBrandDeck,
   buildReferenceDeck,
   LOGO,
 } from '../../../../packages/tools/test/helpers/brand-deck';
 import { buildSpellingDeck } from '../../../../packages/tools/test/helpers/spelling-deck';
-import { box, bytesOf as deckBytes, para, run } from '../../../../packages/tools/test/helpers';
 import { buildAiDeck, buildChartDeck } from '../unit/ai-mock';
 import { mixedDeck, pptxgenDeck } from '../unit/decks';
 import { PPTX_MIME } from './helpers';
@@ -59,17 +57,10 @@ export const DECKS = {
   messy: () => pptx('Pitch.pptx', buildMessyDeck()),
   old43: () => pptx('Old deck.pptx', deck43()),
   canva: () => pptx('Canva design.pptx', buildCanvaDeck()),
-  a11y: () => pptx('Town hall.pptx', buildA11yDeck()),
   spelling: () => pptx('Plan.pptx', buildSpellingDeck()),
   offBrand: () => pptx('Sales.pptx', buildOffBrandDeck()),
   brandReference: () => pptx('Brand.pptx', buildReferenceDeck()),
   logo: (): UploadFile => ({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(LOGO) }),
-  /** Slide text where `(a+)+$` backtracks for a very long time. */
-  catastrophic: () =>
-    pptx(
-      'Patterns.pptx',
-      deckBytes([box(para(run(`${'a'.repeat(40)}b`))) + box(para(run('Acme 2025 plan')), 5000000)]),
-    ),
   pdf: (): UploadFile => ({
     name: 'Brochure.pdf',
     mimeType: 'application/pdf',

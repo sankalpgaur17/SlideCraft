@@ -121,25 +121,22 @@ export const SCAN_RULES: Readonly<Record<ScanRule, ScanRuleInfo>> = {
     category: 'consistency',
     severity: 'medium',
     title: 'Slides without a title',
-    fixTool: 'better-titles',
+    fixTool: 'fix-canva-google-exports',
   },
   'duplicate-title': {
     category: 'consistency',
     severity: 'low',
     title: 'Slides with the same title',
-    fixTool: 'better-titles',
   },
   'missing-alt-text': {
     category: 'accessibility',
     severity: 'medium',
     title: 'Pictures without alt text',
-    fixTool: 'alt-text',
   },
   'missing-language': {
     category: 'accessibility',
     severity: 'low',
     title: 'Text without a language',
-    fixTool: 'accessibility',
   },
   'large-file': {
     category: 'hygiene',

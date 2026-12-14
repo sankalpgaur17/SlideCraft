@@ -6,7 +6,6 @@ export function aiReportOf(summary: Summary): AiReport | undefined {
   switch (summary.tool) {
     case 'fix':
     case 'pro':
-    case 'a11y':
       return summary.report.ai;
     case 'brand':
     case 'spelling':

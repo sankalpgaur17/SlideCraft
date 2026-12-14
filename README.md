@@ -6,7 +6,7 @@ A website that fixes, cleans and redesigns existing PowerPoint decks into clean,
 
 - `packages/pptx-core` — isomorphic TypeScript engine that safely opens, edits and writes .pptx/.pptm/.potx/.ppsx packages.
 - `packages/tools` — tools built on `pptx-core`: the font fixer (step 3), the free file tools and quality scan (step 5), and the Fix & polish fixers plus Make it professional (step 6).
-- `apps/web` — the website (Next.js + Tailwind): home page and fifteen live tools, light/dark theme. The engine runs in the visitor's browser in Web Workers.
+- `apps/web`: the website (Next.js + Tailwind): home page and 23 live tools, light/dark theme. The engine runs in the visitor's browser in Web Workers.
 - `docs/` — product context, design specs and plans (start with `docs/slidecraft-context.md`).
 
 ## Run
@@ -57,7 +57,7 @@ Fix & polish tools (rules only; each returns `{ bytes, changes, report: { fixed,
 | Alignment & spacing    | `fixAlignment(bytes, { tolerance })`                    | near-equal edges snapped, even gaps in rows/columns; connectors follow                |
 | Stretched images       | `fixStretchedImages(bytes, { minPpi })`                 | aspect ratio restored inside the same box; low-resolution pictures flagged            |
 | Slide numbers & footer | `fixFooter(bytes, { slideNumber, footerText, date })`   | footer placeholders added/removed from the layouts; title slides skipped              |
-| Find & replace         | `findMatches` / `replaceMatches(bytes, query, ids, to)` | text in slides, tables, notes, chart titles, alt text; numbers/URLs protected         |
+| Find & replace         | `findMatches` / `replaceMatches(bytes, query, ids, to)` | engine only (not on the website); used by Spelling & consistency; numbers/URLs kept   |
 | Empty placeholders     | `fixEmptyPlaceholders(bytes)`                           | empty placeholders removed (titles, filled, animated kept)                            |
 | Off-slide nudges       | `fixOffSlide(bytes)`                                    | shapes fully off the slide moved inside; overlaps reported                            |
 | Make it professional   | `makeProfessional(bytes, { steps, fonts })`             | all of the above in order, per-step report, final check against the original          |

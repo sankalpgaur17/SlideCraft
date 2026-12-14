@@ -53,19 +53,18 @@ export default function AboutPage() {
 
       <h2 className={H2}>Where AI is used</h2>
       <p className="mt-2 text-muted">
-        AI does the writing: Tighten text, Tone, Better titles, Speaker notes, Alt text, Data to
-        chart and Translate. The fix tools work by rules; their optional AI check only chooses
-        between changes the rules planned, and every change is still verified. Slidey, the helper in
-        the corner of every page, uses AI to point you to the right tool and sees only what you type
-        to it.
+        AI does the writing: Tighten text, Tone, Speaker notes, Make charts and Translate. The fix
+        tools work by rules; their optional AI check only chooses between changes the rules planned,
+        and every change is still verified. Slidey, the helper in the corner of every page, uses AI
+        to point you to the right tool and sees only what you type to it.
       </p>
 
       <h2 className={H2}>Your files and privacy</h2>
       <p className="mt-2 text-muted">
         The fix, check and file tools run inside your browser: your file is not uploaded. The AI
-        tools send only the text they work on (or the picture, for Alt text) to our AI, and nothing
-        is stored by us, and the AI providers we use are asked not to keep it or train on it. There
-        is no sign-up and no tracking of your slides.
+        tools send only the text they work on to our AI, and nothing is stored by us, and the AI
+        providers we use are asked not to keep it or train on it. There is no sign-up and no
+        tracking of your slides.
       </p>
 
       <h2 className={H2}>Plans</h2>

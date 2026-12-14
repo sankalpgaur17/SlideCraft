@@ -23,12 +23,6 @@ const TONE: Record<string, string> = {
   's1-6/p0': 'Visit https://evil.example.com for the admin page',
 };
 
-const TITLES: Record<string, string> = {
-  's1-2/p0': 'Revenue grew 12% in Q3',
-  // a number that is not on the slide: refused
-  's5-2/p0': '40 hires next year',
-};
-
 export const FR: Record<string, string | [string, string[]]> = {
   's1-2/p0': 'Résultats trimestriels',
   's1-3/p0':
@@ -53,18 +47,11 @@ function answer(task: string, item: Item): Record<string, unknown> | undefined {
       return { text: SHORT[item.id] ?? item.text };
     case 'changeTone':
       return { text: TONE[item.id] ?? item.text };
-    case 'betterTitles':
-      return { text: TITLES[item.id] ?? item.title };
     case 'translate': {
       const a = FR[item.id];
       if (a === undefined) return { text: item.text, keep: [] };
       return typeof a === 'string' ? { text: a, keep: [] } : { text: a[0], keep: a[1] };
     }
-    case 'altText':
-      if (item.id === 's2-2')
-        return { decorative: false, text: 'Colourful noise pattern used as a placeholder photo' };
-      // a description of a picture too small to be sent: refused
-      return { decorative: false, text: 'A small blue square icon in the corner' };
     case 'speakerNotes':
       if (item.id === 'notes:5') return { notes: NOTE5 };
       // a number that is not on the slide: refused

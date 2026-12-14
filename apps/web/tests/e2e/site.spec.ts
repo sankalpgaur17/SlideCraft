@@ -1,6 +1,9 @@
 import { AI_GATEWAY_ORIGIN } from '../../scripts/ai-gateway-config.mjs';
 import { expect, test } from './fixtures';
 
+/** Tools taken off the site: their old URLs are plain 404s. */
+const REMOVED = ['alt-text', 'better-titles', 'accessibility', 'find-and-replace'];
+
 test.describe('site', () => {
   test('home: hero, Slidey bar, feature cards, steps, plans and FAQ', async ({ page }) => {
     await page.goto('/');
@@ -55,16 +58,16 @@ test.describe('site', () => {
     await page.goto('/tools');
     await expect(page).toHaveTitle('All tools | SlideDeck');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('All tools');
-    await expect(page.getByTestId('tool-card')).toHaveCount(29);
-    await expect(page.getByTestId('group-fix').getByTestId('tool-card')).toHaveCount(15);
-    await expect(page.getByTestId('group-ai').getByTestId('tool-card')).toHaveCount(7);
+    await expect(page.getByTestId('tool-card')).toHaveCount(25);
+    await expect(page.getByTestId('group-fix').getByTestId('tool-card')).toHaveCount(13);
+    await expect(page.getByTestId('group-ai').getByTestId('tool-card')).toHaveCount(5);
     await expect(page.getByTestId('group-files').getByTestId('tool-card')).toHaveCount(7);
     // every AI tool is badged, and only those
     await expect(
       page.getByTestId('group-ai').getByTestId('tool-card').getByTestId('ai-badge'),
-    ).toHaveCount(7);
+    ).toHaveCount(5);
     await expect(page.getByTestId('group-fix').getByTestId('ai-badge')).toHaveCount(0);
-    await expect(page.getByRole('main').getByRole('link')).toHaveCount(27);
+    await expect(page.getByRole('main').getByRole('link')).toHaveCount(23);
     await expect(page.getByTestId('group-files').getByText('Free', { exact: true })).toHaveCount(6);
     await expect(
       page
@@ -169,9 +172,18 @@ test.describe('site', () => {
     ])
       expect(sitemap).toContain(`<loc>https://slidedeck.in/tools/${slug}</loc>`);
     expect(sitemap).not.toContain('/tools/apply-company-template');
+    for (const slug of REMOVED) expect(sitemap).not.toContain(`/tools/${slug}<`);
     const robots = await (await request.get('/robots.txt')).text();
     expect(robots).toContain('Sitemap: https://slidedeck.in/sitemap.xml');
     expect(robots).not.toMatch(/^Host:/im);
+  });
+
+  test('removed tools have no page', async ({ page }) => {
+    for (const slug of REMOVED) {
+      const res = await page.goto(`/tools/${slug}`);
+      expect(res?.status(), slug).toBe(404);
+      await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+    }
   });
 
   test('404 page', async ({ page }) => {
@@ -190,7 +202,7 @@ test.describe('site', () => {
       'pdf-to-ppt',
       'quality-scan',
       'translate',
-      'alt-text',
+      'tighten-text',
     ]) {
       await page.goto(`/tools/${slug}`);
       await page.waitForLoadState('networkidle');

@@ -24,27 +24,15 @@ describe('tool catalogue', () => {
           'Alignment & spacing',
           'Stretched images',
           'Slide numbers & footer',
-          'Find & replace',
           '4:3 → 16:9',
           'Apply company template',
           'Fix Canva/Google exports',
         ],
       ],
-      ['Check', ['Quality scan', 'Accessibility', 'Spelling & consistency', 'Brand compliance']],
+      ['Check', ['Quality scan', 'Spelling & consistency', 'Brand compliance']],
       ['File tools', ['Compress', 'Merge', 'Split', 'Clean file']],
       ['Convert & extract', ['PDF → PPT', 'PPT → PDF/images', 'Extract text, images & notes']],
-      [
-        'AI writing',
-        [
-          'Translate',
-          'Tighten text',
-          'Tone',
-          'Better titles',
-          'Speaker notes',
-          'Alt text',
-          'Data to chart',
-        ],
-      ],
+      ['AI writing', ['Translate', 'Tighten text', 'Tone', 'Speaker notes', 'Make charts']],
     ]);
     expect(CATEGORIES.map((c) => c.label)).toEqual(TOOLS_BY_CATEGORY.map((c) => c.label));
   });
@@ -66,11 +54,9 @@ describe('tool catalogue', () => {
       'alignment-and-spacing',
       'stretched-images',
       'slide-numbers-and-footer',
-      'find-and-replace',
       '4-3-to-16-9',
       'fix-canva-google-exports',
       'quality-scan',
-      'accessibility',
       'spelling-and-consistency',
       'brand-compliance',
       'compress',
@@ -82,9 +68,7 @@ describe('tool catalogue', () => {
       'translate',
       'tighten-text',
       'tone',
-      'better-titles',
       'speaker-notes',
-      'alt-text',
       'data-to-chart',
     ]);
     expect(toolHref(LIVE_TOOLS[1]!)).toBe('/tools/fix-fonts');
@@ -103,7 +87,7 @@ describe('tool catalogue', () => {
 
   it('has a page for every AI tool, which never claims the file never leaves the device', () => {
     const ai = LIVE_TOOLS.filter(isAiTool);
-    expect(ai).toHaveLength(7);
+    expect(ai).toHaveLength(5);
     const pages: Record<string, ToolPageContent> = AI_PAGES;
     for (const t of ai) {
       const c = pages[t.slug]!;

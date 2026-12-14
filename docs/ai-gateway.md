@@ -1,7 +1,7 @@
 # AI gateway (`apps/ai-gateway`)
 
 A small Cloudflare Worker that sits between the website and the AI vendors. The browser reads the
-deck, sends only the text (or one picture for Alt text) as an `AiRequest`, and gets JSON back; it
+deck, sends only the text as an `AiRequest`, and gets JSON back; it
 validates and applies that JSON itself. The vendor keys live only in the Worker. The gateway never
 stores or logs request content (logs only say "provider X failed (kind)"). For passes it keeps, in
 Cloudflare D1, only what selling them needs: the buyer's e-mail, plan, expiry, payment reference,
@@ -92,7 +92,7 @@ Slidey.
   negation word (not, no, don't, without, never, avoid, stop, nor, doesn't), the top tool scores
   at least 1 (weak generic words alone score 0.5) and is not coming soon, and either no other
   tool matched, or the top scores at least 3 and at least 1.5 times the runner-up. Common
-  questions (fonts, translate, compress, merge, 4:3, alt text, contrast, speaker notes) are
+  questions (fonts, translate, compress, merge, 4:3, contrast, speaker notes) are
   answered this way; `askSlidey` applies the same rule in the browser before any call.
 - **Cache (no model, no limit):** other first questions are cached after a usable model answer:
   the validated answer (`{reply, tools}` after `parseSlideyReply`; unusable answers are never
@@ -123,8 +123,11 @@ Slidey.
   cap on month and year passes (`src/pass/plans.ts`), reserved before the call and settled with
   the real count.
 - **Task shape:** the allow-list also says which model tier each prompt uses and whether pictures
-  may go with it (only Alt text). In `pass` mode the gateway sets the tier itself (the caller's is
-  ignored) and refuses pictures with any other prompt (`PROMPT_NOT_ALLOWED`).
+  may go with it (none since 2026-12-14: Better titles and Alt text were taken off the website,
+  so their prompts are no longer in `promptCatalogue()` and `pass` mode refuses them; their code
+  and the `altText` / `betterTitles` task names stay in `@slidecraft/tools`, the provider tiers
+  and `TASK_PLAN`). In `pass` mode the gateway sets the tier itself (the caller's is ignored) and
+  refuses pictures with any prompt (`PROMPT_NOT_ALLOWED`).
 - **Durable rate limits** (D1, fixed windows) per browser on completions and per IP on the open
   pass endpoints and on wrong tokens. The in-memory per-IP bucket stays as a first, cheap limit.
 
@@ -407,7 +410,7 @@ settings) before relying on them, and again before switching `pass` mode on.
   with Fixed / Kept on purpose / Need your call and the refused items with their reasons.
 - **AI check on the fix and check pages:** Make it professional, Fix fonts, Font sizes, Colours &
   theme, Alignment & spacing, Stretched images, Slide numbers & footer, 4:3 to 16:9, Fix
-  Canva/Google exports, Accessibility, Spelling & consistency and Brand compliance have an "AI
+  Canva/Google exports, Spelling & consistency and Brand compliance have an "AI
   check" switch ("Let our AI decide the unclear items"). It is shown only when a gateway is
   configured (otherwise the pages are rules-only, exactly as before, and call nothing) and
   `GET /v1/health` says it is ready for this browser; when it is not (closed, no or a wrong dev

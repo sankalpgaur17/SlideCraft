@@ -9,7 +9,7 @@ import { upload, watchRequests } from './helpers';
 import { NOTE5, SALES, TEXT } from '../unit/ai-mock';
 
 const CONSENT =
-  'Your slide text (and pictures, for Alt text) is sent to our AI to do this. It is not stored. Your file stays on your device.';
+  'Your slide text is sent to our AI to do this. It is not stored. Your file stays on your device.';
 
 const textOf = (bytes: Uint8Array, id: string) =>
   loadDeck(checkDeck(bytes))
@@ -21,9 +21,7 @@ const textOf = (bytes: Uint8Array, id: string) =>
 const TOOLS = [
   ['tighten-text', 'Tighten text', DECKS.ai],
   ['tone', 'Change tone', DECKS.ai],
-  ['better-titles', 'Suggest better titles', DECKS.ai],
   ['translate', 'Translate', DECKS.ai],
-  ['alt-text', 'Write alt text', DECKS.ai],
   ['speaker-notes', 'Write speaker notes', DECKS.ai],
   ['data-to-chart', 'Suggest charts', DECKS.tables],
 ] as const;
@@ -73,15 +71,6 @@ test.describe('AI tools', () => {
     expect(textOf(out.bytes, 's1-3/p0')).toMatch(/^Our revenue rose by 12% in Q3/);
   });
 
-  test('Better titles: new title applied, a title with a new number refused', async ({ page }) => {
-    await AI_FLOWS['better-titles']!(page);
-    await page.getByTestId('group-unsure').locator('summary').click();
-    await expect(page.getByTestId('group-unsure')).toContainText('Next steps');
-    const out = await download(page);
-    expect(textOf(out.bytes, 's1-2/p0')).toBe('Revenue grew 12% in Q3');
-    expect(textOf(out.bytes, 's5-2/p0')).toBe(TEXT.s5title);
-  });
-
   test('Translate: French on slides 1 to 2, skip one, verified', async ({ page }) => {
     const seen = await mockGateway(page);
     await page.goto('/tools/translate');
@@ -104,16 +93,6 @@ test.describe('AI tools', () => {
     expect(textOf(out.bytes, 's1-3/p0')).toMatch(/^Notre chiffre/);
   });
 
-  test('Alt text: picture described, tiny picture refused', async ({ page }) => {
-    await AI_FLOWS['alt-text']!(page);
-    await expect(page.getByTestId('refused-note')).toContainText('refused');
-    const out = await download(page);
-    expect(out.name).toBe('Results-alt-text.pptx');
-    expect(loadDeck(checkDeck(out.bytes)).getShape('s2-2').altText).toBe(
-      'Colourful noise pattern used as a placeholder photo',
-    );
-  });
-
   test('Speaker notes: notes written for slide 5, a note with a new number refused', async ({
     page,
   }) => {
@@ -124,7 +103,7 @@ test.describe('AI tools', () => {
     expect(deck.notesParagraphs(1).map((p) => p.text)).toEqual([TEXT.notes]);
   });
 
-  test('Data to chart: previews, accept one chart, the other skipped, refused listed', async ({
+  test('Make charts: previews, accept one chart, the other skipped, refused listed', async ({
     page,
   }) => {
     const offending = watchRequests(page, { ai: true });

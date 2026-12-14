@@ -13,7 +13,7 @@ export const PLAN_COPY: Record<Plan, { tagline: string; features: string[] }> = 
     features: [
       'Make it professional in one click',
       'Every fix and check tool, with downloads',
-      'AI writing: Tighten text, Tone, Better titles, Alt text',
+      'AI writing: Tighten text, Tone',
       'AI check on the fix tools',
       'Generous AI usage that renews every 6 hours',
     ],
@@ -23,7 +23,7 @@ export const PLAN_COPY: Record<Plan, { tagline: string; features: string[] }> = 
     features: [
       'Translate into 10 languages',
       'Speaker notes',
-      'Data to chart',
+      'Make charts',
       'Brand compliance',
       'Infographics (coming soon)',
     ],

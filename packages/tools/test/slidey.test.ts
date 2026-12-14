@@ -58,13 +58,11 @@ describe('recommendTools', () => {
     ['file too big to email', 'compress'],
     ['the text is too small to read', 'font-sizes'],
     ['make my deck look professional', 'make-it-professional'],
-    ['I need to change the company name on every slide', 'find-and-replace'],
     ['convert my old 4:3 slides to widescreen', '4-3-to-16-9'],
     ['the logo looks stretched and squashed', 'stretched-images'],
     ['I exported it from Canva and every line is a separate box', 'fix-canva-google-exports'],
     ['combine three decks into one', 'merge'],
     ['add page numbers', 'slide-numbers-and-footer'],
-    ['is it readable for a screen reader? contrast?', 'accessibility'],
     ['check for typos', 'spelling-and-consistency'],
     ['too much text on my slides, bullets are wordy', 'tighten-text'],
     ['write what to say for each slide', 'speaker-notes'],
@@ -72,8 +70,6 @@ describe('recommendTools', () => {
     ['I only have a PDF', 'pdf-to-ppt'],
     ['remove the author metadata and comments', 'clean-file'],
     ['make it sound more formal', 'tone'],
-    ['my slide titles are boring', 'better-titles'],
-    ['describe the images for blind users', 'alt-text'],
     ['are the colours on brand with our guidelines', 'brand-compliance'],
     ['the colors clash, too many colours', 'colours-and-theme'],
     ['boxes are misaligned and gaps uneven', 'alignment-and-spacing'],
@@ -83,6 +79,19 @@ describe('recommendTools', () => {
     ['turn my process into a timeline infographic', 'infographics'],
   ])('%s -> %s', (text, slug) => {
     expect(top(text)[0]).toBe(slug);
+  });
+
+  it('never names a tool taken off the site', () => {
+    const removed = ['alt-text', 'better-titles', 'accessibility', 'find-and-replace'];
+    for (const t of SLIDEY_TOOLS) expect(removed).not.toContain(t.slug);
+    for (const q of [
+      'add alt text to my images',
+      'my slide titles are boring',
+      'is it readable for a screen reader?',
+      'replace the company name on every slide',
+    ])
+      for (const r of recommendTools(q)) expect(removed).not.toContain(r.slug);
+    expect(SLIDEY_TOOLS.find((t) => t.slug === 'data-to-chart')!.name).toBe('Make charts');
   });
 
   it('ranks several tools, at most `max`, each with a reason', () => {
@@ -311,8 +320,7 @@ describe('confidentAnswer (canned replies, no model)', () => {
     ['file too big to email', 'compress'],
     ['merge two decks', 'merge'],
     ['convert 4:3 to 16:9', '4-3-to-16-9'],
-    ['add alt text to my images', 'alt-text'],
-    ['low contrast text', 'accessibility'],
+    ['low contrast text', 'colours-and-theme'],
     ['write speaker notes', 'speaker-notes'],
   ])('answers %s with %s', (q, slug) => {
     const a = confidentAnswer(q)!;

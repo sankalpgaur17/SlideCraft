@@ -4,14 +4,11 @@ import type { AiTask, AiTier, JsonSchema } from '../ai/provider.js';
 import { REVIEW_OUTPUT_SCHEMA, REVIEW_SYSTEM } from '../ai/review.js';
 import { SLIDEY_OUTPUT_SCHEMA, slideySystemPrompt } from '../slidey/slidey.js';
 import { PRO_REVIEW_SCHEMA, PRO_REVIEW_SYSTEM } from '../fixers/make-professional.js';
-import { ALT_BATCH_ITEMS, ALT_ITEM_SCHEMA, ALT_SYSTEM } from './alt-text.js';
 import { CHART_ANSWER_SCHEMA, CHART_BATCH_ITEMS, DATA_TO_CHART_SYSTEM } from './data-to-chart.js';
 import {
   REWRITE_BATCH_ITEMS,
   TEXT_ITEM_SCHEMA,
   TIGHTEN_SYSTEM,
-  TITLES_BATCH_ITEMS,
-  TITLES_SYSTEM,
   TONE_SYSTEM,
   type TightenStrength,
   type Tone,
@@ -33,7 +30,7 @@ export interface PromptEntry {
   outputSchema: JsonSchema;
   /** The model tier the tool asks for (absent: the provider's default for the task). */
   tier?: AiTier;
-  /** Whether the tool may attach pictures (only Alt text). */
+  /** Whether the tool may attach pictures (none on the site now; Alt text did). */
   images: boolean;
 }
 
@@ -58,7 +55,9 @@ const TONES: readonly Tone[] = ['formal', 'friendly', 'persuasive', 'neutral'];
 const LENGTHS: readonly NotesLength[] = ['short', 'medium', 'detailed'];
 
 /**
- * Every (task, system prompt, output schema) the tools can send, for every option value. The AI
+ * Every (task, system prompt, output schema) the website's tools can send, for every option
+ * value. Better titles and Alt text are off the site (2026-12-14), so their prompts are left out
+ * and the gateway refuses them in `pass` mode; their code stays in this package. The AI
  * gateway accepts only these in `pass` mode (`apps/ai-gateway/scripts/gen-prompt-allowlist.mjs`
  * hashes them), so it cannot be used as a general model proxy. The deck content travels in
  * `input` and is never part of the list. Add an entry here with every new prompt or option.
@@ -71,9 +70,6 @@ export function promptCatalogue(): PromptEntry[] {
   for (const s of STRENGTHS)
     for (const keep of [false, true]) add('tightenText', TIGHTEN_SYSTEM(s, keep), textItems);
   for (const t of TONES) add('changeTone', TONE_SYSTEM(t), textItems);
-  add('betterTitles', TITLES_SYSTEM, itemsOutputSchema(TEXT_ITEM_SCHEMA, TITLES_BATCH_ITEMS));
-  for (const lang of AI_LANGUAGES)
-    add('altText', ALT_SYSTEM(lang), itemsOutputSchema(ALT_ITEM_SCHEMA, ALT_BATCH_ITEMS));
   for (const len of LENGTHS)
     for (const lang of AI_LANGUAGES)
       add(

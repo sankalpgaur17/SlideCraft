@@ -81,28 +81,6 @@ export function ToneTool() {
   );
 }
 
-export function BetterTitlesTool() {
-  return (
-    <AiTool
-      tool="titles"
-      testId="better-titles-tool"
-      titles
-      initialOptions={{}}
-      heading="Slide titles"
-      runLabel="Suggest better titles"
-      busyLabel="Reading each slide and writing titles…"
-      reviewTitle={(n) => `${plural(n, 'new title')} to review`}
-      doneTitle={(n) => `${plural(n, 'title')} improved`}
-      renderOptions={() => (
-        <p className="text-sm text-muted">
-          Each title is rewritten to say the slide’s main point, using only facts from that slide.
-          New titles stay about the same length so they still fit.
-        </p>
-      )}
-    />
-  );
-}
-
 export function TranslateTool() {
   return (
     <AiTool
@@ -142,41 +120,6 @@ export function TranslateTool() {
           <p className="text-sm text-muted">
             The layout is kept: longer text is shrunk to fit its box (never below 60%). Numbers,
             names and links stay as they are.
-          </p>
-        </>
-      )}
-    />
-  );
-}
-
-export function AltTextTool() {
-  return (
-    <AiTool
-      tool="altText"
-      testId="alt-text-tool"
-      initialOptions={{ language: 'en', overwrite: false }}
-      heading="Alt text"
-      runLabel="Write alt text"
-      busyLabel="Describing your pictures…"
-      reviewTitle={(n) => `${plural(n, 'description')} to review`}
-      doneTitle={(n) => `Alt text added to ${plural(n, 'item')}`}
-      renderOptions={({ options, setOptions }) => (
-        <>
-          <SelectField
-            label="Language"
-            value={options.language}
-            options={LANGUAGES}
-            onChange={(language) => setOptions({ ...options, language: language as AiLanguage })}
-          />
-          <Checkbox
-            label="Replace existing alt text"
-            hint="Off: only pictures without alt text get one. Decorative marks always stay."
-            checked={options.overwrite}
-            onChange={(overwrite) => setOptions({ ...options, overwrite })}
-          />
-          <p className="text-sm text-muted">
-            Pictures are sent to our AI to be described (large ones are shrunk first). Charts are
-            described from their data, diagrams from their text.
           </p>
         </>
       )}
