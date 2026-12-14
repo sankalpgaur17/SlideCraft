@@ -13,6 +13,8 @@ export const SLIDEY_MAX_TOOLS = 3;
 export const SLIDEY_MAX_REPLY = 600;
 /** Output budget of one Slidey call (the gateway refuses more). */
 export const SLIDEY_MAX_OUTPUT_TOKENS = 350;
+/** Characters of the model's reply looked at, at most (before cleaning). */
+const SLIDEY_MAX_RAW = 4000;
 /** How long `askSlidey` waits for the model before answering from the rules. */
 export const SLIDEY_TIMEOUT_MS = 20_000;
 
@@ -122,9 +124,11 @@ function toolOf(v: unknown): SlideyTool | undefined {
 
 /** Plain text: no markdown, links, URLs or long dashes; spaces collapsed; at most 600 characters. */
 function plainReply(text: string): string {
+  // the model's text is bounded first, and the patterns cannot overlap (no slow backtracking)
   let s = text
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/<[^>]*>/g, ' ')
+    .slice(0, SLIDEY_MAX_RAW)
+    .replace(/!?\[([^[\]()]{0,200})\]\([^()[\]\s]{0,500}\)/g, '$1')
+    .replace(/<[^<>]{0,200}>/g, ' ')
     .replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' ')
     .replace(/[\u2013\u2014]/g, '-')
     .replace(/[*_`#>|]+/g, ' ')
