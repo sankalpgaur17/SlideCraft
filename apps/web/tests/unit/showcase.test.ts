@@ -50,9 +50,7 @@ describe('showcase slides', () => {
         [s.after, { width: s.width, height: s.height }],
       ] as const) {
         expect(src).toMatch(/^\/showcase\/[\w-]+\.webp$/);
-        const file = `${PUBLIC}${src}`;
-        // one read: size and header come from the same bytes
-        const data = readFileSync(file);
+        const data = readFileSync(`${PUBLIC}${src}`);
         const bytes = data.length;
         expect(bytes, src).toBeLessThanOrEqual(SHOWCASE_MAX_BYTES);
         expect(webpSize(data), src).toEqual(size);
