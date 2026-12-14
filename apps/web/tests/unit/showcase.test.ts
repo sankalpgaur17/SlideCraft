@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SHOWCASE, SHOWCASE_MAX_BYTES } from '@/lib/showcase';
@@ -51,9 +51,11 @@ describe('showcase slides', () => {
       ] as const) {
         expect(src).toMatch(/^\/showcase\/[\w-]+\.webp$/);
         const file = `${PUBLIC}${src}`;
-        const bytes = statSync(file).size;
+        // one read: size and header come from the same bytes
+        const data = readFileSync(file);
+        const bytes = data.length;
         expect(bytes, src).toBeLessThanOrEqual(SHOWCASE_MAX_BYTES);
-        expect(webpSize(readFileSync(file)), src).toEqual(size);
+        expect(webpSize(data), src).toEqual(size);
         total += bytes;
       }
     expect(total).toBeLessThanOrEqual(SHOWCASE.length * 2 * SHOWCASE_MAX_BYTES);
