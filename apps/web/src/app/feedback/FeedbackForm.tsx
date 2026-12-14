@@ -20,10 +20,10 @@ export function FeedbackForm() {
   }`;
   const href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
-  const field = 'mt-1 w-full rounded-md border border-line bg-surface-2 px-3 py-2 text-ink';
+  const field = 'mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2.5 text-ink';
   return (
     <form
-      className="mt-6 max-w-lg space-y-4"
+      className="max-w-lg space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (!message.trim()) return;
@@ -87,16 +87,13 @@ export function FeedbackForm() {
           className={field}
         />
       </div>
-      <button
-        type="submit"
-        className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white"
-      >
+      <button type="submit" className="btn btn-primary">
         Send feedback
       </button>
       {opened && (
         <p role="status" className="text-sm text-muted">
           Your email app should open with the message ready to send. If nothing opened, write to{' '}
-          <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>
+          <a className="text-link underline" href={`mailto:${SUPPORT_EMAIL}`}>
             {SUPPORT_EMAIL}
           </a>
           .

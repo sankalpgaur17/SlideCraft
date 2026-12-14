@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { loadDeck } from '@slidecraft/pptx-core';
 import { checkDeck, DECKS, download } from './files';
 import { FLOWS } from './flows';
-import { dropFile, upload, watchRequests } from './helpers';
+import { customise, dropFile, upload, watchRequests } from './helpers';
 
 const decoder = new TextDecoder();
 const slideXml = (bytes: Uint8Array, n: number): string => {
@@ -61,6 +61,7 @@ test.describe('fix & polish tools', () => {
     await dropFile(page, '[data-testid="dropzone"]', DECKS.messy());
     await expect(page).toHaveURL(/\/tools\/make-it-professional$/);
     await expect(page.getByTestId('pro-options')).toBeVisible();
+    await customise(page);
     for (const label of [
       'Fonts',
       'Font sizes',
@@ -84,6 +85,7 @@ test.describe('fix & polish tools', () => {
     await page.goto('/tools/font-sizes');
     await upload(page, DECKS.messy());
     await expect(page.getByLabel('Titles', { exact: true })).toHaveValue('32');
+    await customise(page);
     await page.getByLabel('Body text').fill('22');
     await page.getByRole('button', { name: 'Fix font sizes' }).click();
     await expect(page.getByTestId('group-fixed')).toContainText('Body text: 28 pt → 22 pt');
@@ -100,6 +102,7 @@ test.describe('fix & polish tools', () => {
     await page.goto('/tools/colours-and-theme');
     await upload(page, DECKS.messy());
     await expect(page.getByLabel('Keep my theme colours')).toBeChecked();
+    await customise(page);
     await page.getByLabel('Ocean').check();
     await page.getByLabel('Custom').check();
     await expect(page.getByTestId('custom-palette').locator('input[type=color]')).toHaveCount(6);
@@ -220,6 +223,7 @@ test.describe('fix & polish tools', () => {
   test('Fix Canva/Google exports: repairs can be switched off', async ({ page }) => {
     await page.goto('/tools/fix-canva-google-exports');
     await upload(page, DECKS.canva());
+    await customise(page);
     for (const label of ['Font names', 'Text split into lines', 'Missing slide titles'])
       await page.getByLabel(label).uncheck();
     await expect(page.getByRole('button', { name: 'Fix export problems' })).toBeDisabled();

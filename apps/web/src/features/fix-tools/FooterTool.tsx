@@ -80,6 +80,7 @@ export function FooterTool() {
           f && count !== undefined ? `Now on ${count} of ${n} slides.` : null;
         return (
           <OptionsCard
+            customise={false}
             file={file}
             info={info}
             heading="Slide numbers & footer"

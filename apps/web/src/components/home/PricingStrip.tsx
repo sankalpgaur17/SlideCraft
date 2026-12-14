@@ -21,7 +21,7 @@ export function PricingStrip() {
   return (
     <section aria-labelledby="strip-title" data-testid="pricing-strip">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="strip-title" className="text-xl font-semibold tracking-tight text-ink">
+        <h2 id="strip-title" className="section-title">
           Plans
           {active && (
             <span className="ml-2 align-middle text-sm font-medium text-muted">
@@ -35,7 +35,7 @@ export function PricingStrip() {
         <Link
           href="/tools#files"
           data-testid="offer-free"
-          className="flex flex-col rounded-xl border border-line bg-surface px-4 py-3 hover:border-brand"
+          className="card card-link flex flex-col px-5 py-4"
         >
           <span className="font-bold text-ink">Free</span>
           <span className="mt-1 text-2xl font-extrabold text-ink">{formatPrice(0, currency)}</span>
@@ -48,8 +48,8 @@ export function PricingStrip() {
               key={p}
               href="/pricing"
               data-testid={`offer-${p}`}
-              className={`flex flex-col rounded-xl px-4 py-3 hover:border-brand ${
-                p === 'max' ? 'glow-card' : 'border border-line bg-surface'
+              className={`card-link flex flex-col rounded-2xl px-5 py-4 ${
+                p === 'max' ? 'glow-card' : 'card'
               }`}
             >
               <span className="flex items-center justify-between gap-2">
@@ -75,10 +75,7 @@ export function PricingStrip() {
         })}
       </div>
       <p className="mt-3 text-sm">
-        <Link
-          href="/pricing"
-          className="font-medium text-brand-text underline-offset-2 hover:underline"
-        >
+        <Link href="/pricing" className="text-link">
           See all plans and day passes
         </Link>
       </p>

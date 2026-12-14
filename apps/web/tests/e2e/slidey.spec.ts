@@ -54,35 +54,40 @@ async function mockSlidey(page: Page, mode: 'ok' | 'busy' | 'offline') {
 }
 
 test.describe('Slidey', () => {
-  test('the launcher is on every page, bottom-left, clear of the sidebar footer', async ({
-    page,
-  }) => {
+  test('the launcher is on every page, bottom-right, never over the sidebar', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     for (const path of ['/', '/tools', '/pricing', '/tools/fix-fonts', '/about', '/help']) {
       await page.goto(path);
       const launcher = page.getByRole('button', { name: 'Ask Slidey, AI assistant' });
       await expect(launcher, path).toBeVisible();
       const box = (await launcher.boundingBox())!;
-      expect(box.x).toBeLessThan(40);
-      expect(box.y + box.height).toBeGreaterThan(760);
-      // it sits in the room left under the sidebar's theme switch, never over it
-      const theme = (await page
-        .getByTestId('sidebar')
-        .getByRole('radiogroup', { name: 'Colour theme' })
-        .boundingBox())!;
-      expect(theme.y + theme.height).toBeLessThanOrEqual(box.y);
-      expect(box.x + box.width).toBeLessThanOrEqual(248);
+      expect(box.x + box.width, path).toBeGreaterThan(1280 - 40);
+      expect(box.x + box.width, path).toBeLessThanOrEqual(1280);
+      expect(box.y + box.height, path).toBeGreaterThan(760);
+      // clear of the sidebar and of its theme switch
+      const sidebar = (await page.getByTestId('sidebar').boundingBox())!;
+      expect(box.x, path).toBeGreaterThan(sidebar.x + sidebar.width);
+      // the opened panel sits in the same corner
+      await launcher.click();
+      const panel = (await page.getByTestId('slidey-panel').boundingBox())!;
+      expect(panel.x + panel.width, path).toBeGreaterThan(1280 - 40);
+      expect(panel.x, path).toBeGreaterThan(sidebar.x + sidebar.width);
+      await page.keyboard.press('Escape');
     }
   });
 
-  test('mobile: the launcher leaves the end of the page readable', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    for (const path of ['/', '/tools/compress']) {
+  test('mobile: the launcher is bottom-right and leaves the end of the page readable', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    for (const path of ['/', '/tools/compress', '/pricing']) {
       await page.goto(path);
       const launcher = page.getByRole('button', { name: 'Ask Slidey, AI assistant' });
       await expect(launcher).toBeVisible();
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       const l = (await launcher.boundingBox())!;
+      expect(l.x + l.width).toBeGreaterThan(360 - 24);
+      expect(l.y + l.height).toBeGreaterThan(780 - 24);
       const last = (await page.locator('footer p').last().boundingBox())!;
       expect(last.y + last.height).toBeLessThanOrEqual(l.y);
     }
@@ -231,8 +236,7 @@ test.describe('Slidey', () => {
         .first()
         .evaluate((el) => getComputedStyle(el).animationName);
     expect(await anim('.slidey-eyes')).toBe('none');
-    expect(await anim('.hero-grow')).toBe('none');
-    expect(await anim('.hero-spark')).toBe('none');
+    expect(await anim('.hero-card-drift')).toBe('none');
     await ctx.close();
   });
 });

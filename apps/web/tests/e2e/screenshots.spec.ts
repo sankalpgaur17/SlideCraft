@@ -41,12 +41,20 @@ for (const scheme of ['light', 'dark'] as const)
       await page.keyboard.press('Escape');
       await context.setOffline(false);
 
-      await page.goto('/tools');
-      await page.screenshot({
-        path: `${DIR}/tools-${scheme}-${device}.png`,
-        fullPage: true,
-        animations: 'disabled',
-      });
+      for (const [name, path] of [
+        ['tools', '/tools'],
+        ['pass', '/pass'],
+        ['about', '/about'],
+        ['tool-page', '/tools/colours-and-theme'],
+      ] as const) {
+        await page.goto(path);
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({
+          path: `${DIR}/${name}-${scheme}-${device}.png`,
+          fullPage: true,
+          animations: 'disabled',
+        });
+      }
       await page.goto('/');
 
       if (device === 'mobile') {

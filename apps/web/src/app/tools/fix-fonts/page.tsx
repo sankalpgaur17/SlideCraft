@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { ToolPlanNote } from '@/components/ToolPlanNote';
-import { JsonLd } from '@/components/JsonLd';
+import { ToolPage } from '@/components/ToolPage';
+import type { ToolPageContent } from '@/components/ToolPage';
 import { FixFontsTool } from '@/features/fix-fonts/FixFontsTool';
-import { faqJsonLd, pageMetadata, pageTitle, softwareAppJsonLd } from '@/lib/seo';
+import { pageMetadata, pageTitle } from '@/lib/seo';
 
 const TITLE = 'Fix fonts in PowerPoint';
 const DESCRIPTION =
@@ -44,48 +44,20 @@ const FAQ = [
   },
 ];
 
+const CONTENT: ToolPageContent = {
+  title: TITLE,
+  description: DESCRIPTION,
+  path: PATH,
+  lead: 'One heading font, one body font, every slide - code and symbols kept.',
+  howTitle: 'How to fix fonts in PowerPoint',
+  steps: STEPS,
+  faq: FAQ,
+};
+
 export default function FixFontsPage() {
   return (
-    <>
-      <JsonLd data={softwareAppJsonLd({ name: TITLE, description: DESCRIPTION, path: PATH })} />
-      <JsonLd data={faqJsonLd(FAQ)} />
-      <section>
-        <h1 className="text-[28px] leading-tight font-bold tracking-tight text-ink sm:text-[32px]">
-          {TITLE}
-        </h1>
-        <ToolPlanNote plan="premium" ai={false} />
-        <p className="mt-2 text-muted">
-          One heading font, one body font, every slide - code and symbols kept.
-        </p>
-        <div className="mt-6">
-          <FixFontsTool />
-        </div>
-      </section>
-      <section aria-labelledby="how-title" className="mt-14">
-        <h2 id="how-title" className="text-xl font-semibold tracking-tight text-ink">
-          How to fix fonts in PowerPoint
-        </h2>
-        <ol className="mt-3 flex list-decimal flex-col gap-2 pl-5 text-ink marker:text-muted">
-          {STEPS.map((s) => (
-            <li key={s} className="pl-1">
-              {s}
-            </li>
-          ))}
-        </ol>
-      </section>
-      <section aria-labelledby="faq-title" className="mt-14">
-        <h2 id="faq-title" className="text-xl font-semibold tracking-tight text-ink">
-          Questions
-        </h2>
-        <dl className="mt-3 divide-y divide-line border-y border-line">
-          {FAQ.map((f) => (
-            <div key={f.q} className="py-4">
-              <dt className="font-medium text-ink">{f.q}</dt>
-              <dd className="mt-1 text-muted">{f.a}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-    </>
+    <ToolPage content={CONTENT}>
+      <FixFontsTool />
+    </ToolPage>
   );
 }

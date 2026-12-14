@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { loadDeck } from '@slidecraft/pptx-core';
 import { checkDeck, DECKS, download } from './files';
 import { FLOWS } from './flows';
-import { upload, watchRequests } from './helpers';
+import { customise, upload, watchRequests } from './helpers';
 import { DICT_DIR } from '../../scripts/asset-paths.mjs';
 
 test.describe('check tools', () => {
@@ -86,6 +86,7 @@ test.describe('check tools', () => {
     });
     await page.goto('/tools/spelling-and-consistency');
     await upload(page, DECKS.spelling());
+    await customise(page);
     await page.getByLabel('American English').check();
     await page.getByLabel('Check spelling with a dictionary').uncheck();
     await page.getByRole('button', { name: 'Check spelling' }).click();

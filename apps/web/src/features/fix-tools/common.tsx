@@ -16,6 +16,7 @@ import {
   FileLine,
   StepHeading,
 } from '../file-tools/ui';
+import { Icon } from '@/components/Icon';
 import { ReportGroups } from './report';
 
 export const deckFacts = (file: { size: number }, info: DeckInfo | null): string =>
@@ -23,6 +24,7 @@ export const deckFacts = (file: { size: number }, info: DeckInfo | null): string
 
 /** Options card shared by the fixers: file line, heading, options, start / choose another. */
 export function OptionsCard({
+  customise = true,
   file,
   info,
   heading,
@@ -35,6 +37,11 @@ export function OptionsCard({
   ai = null,
 }: {
   disabled?: boolean;
+  /**
+   * Options sit in a closed "Customise" disclosure (the defaults work, one click runs the tool).
+   * False when the options are the point of the step (a brand kit to check against).
+   */
+  customise?: boolean;
   /** The page's AI check switch (shown only when a gateway is configured). */
   ai?: AiCheckState | null;
   file: { name: string; size: number };
@@ -51,7 +58,36 @@ export function OptionsCard({
       <FileLine name={file.name} facts={deckFacts(file, info)} />
       <StepHeading className="mt-3 text-lg font-semibold text-ink">{heading}</StepHeading>
       <div className="mt-4 flex flex-col gap-4" data-testid={testId}>
-        {children}
+        {customise ? (
+          <details className="group rounded-xl border border-line bg-bg" data-testid="customise">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2.5">
+                <Icon name="sliders" className="h-5 w-5 text-brand-text" />
+                <span>
+                  <span className="block font-medium text-ink">Customise</span>
+                  <span className="block text-sm text-muted">
+                    Optional. The defaults work for most decks.
+                  </span>
+                </span>
+              </span>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                className="shrink-0 text-muted transition-transform group-open:rotate-180"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <div className="flex flex-col gap-4 border-t border-line px-4 py-4">{children}</div>
+          </details>
+        ) : (
+          children
+        )}
         <AiCheckSwitch ai={ai} />
       </div>
       <p className="mt-4 text-sm text-muted">
@@ -139,7 +175,7 @@ export function NumberField({
           step={step}
           value={Number.isFinite(value) ? value : ''}
           onChange={(e) => onChange(Number(e.target.value))}
-          className="w-20 rounded-md border border-line bg-surface px-2 py-1 text-right text-ink tabular-nums"
+          className="w-20 rounded-lg border border-line bg-surface px-2 py-1.5 text-right text-ink tabular-nums"
         />
         <span className="w-6 text-sm text-muted">{unit}</span>
       </span>
@@ -172,7 +208,7 @@ export function SelectField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         data-testid={testId}
-        className="min-w-0 rounded-md border border-line bg-surface px-2 py-1.5 text-ink sm:w-72"
+        className="min-w-0 rounded-lg border border-line bg-surface px-2.5 py-2 text-ink sm:w-72"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>

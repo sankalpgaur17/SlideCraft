@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { Icon } from '@/components/Icon';
+import { PageHeader } from '@/components/PageHeader';
 import { pageMetadata, pageTitle } from '@/lib/seo';
 import { FeedbackForm } from './FeedbackForm';
 
@@ -11,14 +13,19 @@ export const metadata: Metadata = pageMetadata({
 export default function FeedbackPage() {
   return (
     <article>
-      <h1 className="text-[28px] leading-tight font-bold tracking-tight text-ink sm:text-[32px]">
-        Send feedback
-      </h1>
-      <p className="mt-2 text-muted">
-        Your feedback shapes SlideDeck. What worked, what broke, what is missing? Please do not send
-        confidential slides.
-      </p>
-      <FeedbackForm />
+      <PageHeader
+        eyebrow={
+          <>
+            <Icon name="chat" className="h-4 w-4 text-brand-text" />
+            Feedback
+          </>
+        }
+        title="Send feedback"
+        lead="Your feedback shapes SlideDeck. What worked, what broke, what is missing? Please do not send confidential slides."
+      />
+      <div className="card mt-8 p-5 sm:p-6">
+        <FeedbackForm />
+      </div>
     </article>
   );
 }

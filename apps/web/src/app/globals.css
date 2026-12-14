@@ -22,6 +22,12 @@
   --danger: #b42318;
   --danger-soft: #fde8e6;
   --focus: #3b4bdb;
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.05);
+  --shadow-md: 0 6px 16px -6px rgb(16 24 40 / 0.12), 0 2px 4px -2px rgb(16 24 40 / 0.05);
+  --shadow-lg: 0 24px 48px -18px rgb(16 24 40 / 0.22);
+  --glow-a: rgb(59 75 219 / 0.16);
+  --glow-b: rgb(192 38 211 / 0.09);
+  --glow-c: rgb(34 211 238 / 0.08);
   color-scheme: light;
 }
 
@@ -44,6 +50,12 @@
   --danger: #ff8a7a;
   --danger-soft: #3a1714;
   --focus: #9aa4f6;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-md: 0 8px 20px -8px rgb(0 0 0 / 0.55);
+  --shadow-lg: 0 28px 56px -20px rgb(0 0 0 / 0.7);
+  --glow-a: rgb(124 136 242 / 0.2);
+  --glow-b: rgb(192 38 211 / 0.12);
+  --glow-c: rgb(34 211 238 / 0.08);
   color-scheme: dark;
 }
 
@@ -68,6 +80,12 @@
     --danger: #ff8a7a;
     --danger-soft: #3a1714;
     --focus: #9aa4f6;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-md: 0 8px 20px -8px rgb(0 0 0 / 0.55);
+    --shadow-lg: 0 28px 56px -20px rgb(0 0 0 / 0.7);
+    --glow-a: rgb(124 136 242 / 0.2);
+    --glow-b: rgb(192 38 211 / 0.12);
+    --glow-c: rgb(34 211 238 / 0.08);
     color-scheme: dark;
   }
 }
@@ -354,61 +372,254 @@ body {
   }
 }
 
-/* Home hero: the clean slide's parts settle into place in turn, a sparkle on the arrow. */
-.hero-grow {
-  transform-box: fill-box;
-  transform-origin: left center;
-  animation: hero-grow 5s ease-in-out infinite;
-}
-.hero-grow-2 {
-  animation-delay: 0.25s;
-}
-.hero-grow-3 {
-  animation-delay: 0.5s;
-}
-.hero-grow-4 {
-  animation-delay: 0.75s;
-}
-@keyframes hero-grow {
-  0%,
-  8% {
-    transform: scaleX(0.2);
-    opacity: 0;
+/* ---------------------------------------------------------------------------------------------
+ * Visual refresh: shared pieces (cards, buttons, page headers, icon tiles, section reveal).
+ * Tailwind utilities come after this layer, so a class like `mt-4` still wins.
+ * ------------------------------------------------------------------------------------------- */
+@layer components {
+  .card {
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
   }
-  22%,
-  88% {
-    transform: none;
-    opacity: 1;
+  .card-link {
+    transition:
+      border-color 0.2s ease,
+      box-shadow 0.2s ease,
+      transform 0.2s ease;
   }
-  100% {
-    transform: none;
-    opacity: 0;
+  .card-link:hover {
+    border-color: color-mix(in srgb, var(--brand) 45%, var(--border));
+    box-shadow: var(--shadow-md);
+  }
+  .glow-card.card-link:hover {
+    border-color: transparent;
+  }
+  @media (hover: hover) {
+    .card-link:hover {
+      transform: translateY(-2px);
+    }
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 1.125rem;
+    border-radius: 0.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease,
+      box-shadow 0.15s ease,
+      color 0.15s ease;
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  .btn-primary {
+    background: var(--brand);
+    color: var(--on-brand);
+    box-shadow:
+      var(--shadow-sm),
+      inset 0 1px 0 rgb(255 255 255 / 0.12);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--brand-hover);
+    box-shadow: var(--shadow-md);
+  }
+  .btn-secondary {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: color-mix(in srgb, var(--brand) 35%, var(--border));
+  }
+  .btn-quiet {
+    background: transparent;
+    color: var(--brand-text);
+  }
+  .btn-quiet:hover:not(:disabled) {
+    background: var(--brand-soft);
+  }
+  .btn-sm {
+    min-height: 2.25rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: 0.625rem;
+    font-size: 0.875rem;
+  }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 9999px;
+    background: var(--surface);
+    padding: 0.25rem 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--ink);
+    box-shadow: var(--shadow-sm);
+  }
+  .page-title {
+    font-size: 30px;
+    line-height: 1.12;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+    text-wrap: balance;
+  }
+  @media (min-width: 640px) {
+    .page-title {
+      font-size: 38px;
+    }
+  }
+  .lead {
+    font-size: 1.0625rem;
+    color: var(--muted);
+    text-wrap: pretty;
+  }
+  .section-title {
+    font-size: 1.25rem;
+    line-height: 1.3;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+  }
+  .icon-tile {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.875rem;
+    background: var(--brand-soft);
+    color: var(--brand-text);
+  }
+  .text-link {
+    font-weight: 500;
+    color: var(--brand-text);
+    text-underline-offset: 3px;
+  }
+  .text-link:hover {
+    text-decoration: underline;
+  }
+  .prose-muted p + p {
+    margin-top: 0.75rem;
   }
 }
-.hero-wobble {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: hero-wobble 2.6s ease-in-out infinite alternate;
+
+/* Inputs: one calm look everywhere (focus ring from :focus-visible). */
+input[type='text'],
+input[type='email'],
+input[type='number'],
+input[type='search'],
+select,
+textarea {
+  transition: border-color 0.15s ease;
 }
-@keyframes hero-wobble {
+
+/* Soft colour glow behind the home hero, from the brand palette. */
+.hero-glow {
+  position: absolute;
+  inset: -40px -16px auto;
+  height: 620px;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(42% 46% at 50% 38%, var(--glow-a), transparent 72%),
+    radial-gradient(30% 40% at 18% 20%, var(--glow-b), transparent 70%),
+    radial-gradient(30% 40% at 84% 64%, var(--glow-c), transparent 70%);
+}
+
+/* Hero slide cards: drift (outer), pointer parallax (middle), flip before/after (inner). */
+.hero-card {
+  --tilt: 0deg;
+  --dur: 7s;
+  --delay: 0s;
+  --depth: 1;
+}
+.hero-card-move {
+  transform: translate3d(
+    calc(var(--px, 0) * var(--depth) * 1px),
+    calc(var(--py, 0) * var(--depth) * 1px),
+    0
+  );
+  transition: transform 0.4s ease-out;
+}
+.hero-card-drift {
+  transform: rotate(var(--tilt));
+  animation: card-drift var(--dur) ease-in-out var(--delay) infinite alternate;
+}
+@keyframes card-drift {
+  from {
+    transform: translate3d(0, 0, 0) rotate(var(--tilt));
+  }
   to {
-    transform: rotate(2.5deg) translateY(-1px);
+    transform: translate3d(3px, -9px, 0) rotate(calc(var(--tilt) * -0.4));
   }
 }
-.hero-spark {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: hero-spark 2.5s ease-in-out infinite;
+.card-flip {
+  perspective: 900px;
+  border-radius: 0.75rem;
+  cursor: pointer;
 }
-@keyframes hero-spark {
-  0%,
-  100% {
-    transform: scale(0.7) rotate(0deg);
-    opacity: 0.5;
+.card-flip-inner {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.card-flip[data-flipped='true'] .card-flip-inner {
+  transform: rotateY(180deg);
+}
+.card-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.card-face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.card-back {
+  transform: rotateY(180deg);
+}
+.card-flip:not([data-flipped='true']) .card-back {
+  pointer-events: none;
+}
+
+/* Sections fade up as they scroll in (CSS scroll timeline; without support they just show). */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
   }
-  50% {
-    transform: scale(1.15) rotate(45deg);
-    opacity: 1;
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: fade-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 30%;
+    }
   }
 }
 
@@ -433,10 +644,27 @@ body {
   .slidey-eyes,
   .slidey-panel,
   .slidey-dot,
-  .hero-grow,
-  .hero-wobble,
-  .hero-spark {
+  .hero-card-drift {
     animation: none !important;
+  }
+  .hero-card-move {
+    transform: none !important;
+  }
+  /* no 3D turn: the "after" side simply shows on hover or focus */
+  .card-flip-inner,
+  .card-flip[data-flipped='true'] .card-flip-inner {
+    transform: none !important;
+    transition: none !important;
+  }
+  .card-back {
+    transform: none;
+    opacity: 0;
+  }
+  .card-flip[data-flipped='true'] .card-back {
+    opacity: 1;
+  }
+  .card-link:hover {
+    transform: none;
   }
   .shimmer::after,
   .pulse-dot::after,

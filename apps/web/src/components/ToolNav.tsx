@@ -47,9 +47,9 @@ export function ToolNav({ onNavigate }: { onNavigate?: () => void }) {
                       href={href}
                       aria-current={active ? 'page' : undefined}
                       onClick={() => onNavigate?.()}
-                      className={`relative flex items-baseline justify-between gap-2 rounded-md px-3 py-1.5 text-sm ${
+                      className={`relative flex items-baseline justify-between gap-2 rounded-lg px-3 py-1.5 text-sm transition-colors ${
                         active
-                          ? 'bg-surface-2 font-medium text-ink before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-brand'
+                          ? 'bg-brand-soft font-medium text-ink before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-brand'
                           : 'text-ink hover:bg-surface-2'
                       }`}
                     >

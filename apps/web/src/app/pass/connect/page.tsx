@@ -11,9 +11,7 @@ export const metadata: Metadata = {
 export default function ConnectPage() {
   return (
     <article>
-      <h1 className="mb-6 text-[28px] leading-tight font-bold tracking-tight text-ink sm:text-[32px]">
-        Connect this browser
-      </h1>
+      <h1 className="page-title mb-6">Connect this browser</h1>
       <ConnectLink />
     </article>
   );

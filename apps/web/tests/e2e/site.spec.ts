@@ -15,7 +15,7 @@ test.describe('site', () => {
       page.getByText('Drop a messy deck, get it back clean and still editable.'),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Choose PowerPoint file' })).toBeVisible();
-    await expect(page.getByTestId('hero-art')).toBeVisible();
+    await expect(page.getByTestId('hero-cards')).toBeVisible();
     await expect(
       page
         .getByTestId('slidey-bar')
@@ -67,7 +67,11 @@ test.describe('site', () => {
       page.getByTestId('group-ai').getByTestId('tool-card').getByTestId('ai-badge'),
     ).toHaveCount(5);
     await expect(page.getByTestId('group-fix').getByTestId('ai-badge')).toHaveCount(0);
-    await expect(page.getByRole('main').getByRole('link')).toHaveCount(23);
+    await expect(page.getByTestId('tool-card').getByRole('link')).toHaveCount(23);
+    // jump links to the three groups
+    await expect(
+      page.getByRole('navigation', { name: 'Tool groups' }).getByRole('link'),
+    ).toHaveCount(3);
     await expect(page.getByTestId('group-files').getByText('Free', { exact: true })).toHaveCount(6);
     await expect(
       page

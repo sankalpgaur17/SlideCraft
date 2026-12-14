@@ -3,7 +3,16 @@ import Link from 'next/link';
 import { AiBadge } from '@/components/AiBadge';
 import { PlanChip } from '@/components/PlanChip';
 import { pageMetadata, pageTitle } from '@/lib/seo';
-import { isAiTool, TOOL_GROUPS, toolHref } from '@/lib/tools';
+import { Icon } from '@/components/Icon';
+import type { IconName } from '@/components/Icon';
+import { PageHeader } from '@/components/PageHeader';
+import { isAiTool, LIVE_TOOLS, TOOL_GROUPS, toolHref } from '@/lib/tools';
+
+const GROUP_ICON: Record<(typeof TOOL_GROUPS)[number]['id'], IconName> = {
+  fix: 'wand',
+  ai: 'sparkle',
+  files: 'files',
+};
 
 export const metadata: Metadata = pageMetadata({
   title: pageTitle('All tools'),
@@ -16,22 +25,40 @@ export const metadata: Metadata = pageMetadata({
 export default function ToolsPage() {
   return (
     <>
-      <h1 className="text-[28px] leading-tight font-bold tracking-tight text-ink sm:text-[32px]">
-        All tools
-      </h1>
-      <p className="mt-2 text-muted">Fix, write with AI, or clean and convert.</p>
+      <PageHeader
+        eyebrow={
+          <>
+            <Icon name="layers" className="h-4 w-4 text-brand-text" />
+            {LIVE_TOOLS.length} tools live
+          </>
+        }
+        title="All tools"
+        lead="Fix, write with AI, or clean and convert."
+      />
+      <nav aria-label="Tool groups" className="mt-6 flex flex-wrap gap-2">
+        {TOOL_GROUPS.map((g) => (
+          <a
+            key={g.id}
+            href={`#${g.id}`}
+            className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm font-medium text-ink shadow-sm transition-colors hover:border-brand"
+          >
+            <Icon name={GROUP_ICON[g.id]} className="h-4 w-4 text-brand-text" />
+            {g.label}
+          </a>
+        ))}
+      </nav>
       {TOOL_GROUPS.map((g) => (
         <section
           key={g.id}
           id={g.id}
           aria-labelledby={`group-${g.id}`}
           data-testid={`group-${g.id}`}
-          className="mt-10 scroll-mt-20"
+          className="reveal mt-12 scroll-mt-20"
         >
-          <h2
-            id={`group-${g.id}`}
-            className="flex items-center gap-2 text-xl font-semibold tracking-tight text-ink"
-          >
+          <h2 id={`group-${g.id}`} className="section-title flex items-center gap-2.5">
+            <span className="icon-tile h-9 w-9 rounded-xl">
+              <Icon name={GROUP_ICON[g.id]} className="h-5 w-5" />
+            </span>
             {g.label}
             {g.id === 'ai' && <AiBadge />}
           </h2>
@@ -58,14 +85,11 @@ export default function ToolsPage() {
               return (
                 <li key={tool.slug} data-testid="tool-card">
                   {tool.live ? (
-                    <Link
-                      href={toolHref(tool)}
-                      className="tilt block h-full rounded-xl border border-line bg-surface p-4 hover:border-brand"
-                    >
+                    <Link href={toolHref(tool)} className="card card-link block h-full p-4 sm:p-5">
                       {body}
                     </Link>
                   ) : (
-                    <div className="block h-full rounded-xl border border-dashed border-line p-4 opacity-70">
+                    <div className="block h-full rounded-2xl border border-dashed border-line p-4 opacity-70 sm:p-5">
                       {body}
                     </div>
                   )}

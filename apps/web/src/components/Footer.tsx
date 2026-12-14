@@ -3,9 +3,12 @@ import { SITE_TITLE } from '@/lib/seo';
 
 export function Footer() {
   return (
-    <footer className="border-t border-line px-4 pt-6 pb-24 text-sm text-muted sm:px-8 lg:px-12 lg:pb-6">
-      <div className="flex max-w-[820px] flex-col gap-1">
-        <p className="text-ink">{SITE_TITLE}</p>
+    <footer
+      data-testid="site-footer"
+      className="border-t border-line bg-surface/60 px-4 pt-8 pb-28 text-sm text-muted sm:px-8 lg:px-12"
+    >
+      <div className="mx-auto flex max-w-[920px] flex-col gap-2">
+        <p className="font-semibold text-ink">{SITE_TITLE}</p>
         <p>
           SlideDeck fixes decks with rules in your browser and writes, rewrites and translates them
           with AI. Your files stay on your device; AI tools and the AI check send only the text (or
