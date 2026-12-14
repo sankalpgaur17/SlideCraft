@@ -213,6 +213,10 @@ export interface PassStore {
   hit(key: string, window: number): Promise<number>;
   /** The hits of `key` in `window` so far (without adding one). */
   hits(key: string, window: number): Promise<number>;
-  /** Drops old rate-limit windows, run windows, webhook ids and expired links. */
+  /** Slidey's cached answer for `key` while it has not expired at `now`, else null. */
+  cacheGet(key: string, now: number): Promise<string | null>;
+  /** Stores (or replaces) a cached Slidey answer until `expiresAt`. */
+  cachePut(key: string, value: string, expiresAt: number): Promise<void>;
+  /** Drops old rate-limit windows, run windows, webhook ids, expired links and cached answers. */
   purge(now: number): Promise<void>;
 }

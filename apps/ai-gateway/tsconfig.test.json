@@ -7,6 +7,7 @@
     "paths": {
       "@slidecraft/ai-providers": ["../../packages/ai-providers/src/index.ts"],
       "@slidecraft/tools/ai": ["../../packages/tools/src/ai/index.ts"],
+      "@slidecraft/tools/slidey": ["../../packages/tools/src/slidey/index.ts"],
       "@slidecraft/pptx-core": ["../../packages/pptx-core/src/index.ts"]
     }
   },

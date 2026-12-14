@@ -60,6 +60,21 @@ const impls: [string, () => PassStore][] = [
 ];
 
 describe.each(impls)('PassStore contract (%s)', (_, make) => {
+  it('Slidey cache: get while unexpired, replace, purge', async () => {
+    const s = make();
+    expect(await s.cacheGet('k', 0)).toBeNull();
+    await s.cachePut('k', '{"a":1}', 100);
+    expect(await s.cacheGet('k', 99)).toBe('{"a":1}');
+    expect(await s.cacheGet('k', 100)).toBeNull();
+    await s.cachePut('k', '{"a":2}', 300);
+    expect(await s.cacheGet('k', 150)).toBe('{"a":2}');
+    await s.cachePut('old', 'x', 10);
+    await s.purge(200);
+    expect(await s.cacheGet('k', 150)).toBe('{"a":2}');
+    await s.purge(400);
+    expect(await s.cacheGet('k', 150)).toBeNull();
+  });
+
   it('passes: one per payment (atomic, unique), active ones by e-mail key, status', async () => {
     const s = make();
     expect(await s.createPass(pass(), payment(), null)).toBe(true);
