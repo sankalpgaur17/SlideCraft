@@ -254,6 +254,19 @@ export type Operation =
       id: string;
       firstRow: boolean;
     }
+  | {
+      /**
+       * Draws native, editable shapes on top of a slide (after every existing shape): preset
+       * shapes, lines and text boxes with theme colours and theme fonts, optionally in one group
+       * (identity child transform). New `cNvPr` ids follow the slide's largest.
+       */
+      op: 'addShapes';
+      /** 1-based slide index. */
+      slide: number;
+      /** Wrap the shapes in one group with this name and alt text; null: loose shapes. */
+      group: { name: string; altText?: string } | null;
+      shapes: DrawShape[];
+    }
   | ({
       /**
        * Adds a native, editable chart (`p:graphicFrame` + chart part + embedded workbook, so
@@ -266,6 +279,85 @@ export type Operation =
       /** Slide coordinates in EMU. */
       bounds: { x: number; y: number; cx: number; cy: number };
     } & ChartSpec);
+
+/** Preset geometries `addShapes` draws (`textBox`: a plain text box; `line`: a straight line). */
+export const DRAW_GEOMETRIES = [
+  'rect',
+  'roundRect',
+  'ellipse',
+  'triangle',
+  'trapezoid',
+  'chevron',
+  'homePlate',
+  'line',
+  'textBox',
+] as const;
+export type DrawGeometry = (typeof DRAW_GEOMETRIES)[number];
+
+/** A theme colour (`accent1`, `tx1`, `lt1` ...) with optional luminance and alpha changes (percent). */
+export interface DrawColour {
+  scheme: string;
+  /** Luminance multiplied by this percent (`a:lumMod`), 0-100. */
+  lumMod?: number;
+  /** Luminance raised by this percent (`a:lumOff`), 0-100. */
+  lumOff?: number;
+  /** Opacity percent (`a:alpha`), 0-100. */
+  alpha?: number;
+}
+
+export interface DrawLine {
+  colour: DrawColour;
+  /** EMU (12700 = 1 pt). */
+  width: number;
+  dash?: 'solid' | 'dash' | 'sysDot';
+  /** Arrow head at the end of a line. */
+  tailEnd?: 'none' | 'triangle' | 'oval';
+}
+
+export interface DrawParagraph {
+  /** Plain text; `\n` becomes a line break. */
+  text: string;
+  /** Points. */
+  size: number;
+  bold?: boolean;
+  colour: DrawColour;
+  align?: 'l' | 'ctr' | 'r';
+  /** Theme font collection: headings (`major`) or body (`minor`, default). */
+  font?: 'major' | 'minor';
+  /** Right-to-left reading direction (Arabic, Hebrew). */
+  rtl?: boolean;
+  /** Space after the paragraph in points (default 0). */
+  spaceAfter?: number;
+}
+
+export interface DrawText {
+  paragraphs: DrawParagraph[];
+  /** Vertical anchor (default `t`). */
+  anchor?: 't' | 'ctr' | 'b';
+  /** Insets in EMU (default 0.05 in left/right, 0.025 in top/bottom like PowerPoint). */
+  insets?: { l: number; t: number; r: number; b: number };
+  /** Language tag of the runs (default `en-US`). */
+  lang?: string;
+}
+
+/** One shape `addShapes` draws. */
+export interface DrawShape {
+  name: string;
+  geometry: DrawGeometry;
+  /** Slide coordinates in EMU; a line runs from the top-left to the bottom-right corner (flips turn it). */
+  bounds: { x: number; y: number; cx: number; cy: number };
+  /** Degrees clockwise. */
+  rotation?: number;
+  flipH?: boolean;
+  flipV?: boolean;
+  /** Preset adjust values (`a:gd` `val`), e.g. `{ adj: 50000 }`. */
+  adjust?: Record<string, number>;
+  /** Solid theme fill; null or omitted: no fill. */
+  fill?: DrawColour | null;
+  /** Outline; null or omitted: no line (lines need one). */
+  line?: DrawLine | null;
+  text?: DrawText;
+}
 
 /** Chart types `createChart` writes. */
 export type ChartType = 'bar' | 'column' | 'line' | 'pie';
