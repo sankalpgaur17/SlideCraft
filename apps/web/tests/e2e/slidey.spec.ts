@@ -120,9 +120,15 @@ test.describe('Slidey', () => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Ask Slidey, AI assistant' }).click();
     const panel = page.getByTestId('slidey-panel');
-    await panel.getByLabel('Message to Slidey').fill('translate my deck to Hindi');
+    await panel
+      .getByLabel('Message to Slidey')
+      .fill(
+        'my boss says the deck feels off and I have an hour before the meeting, where do I start',
+      );
     await panel.getByRole('button', { name: 'Send' }).click();
-    await expect(panel.getByTestId('slidey-user')).toHaveText('translate my deck to Hindi');
+    await expect(panel.getByTestId('slidey-user')).toHaveText(
+      'my boss says the deck feels off and I have an hour before the meeting, where do I start',
+    );
     const answer = panel.getByTestId('slidey-answer');
     await expect(answer).toHaveAttribute('data-source', 'ai');
     await expect(answer).toContainText('Translate keeps your layout');
@@ -135,7 +141,14 @@ test.describe('Slidey', () => {
     expect(seen[0]!.body).toMatchObject({
       task: 'slidey',
       sensitive: false,
-      input: { conversation: [{ role: 'user', text: 'translate my deck to Hindi' }] },
+      input: {
+        conversation: [
+          {
+            role: 'user',
+            text: 'my boss says the deck feels off and I have an hour before the meeting, where do I start',
+          },
+        ],
+      },
     });
     expect(seen[0]!.headers['x-pass-token']).toBeUndefined();
     expect(seen[0]!.headers['x-dev-token']).toBeUndefined();
@@ -146,7 +159,11 @@ test.describe('Slidey', () => {
     // the same first question again, after a reload: answered from this browser's cache
     await page.reload();
     await page.getByRole('button', { name: 'Ask Slidey, AI assistant' }).click();
-    await panel.getByLabel('Message to Slidey').fill('Translate my deck to Hindi!');
+    await panel
+      .getByLabel('Message to Slidey')
+      .fill(
+        'My boss says the deck feels off and i have an hour before the meeting, where do i start!',
+      );
     await page.keyboard.press('Enter');
     await expect(panel.getByTestId('slidey-answer')).toContainText('Translate keeps your layout');
     expect(seen).toHaveLength(1);
@@ -161,13 +178,17 @@ test.describe('Slidey', () => {
     const bar = page.getByTestId('slidey-bar');
     await bar
       .getByPlaceholder('Tell Slidey what you want to change in your slide')
-      .fill('Fix my fonts');
+      .fill('my slides feel messy and I am not sure what is wrong with them');
     await bar.getByRole('button', { name: 'Ask' }).click();
     const panel = page.getByTestId('slidey-panel');
-    await expect(panel.getByTestId('slidey-user')).toHaveText('Fix my fonts');
+    await expect(panel.getByTestId('slidey-user')).toHaveText(
+      'my slides feel messy and I am not sure what is wrong with them',
+    );
     await expect(panel.getByTestId('slidey-answer')).toHaveCount(1);
-    await page.keyboard.press('Escape');
-    await bar.getByRole('button', { name: 'My file is too big to email' }).click();
+    await panel
+      .getByLabel('Message to Slidey')
+      .fill('and what about the numbers on the slides, are they fine');
+    await page.keyboard.press('Enter');
     await expect(panel.getByTestId('slidey-user')).toHaveCount(2);
     await expect(panel.getByTestId('slidey-answer')).toHaveCount(2);
     // the second question carries the conversation so far
