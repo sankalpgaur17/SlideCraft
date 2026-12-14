@@ -1,7 +1,7 @@
 // Slidey, the SlideDeck assistant: catalogue, offline recommender, prompt and answer checks.
 export { SLIDEY_TOOLS } from './catalogue.js';
 export type { SlideyPlan, SlideyTool } from './catalogue.js';
-export { recommendTools } from './recommend.js';
+export { recommendTools, slideyTokens } from './recommend.js';
 export type { Recommendation } from './recommend.js';
 export {
   askSlidey,
@@ -12,6 +12,8 @@ export {
   SLIDEY_MAX_REPLY,
   SLIDEY_MAX_TOOLS,
   SLIDEY_MAX_TURNS,
+  SLIDEY_TIMEOUT_MS,
+  slideyRequest,
   SLIDEY_OUTPUT_SCHEMA,
   slideySystemPrompt,
 } from './slidey.js';
