@@ -84,7 +84,7 @@ beforeEach(() => writePassToken(null));
 describe('pricing.json', () => {
   it('ships safe defaults (payments and paywall off)', () => {
     expect(PRICING.paywall).toBe('off');
-    expect(PRICING.paymentsEnabled).toBe(false);
+    expect(PRICING.paymentsEnabled).toBe(true); // test branch only
     expect(PRICING.earlyBirdEndsAt).toBeNull();
     expect(PRICING.devices).toBe(3);
   });

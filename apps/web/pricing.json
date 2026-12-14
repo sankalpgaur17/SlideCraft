@@ -1,6 +1,6 @@
 {
   "paywall": "off",
-  "paymentsEnabled": false,
+  "paymentsEnabled": true,
   "earlyBirdEndsAt": null,
   "defaultCurrency": "INR",
   "devices": 3,
