@@ -14,7 +14,7 @@ import {
 } from '../src/index.js';
 import type { Deck, EditExpectations, Operation, PictureExpect } from '../src/index.js';
 import { serializeXml } from '../src/xml/serialize.js';
-import { buildDeck, sp, txBody } from './helpers/deck-builder.js';
+import { buildDeck, DEFAULT_LAYOUT, sp, txBody } from './helpers/deck-builder.js';
 import { makeJpeg, makePng } from './helpers/images.js';
 import { slideXml } from './helpers/shape-deck.js';
 
@@ -244,5 +244,32 @@ describe('addPicture', () => {
     });
     expect(r.ok).toBe(false);
     expect(r.differences.some((d) => d.where.startsWith('s1-3'))).toBe(true);
+  });
+});
+
+describe('Deck.templateShapeBounds', () => {
+  const LOGO =
+    '<p:pic><p:nvPicPr><p:cNvPr id="9" name="Logo"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill/>' +
+    '<p:spPr><a:xfrm><a:off x="11000000" y="100000"/><a:ext cx="900000" cy="400000"/></a:xfrm></p:spPr></p:pic>';
+  const HIDDEN = sp({ id: 10, name: 'Hidden', xfrm: { x: 1, y: 2, cx: 3, cy: 4 } }).replace(
+    'name="Hidden"',
+    'name="Hidden" hidden="1"',
+  );
+  const layout = DEFAULT_LAYOUT.replace('</p:spTree>', `${LOGO}${HIDDEN}</p:spTree>`);
+  it('lists the layout shapes a slide shows, not placeholders or hidden ones', () => {
+    const deck = reopen(
+      buildDeck({
+        layouts: [layout],
+        slides: [
+          { xml: slideXml(TITLE) },
+          { xml: slideXml(TITLE).replace('<p:sld ', '<p:sld showMasterSp="0" ') },
+        ],
+      }),
+    );
+    expect(deck.templateShapeBounds(1)).toEqual([
+      { x: 11000000, y: 100000, cx: 900000, cy: 400000 },
+    ]);
+    expect(deck.templateShapeBounds(2)).toEqual([]);
+    expect(deck.templateShapeBounds(9)).toEqual([]);
   });
 });

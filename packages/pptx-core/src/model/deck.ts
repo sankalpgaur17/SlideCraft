@@ -28,12 +28,14 @@ import { sizeInheritorsOf, sizeOriginOf } from './size-origin.js';
 import { chartTitleParagraphsOf, notesParagraphsOf } from './part-text.js';
 import type { PartParagraph } from './part-text.js';
 import { pictureInfoOf } from './picture-info.js';
+import { readXfrm, xfrmElementOf } from './geometry.js';
 import type { PictureInfo } from './picture-info.js';
 import { masterBodySizeOf, styledTextOf, themeFontsOf } from './text-info.js';
 import type { StyledTextReason, ThemeFontScheme } from './text-info.js';
 import type { FontSlot, FontTarget } from '../ops/types.js';
 import { chainSize, resolveParagraphProps, resolveRunProps } from './text.js';
 import type {
+  Bounds,
   ColourMap,
   DeckWarning,
   Paragraph,
@@ -359,6 +361,33 @@ export class Deck {
       (part) =>
         !!this.softXml(part) && this.partShapes(part).some((s) => !s.placeholder && hasText(s)),
     );
+  }
+
+  /**
+   * Boxes (slide EMU) of the shapes a slide shows from its layout and master that are not
+   * placeholders (logos, bars, lines, pictures), top-level shapes only, hidden ones left out;
+   * empty when the slide (or its layout) hides master shapes.
+   */
+  templateShapeBounds(slideIndex: number): Bounds[] {
+    const s = this.slides[slideIndex - 1];
+    if (!s?.layoutPart || !this.showsMasterShapes(s.partName)) return [];
+    const parts = [s.layoutPart];
+    if (s.masterPart && this.showsMasterShapes(s.layoutPart)) parts.push(s.masterPart);
+    const out: Bounds[] = [];
+    for (const part of parts) {
+      const doc = this.softXml(part);
+      if (!doc) continue;
+      const v = nsView(doc);
+      for (const shape of this.partShapes(part)) {
+        if (shape.placeholder || shape.hidden) continue;
+        const el = elementOf.get(shape);
+        const x = el && xfrmElementOf(v, el);
+        if (!x) continue;
+        const { off, ext } = readXfrm(v, x).local;
+        if (ext[0] > 0 || ext[1] > 0) out.push({ x: off[0], y: off[1], cx: ext[0], cy: ext[1] });
+      }
+    }
+    return out;
   }
 
   /**

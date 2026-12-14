@@ -25,7 +25,11 @@ export type RejectReason =
   | 'genericAltText'
   | 'notAllowed'
   | 'invalidOutput'
-  | 'aiUnavailable';
+  | 'aiUnavailable'
+  | 'noQuery'
+  | 'badQuery'
+  | 'badPlacement'
+  | 'badAlt';
 
 const reject = (reason: RejectReason, detail: string): Rejection => ({ reason, detail });
 

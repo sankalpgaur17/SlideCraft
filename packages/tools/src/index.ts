@@ -295,6 +295,8 @@ export type { AiEdit, ApplyOptions, ApplyResult } from './ai-tools/apply.js';
 export type { AiCommonOptions, AiToolInput, AiToolResult } from './ai-tools/common.js';
 export type { AiRunInfo } from './ai-tools/run.js';
 export * from './ai-tools/data-to-chart.js';
+export * from './ai-tools/add-images.js';
+export * from './ai-tools/image-placement.js';
 export {
   AI_LANGUAGES,
   LANGUAGE_NAMES,

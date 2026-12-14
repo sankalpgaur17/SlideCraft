@@ -6,6 +6,7 @@ import {
   fixFonts,
   generateSpeakerNotes,
   makeProfessional,
+  planImages,
   promptCatalogue,
   tightenText,
   translateDeck,
@@ -55,14 +56,14 @@ const recorder = () =>
 describe('promptCatalogue', () => {
   it('lists each prompt once, for every task, with a JSON object schema', () => {
     const list = promptCatalogue();
-    expect(new Set(list.map((e) => e.task)).size).toBe(10);
+    expect(new Set(list.map((e) => e.task)).size).toBe(11);
     // Better titles and Alt text are off the site: the gateway must refuse their prompts
     expect(list.filter((e) => e.task === 'betterTitles' || e.task === 'altText')).toEqual([]);
     expect(list.some((e) => e.images)).toBe(false);
     expect(new Set(list.map((e) => `${e.task}\n${e.system}`)).size).toBe(list.length);
     for (const e of list) expect(e.outputSchema.type).toBe('object');
-    // 3 strengths + keep length, 4 tones, 30 notes, 110 translate, 5 fixed, Slidey
-    expect(list).toHaveLength(4 + 4 + 30 + 110 + 5 + 1);
+    // 3 strengths + keep length, 4 tones, 30 notes, 110 translate, 5 fixed, Slidey, Add images
+    expect(list).toHaveLength(4 + 4 + 30 + 110 + 5 + 1 + 1);
   });
 
   it('holds every prompt the writing tools really send', { timeout: 60_000 }, async () => {
@@ -126,6 +127,8 @@ describe('promptCatalogue', () => {
     });
     const chartDeck = buildDeck({ slides: [{ xml: slideXml(title + table) }] });
     await dataToChart({ deck: chartDeck, provider: p });
+    // Add images: a slide with text and free space
+    await planImages({ deck: chartDeck, provider: p, options: { context: 'calm style' } });
     const tasks = new Set([...p.requests, ...j.requests].map((r) => r.task));
     for (const t of [
       'classifyFontRoles',
@@ -133,6 +136,7 @@ describe('promptCatalogue', () => {
       'judgeItems',
       'reviewFix',
       'dataToChart',
+      'addImages',
     ])
       expect(tasks.has(t as AiRequest['task']), t).toBe(true);
     expect(notListed(p)).toEqual([]);

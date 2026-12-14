@@ -4,6 +4,7 @@ import type { AiTask, AiTier, JsonSchema } from '../ai/provider.js';
 import { REVIEW_OUTPUT_SCHEMA, REVIEW_SYSTEM } from '../ai/review.js';
 import { SLIDEY_OUTPUT_SCHEMA, slideySystemPrompt } from '../slidey/slidey.js';
 import { PRO_REVIEW_SCHEMA, PRO_REVIEW_SYSTEM } from '../fixers/make-professional.js';
+import { ADD_IMAGES_SYSTEM, IMAGES_BATCH_ITEMS, IMAGES_ITEM_SCHEMA } from './add-images.js';
 import { CHART_ANSWER_SCHEMA, CHART_BATCH_ITEMS, DATA_TO_CHART_SYSTEM } from './data-to-chart.js';
 import {
   REWRITE_BATCH_ITEMS,
@@ -48,6 +49,7 @@ export const TASK_SHAPE: Record<AiTask, { tier?: AiTier; images: boolean }> = {
   classifyFontRoles: { images: false },
   reviewFontFix: { images: false },
   slidey: { tier: 'fast', images: false },
+  addImages: { tier: 'fast', images: false },
 };
 
 const STRENGTHS: readonly TightenStrength[] = ['light', 'medium', 'strong'];
@@ -85,6 +87,11 @@ export function promptCatalogue(): PromptEntry[] {
     'dataToChart',
     DATA_TO_CHART_SYSTEM,
     itemsOutputSchema(CHART_ANSWER_SCHEMA, CHART_BATCH_ITEMS),
+  );
+  add(
+    'addImages',
+    ADD_IMAGES_SYSTEM,
+    itemsOutputSchema(IMAGES_ITEM_SCHEMA, IMAGES_BATCH_ITEMS),
   );
   add('classifyFontRoles', CLASSIFY_SYSTEM, CLASSIFY_OUTPUT_SCHEMA);
   add('reviewFontFix', REVIEW_SYSTEM, REVIEW_OUTPUT_SCHEMA);

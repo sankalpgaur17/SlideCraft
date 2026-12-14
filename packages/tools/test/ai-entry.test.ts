@@ -17,6 +17,7 @@ describe('AI entry point (@slidecraft/tools/ai)', () => {
       'reviewFix',
       'judgeItems',
       'slidey',
+      'addImages',
     ]);
   });
 
