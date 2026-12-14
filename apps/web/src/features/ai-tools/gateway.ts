@@ -31,7 +31,7 @@ export interface GatewayConfig {
  * - `AI_NETWORK`: the gateway could not be reached;
  * - `AI_TOO_LARGE`, `AI_REFUSED`, `AI_UNAVAILABLE`: the other gateway answers;
  * - pass mode: `PASS_REQUIRED` (no pass in this browser), `PLAN_TOO_LOW` (the tool needs Max),
- *   `PASS_EXPIRED`, `LIMIT_REACHED` (the day's AI runs or tokens are used up).
+ *   `PASS_EXPIRED`, `LIMIT_REACHED` (the AI usage of the window, or the 30 day cap, is used up).
  */
 export type GatewayErrorCode =
   | 'AI_NOT_SWITCHED_ON'
@@ -112,6 +112,7 @@ function passSuffix(obj: Record<string, unknown> | null): string {
   if (typeof obj.resetsAt === 'string' && /^[\dT:.+Z-]{10,40}$/.test(obj.resetsAt))
     parts.push(`resets=${obj.resetsAt}`);
   if (obj.limit === 'failures') parts.push('limit=failures');
+  if (obj.limit === 'MONTHLY_CAP') parts.push('limit=monthly');
   return parts.length ? ` ${parts.join(' ')}` : '';
 }
 
@@ -119,15 +120,17 @@ function passSuffix(obj: Record<string, unknown> | null): string {
 export function passDetails(message: string): {
   needed?: 'premium' | 'max';
   resetsAt?: string;
-  limit?: 'failures';
+  /** `failures`: the cap on failed AI runs a day; `monthly`: the 30 day token cap. */
+  limit?: 'failures' | 'monthly';
 } {
   const needed = /\bneeded=(premium|max)\b/.exec(message)?.[1] as 'premium' | 'max' | undefined;
   const resetsAt = /\bresets=(\S+)/.exec(message)?.[1];
-  const failures = /\blimit=failures\b/.test(message);
+  const limit = /\blimit=(failures|monthly)\b/.exec(message)?.[1] as
+    'failures' | 'monthly' | undefined;
   return {
     ...(needed ? { needed } : {}),
     ...(resetsAt ? { resetsAt } : {}),
-    ...(failures ? { limit: 'failures' as const } : {}),
+    ...(limit ? { limit } : {}),
   };
 }
 

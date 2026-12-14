@@ -36,6 +36,7 @@ import {
   sessionFromQuery,
   tokenFromHash,
 } from '@/features/pass/pages';
+import { renewsAt, renewsIn } from '@/features/pass/usage';
 import {
   PASS_KEY,
   readPassToken,
@@ -125,10 +126,9 @@ describe('pricing.json', () => {
     expect(() => parsePricing({ ...ok, earlyBirdEndsAt: 'soon' })).toThrow('"earlyBirdEndsAt"');
     expect(() => parsePricing({ ...ok, defaultCurrency: 'EUR' })).toThrow('"defaultCurrency"');
     expect(() => parsePricing({ ...ok, devices: 0 })).toThrow('"devices"');
-    expect(() => parsePricing({ ...ok, aiRunsPerDay: { premium: 1 } })).toThrow('"aiRunsPerDay"');
-    expect(() => parsePricing({ ...ok, aiRunsPerDay: { premium: 10, max: 0 } })).toThrow(
-      '"aiRunsPerDay"',
-    );
+    expect(() => parsePricing({ ...ok, aiWindowHours: 0 })).toThrow('"aiWindowHours"');
+    expect(() => parsePricing({ ...ok, aiWindowHours: undefined })).toThrow('"aiWindowHours"');
+    expect(parsePricing(ok).aiWindowHours).toBe(6);
     expect(() => parsePricing({ ...ok, prices: undefined })).toThrow('"prices"');
     const bad = structuredClone(raw) as { prices: { USD: { max: { year: unknown } } } };
     bad.prices.USD.max.year = { price: 5 };
@@ -550,9 +550,26 @@ describe('PassClient', () => {
       period: 'month',
       expiresAt: 'x',
       devices: { used: 0, max: 3 },
-      usage: { runs: 0, runsLimit: 0, tokens: 0, tokensLimit: 0, resetsAt: '' },
+      usage: { percent: 0, windowEndsAt: null, windowHours: 6 },
       schedule: [],
     });
+    // usage: a percentage 0 to 100, the end of the running window (if any)
+    expect(
+      parseStatus({
+        active: true,
+        plan: 'max',
+        expiresAt: 'x',
+        usage: { percent: 140, windowEndsAt: '2026-12-10T15:40:00.000Z', windowHours: 6 },
+      })?.usage,
+    ).toEqual({ percent: 100, windowEndsAt: '2026-12-10T15:40:00.000Z', windowHours: 6 });
+    expect(
+      parseStatus({
+        active: true,
+        plan: 'max',
+        expiresAt: 'x',
+        usage: { percent: -3, windowEndsAt: 5 },
+      })?.usage,
+    ).toEqual({ percent: 0, windowEndsAt: null, windowHours: 6 });
     // the plans from now on: only well-formed entries
     expect(
       parseStatus({
@@ -631,7 +648,7 @@ describe('pass errors in plain words', () => {
     expect(passMessage(new PassError('PLAN_TOO_LOW', 403, { needed: 'premium' })).title).toBe(
       'This needs Premium',
     );
-    expect(passMessage(new PassError('LIMIT_REACHED', 429)).detail).toMatch(/tomorrow/);
+    expect(passMessage(new PassError('LIMIT_REACHED', 429)).detail).toMatch(/within 6 hours/);
     expect(passMessage(new Error('x')).title).toBe('Something went wrong');
   });
 
@@ -697,8 +714,11 @@ describe('AI calls in pass mode', () => {
     expect(err.status).toBeNull();
     expect(err.retryAfterMs).toBeUndefined();
     expect(passDetails(err.message)).toEqual({ resetsAt: '2026-12-10T00:00:00.000Z' });
-    expect(problemFor('LIMIT_REACHED', err.message).detail).toMatch(/10 Dec/);
-    expect(problemFor('LIMIT_REACHED', '').detail).toMatch(/tomorrow/);
+    expect(problemFor('LIMIT_REACHED', err.message).title).toBe('Your AI usage is used up for now');
+    expect(problemFor('LIMIT_REACHED', err.message).detail).toMatch(
+      /renews at \d{1,2}:\d\d (am|pm)/,
+    );
+    expect(problemFor('LIMIT_REACHED', '').detail).toMatch(/within 6 hours/);
     const low = new GatewayError('PLAN_TOO_LOW', 403, 'x needed=max');
     expect(passDetails(low.message)).toEqual({ needed: 'max' });
     expect(codeForStatus(403, 'PLAN_TOO_LOW')).toBe('PLAN_TOO_LOW');
@@ -710,7 +730,7 @@ describe('AI calls in pass mode', () => {
     expect(fallbackDetail('PASS_REQUIRED')).toMatch(/Premium/);
     expect(fallbackDetail('PLAN_TOO_LOW')).toMatch(/Premium/);
     expect(fallbackDetail('PASS_EXPIRED')).toMatch(/ended/);
-    expect(fallbackDetail('LIMIT_REACHED')).toMatch(/today/);
+    expect(fallbackDetail('LIMIT_REACHED')).toMatch(/used up for now/);
     expect(aiCheckOffLine('PASS_REQUIRED')).toMatch(/Premium/);
     expect(aiCheckOffLine('PASS_EXPIRED')).toMatch(/ended/);
     expect(aiCheckOffLine('LIMIT_REACHED')).toMatch(/used up/);
@@ -912,5 +932,53 @@ describe('pass pages', () => {
     const doc = { documentElement: { setAttribute: (k: string, v: string) => (attrs[k] = v) } };
     new Function('window', 'document', OFFER_BAR_SCRIPT)(win, doc);
     expect(attrs['data-offer']).toBe('hidden');
+  });
+});
+
+describe('AI usage in a 6 hour window', () => {
+  const NOW = Date.parse('2026-12-10T13:30:00.000Z');
+  it('says when the usage renews', () => {
+    expect(renewsIn('2026-12-10T15:40:00.000Z', NOW)).toBe('renews in 2 h 10 min');
+    expect(renewsIn('2026-12-10T13:45:00.000Z', NOW)).toBe('renews in 15 min');
+    expect(renewsIn('2026-12-10T19:30:00.000Z', NOW)).toBe('renews in 6 h');
+    expect(renewsIn('2026-12-10T13:30:20.000Z', NOW)).toBe('renews in less than a minute');
+    expect(renewsIn('2026-12-10T13:00:00.000Z', NOW)).toBe('renews now');
+    expect(renewsIn(null, NOW)).toBeNull();
+    expect(renewsIn('soon', NOW)).toBeNull();
+    expect(renewsAt('2026-12-10T15:40:00.000Z', NOW)).toMatch(/^\d{1,2}:40 (am|pm)$/);
+    // another day: the date too
+    expect(renewsAt('2026-12-12T15:40:00.000Z', NOW)).toMatch(/:40 (am|pm) on 12 Dec$/);
+    expect(renewsAt(undefined, NOW)).toBeNull();
+  });
+
+  it('the 30 day cap and the window have their own messages; no run counts', () => {
+    const monthly = passErrorFor(429, {
+      error: 'LIMIT_REACHED',
+      limit: 'MONTHLY_CAP',
+      resetsAt: '2027-01-14T00:00:00.000Z',
+    });
+    expect(monthly).toMatchObject({ code: 'LIMIT_REACHED', limit: 'MONTHLY_CAP' });
+    expect(passMessage(monthly).title).toBe('You have reached the 30 day AI limit');
+    expect(passMessage(monthly).detail).toMatch(/14 Jan/);
+    const win = passMessage(
+      passErrorFor(429, {
+        error: 'LIMIT_REACHED',
+        limit: 'runs',
+        resetsAt: '2026-12-10T15:40:00Z',
+      }),
+    );
+    expect(win.title).toBe('Your AI usage is used up for now');
+    expect(`${win.title} ${win.detail}`).not.toMatch(/runs a day|AI runs/);
+    // through the worker: the limit survives in the message
+    expect(passDetails('x resets=2027-01-14T00:00:00.000Z limit=monthly')).toEqual({
+      resetsAt: '2027-01-14T00:00:00.000Z',
+      limit: 'monthly',
+    });
+    expect(problemFor('LIMIT_REACHED', 'x limit=monthly').title).toBe(
+      'You have reached the 30 day AI limit',
+    );
+    expect(fallbackDetail('LIMIT_REACHED')).toMatch(/renews every 6 hours/);
+    expect(fallbackDetail('LIMIT_REACHED', 'monthly')).toMatch(/30 day AI limit/);
+    expect(aiCheckOffLine('LIMIT_REACHED')).toMatch(/renews every 6 hours/);
   });
 });

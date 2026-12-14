@@ -4,7 +4,7 @@ import { FakeMailer, linksMail, receiptMail, ResendMailer } from '../src/mail/ma
 import { DodoProvider, parseProductIds, type ProductIds } from '../src/payments/dodo.js';
 import { FakePaymentProvider } from '../src/payments/fake.js';
 import { PaymentsUnavailable } from '../src/payments/provider.js';
-import { LIMITS, MIN_PRICE } from '../src/pass/plans.js';
+import { LIMITS, MIN_PRICE, MONTHLY_TOKEN_CAP, USAGE_WINDOW_MS } from '../src/pass/plans.js';
 import { signWebhook, verifyWebhook, webhookHeaders } from '../src/payments/standard-webhooks.js';
 
 const SECRET = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw';
@@ -369,15 +369,18 @@ describe('prices the gateway checks payments against', () => {
   });
 });
 
-describe('daily AI limits', () => {
-  it('are per plan, and the website shows the same runs', () => {
+describe('AI limits', () => {
+  it('are per plan and 6 hour window, and the website shows the same window', () => {
     expect(LIMITS).toEqual({
-      premium: { runs: 10, tokens: 100_000 },
-      max: { runs: 30, tokens: 300_000 },
+      premium: { runs: 8, tokens: 100_000 },
+      max: { runs: 20, tokens: 250_000 },
     });
+    expect(MONTHLY_TOKEN_CAP).toEqual({ premium: 1_500_000, max: 4_000_000 });
+    expect(USAGE_WINDOW_MS).toBe(6 * 3_600_000);
     const web = JSON.parse(
       readFileSync(new URL('../../web/pricing.json', import.meta.url), 'utf8'),
-    ) as { aiRunsPerDay: Record<string, number> };
-    expect(web.aiRunsPerDay).toEqual({ premium: LIMITS.premium.runs, max: LIMITS.max.runs });
+    ) as { aiWindowHours: number; aiRunsPerDay?: unknown };
+    expect(web.aiWindowHours).toBe(USAGE_WINDOW_MS / 3_600_000);
+    expect(web.aiRunsPerDay).toBeUndefined();
   });
 });

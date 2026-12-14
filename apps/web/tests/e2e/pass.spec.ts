@@ -236,7 +236,15 @@ test.describe('pass pages', () => {
     await page.goto('/pass');
     await expect(page.getByTestId('pass-status')).toContainText('Premium pass');
     await expect(page.getByTestId('pass-expiry')).toContainText('days left');
-    await expect(page.getByTestId('usage-runs')).toHaveText('2 of 15');
+    // AI usage as a percentage with the time it renews, never run counts
+    const usage = page.getByTestId('ai-usage');
+    await expect(usage).toContainText('40% used');
+    await expect(usage.getByRole('progressbar', { name: 'AI usage' })).toHaveAttribute(
+      'aria-valuenow',
+      '40',
+    );
+    await expect(page.getByTestId('ai-usage-renews')).toHaveText('Renews in 2 h 11 min.');
+    await expect(page.getByTestId('pass-status')).not.toContainText(/runs/i);
     await expect(page.getByTestId('device')).toHaveCount(2);
     await page.getByRole('button', { name: 'Remove Safari on iOS' }).click();
     await expect(page.getByTestId('device')).toHaveCount(1);
@@ -330,7 +338,7 @@ test.describe('paywall', () => {
         period: 'month',
         expiresAt: '2099-01-01T00:00:00.000Z',
         devices: { used: 1, max: 3 },
-        usage: { runs: 0, runsLimit: 15, tokens: 0, tokensLimit: 150000, resetsAt: '' },
+        usage: { percent: 0, windowEndsAt: null, windowHours: 6 },
       },
     });
     await fixFonts(page);
@@ -395,15 +403,45 @@ test.describe('paywall', () => {
     await expect(page.getByRole('heading', { name: 'This tool is part of Max' })).toBeVisible();
   });
 
-  test('AI runs used up: a plain message with the reset time', async ({ page }) => {
+  test('AI usage used up: a plain message with the time it renews', async ({ page }) => {
     await mockPass(page, { signedIn: true, limitReached: true });
+    await page.goto('/tools/tighten-text');
+    await upload(page, DECKS.ai());
+    // the meter by the Run button
+    await expect(page.getByTestId('ai-usage')).toContainText('40% used');
+    await page.getByRole('button', { name: 'Tighten text' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Your AI usage is used up for now' }),
+    ).toBeVisible();
+    await expect(page.getByText(/renews at \d{1,2}:\d\d (am|pm)/)).toBeVisible();
+  });
+
+  test('AI usage at 100% on Premium: the meter says so and offers Max', async ({ page }) => {
+    await mockPass(page, { signedIn: true, usagePercent: 100 });
+    await page.goto('/tools/tighten-text');
+    await upload(page, DECKS.ai());
+    // the closed dialog holds a meter too: the page's one is the first
+    const meter = page.getByTestId('ai-usage').first();
+    await expect(meter).toContainText('100% used');
+    await expect(meter.getByTestId('ai-usage-renews')).toHaveText(
+      'Used up for now, renews in 2 h 11 min.',
+    );
+    await page.getByRole('button', { name: 'Get more AI with Max' }).click();
+    const dialog = page.getByTestId('upgrade-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('ai-usage')).toContainText('100% used');
+    await expect(dialog.getByRole('radio', { name: /Premium/ })).toHaveCount(0);
+  });
+
+  test('30 day AI limit: its own message', async ({ page }) => {
+    await mockPass(page, { signedIn: true, limitReached: 'MONTHLY_CAP' });
     await page.goto('/tools/tighten-text');
     await upload(page, DECKS.ai());
     await page.getByRole('button', { name: 'Tighten text' }).click();
     await expect(
-      page.getByRole('heading', { name: 'You have used today’s AI runs' }),
+      page.getByRole('heading', { name: 'You have reached the 30 day AI limit' }),
     ).toBeVisible();
-    await expect(page.getByText(/They start again at \d+ Dec/)).toBeVisible();
+    await expect(page.getByText(/frees up again on 14 Jan/)).toBeVisible();
   });
 });
 

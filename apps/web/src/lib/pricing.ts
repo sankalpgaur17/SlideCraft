@@ -29,8 +29,8 @@ export interface Pricing {
   defaultCurrency: Currency;
   /** Browsers one pass can be used in. */
   devices: number;
-  /** AI runs a day by plan (the gateway's `LIMITS` in apps/ai-gateway, kept equal by a test). */
-  aiRunsPerDay: Record<Plan, number>;
+  /** Hours of an AI usage window (the gateway's `USAGE_WINDOW_MS`, kept equal by a test). */
+  aiWindowHours: number;
   prices: Record<Currency, Record<Plan, Record<Period, Price>>>;
 }
 
@@ -60,8 +60,8 @@ export function parsePricing(v: unknown): Pricing {
   if (!CURRENCIES.includes(v.defaultCurrency as Currency))
     throw new Error('pricing.json: "defaultCurrency" must be INR or USD');
   if (!positive(v.devices)) throw new Error('pricing.json: "devices" must be a number');
-  if (!isObj(v.aiRunsPerDay) || !PLANS.every((p) => positive((v.aiRunsPerDay as never)[p])))
-    throw new Error('pricing.json: "aiRunsPerDay" needs premium and max');
+  if (!positive(v.aiWindowHours))
+    throw new Error('pricing.json: "aiWindowHours" must be a number of hours');
   if (!isObj(v.prices)) throw new Error('pricing.json: "prices" missing');
   for (const c of CURRENCIES)
     for (const p of PLANS)

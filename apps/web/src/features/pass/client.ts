@@ -1,3 +1,4 @@
+import { PRICING } from '@/lib/pricing';
 import type { Currency, Period, Plan } from '@/lib/pricing';
 import {
   clearStatusCache,
@@ -9,6 +10,7 @@ import {
   writePassToken,
   writeStatusCache,
 } from './store';
+import { limitMessage } from './usage';
 
 /** An error that says nothing about the pass: no answer, busy (429) or a server failure (5xx). */
 export const isTransient = (e: unknown): boolean =>
@@ -70,12 +72,13 @@ export interface PassStatus {
   period: Period;
   expiresAt: string;
   devices: { used: number; max: number };
+  /** AI use in the current window, as a share of its allowance (no run counts are shown). */
   usage: {
-    runs: number;
-    runsLimit: number;
-    tokens: number;
-    tokensLimit: number;
-    resetsAt: string;
+    /** 0 to 100. */
+    percent: number;
+    /** When the running window ends (ISO); null when none runs (nothing used). */
+    windowEndsAt: string | null;
+    windowHours: number;
   };
   /** The plans from now on, for example Max until the upgrade ends, then Premium. */
   schedule: { plan: Plan; until: string }[];
@@ -153,11 +156,9 @@ export function parseStatus(v: unknown): PassStatus | null {
     expiresAt: o.expiresAt,
     devices: { used: n(d.used), max: n(d.max) || 3 },
     usage: {
-      runs: n(u.runs),
-      runsLimit: n(u.runsLimit),
-      tokens: n(u.tokens),
-      tokensLimit: n(u.tokensLimit),
-      resetsAt: typeof u.resetsAt === 'string' ? u.resetsAt : '',
+      percent: Math.min(100, Math.max(0, Math.round(n(u.percent)))),
+      windowEndsAt: typeof u.windowEndsAt === 'string' ? u.windowEndsAt : null,
+      windowHours: n(u.windowHours) || PRICING.aiWindowHours,
     },
     schedule: (Array.isArray(o.schedule) ? (o.schedule as unknown[]) : []).flatMap((x) => {
       const e = (x ?? {}) as Record<string, unknown>;
@@ -447,18 +448,6 @@ export class PassClient {
   }
 }
 
-const fmtTime = (iso: string | undefined): string => {
-  const t = iso ? Date.parse(iso) : NaN;
-  if (!Number.isFinite(t)) return 'tomorrow';
-  return new Date(t).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZoneName: 'short',
-  });
-};
-
 /** A pass error in plain words. */
 export function passMessage(e: unknown): { title: string; detail: string } {
   const code = e instanceof PassError ? e.code : 'UNAVAILABLE';
@@ -485,10 +474,7 @@ export function passMessage(e: unknown): { title: string; detail: string } {
           detail:
             'To keep things fair, AI runs stop after too many failures in a day. Please try again tomorrow.',
         };
-      return {
-        title: 'You have used today’s AI runs',
-        detail: `Your pass allows a fixed number of AI runs a day. They start again at ${fmtTime((e as PassError).resetsAt)}.`,
-      };
+      return limitMessage((e as PassError).limit, (e as PassError).resetsAt, PRICING.aiWindowHours);
     case 'DEVICE_LIMIT':
       return {
         title: 'This pass is already in 3 browsers',

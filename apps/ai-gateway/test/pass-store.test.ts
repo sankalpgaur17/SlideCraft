@@ -39,12 +39,14 @@ const device = (id: string, passId = 'pass_1', t = 1) => ({
   createdAt: t,
   lastSeenAt: t,
 });
+/** The usage window of these tests. */
+const W = 1_000_000;
 const reserveArgs = (over = {}) => ({
   passId: 'pass_1',
   deviceId: 'd1',
   task: 'tightenText',
-  day: '1970-01-01',
   now: 1000,
+  windowMs: W,
   tokens: 100,
   maxRuns: 2,
   maxTokens: 1000,
@@ -383,58 +385,109 @@ describe.each(impls)('PassStore contract (%s)', (_, make) => {
     expect(await s.markWebhook('w1', 3)).toBe(true);
   });
 
-  it('usage: runs counted per window, limits refuse without counting, settle corrects', async () => {
+  it('usage: runs counted per run window, limits refuse without counting, settle corrects', async () => {
     const s = make();
-    expect(await s.usage('pass_1', '1970-01-01')).toEqual({ runs: 0, tokens: 0 });
-    expect(await s.reserve(reserveArgs())).toEqual({ ok: true, newRun: true });
-    // same task, same browser, inside the window: same run
-    expect(await s.reserve(reserveArgs({ now: 2000 }))).toEqual({ ok: true, newRun: false });
-    expect(await s.usage('pass_1', '1970-01-01')).toEqual({ runs: 1, tokens: 200 });
+    expect(await s.usage('pass_1', 1000, W)).toEqual({ runs: 0, tokens: 0, windowStart: null });
+    expect(await s.reserve(reserveArgs())).toEqual({ ok: true, newRun: true, windowStart: 1000 });
+    // same task, same browser, inside the run window: same run
+    expect(await s.reserve(reserveArgs({ now: 2000 }))).toEqual({
+      ok: true,
+      newRun: false,
+      windowStart: 1000,
+    });
+    expect(await s.usage('pass_1', 2000, W)).toEqual({ runs: 1, tokens: 200, windowStart: 1000 });
     expect(await s.reserve(reserveArgs({ task: 'changeTone', now: 3000 }))).toEqual({
       ok: true,
       newRun: true,
+      windowStart: 1000,
     });
     expect(await s.reserve(reserveArgs({ task: 'betterTitles', now: 4000 }))).toEqual({
       ok: false,
       limit: 'runs',
       runs: 2,
       tokens: 300,
+      windowStart: 1000,
     });
     expect(await s.reserve(reserveArgs({ now: 5000, tokens: 800 }))).toEqual({
       ok: false,
       limit: 'tokens',
       runs: 2,
       tokens: 300,
+      windowStart: 1000,
     });
-    await s.settle('pass_1', '1970-01-01', -250, 0);
-    expect(await s.usage('pass_1', '1970-01-01')).toEqual({ runs: 2, tokens: 50 });
-    await s.settle('pass_1', '1970-01-01', -500, -1);
-    expect(await s.usage('pass_1', '1970-01-01')).toEqual({ runs: 1, tokens: 0 });
-    // a fresh day row that would not fit is refused too
-    expect(await s.reserve(reserveArgs({ day: '1970-01-02', tokens: 5000 }))).toMatchObject({
+    await s.settle('pass_1', 1000, -250, 0);
+    expect(await s.usage('pass_1', 5000, W)).toEqual({ runs: 2, tokens: 50, windowStart: 1000 });
+    await s.settle('pass_1', 1000, -500, -1);
+    expect(await s.usage('pass_1', 5000, W)).toEqual({ runs: 1, tokens: 0, windowStart: 1000 });
+    // a request that would not fit even an empty window is refused
+    expect(await s.reserve(reserveArgs({ passId: 'pass_2', tokens: 5000 }))).toMatchObject({
       ok: false,
       limit: 'tokens',
+      runs: 0,
+      tokens: 0,
     });
     expect(
-      await s.reserve(reserveArgs({ day: '1970-01-03', task: 'altText', maxRuns: 0 })),
-    ).toMatchObject({
+      await s.reserve(reserveArgs({ passId: 'pass_3', task: 'altText', maxRuns: 0 })),
+    ).toMatchObject({ ok: false, limit: 'runs' });
+    // the run window counts from the run's first request (1000), it does not slide with the
+    // later ones (2000, 5000): at 61 500 a new run starts
+    const p4 = (now: number) => reserveArgs({ passId: 'pass_4', now, maxRuns: 5 });
+    expect(await s.reserve(p4(1000))).toMatchObject({ ok: true, newRun: true });
+    expect(await s.reserve(p4(61_500))).toMatchObject({ ok: true, newRun: true });
+    expect(await s.reserve(p4(100_000))).toMatchObject({ ok: true, newRun: false });
+    expect(await s.reserve(p4(121_600))).toMatchObject({ ok: true, newRun: true });
+  });
+
+  it('usage window: starts at the first use after the last one ended, then starts again at 0', async () => {
+    const s = make();
+    const full = reserveArgs({ maxRuns: 1 });
+    expect(await s.reserve(full)).toMatchObject({ ok: true, windowStart: 1000 });
+    expect(await s.reserve({ ...full, task: 'changeTone', now: 500_000 })).toMatchObject({
       ok: false,
       limit: 'runs',
+      windowStart: 1000,
     });
-    // the window counts from the run's first request (1000), it does not slide with the
-    // later ones (2000, 5000): at 61 500 a new run starts
-    expect(await s.reserve(reserveArgs({ day: '1970-01-04', now: 61_500, maxRuns: 5 }))).toEqual({
+    // the window ends at 1000 + W: usage reads as nothing, and nothing runs until the next use
+    expect(await s.usage('pass_1', 1000 + W, W)).toEqual({ runs: 0, tokens: 0, windowStart: null });
+    // first use later: a new window from that moment, counting from 0
+    const t = 3 * W;
+    expect(await s.reserve({ ...full, task: 'changeTone', now: t })).toEqual({
       ok: true,
       newRun: true,
+      windowStart: t,
     });
-    expect(await s.reserve(reserveArgs({ day: '1970-01-04', now: 100_000, maxRuns: 5 }))).toEqual({
+    expect(await s.usage('pass_1', t + 1, W)).toEqual({ runs: 1, tokens: 100, windowStart: t });
+    // a late settle of the old window does not touch the new one
+    await s.settle('pass_1', 1000, 5000, 0);
+    expect(await s.usage('pass_1', t + 1, W)).toEqual({ runs: 1, tokens: 100, windowStart: t });
+    // a request still too big for a new window leaves the old (ended) row as it is
+    expect(await s.reserve({ ...full, task: 'altText', now: t + W, tokens: 5000 })).toMatchObject({
+      ok: false,
+      limit: 'tokens',
+      runs: 0,
+      tokens: 0,
+    });
+    expect(await s.reserve({ ...full, task: 'altText', now: t + W })).toMatchObject({
       ok: true,
-      newRun: false,
+      windowStart: t + W,
     });
-    expect(await s.reserve(reserveArgs({ day: '1970-01-04', now: 121_600, maxRuns: 5 }))).toEqual({
-      ok: true,
-      newRun: true,
+  });
+
+  it('day tokens: added per UTC day, summed from a day on with the first day used', async () => {
+    const s = make();
+    expect(await s.tokensSince('pass_1', '2027-01-01')).toEqual({ tokens: 0, firstDay: null });
+    await s.addDayTokens('pass_1', '2026-12-31', 500);
+    await s.addDayTokens('pass_1', '2027-01-02', 300);
+    await s.addDayTokens('pass_1', '2027-01-02', -100);
+    await s.addDayTokens('pass_1', '2027-01-05', 50);
+    await s.addDayTokens('pass_2', '2027-01-05', 7);
+    expect(await s.tokensSince('pass_1', '2027-01-01')).toEqual({
+      tokens: 250,
+      firstDay: '2027-01-02',
     });
+    // never below zero
+    await s.addDayTokens('pass_1', '2027-01-05', -500);
+    expect(await s.tokensSince('pass_1', '2027-01-03')).toEqual({ tokens: 0, firstDay: null });
   });
 
   it('rate limits count per key and window; purge drops old rows', async () => {
@@ -460,7 +513,7 @@ describe.each(impls)('PassStore contract (%s)', (_, make) => {
     expect(await s.hit('k', 0)).toBe(1);
     expect(await s.markWebhook('w', later)).toBe(true);
     expect(await s.linkToken('old')).toBeNull();
-    expect(await s.reserve(reserveArgs({ now: 1, maxRuns: 5 }))).toEqual({
+    expect(await s.reserve(reserveArgs({ now: 1, maxRuns: 5 }))).toMatchObject({
       ok: true,
       newRun: true,
     });
