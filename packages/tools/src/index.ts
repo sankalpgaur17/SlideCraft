@@ -306,3 +306,5 @@ export type { AiLanguage, Rejection, RejectReason, Token, TokenKind } from './ai
 export { JUDGE_KINDS, judgeItems, MAX_JUDGE_ITEMS } from './ai/judge.js';
 export type { JudgeDecision, JudgeItem, JudgeKind, JudgeOptions, JudgeResult } from './ai/judge.js';
 export type { AiDecisionRecord, AiOptions, AiReport } from './ai/judged.js';
+// Slidey, the SlideDeck assistant (catalogue, offline recommender, prompt, answer checks)
+export * from './slidey/index.js';

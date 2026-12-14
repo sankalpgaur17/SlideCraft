@@ -113,6 +113,8 @@ export interface Env {
   RATE_LIMIT_PER_MINUTE?: string;
   /** UTC hour at which daily vendor quotas count as reset (default 0). */
   QUOTA_RESET_UTC_HOUR?: string;
+  /** Slidey (the public assistant): all requests per UTC day before it answers 429 SLIDEY_BUSY (default 2000). */
+  SLIDEY_DAILY_CAP?: string;
 
   /**
    * Which deployment this is (`staging`, `payments-test`, `production`; set per environment in

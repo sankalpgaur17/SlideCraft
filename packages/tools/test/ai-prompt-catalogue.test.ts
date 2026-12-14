@@ -57,11 +57,11 @@ const recorder = () =>
 describe('promptCatalogue', () => {
   it('lists each prompt once, for every task, with a JSON object schema', () => {
     const list = promptCatalogue();
-    expect(new Set(list.map((e) => e.task)).size).toBe(11);
+    expect(new Set(list.map((e) => e.task)).size).toBe(12);
     expect(new Set(list.map((e) => `${e.task}\n${e.system}`)).size).toBe(list.length);
     for (const e of list) expect(e.outputSchema.type).toBe('object');
-    // 3 strengths + keep length, 4 tones, titles, 10 alt, 30 notes, 110 translate, 5 fixed
-    expect(list).toHaveLength(4 + 4 + 1 + 10 + 30 + 110 + 5);
+    // 3 strengths + keep length, 4 tones, titles, 10 alt, 30 notes, 110 translate, 5 fixed, Slidey
+    expect(list).toHaveLength(4 + 4 + 1 + 10 + 30 + 110 + 5 + 1);
   });
 
   it('holds every prompt the writing tools really send', { timeout: 60_000 }, async () => {

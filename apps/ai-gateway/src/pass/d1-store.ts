@@ -508,8 +508,26 @@ export class D1PassStore implements PassStore {
     ).first();
     return r ? num(r.count) : 0;
   }
+  async cacheGet(key: string, now: number): Promise<string | null> {
+    const r = await this.q(
+      'SELECT value FROM slidey_cache WHERE key = ? AND expires_at > ?',
+      key,
+      now,
+    ).first();
+    return r ? String(r.value) : null;
+  }
+  async cachePut(key: string, value: string, expiresAt: number): Promise<void> {
+    await this.q(
+      `INSERT INTO slidey_cache (key, value, expires_at) VALUES (?, ?, ?)
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at`,
+      key,
+      value,
+      expiresAt,
+    ).run();
+  }
   async purge(now: number): Promise<void> {
     await this.db.batch([
+      this.q('DELETE FROM slidey_cache WHERE expires_at <= ?', now),
       this.q('DELETE FROM rate_limits WHERE win < ?', now - PURGE.rateWindowMs),
       this.q('DELETE FROM run_windows WHERE started_at < ?', now - PURGE.runWindowMs),
       this.q('DELETE FROM webhook_events WHERE received_at < ?', now - PURGE.webhookMs),

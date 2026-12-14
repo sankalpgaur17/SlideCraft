@@ -13,6 +13,7 @@
   "alias": {
     "@slidecraft/ai-providers": "../../packages/ai-providers/src/index.ts",
     "@slidecraft/tools/ai": "../../packages/tools/src/ai/index.ts",
+    "@slidecraft/tools/slidey": "../../packages/tools/src/slidey/index.ts",
   },
   // daily clean-up of old rate-limit rows, links and webhook ids (passes, D1); a no-op without D1
   "triggers": { "crons": ["17 3 * * *"] },

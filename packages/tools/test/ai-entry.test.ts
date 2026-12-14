@@ -16,6 +16,7 @@ describe('AI entry point (@slidecraft/tools/ai)', () => {
       'dataToChart',
       'reviewFix',
       'judgeItems',
+      'slidey',
     ]);
   });
 
