@@ -6,6 +6,11 @@ export type { Recommendation } from './recommend.js';
 export {
   askSlidey,
   buildSlideyInput,
+  confidentAnswer,
+  firstQuestion,
+  normaliseQuestion,
+  SLIDEY_CONFIDENCE,
+  SLIDEY_PROMPT_VERSION,
   parseSlideyReply,
   SLIDEY_MAX_INPUT_CHARS,
   SLIDEY_MAX_OUTPUT_TOKENS,

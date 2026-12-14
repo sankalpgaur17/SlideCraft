@@ -36,6 +36,7 @@ export class MemoryPassStore implements PassStore {
   readonly usageRows = new Map<string, { runs: number; tokens: number }>();
   readonly runWindows = new Map<string, number>();
   readonly rates = new Map<string, number>();
+  readonly slideyCache = new Map<string, { value: string; expiresAt: number }>();
   readonly issues = new Map<string, PaymentIssue>();
   readonly reversals = new Map<string, Exclude<PaymentStatus, 'paid'>>();
 
@@ -282,7 +283,16 @@ export class MemoryPassStore implements PassStore {
   hits(key: string, window: number): Promise<number> {
     return Promise.resolve(this.rates.get(`${key}|${window}`) ?? 0);
   }
+  cacheGet(key: string, now: number): Promise<string | null> {
+    const e = this.slideyCache.get(key);
+    return Promise.resolve(e && e.expiresAt > now ? e.value : null);
+  }
+  cachePut(key: string, value: string, expiresAt: number): Promise<void> {
+    this.slideyCache.set(key, { value, expiresAt });
+    return Promise.resolve();
+  }
   purge(now: number): Promise<void> {
+    for (const [k, e] of this.slideyCache) if (e.expiresAt <= now) this.slideyCache.delete(k);
     for (const k of this.rates.keys()) {
       const w = Number(k.slice(k.lastIndexOf('|') + 1));
       if (w < now - PURGE.rateWindowMs) this.rates.delete(k);

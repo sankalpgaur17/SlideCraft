@@ -21,6 +21,10 @@ export const SLIDEY = {
   perDay: 30,
   /** All Slidey requests per UTC day, unless `SLIDEY_DAILY_CAP` says otherwise. */
   defaultDailyCap: 2000,
+  /** How long a cached answer to a first question lasts. */
+  cacheTtlMs: 14 * DAY,
+  /** Seconds a browser waits after `SLIDEY_BUSY` caused by a model failure. */
+  busyRetryAfterS: 60,
 } as const;
 
 export const isSlidey = (r: Pick<AiRequest, 'task'>): boolean => r.task === 'slidey';
@@ -66,12 +70,46 @@ export async function slideyLimits(
 }
 
 /**
- * The environment the provider chain sees for Slidey: the free models only, unless
- * `SLIDEY_PAID_FALLBACK=true` and the beta (`BETA_FREE_ONLY`) is over, when the normal chain
- * answers on its fast tier (free models first, since Slidey requests are not sensitive).
+ * The environment the provider chain sees for Slidey: always the free models only, whatever
+ * `BETA_FREE_ONLY` or `AI_CHAIN` say (user decision: Slidey never calls a paid model). When they
+ * fail or are out of quota, Slidey answers 429 `SLIDEY_BUSY` and the website uses its rules.
  */
 export function slideyChainEnv(env: Env): Env {
-  const paidFallback = env.SLIDEY_PAID_FALLBACK?.trim().toLowerCase() === 'true';
-  const beta = env.BETA_FREE_ONLY?.trim().toLowerCase() === 'true';
-  return { ...env, BETA_FREE_ONLY: paidFallback && !beta ? 'false' : 'true' };
+  return { ...env, BETA_FREE_ONLY: 'true' };
+}
+
+/** Where validated answers to first questions are kept (D1 through the pass service, or memory). */
+export interface SlideyCache {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, ttlMs: number): Promise<void>;
+}
+
+/** The cache without D1 (per isolate, at most `maxEntries`, oldest dropped first). */
+export class MemorySlideyCache implements SlideyCache {
+  private readonly entries = new Map<string, { value: string; expiresAt: number }>();
+
+  constructor(
+    private readonly now: () => number = () => Date.now(),
+    private readonly maxEntries = 1000,
+  ) {}
+
+  get(key: string): Promise<string | null> {
+    const e = this.entries.get(key);
+    if (e && e.expiresAt <= this.now()) this.entries.delete(key);
+    return Promise.resolve(e && e.expiresAt > this.now() ? e.value : null);
+  }
+
+  put(key: string, value: string, ttlMs: number): Promise<void> {
+    this.entries.delete(key);
+    while (this.entries.size >= this.maxEntries) {
+      const oldest = this.entries.keys().next().value as string;
+      this.entries.delete(oldest);
+    }
+    this.entries.set(key, { value, expiresAt: this.now() + ttlMs });
+    return Promise.resolve();
+  }
+
+  get size(): number {
+    return this.entries.size;
+  }
 }
