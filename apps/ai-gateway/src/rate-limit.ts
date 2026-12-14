@@ -48,3 +48,58 @@ export class TokenBucketLimiter {
     for (const key of keys.slice(0, Math.ceil(keys.length / 2))) this.buckets.delete(key);
   }
 }
+
+/** A fixed-window counter: one hit on `key` in the window of `windowMs`, refused over `limit`. */
+export interface WindowLimiter {
+  allow(
+    key: string,
+    limit: number,
+    windowMs: number,
+  ): Promise<{ ok: boolean; retryAfterS: number }>;
+}
+
+/**
+ * Fixed-window counts in memory: the fallback when the durable store (D1, through the pass
+ * service) is not set up, and in tests. Per isolate, so a soft limit only.
+ */
+export class MemoryWindowLimiter implements WindowLimiter {
+  private readonly counts = new Map<string, { win: number; windowMs: number; n: number }>();
+
+  constructor(
+    private readonly now: () => number = () => Date.now(),
+    private readonly maxKeys = 10_000,
+  ) {}
+
+  allow(
+    key: string,
+    limit: number,
+    windowMs: number,
+  ): Promise<{ ok: boolean; retryAfterS: number }> {
+    const now = this.now();
+    const win = Math.floor(now / windowMs) * windowMs;
+    const k = `${windowMs}|${key}`;
+    let c = this.counts.get(k);
+    if (!c || c.win !== win) {
+      if (!c && this.counts.size >= this.maxKeys) this.prune(now);
+      c = { win, windowMs, n: 0 };
+      this.counts.set(k, c);
+    }
+    c.n += 1;
+    return Promise.resolve({
+      ok: c.n <= limit,
+      retryAfterS: Math.max(1, Math.ceil((win + windowMs - now) / 1000)),
+    });
+  }
+
+  get size(): number {
+    return this.counts.size;
+  }
+
+  /** Drops ended windows; if none ended, the oldest half. */
+  private prune(now: number): void {
+    for (const [k, c] of this.counts) if (c.win + c.windowMs <= now) this.counts.delete(k);
+    if (this.counts.size < this.maxKeys) return;
+    const keys = [...this.counts.keys()];
+    for (const k of keys.slice(0, Math.ceil(keys.length / 2))) this.counts.delete(k);
+  }
+}

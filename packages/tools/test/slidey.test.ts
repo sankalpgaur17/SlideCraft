@@ -43,7 +43,7 @@ describe('SLIDEY_TOOLS', () => {
 
   it('never uses long dashes', () => {
     const text = JSON.stringify(SLIDEY_TOOLS) + slideySystemPrompt;
-    expect(text).not.toMatch(/[–—]/);
+    expect(text).not.toMatch(/[\u2013\u2014]/);
   });
 });
 
@@ -189,7 +189,7 @@ describe('parseSlideyReply', () => {
     const a = parseSlideyReply(
       {
         reply:
-          '## Hi\n**Use** [Fix fonts](https://evil.example/x) — see https://x.y/z or `www.a.b` now',
+          '## Hi\n**Use** [Fix fonts](https://evil.example/x) \u2014 see https://x.y/z or `www.a.b` now',
         tools: [],
       },
       history,

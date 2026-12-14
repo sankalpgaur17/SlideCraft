@@ -29,7 +29,7 @@ function stem(word: string): string {
 export function slideyTokens(text: string): string[] {
   return text
     .toLowerCase()
-    .replace(/['’]/g, '')
+    .replace(/['\u2019]/g, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .split(' ')
     .filter((w) => w && !STOPWORDS.has(w))

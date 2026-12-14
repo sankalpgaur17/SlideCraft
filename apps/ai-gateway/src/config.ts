@@ -113,6 +113,13 @@ export interface Env {
   RATE_LIMIT_PER_MINUTE?: string;
   /** UTC hour at which daily vendor quotas count as reset (default 0). */
   QUOTA_RESET_UTC_HOUR?: string;
+  /** Slidey (the public assistant): all requests per UTC day before it answers 429 SLIDEY_BUSY (default 2000). */
+  SLIDEY_DAILY_CAP?: string;
+  /**
+   * `true`: once `BETA_FREE_ONLY` is off, Slidey may fall back to the paid fast model when the free
+   * models fail. Default: Slidey runs on the free models only.
+   */
+  SLIDEY_PAID_FALLBACK?: string;
 
   /**
    * Which deployment this is (`staging`, `payments-test`, `production`; set per environment in

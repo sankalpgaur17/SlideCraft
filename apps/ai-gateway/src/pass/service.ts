@@ -550,6 +550,9 @@ export class PassService {
     }
     const { pass, device } = s;
     if (!this.isActive(pass)) return { ok: false, reply: reply(402, { error: 'PASS_EXPIRED' }) };
+    // the public task never runs on a pass (the handler serves it before any pass check)
+    if (r.task === 'slidey')
+      return { ok: false, reply: reply(400, { error: 'PROMPT_NOT_ALLOWED' }) };
     const needed = TASK_PLAN[r.task];
     const plan = (await this.inForce(pass)).plan;
     if (PLAN_RANK[plan] < PLAN_RANK[needed])
