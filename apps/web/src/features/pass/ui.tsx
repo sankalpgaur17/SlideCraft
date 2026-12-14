@@ -10,6 +10,90 @@ import { currentPrice, discountPercent, formatPrice, PLAN_LABEL, PLANS } from '@
 import type { Period, Plan, Tier } from '@/lib/pricing';
 import { tierCovers, toolForPath } from '@/lib/tools';
 import { passClient, useAccess } from './access';
+import type { PassStatus } from './client';
+import { renewsIn } from './usage';
+
+/**
+ * The AI usage of a pass in its window: a percentage bar and when it renews (never run counts).
+ * `compact`: the small one next to an AI tool's Run button.
+ */
+export function UsageMeter({
+  usage,
+  compact = false,
+}: {
+  usage: PassStatus['usage'];
+  compact?: boolean;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  const renew = renewsIn(usage.windowEndsAt, now);
+  const full = usage.percent >= 100;
+  const bar = full ? 'bg-danger' : usage.percent >= 80 ? 'bg-warn' : 'bg-brand';
+  const line = renew
+    ? `${full ? 'Used up for now, ' : ''}${full ? renew : renew[0]!.toUpperCase() + renew.slice(1)}.`
+    : `Nothing used. It renews every ${usage.windowHours} hours, counted from your first AI use.`;
+  return (
+    <div
+      data-testid="ai-usage"
+      data-percent={usage.percent}
+      className={compact ? 'w-full max-w-xs text-xs' : 'text-sm'}
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-muted">AI usage</span>
+        <span className="font-semibold text-ink tabular-nums">{usage.percent}% used</span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label="AI usage"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={usage.percent}
+        aria-valuetext={`${usage.percent}% used, ${renew ?? 'nothing used'}`}
+        className={`mt-1 overflow-hidden rounded-full bg-surface-2 ${compact ? 'h-1.5' : 'h-2'}`}
+      >
+        <div className={`h-full rounded-full ${bar}`} style={{ width: `${usage.percent}%` }} />
+      </div>
+      <p className="mt-1 text-muted" data-testid="ai-usage-renews">
+        {line}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * This browser's AI usage (null without an active pass): read once, and again (from the gateway,
+ * not the session cache) each time `key` changes, for example after an AI run.
+ */
+export function usePassUsage(key: unknown): {
+  usage: PassStatus['usage'] | null;
+  plan: Plan | null;
+} {
+  const [state, setState] = useState<{ usage: PassStatus['usage'] | null; plan: Plan | null }>({
+    usage: null,
+    plan: null,
+  });
+  const first = useRef(true);
+  useEffect(() => {
+    const c = passClient();
+    if (!c?.token()) return;
+    let live = true;
+    const fresh = !first.current;
+    first.current = false;
+    c.status(fresh).then(
+      (s) =>
+        live &&
+        setState(s?.active ? { usage: s.usage, plan: s.plan } : { usage: null, plan: null }),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  return state;
+}
 
 /** The plan the current tool page needs (free outside tool pages). */
 export function usePagePlan(): Tier {
@@ -28,12 +112,15 @@ export function UpgradeDialog({
   need,
   title,
   lead,
+  usage,
 }: {
   open: boolean;
   onClose: () => void;
   need: Plan;
   title: string;
   lead: string;
+  /** This pass's AI usage: shown when it is used up (100%). */
+  usage?: PassStatus['usage'] | null;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { pricing, currency, setCurrency, now } = usePricing();
@@ -95,6 +182,11 @@ export function UpgradeDialog({
           {title}
         </h2>
         <p className="mt-1 text-sm text-muted">{lead}</p>
+        {usage && usage.percent >= 100 && (
+          <div className="mt-3 rounded-md bg-surface-2 px-3 py-2">
+            <UsageMeter usage={usage} compact />
+          </div>
+        )}
         {expired && (
           <p
             className="mt-3 rounded-md bg-warn-soft px-3 py-2 text-sm text-ink"

@@ -25,7 +25,9 @@ export function fallbackDetail(
     case 'LIMIT_REACHED':
       if (limit === 'failures')
         return 'Too many failed AI runs today, try again tomorrow. Everything below comes from our rules.';
-      return 'You have used today’s AI runs. Everything below comes from our rules.';
+      if (limit === 'monthly')
+        return 'You have reached the 30 day AI limit of your pass. Everything below comes from our rules.';
+      return 'Your AI usage is used up for now (it renews every 6 hours). Everything below comes from our rules.';
     default:
       return 'Everything below comes from our rules.';
   }

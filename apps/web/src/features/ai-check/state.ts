@@ -110,5 +110,5 @@ export const aiCheckOffLine = (code: GatewayErrorCode | null): string =>
       : code === 'PASS_EXPIRED'
         ? 'AI check: your pass has ended, so this page uses our rules only.'
         : code === 'LIMIT_REACHED'
-          ? 'AI check: today’s AI runs are used up, so this page uses our rules only.'
+          ? 'AI check: your AI usage is used up for now (it renews every 6 hours), so this page uses our rules only.'
           : 'AI check is not available right now, so this page uses our rules only.';

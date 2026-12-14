@@ -8,8 +8,8 @@ export interface AiCheckOutcome {
   status: 'used' | 'fallback';
   /** Why the AI was not available (`fallback` only; null when no gateway answer explains it). */
   code: GatewayErrorCode | null;
-  /** LIMIT_REACHED only: `failures` when the cap on failed AI runs a day was reached. */
-  limit?: 'failures';
+  /** LIMIT_REACHED only: `failures` (failed AI runs a day) or `monthly` (the 30 day cap). */
+  limit?: 'failures' | 'monthly';
 }
 
 /**

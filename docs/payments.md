@@ -22,24 +22,46 @@ Until you finish these steps nothing can be bought: the website's `pricing.json`
    browser to the pass. The buyer also gets an e-mail (from Resend) with a link to connect up to
    two more browsers.
 4. Every AI request then carries the browser's pass token; the gateway checks the plan and the
-   daily limits.
+   AI limits.
 
-**Daily AI limits** per pass, by the plan in force (`LIMITS` in
-`apps/ai-gateway/src/pass/plans.ts`; the pricing page shows the runs from `apps/web/pricing.json`,
-and a test keeps the two equal). Change the numbers there.
+**AI limits: a 6 hour window that renews.** AI use is counted per pass in a window of 6 hours
+(`USAGE_WINDOW_MS`). A window starts at the pass's first AI use after the previous window ended
+and lasts 6 hours; then usage starts again from zero (nothing runs, and nothing is counted, until
+the next use). Limits per window, by the plan in force (`LIMITS` in
+`apps/ai-gateway/src/pass/plans.ts`; change them there; the window length is mirrored in
+`apps/web/pricing.json` `aiWindowHours`, and a test keeps the two equal):
 
-| Plan    | AI runs a day | Tokens a day (input + output) |
-| ------- | ------------- | ----------------------------- |
-| Premium | 10            | 100,000                       |
-| Max     | 30            | 300,000                       |
+| Plan    | AI runs per window | Tokens per window (input + output) |
+| ------- | ------------------ | ---------------------------------- |
+| Premium | 8                  | 100,000                            |
+| Max     | 20                 | 250,000                            |
 
-The failed-call cap (20 a day), the token reservation before each call and the prompt allow-list
-stay as they are. **Cost note:** these limits do not depend on the pass length, so a heavy user
-of a cheap long pass can cost more than the pass earns. At about Rs 1.5 per full-deck run on
-Haiku (about Rs 0.15 per 1000 tokens), a Premium year pass (Rs 399) used to its 100k tokens every
-day would cost about Rs 15 a day. Most buyers use far less; the defence against a few heavy users
-is a **monthly credit limit on the OpenRouter key** (set it in OpenRouter, Keys, before launch)
-plus the daily caps. Watch the OpenRouter spend after launch and lower `LIMITS` if needed.
+Users see one number: the share used, as a percentage (the higher of runs used / runs allowed
+and tokens used / tokens allowed, rounded up), and when it renews ("renews in 2 h 10 min"). No run
+counts are shown anywhere. `GET /v1/pass/status` returns
+`usage: { percent, windowEndsAt, windowHours }` (`windowEndsAt` null when no window runs), and a
+`LIMIT_REACHED` answer carries `resetsAt` (the window's end).
+
+**30 day token cap (month and year passes).** On top of the windows, a month or year pass (by the
+grant in force) may use at most **1.5M tokens (Premium) or 4M tokens (Max) in any 30 UTC days in a
+row** (`MONTHLY_TOKEN_CAP`). Over it, AI requests get `LIMIT_REACHED` with `limit: "MONTHLY_CAP"`
+and `resetsAt` (when the oldest counted day drops out). It is checked before a request and counted
+after, so requests at the same moment can go over by one request each. A day pass has no 30 day
+cap (its 4 windows bound it).
+
+The failed-call cap (20 a day, `LIMIT_REACHED` with `limit: "failures"` until midnight UTC), the
+token reservation before each call and the prompt allow-list stay as they are.
+
+**Cost note (worst case).** A day holds at most 4 full windows: Premium 32 runs and 400k tokens,
+Max 80 runs and 1M tokens a day. At about Rs 0.15 per 1000 tokens (Haiku-class paid models) that
+is about **Rs 60 a day on Premium and Rs 150 a day on Max** for someone using every window to the
+full. A Premium day pass (Rs 49) or Max day pass (Rs 89) used that way costs more than it earns.
+Month and year passes are held by the 30 day cap: at most about **Rs 225 per 30 days on Premium
+(1.5M tokens) and Rs 600 per 30 days on Max (4M tokens)**, against Rs 99 / Rs 149 a month (or the
+year price over 12). So a few very heavy users can cost more than they pay; most use far less.
+Defences: the **monthly credit limit on the OpenRouter key** (set it in OpenRouter, Keys, before
+launch), the 30 day cap, and watching the spend after launch (lower `LIMITS` or the caps if
+needed). In the beta only free models are called, so none of this costs money yet.
 
 Passes are one-time purchases (a day, 30 days or 365 days), **no auto-renewal**.
 
@@ -59,7 +81,8 @@ bought on a Max pass (running or scheduled) starts when the Max time ends and no
 and its receipt says "starts <date>". Refunds work the pass out again by the same rule. Migration
 `0003` (applied by the deploy) works out the expiry of passes bought before this rule again; its
 SQL is a recursive query that is tested on SQLite: check one pass's expiry on D1 after the first
-deploy. The pass page shows it ("Max until ..., then Premium until ..."). "E-mail me a link" sends links for each active pass of the address.
+deploy. Migration `0005` (also applied by the deploy) adds
+the `usage_windows` table for the 6 hour windows; the old `usage` table keeps only tokens per day. The pass page shows it ("Max until ..., then Premium until ..."). "E-mail me a link" sends links for each active pass of the address.
 
 ## 1. Dodo Payments account
 
@@ -278,7 +301,8 @@ To stop selling at any time: deploy the gateway with mode `closed` (AI off, pass
 
 Per pass: the buyer's e-mail (to send receipts and links), plan, period, expiry, Dodo payment
 references, hashes of the browser tokens (never the tokens), browser labels and last-seen times,
-and per day the number of AI runs and tokens. No slide content, ever. The gateway's logs hold no
+the AI runs and tokens of the current 6 hour window and the tokens per UTC day (for the 30 day
+cap, dropped after 31 days). No slide content, ever. The gateway's logs hold no
 e-mails, tokens or content.
 
 ## Payments the gateway refuses

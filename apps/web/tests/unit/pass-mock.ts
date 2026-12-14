@@ -24,6 +24,8 @@ export interface PassMockOptions {
   paymentsUnavailable?: boolean;
   /** `/v1/health` mode (default `pass`). */
   mode?: 'pass' | 'dev' | 'closed';
+  /** AI usage in the window, percent (default 40; 0: no window running). */
+  usagePercent?: number;
 }
 
 export interface PassMock {
@@ -43,7 +45,6 @@ export const MOCK_TOKEN = 'tok_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 /** The 43-character secret the gateway puts in the return address. */
 export const MOCK_SESSION = 'sess_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
 export const MOCK_EXPIRES = '2027-01-08T10:00:00.000Z';
-export const MOCK_RESETS = '2026-12-10T00:00:00.000Z';
 
 export function createPassMock(o: PassMockOptions = {}): PassMock {
   const plan = o.plan ?? 'premium';
@@ -80,11 +81,13 @@ export function createPassMock(o: PassMockOptions = {}): PassMock {
     expiresAt: MOCK_EXPIRES,
     devices: { used: devices.length, max: 3 },
     usage: {
-      runs: 2,
-      runsLimit: plan === 'max' ? 40 : 15,
-      tokens: 1234,
-      tokensLimit: 150000,
-      resetsAt: MOCK_RESETS,
+      percent: o.usagePercent ?? 40,
+      // the window ends 2 h 10 min (and a few seconds) after this answer
+      windowEndsAt:
+        (o.usagePercent ?? 40) > 0
+          ? new Date(Date.now() + 130 * 60_000 + 20_000).toISOString()
+          : null,
+      windowHours: 6,
     },
   });
   return {
