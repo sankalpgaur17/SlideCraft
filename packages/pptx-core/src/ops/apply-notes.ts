@@ -180,11 +180,22 @@ function replaceNotes(deck: Deck, op: SetNotes, part: string): Applied {
     } else {
       const fresh = notesParagraphs(v, txBody, op.text, op.lang);
       const isP = (c: XmlNode) => c.type === 'element' && v.is(c, NS.A, 'p');
-      const first = txBody.children.findIndex(isP);
-      const kept = txBody.children.filter((c) => !isP(c));
-      const at =
-        first >= 0 ? txBody.children.slice(0, first).filter((c) => !isP(c)).length : kept.length;
-      rec.setChildren(txBody, [...kept.slice(0, at), ...fresh, ...kept.slice(at)]);
+      const hasText = (c: XmlNode): boolean =>
+        c.type === 'element' &&
+        (v.is(c, NS.A, 't') ? v.text(c).trim() !== '' : c.children.some(hasText));
+      const last = txBody.children.reduce((n, c, i) => (isP(c) ? i : n), -1);
+      if (op.append && txBody.children.some((c) => isP(c) && hasText(c))) {
+        // after the last paragraph: the existing ones stay exactly as they are
+        const all = [...txBody.children];
+        all.splice(last + 1, 0, ...fresh);
+        rec.setChildren(txBody, all);
+      } else {
+        const first = txBody.children.findIndex(isP);
+        const kept = txBody.children.filter((c) => !isP(c));
+        const at =
+          first >= 0 ? txBody.children.slice(0, first).filter((c) => !isP(c)).length : kept.length;
+        rec.setChildren(txBody, [...kept.slice(0, at), ...fresh, ...kept.slice(at)]);
+      }
     }
   }
   return {
@@ -193,7 +204,7 @@ function replaceNotes(deck: Deck, op: SetNotes, part: string): Applied {
     el: sp,
     before: before ?? sp,
     ...(before ? {} : { beforeXml: '' }),
-    summary: describe(op.slide, op.text, 'replaced'),
+    summary: describe(op.slide, op.text, op.append ? 'appended' : 'replaced'),
     undo: rec.done(),
     targets: [],
   };

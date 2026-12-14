@@ -34,6 +34,8 @@ import { relsPartFor } from '../opc/names.js';
 import type { Autofit } from '../model/types.js';
 import { checkAddedCharts, newChartFrames } from './verify-chart.js';
 import type { ChartExpect } from './verify-chart.js';
+import { checkAddedPictures, newPictures } from './verify-picture.js';
+import type { PictureExpect } from './verify-picture.js';
 
 /**
  * What an edit was allowed to change. Ids are the original deck's model ids. Everything not
@@ -136,6 +138,12 @@ export interface EditExpectations {
    * relationships may change; everything else on the slide stays.
    */
   expectedCharts?: ReadonlyMap<number, readonly ChartExpect[]>;
+  /**
+   * Slide (1-based) → pictures added on top of it (`addPicture`), in order. Their bounds, crop,
+   * alt text and image bytes are checked exactly; the slide part and its relationships may
+   * change and their new image parts may be added; everything else on the slide stays.
+   */
+  expectedPictures?: ReadonlyMap<number, readonly PictureExpect[]>;
 }
 
 /** Run properties `expectedRunProps` may set. */
@@ -330,6 +338,8 @@ export interface SlideCompareOptions {
   expectedRtl?: ReadonlyMap<string, boolean>;
   /** Charts were added to this slide: new chart frames of the output are left out of the comparison. */
   addedCharts?: boolean;
+  /** Pictures were added to this slide: new pictures of the output are left out of the comparison. */
+  addedPictures?: boolean;
 }
 
 /** Header-row flag of a table shape; null for other shapes. */
@@ -953,6 +963,10 @@ export function compareSlidePair(
     const added = new Set(newChartFrames(a, b, ia).map((s) => s.id));
     fb.shapes = fb.shapes.filter((s) => !added.has(s.id));
   }
+  if (opts.addedPictures) {
+    const added = new Set(newPictures(a, b, ia).map((s) => s.id));
+    fb.shapes = fb.shapes.filter((s) => !added.has(s.id));
+  }
   const norm = opts.themeColoursChanged ? schemeOnly : (v: unknown): unknown => v;
   if (opts.footerMayChange)
     for (const f of [fa, fb])
@@ -1192,7 +1206,8 @@ export function verifyEdit(
     const counted = (x: { code: string; detail: string }): boolean =>
       (!!expectations.partMayGo ||
         (expectations.expectedNotes?.size ?? 0) > 0 ||
-        (expectations.expectedCharts?.size ?? 0) > 0) &&
+        (expectations.expectedCharts?.size ?? 0) > 0 ||
+        (expectations.expectedPictures?.size ?? 0) > 0) &&
       x.code === 'COUNT_CHANGED' &&
       /^(partCount|relationshipCount) /.test(x.detail);
     for (const p of integrity.problems.filter(
@@ -1213,6 +1228,11 @@ export function verifyEdit(
   const chartParts = new Set<string>();
   for (const [slide, list] of expectations.expectedCharts ?? []) {
     for (const x of checkAddedCharts(diffs, a, b, slide, list)) chartParts.add(x);
+    const sp = a.slides[slide - 1]?.partName;
+    if (sp) chartParts.add(sp.toLowerCase()).add(relsPartFor(sp).toLowerCase());
+  }
+  for (const [slide, list] of expectations.expectedPictures ?? []) {
+    for (const x of checkAddedPictures(diffs, a, b, slide, list)) chartParts.add(x);
     const sp = a.slides[slide - 1]?.partName;
     if (sp) chartParts.add(sp.toLowerCase()).add(relsPartFor(sp).toLowerCase());
   }
@@ -1283,6 +1303,7 @@ export function verifyEdit(
         ...(e.expectedFit ? { expectedFit: e.expectedFit } : {}),
         ...(e.expectedRtl ? { expectedRtl: e.expectedRtl } : {}),
         ...(e.expectedCharts?.has(slide.index) ? { addedCharts: true } : {}),
+        ...(e.expectedPictures?.has(slide.index) ? { addedPictures: true } : {}),
         compareBindings: true,
         ...(e.footerTypes ? { footerTypes: e.footerTypes } : {}),
         themeColoursChanged: e.themeColoursChanged ?? false,

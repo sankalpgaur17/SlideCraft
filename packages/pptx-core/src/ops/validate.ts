@@ -1,4 +1,5 @@
 import type { Deck } from '../model/deck.js';
+import { fromBase64 } from '../util/base64.js';
 import type { Operation } from './types.js';
 
 export interface OpError {
@@ -372,6 +373,7 @@ const SPECS: Record<Operation['op'], Record<string, Check>> = {
     },
     text: multiline,
     lang: opt(lang),
+    append: opt(bool),
   },
   replaceParagraphText: {
     op: () => {},
@@ -433,7 +435,49 @@ const SPECS: Record<Operation['op'], Record<string, Check>> = {
     }),
     altText: opt(text),
   },
+  addPicture: {
+    op: () => {},
+    slide: (v, path, errs, deck) => {
+      const max = deck ? deck.slides.length : 100000;
+      if (!Number.isInteger(v) || (v as number) < 1 || (v as number) > max)
+        errs.push({ path, message: `must be a slide number from 1 to ${max}` });
+    },
+    bounds,
+    image: (v, path, errs) => {
+      if (!isObj(v)) {
+        errs.push({ path, message: 'must be an object' });
+        return;
+      }
+      fields(
+        v,
+        {
+          data: (d, p, e) => {
+            if (typeof d !== 'string' || d === '' || d.length > MAX_PICTURE_BASE64)
+              e.push({ path: p, message: `must be base64 of at most ${MAX_PICTURE_BYTES} bytes` });
+          },
+          contentType: oneOf(PICTURE_TYPES),
+        },
+        path,
+        errs,
+      );
+    },
+    srcRect: opt((v, path, errs) => {
+      if (v === null) errs.push({ path, message: 'must be an object' });
+      else srcRect(v, path, errs);
+    }),
+    altText: (v, path, errs) => {
+      text(v, path, errs);
+      if (typeof v === 'string' && v.trim() === '')
+        errs.push({ path, message: 'must not be empty' });
+    },
+    name: opt(shortText(MAX_LABEL)),
+  },
 };
+
+/** Largest picture `addPicture` takes (decoded bytes). */
+export const MAX_PICTURE_BYTES = 8 * 1024 * 1024;
+const MAX_PICTURE_BASE64 = Math.ceil(MAX_PICTURE_BYTES / 3) * 4;
+const PICTURE_TYPES = ['image/jpeg', 'image/png'];
 
 /** Cross-field rules checked once every field is valid. */
 function crossCheck(op: Operation, errs: OpError[]): void {
@@ -457,6 +501,22 @@ function crossCheck(op: Operation, errs: OpError[]): void {
   if (op.op === 'setFontSize' && Math.round(op.size * 100) < 100)
     errs.push({ path: 'size', message: 'must be at least 1 point' });
   if (op.op === 'createChart') chartCheck(op, errs);
+  if (op.op === 'addPicture') {
+    if (op.bounds.cx === 0 || op.bounds.cy === 0)
+      errs.push({ path: 'bounds', message: 'must have a width and a height' });
+    const bytes = fromBase64(op.image.data);
+    if (!bytes) errs.push({ path: 'image.data', message: 'must be standard base64' });
+    else if (sniffPicture(bytes) !== op.image.contentType)
+      errs.push({ path: 'image.data', message: `must be a ${op.image.contentType} image` });
+  }
+}
+
+/** `image/jpeg` or `image/png` from a file's first bytes, else null. */
+export function sniffPicture(bytes: Uint8Array): 'image/jpeg' | 'image/png' | null {
+  const at = (i: number, ...v: number[]) => v.every((x, k) => bytes[i + k] === x);
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
+  if (at(0, 0xff, 0xd8, 0xff)) return 'image/jpeg';
+  return null;
 }
 
 function chartCheck(op: Extract<Operation, { op: 'createChart' }>, errs: OpError[]): void {

@@ -338,6 +338,36 @@ describe('setNotes', () => {
     expect(none.ok).toBe(false);
   });
 
+  it('appends lines after existing notes, which stay exactly as they are', () => {
+    const { out, records, deck } = roundTrip(WITH_NOTES, [
+      { op: 'setNotes', slide: 1, text: 'Photo: Ann Lee on Pexels', append: true },
+    ]);
+    expect(records[0]!.summary).toBe('Slide 1 notes: appended (1 paragraph)');
+    expect(notesTexts(deck, 1)).toEqual(['Old note', 'Second line', 'Photo: Ann Lee on Pexels']);
+    const x = xmlOf(deck, '/ppt/notesSlides/notesSlide1.xml');
+    expect(x).toContain(
+      '<a:p><a:pPr marL="0"/><a:r><a:rPr lang="fr-FR" sz="1400" b="1"/><a:t>Old note</a:t></a:r>',
+    );
+    expect(
+      verifyEdit(WITH_NOTES, out, {
+        allowedParts: () => false,
+        expectedNotes: new Map([[1, 'Old note\nSecond line\nPhoto: Ann Lee on Pexels']]),
+      }).differences,
+    ).toEqual([]);
+    // no notes yet: append creates them like a plain setNotes
+    const fresh = roundTrip(NO_NOTES, [
+      { op: 'setNotes', slide: 2, text: 'Photo: X', append: true },
+    ]);
+    expect(notesTexts(fresh.deck, 2)).toEqual(['Photo: X']);
+    // empty notes text: replaced, not appended after an empty paragraph
+    const empty = deckBytes({ notes1: notesOf('<a:p><a:endParaRPr lang="en-US"/></a:p>') });
+    const e = roundTrip(empty, [{ op: 'setNotes', slide: 1, text: 'Photo: Y', append: true }]);
+    expect(notesTexts(e.deck, 1)).toEqual(['Photo: Y']);
+    expect(validateOperation({ op: 'setNotes', slide: 1, text: 'a', append: 'yes' }).ok).toBe(
+      false,
+    );
+  });
+
   it('replaces existing notes keeping their formatting and placeholders', () => {
     const { out, deck } = roundTrip(WITH_NOTES, [
       { op: 'setNotes', slide: 1, text: 'New first\n\nNew third' },

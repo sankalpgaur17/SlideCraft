@@ -54,6 +54,7 @@ export type {
   ColourTarget,
   FontCollection,
   Operation,
+  PictureImage,
   PlaceholderBinding,
   SrcRect,
   TextFit,
@@ -77,6 +78,9 @@ export {
 } from './ops/apply-chart.js';
 export type { ChartData } from './ops/apply-chart.js';
 export type { ChartExpect } from './ops/verify-chart.js';
+export type { PictureExpect } from './ops/verify-picture.js';
+export { MAX_PICTURE_BYTES, sniffPicture } from './ops/validate.js';
+export { fromBase64, toBase64 } from './util/base64.js';
 export type { ChartSpec, ChartType } from './ops/types.js';
 export { validateOperation } from './ops/validate.js';
 export type { OpError, ValidationResult } from './ops/validate.js';

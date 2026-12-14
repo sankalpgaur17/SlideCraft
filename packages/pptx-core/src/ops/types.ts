@@ -167,6 +167,11 @@ export type Operation =
       text: string;
       /** Language of new runs when there is no existing notes text to copy formatting from. */
       lang?: string;
+      /**
+       * Add the lines after the existing notes paragraphs (which stay exactly as they are)
+       * instead of replacing them; with no notes text yet it is the same as replacing.
+       */
+      append?: boolean;
     }
   | {
       /**
@@ -265,7 +270,31 @@ export type Operation =
       slide: number;
       /** Slide coordinates in EMU. */
       bounds: { x: number; y: number; cx: number; cy: number };
-    } & ChartSpec);
+    } & ChartSpec)
+  | {
+      /**
+       * Adds a picture on top of a slide: a new media part, a slide relationship and a `p:pic`
+       * at the given bounds (aspect locked), cropped by `srcRect`, with alt text.
+       */
+      op: 'addPicture';
+      /** 1-based slide index. */
+      slide: number;
+      /** Slide coordinates in EMU. */
+      bounds: { x: number; y: number; cx: number; cy: number };
+      image: PictureImage;
+      /** Crop (default none). */
+      srcRect?: SrcRect;
+      /** Alt text (`descr`); required, so every added picture is described. */
+      altText: string;
+      /** Shape name (default `Picture N`). */
+      name?: string;
+    };
+
+/** Image bytes of `addPicture`: standard base64, JPEG or PNG (the bytes must match the type). */
+export interface PictureImage {
+  data: string;
+  contentType: 'image/jpeg' | 'image/png';
+}
 
 /** Chart types `createChart` writes. */
 export type ChartType = 'bar' | 'column' | 'line' | 'pie';
