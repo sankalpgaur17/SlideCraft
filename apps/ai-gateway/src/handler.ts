@@ -18,7 +18,8 @@ import { RATE } from './pass/plans.js';
 import type { CallOutcome, PassService } from './pass/service.js';
 import { allowedOrigins, originMatcher } from './origins.js';
 import { allowMayLog, betaFreeOnly, buildChain, chainSignature, configured } from './providers.js';
-import { TokenBucketLimiter } from './rate-limit.js';
+import { MemoryWindowLimiter, TokenBucketLimiter, type WindowLimiter } from './rate-limit.js';
+import { isSlidey, slideyChainEnv, slideyLimits, slideyShape } from './slidey.js';
 import { parseAiRequest } from './validate-request.js';
 
 type ChainLike = AiProvider & { status?(): { name: string; state: string }[] };
@@ -102,6 +103,8 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
   const entitlements = deps.entitlements ?? denyAll;
   let cached: { key: string; chain: ChainLike } | undefined;
   let limiter: { perMinute: number; bucket: TokenBucketLimiter } | undefined;
+  // Slidey's limits without the durable store (no D1 configured, tests)
+  const slideyMemory = new MemoryWindowLimiter(now);
 
   const chainFor = (env: Env): ChainLike => {
     if (deps.chain) return deps.chain(env);
@@ -306,9 +309,7 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     // before the dev token check, so token guesses are rate limited too
     const busy = limited();
     if (busy) return busy;
-    // the payments-test gateway: a test-card pass alone never reaches the paid models
-    if ((mode === 'dev' || (mode === 'pass' && passNeedsDevToken(env))) && !tokenOk)
-      return json(401, { error: 'DEV_TOKEN_REQUIRED' });
+    if (mode === 'dev' && !tokenOk) return json(401, { error: 'DEV_TOKEN_REQUIRED' });
 
     const max = intVar(env.MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES);
     const text = await readCapped(request, max);
@@ -321,6 +322,60 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     }
     const parsed = parseAiRequest(body);
     if ('errors' in parsed) return json(400, { error: 'BAD_REQUEST', details: parsed.errors });
+
+    /** Calls the chain and turns its failures into answers; `record` settles pass usage. */
+    const complete = async (
+      aiRequest: typeof parsed.request,
+      chainEnv: Env,
+      record: (outcome: CallOutcome) => Promise<void> = async () => {},
+    ): Promise<Response> => {
+      try {
+        let res: AiResponse;
+        try {
+          res = await chainFor(chainEnv).complete(aiRequest);
+        } catch (e) {
+          await record({ error: e });
+          throw e;
+        }
+        await record({ usage: res.usage });
+        return json(200, {
+          output: res.output,
+          usage: res.usage,
+          model: res.model,
+          provider: res.provider ?? null,
+        });
+      } catch (e) {
+        if (e instanceof AllProvidersFailed)
+          return json(503, {
+            error: 'AI_UNAVAILABLE',
+            providers: e.failures.map((f) => ({ provider: f.provider, reason: f.reason })),
+          });
+        if (e instanceof ProviderError && e.kind === 'bad_request')
+          return json(502, { error: 'AI_REQUEST_REFUSED' });
+        log(`ai-gateway: unexpected error (${e instanceof Error ? e.name : typeof e})`);
+        return json(500, { error: 'INTERNAL' });
+      }
+    };
+
+    // Slidey, the website's assistant: public (no pass, never a pass budget), its own prompt
+    // only, small budgets, per-IP limits and a global daily fuse, the free models
+    if (isSlidey(parsed.request)) {
+      const shape = slideyShape(parsed.request);
+      if (shape) return json(shape.status, shape.body);
+      if (mode === 'pass' && !(await allowedPrompt(parsed.request)))
+        return json(400, { error: 'PROMPT_NOT_ALLOWED' });
+      const service = passesFor(env);
+      const limits: WindowLimiter = service ?? slideyMemory;
+      const refused = await slideyLimits(limits, ip, env);
+      if (refused) return json(refused.status, refused.body, refused.headers);
+      const { images: _images, ...rest } = parsed.request;
+      void _images;
+      return complete({ ...rest, tier: 'fast', sensitive: false }, slideyChainEnv(env));
+    }
+
+    // the payments-test gateway: a test-card pass alone never reaches the paid models
+    if (mode === 'pass' && passNeedsDevToken(env) && !tokenOk)
+      return json(401, { error: 'DEV_TOKEN_REQUIRED' });
 
     let settle: ((outcome: CallOutcome) => Promise<void>) | undefined;
     let request1 = parsed.request;
@@ -347,48 +402,22 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
       if (!decision.allowed) return json(402, { error: 'PASS_REQUIRED', reason: decision.reason });
     }
 
-    try {
-      // beta: free models answer everything (they may log prompts), so nothing is "sensitive";
-      // never in pass mode: paying users' decks always stay with no-retention providers
-      const aiRequest =
-        mode === 'pass'
-          ? { ...request1, sensitive: true }
-          : betaFreeOnly(env)
-            ? { ...parsed.request, sensitive: false }
-            : parsed.request;
-      const chainEnv = mode === 'pass' ? { ...env, BETA_FREE_ONLY: 'false' } : env;
-      // recording usage must never cost the caller the answer (or hide the real error)
-      const record = async (outcome: CallOutcome) => {
-        try {
-          await settle?.(outcome);
-        } catch (e) {
-          log(`pass: usage not recorded (${e instanceof Error ? e.name : 'error'})`);
-        }
-      };
-      let res: AiResponse;
+    // beta: free models answer everything (they may log prompts), so nothing is "sensitive";
+    // never in pass mode: paying users' decks always stay with no-retention providers
+    const aiRequest =
+      mode === 'pass'
+        ? { ...request1, sensitive: true }
+        : betaFreeOnly(env)
+          ? { ...parsed.request, sensitive: false }
+          : parsed.request;
+    const chainEnv = mode === 'pass' ? { ...env, BETA_FREE_ONLY: 'false' } : env;
+    // recording usage must never cost the caller the answer (or hide the real error)
+    return complete(aiRequest, chainEnv, async (outcome) => {
       try {
-        res = await chainFor(chainEnv).complete(aiRequest);
+        await settle?.(outcome);
       } catch (e) {
-        await record({ error: e });
-        throw e;
+        log(`pass: usage not recorded (${e instanceof Error ? e.name : 'error'})`);
       }
-      await record({ usage: res.usage });
-      return json(200, {
-        output: res.output,
-        usage: res.usage,
-        model: res.model,
-        provider: res.provider ?? null,
-      });
-    } catch (e) {
-      if (e instanceof AllProvidersFailed)
-        return json(503, {
-          error: 'AI_UNAVAILABLE',
-          providers: e.failures.map((f) => ({ provider: f.provider, reason: f.reason })),
-        });
-      if (e instanceof ProviderError && e.kind === 'bad_request')
-        return json(502, { error: 'AI_REQUEST_REFUSED' });
-      log(`ai-gateway: unexpected error (${e instanceof Error ? e.name : typeof e})`);
-      return json(500, { error: 'INTERNAL' });
-    }
+    });
   };
 }

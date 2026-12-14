@@ -126,7 +126,7 @@ function plainReply(text: string): string {
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/<[^>]*>/g, ' ')
     .replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' ')
-    .replace(/[–—]/g, '-')
+    .replace(/[\u2013\u2014]/g, '-')
     .replace(/[*_`#>|]+/g, ' ')
     .replace(CONTROL, '')
     .replace(/\s+/g, ' ')

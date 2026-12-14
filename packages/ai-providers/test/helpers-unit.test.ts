@@ -73,6 +73,7 @@ describe('adapter helpers', () => {
     expect(tierOf({ task: 'translate' })).toBe('strong');
     expect(tierOf({ task: 'altText' })).toBe('fast');
     expect(tierOf({ task: 'translate', tier: 'fast' })).toBe('fast');
-    expect(Object.keys(TASK_TIERS)).toHaveLength(11);
+    expect(tierOf({ task: 'slidey' })).toBe('fast');
+    expect(Object.keys(TASK_TIERS)).toHaveLength(12);
   });
 });

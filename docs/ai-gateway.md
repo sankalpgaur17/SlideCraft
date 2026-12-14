@@ -51,12 +51,44 @@ groups of paragraphs and joined back).
 | 400    | `PROMPT_NOT_ALLOWED`      | mode `pass`, the system prompt or schema is not one of the tools'                                                |
 | 403    | `ORIGIN_NOT_ALLOWED`      | an `Origin` not on the list (or no origin in `pass` mode)                                                        |
 | 429    | `RATE_LIMITED`            | over the per-IP limit (`Retry-After` header)                                                                     |
+| 429    | `SLIDEY_BUSY`             | task `slidey`: the global daily fuse `SLIDEY_DAILY_CAP` is reached (`Retry-After`: the next UTC day)             |
 | 413    | `TOO_LARGE`               | body over the cap (pictures count)                                                                               |
 | 400    | `BAD_JSON`, `BAD_REQUEST` | not JSON, or not a valid `AiRequest` (`details` lists the problems)                                              |
 | 503    | `AI_UNAVAILABLE`          | every provider failed or was skipped (`providers` lists the reasons)                                             |
 | 502    | `AI_REQUEST_REFUSED`      | a vendor refused the request itself (for example moderation)                                                     |
 
 Every answer has `Cache-Control: no-store`.
+
+## Slidey (public task `slidey`)
+
+Slidey is the assistant on the website: a visitor says what they want to change and Slidey
+recommends tools. Its brain lives in `packages/tools/src/slidey/` (`SLIDEY_TOOLS` catalogue,
+`recommendTools` offline recommender, `slideySystemPrompt`, `buildSlideyInput`,
+`parseSlideyReply`, `askSlidey`). The browser calls `POST /v1/complete` with task `slidey`; on any
+refusal or failure (`SLIDEY_BUSY`, `RATE_LIMITED`, 503, a timeout) `askSlidey` answers from the
+rules, so the website never depends on the gateway for Slidey.
+
+- **Public:** in `pass` mode it needs **no pass** and never touches a pass budget (no
+  `authorize`, no usage row), even when the browser sends its `X-Pass-Token`. It also needs no dev
+  token on the payments-test gateway (it never reaches the paid models). `closed` refuses (402)
+  and `dev` needs the dev token, as for every task.
+- **Only its own prompt:** in `pass` mode the system prompt and schema must be on the allow-list
+  (`slideySystemPrompt` is in `promptCatalogue()`, so `gen:allowlist` covers it); else
+  `PROMPT_NOT_ALLOWED`.
+- **Small and cheap:** no pictures, `maxOutputTokens` at most 350, `input` at most 6,000
+  characters of JSON (about 1,500 tokens: the last 6 turns, 500 characters each), system prompt
+  at most 12,000 characters (400 `BAD_REQUEST` or 413 `TOO_LARGE` with `maxChars`). The tier is
+  always `fast` (the `general` free model) and the request is not `sensitive` (a visitor's
+  question, no deck).
+- **Free models only:** the chain runs as if `BETA_FREE_ONLY=true`. With
+  `SLIDEY_PAID_FALLBACK=true` and the beta over, the normal chain answers on its fast tier (free
+  models first, the paid fast model when they fail). Default: off.
+- **Limits** (`SLIDEY` in `src/slidey.ts`): per IP 10 a minute and 30 a UTC day (429
+  `RATE_LIMITED`, `Retry-After`), then a global daily fuse `SLIDEY_DAILY_CAP` (default 2000) after
+  which every Slidey request gets 429 `SLIDEY_BUSY` until the next UTC day. They are counted in D1
+  through the pass service (fixed windows, HMACed keys) when passes are set up, else in memory
+  per isolate (`MemoryWindowLimiter`, soft). Requests refused for their shape use no limit.
+- Exact-origin CORS as for every route (a browser origin is required in `pass` mode).
 
 ## Before `pass` mode (done)
 
@@ -156,6 +188,8 @@ Plain variables go in `wrangler.jsonc` (`vars`, per environment: environments do
 | `MAX_BODY_BYTES`                                                                                   | var    | `4194304` (4 MB)                                                                                                                                                                                                                                 |
 | `RATE_LIMIT_PER_MINUTE`                                                                            | var    | `30` per IP                                                                                                                                                                                                                                      |
 | `QUOTA_RESET_UTC_HOUR`                                                                             | var    | `0`                                                                                                                                                                                                                                              |
+| `SLIDEY_DAILY_CAP`                                                                                 | var    | `2000`: Slidey requests per UTC day for everyone, then 429 `SLIDEY_BUSY` (the website answers from its rules)                                                                                                                                    |
+| `SLIDEY_PAID_FALLBACK`                                                                             | var    | `false`; `true` lets Slidey fall back to the paid fast model once `BETA_FREE_ONLY` is off                                                                                                                                                        |
 | `OPENROUTER_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                     | var    | override the paid OpenRouter models                                                                                                                                                                                                              |
 | `OPENROUTER_FREE_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                | var    | override the free models                                                                                                                                                                                                                         |
 | `GROQ_MODEL_FAST` / `_STRONG`, `GEMINI_MODEL_FAST` / `_STRONG`, `ANTHROPIC_MODEL_FAST` / `_STRONG` | var    | optional adapters' models                                                                                                                                                                                                                        |
