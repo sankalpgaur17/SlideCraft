@@ -3,6 +3,9 @@ import { deckFile, upload } from './helpers';
 import { SHOWCASE } from '../../src/lib/showcase';
 import { LIVE_TOOLS, toolHref } from '../../src/lib/tools';
 
+/** En and em dashes, never used on the site. */
+const LONG_DASH = new RegExp('[\\u2013\\u2014]');
+
 const PAGES = [
   '/',
   '/tools',
@@ -195,7 +198,7 @@ test.describe('refresh basics', () => {
     for (const path of PAGES) {
       await page.goto(path);
       const text = await page.locator('body').innerText();
-      expect(text, path).not.toMatch(/[–—]/);
+      expect(text, path).not.toMatch(LONG_DASH);
     }
   });
 });

@@ -5,6 +5,9 @@ import { SHOWCASE } from '@/lib/showcase';
 import { STAGES, stageOf } from '@/lib/tool-stage';
 import { LIVE_TOOLS } from '@/lib/tools';
 
+/** En and em dashes, never used on the site. */
+const LONG_DASH = new RegExp('[\\u2013\\u2014]');
+
 const publicFile = (p: string): string =>
   fileURLToPath(new URL(`../../public${p}`, import.meta.url));
 
@@ -34,7 +37,7 @@ describe('hero showcase manifest', () => {
   });
 
   it('uses no long dashes in its labels', () => {
-    for (const s of SHOWCASE) expect(s.label + s.tool).not.toMatch(/[–—]/);
+    for (const s of SHOWCASE) expect(s.label + s.tool).not.toMatch(LONG_DASH);
   });
 });
 

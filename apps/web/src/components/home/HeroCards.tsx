@@ -46,7 +46,7 @@ function HeroCard({ slide, index }: { slide: ShowcasePair; index: number }) {
       width={w}
       height={h}
       // a 4:3 "before" sits whole inside the 16:9 card, on the card's surface
-      className={w * slide.height !== h * slide.width ? '!object-contain' : undefined}
+      className={w * slide.height !== h * slide.width ? 'bg-white !object-contain' : undefined}
       loading={eager ? 'eager' : 'lazy'}
       fetchPriority={eager ? 'high' : 'low'}
       decoding="async"
@@ -92,7 +92,7 @@ function HeroCard({ slide, index }: { slide: ShowcasePair; index: number }) {
                   slide.beforeWidth,
                   slide.beforeHeight,
                 )}
-                <span className="absolute top-1.5 left-1.5 rounded-full bg-surface/90 px-2 py-0.5 text-[10px] font-semibold text-muted shadow-sm sm:text-[11px]">
+                <span className="absolute top-1 left-1 rounded-full bg-surface/90 px-1.5 py-px text-[9px] font-semibold text-muted shadow-sm sm:top-1.5 sm:left-1.5 sm:px-2 sm:py-0.5 sm:text-[11px]">
                   Before
                 </span>
               </div>
