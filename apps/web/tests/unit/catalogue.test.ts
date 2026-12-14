@@ -135,7 +135,7 @@ describe('seo helpers', () => {
   });
 
   it('uses the descriptor as site title', () => {
-    expect(SITE_TITLE).toBe('SlideDeck | the all-in-one PowerPoint toolkit');
+    expect(SITE_TITLE).toBe('SlideDeck | AI PowerPoint editor');
   });
 
   it('escapes JSON-LD for inline HTML', () => {
@@ -167,9 +167,19 @@ describe('page metadata', () => {
     });
   });
 
-  it('describes only what is live', () => {
-    for (const w of ['Fix fonts', 'compress', 'merge', 'split', 'clean', 'check'])
+  it('says AI PowerPoint editor and describes only what is live', () => {
+    expect(SITE_DESCRIPTION).toMatch(/^SlideDeck is an AI PowerPoint editor\./);
+    for (const w of [
+      'fix fonts',
+      'translate',
+      'speaker notes',
+      'compress',
+      'merge',
+      'split',
+      'clean',
+      'check',
+    ])
       expect(SITE_DESCRIPTION).toContain(w);
-    expect(SITE_DESCRIPTION).not.toMatch(/translate|AI/i);
+    expect(SITE_DESCRIPTION).not.toMatch(/infographic|watermark|template|[\u2013\u2014]/i);
   });
 });

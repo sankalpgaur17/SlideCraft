@@ -6,6 +6,7 @@ import { Footer } from '@/components/Footer';
 import { MobileBar } from '@/components/MobileBar';
 import { OfferBar } from '@/components/OfferBar';
 import { Sidebar } from '@/components/Sidebar';
+import { Slidey } from '@/components/slidey/Slidey';
 import { pageMetadata, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/seo';
 import { OFFER_BAR_SCRIPT } from '@/lib/offer';
 import { THEME_SCRIPT } from '@/lib/theme';
@@ -57,6 +58,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <Footer />
           </div>
         </div>
+        <Slidey />
         <DropGuard />
       </body>
     </html>

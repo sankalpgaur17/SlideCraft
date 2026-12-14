@@ -2,29 +2,74 @@ import { AI_GATEWAY_ORIGIN } from '../../scripts/ai-gateway-config.mjs';
 import { expect, test } from './fixtures';
 
 test.describe('site', () => {
-  test('home: heading, drop zone, tool list and SEO', async ({ page }) => {
+  test('home: hero, Slidey bar, feature cards, steps, plans and FAQ', async ({ page }) => {
     await page.goto('/');
-    await expect(page).toHaveTitle('SlideDeck | the all-in-one PowerPoint toolkit');
+    await expect(page).toHaveTitle('SlideDeck | AI PowerPoint editor');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-      'Fix any PowerPoint in seconds',
+      'The AI editor for PowerPoint decks',
     );
-    await expect(
-      page.getByText(/^Make a deck look professional in one click, or fix fonts, sizes, colours/),
-    ).toBeVisible();
-    await expect(page.getByText(/never uploaded/)).toBeVisible();
+    await expect(page.getByText('Drop a messy deck, get it back clean and still editable.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Choose PowerPoint file' })).toBeVisible();
-    const list = page.getByTestId('tool-list');
-    await expect(list.getByRole('listitem')).toHaveCount(29);
-    await expect(list.getByText('Soon', { exact: true })).toHaveCount(2);
-    await expect(list.getByRole('link')).toHaveCount(27);
+    await expect(page.getByTestId('hero-art')).toBeVisible();
     await expect(
-      page.getByText('27 tools are live, 8 of them always free. More are on the way.'),
+      page.getByTestId('slidey-bar').getByPlaceholder('Tell Slidey what you want to change in your slide'),
     ).toBeVisible();
-    // secondary link to Fix fonts under the drop zone
-    await expect(page.getByRole('main').getByRole('link', { name: 'Fix fonts' })).toHaveCount(2);
-    await list.getByRole('link', { name: 'Fix fonts' }).click();
+    await expect(page.getByTestId('slidey-bar').getByRole('button')).toHaveCount(4);
+    // four feature cards, the AI ones badged
+    const features = page.getByTestId('features').getByRole('link');
+    await expect(features).toHaveCount(4);
+    await expect(page.getByTestId('feature-ai').getByTestId('ai-badge')).toBeVisible();
+    await expect(page.getByTestId('feature-translate').getByTestId('ai-badge')).toBeVisible();
+    await expect(page.getByTestId('feature-fix').getByTestId('ai-badge')).toHaveCount(0);
+    await expect(page.getByTestId('steps').getByRole('listitem')).toHaveCount(3);
+    await expect(page.getByText(/Fixes are made by rules you can check; AI writes/)).toBeVisible();
+    await expect(page.getByText(/Your deck stays in your browser/)).toBeVisible();
+    // plans strip
+    const strip = page.getByTestId('pricing-strip');
+    await expect(strip.getByTestId('offer-free')).toBeVisible();
+    await expect(strip.getByTestId('offer-premium')).toBeVisible();
+    await expect(strip.getByTestId('offer-max').getByTestId('discount')).toBeVisible();
+    // FAQ: six closed accordions, a FAQPage with the same questions
+    const faq = page.getByTestId('home-faq').locator('details');
+    await expect(faq).toHaveCount(6);
+    await expect(faq.first()).not.toHaveAttribute('open', '');
+    await faq.first().locator('summary').click();
+    await expect(faq.first().getByText(/never leaves your device/)).toBeVisible();
+    const ld = (await page.locator('script[type="application/ld+json"]').allTextContents())
+      .map((t) => JSON.parse(t) as { '@type': string; mainEntity?: { name: string }[] })
+      .find((x) => x['@type'] === 'FAQPage');
+    expect(ld?.mainEntity).toHaveLength(6);
+    // no infographics, no long tool list on the home page
+    const text = await page.locator('main').innerText();
+    expect(text).not.toMatch(/infographic/i);
+    await expect(page.getByTestId('tool-list')).toHaveCount(0);
+    await page.getByRole('main').getByRole('link', { name: 'See all tools' }).click();
+    await expect(page).toHaveURL(/\/tools$/);
+  });
+
+  test('tools page: every tool in Fix, AI and Files groups, with plans', async ({ page }) => {
+    await page.goto('/tools');
+    await expect(page).toHaveTitle('All tools | SlideDeck');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('All tools');
+    await expect(page.getByTestId('tool-card')).toHaveCount(29);
+    await expect(page.getByTestId('group-fix').getByTestId('tool-card')).toHaveCount(15);
+    await expect(page.getByTestId('group-ai').getByTestId('tool-card')).toHaveCount(7);
+    await expect(page.getByTestId('group-files').getByTestId('tool-card')).toHaveCount(7);
+    // every AI tool is badged, and only those
+    await expect(page.getByTestId('group-ai').getByTestId('tool-card').getByTestId('ai-badge')).toHaveCount(7);
+    await expect(page.getByTestId('group-fix').getByTestId('ai-badge')).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('link')).toHaveCount(27);
+    await expect(page.getByTestId('group-files').getByText('Free', { exact: true })).toHaveCount(6);
+    await expect(
+      page.getByTestId('group-ai').getByRole('link', { name: /Translate/ }).getByTestId('plan-chip'),
+    ).toHaveText('Max');
+    await page.getByRole('link', { name: /Fix fonts/ }).first().click();
     await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
     await expect(page).toHaveTitle('Fix fonts in PowerPoint | SlideDeck');
+    // linked from the sidebar
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByTestId('sidebar').getByRole('link', { name: 'All tools' }).click();
+    await expect(page).toHaveURL(/\/tools$/);
   });
 
   test('metadata, canonical URLs and JSON-LD', async ({ page }) => {
@@ -41,7 +86,13 @@ test.describe('site', () => {
       (await page.locator('script[type="application/ld+json"]').allTextContents()).map(
         (t) => (JSON.parse(t) as { '@type': string })['@type'],
       );
-    expect(await types()).toEqual(expect.arrayContaining(['Organization', 'WebSite']));
+    expect(await types()).toEqual(
+      expect.arrayContaining(['Organization', 'WebSite', 'WebApplication', 'FAQPage']),
+    );
+    await expect(page.locator('meta[name=description]')).toHaveAttribute(
+      'content',
+      /^SlideDeck is an AI PowerPoint editor/,
+    );
     await page.goto('/tools/fix-fonts');
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
       'href',
@@ -55,9 +106,7 @@ test.describe('site', () => {
     const meta = (sel: string) => page.locator(sel).getAttribute('content');
     expect(await meta('meta[name="twitter:title"]')).toBe('Fix fonts in PowerPoint | SlideDeck');
     expect(await meta('meta[name="twitter:description"]')).toMatch(/one heading font/);
-    expect(await meta('meta[property="og:site_name"]')).toBe(
-      'SlideDeck | the all-in-one PowerPoint toolkit',
-    );
+    expect(await meta('meta[property="og:site_name"]')).toBe('SlideDeck | AI PowerPoint editor');
     expect(await meta('meta[property="og:type"]')).toBe('website');
     expect(await meta('meta[property="og:url"]')).toBe('https://slidedeck.in/tools/fix-fonts');
   });
@@ -92,6 +141,7 @@ test.describe('site', () => {
   test('sitemap and robots', async ({ request }) => {
     const sitemap = await (await request.get('/sitemap.xml')).text();
     expect(sitemap).toContain('<loc>https://slidedeck.in</loc>');
+    expect(sitemap).toContain('<loc>https://slidedeck.in/tools</loc>');
     for (const slug of [
       'fix-fonts',
       'quality-scan',
@@ -140,6 +190,8 @@ test.describe('site', () => {
 
   for (const path of [
     '/',
+    '/tools',
+    '/pricing',
     '/tools/fix-fonts',
     '/tools/merge',
     '/tools/quality-scan',

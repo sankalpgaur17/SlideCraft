@@ -3,16 +3,21 @@ import { SITE_TITLE } from '@/lib/seo';
 
 export function Footer() {
   return (
-    <footer className="border-t border-line px-4 py-6 text-sm text-muted sm:px-8 lg:px-12">
+    <footer className="border-t border-line px-4 pt-6 pb-24 text-sm text-muted sm:px-8 lg:px-12 lg:pb-6">
       <div className="flex max-w-[820px] flex-col gap-1">
         <p className="text-ink">{SITE_TITLE}</p>
         <p>
-          Every tool runs in your browser and your files stay on your device. AI tools and the AI
-          check send only the text (or pictures) they work on. Buying a pass shares only your email
-          for the receipt and your pass links.
+          SlideDeck fixes decks with rules in your browser and writes, rewrites and translates them
+          with AI. Your files stay on your device; AI tools and the AI check send only the text (or
+          pictures) they work on. Buying a pass shares only your email for the receipt and your pass
+          links.
         </p>
         <p>
           © {new Date().getFullYear()} SlideDeck ·{' '}
+          <Link href="/tools" className="underline-offset-2 hover:underline">
+            All tools
+          </Link>{' '}
+          ·{' '}
           <Link href="/pricing" className="underline-offset-2 hover:underline">
             Pricing
           </Link>{' '}
