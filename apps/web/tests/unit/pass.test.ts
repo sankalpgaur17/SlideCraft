@@ -239,11 +239,16 @@ describe('tool tiers', () => {
     expect(toolsOf('free')).toContain('Compress');
     expect(PLAN_COPY.premium.features).toHaveLength(5);
     expect(PLAN_COPY.max.features).toHaveLength(5);
-    expect(PLAN_COPY.premium.features).toContain('10 AI runs a day');
+    expect(PLAN_COPY.premium.features).toContain('Generous AI usage that renews every 6 hours');
     expect(PLAN_COPY.premium.features).toContain(
       'AI writing: Tighten text, Tone, Better titles, Alt text',
     );
-    expect(PLAN_COPY.max.tagline).toBe('Includes everything in Premium, with 30 AI runs a day');
+    expect(PLAN_COPY.max.tagline).toBe(
+      'Includes everything in Premium, with even more AI usage that renews every 6 hours',
+    );
+    // no run counts or per-day numbers in the plan copy
+    const copy = JSON.stringify([PLAN_COPY, PRICING_FAQ]);
+    expect(copy).not.toMatch(/runs? a day|per day|\d+ AI runs/i);
     expect(PLAN_COPY.max.features).toEqual([
       'Translate into 10 languages',
       'Speaker notes',

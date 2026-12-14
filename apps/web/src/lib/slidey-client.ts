@@ -15,7 +15,8 @@ export type { SlideyAnswer, SlideyToolPick, SlideyTurn };
  * The browser side of Slidey, the site's helper. It asks the AI gateway (`POST /v1/complete`,
  * task `slidey`) through the shared brain in `@slidecraft/tools` WITHOUT a pass or dev token,
  * and falls back to the offline recommender on any error, a busy gateway or no gateway at all.
- * Slidey only ever sees what the visitor types in its panel; nothing is stored.
+ * Slidey only ever sees what the visitor types in its panel. AI answers to first questions are
+ * kept in this browser only (`localStorage`, last 50), so a repeated question answers at once.
  */
 
 /** What Slidey says when the AI cannot answer and the rules pick the tools. */
@@ -63,6 +64,78 @@ export function rulesAnswer(text: string): SlideyAnswer {
   return { reply: RESTING, tools: tools.slice(0, 3), source: 'rules' };
 }
 
+/**
+ * A question as a cache key: lower case, punctuation and extra spaces dropped. Local stand-in for
+ * the shared brain's `normaliseQuestion` until it is exported there.
+ */
+export function normaliseQuestion(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+export const CACHE_KEY = 'slidedeck.slideyCache';
+/** Answers kept in the browser cache. */
+export const CACHE_SIZE = 50;
+
+/** Where the cache lives (localStorage in the browser; tests pass their own). */
+export type CacheStore = Pick<Storage, 'getItem' | 'setItem'> | null;
+
+const browserStore = (): CacheStore => {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+};
+
+type CacheEntry = [key: string, answer: SlideyAnswer];
+
+const readCache = (store: CacheStore): CacheEntry[] => {
+  try {
+    const v: unknown = JSON.parse(store?.getItem(CACHE_KEY) ?? '[]');
+    return Array.isArray(v)
+      ? v.filter(
+          (e): e is CacheEntry =>
+            Array.isArray(e) &&
+            typeof e[0] === 'string' &&
+            typeof e[1]?.reply === 'string' &&
+            Array.isArray(e[1]?.tools),
+        )
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+/** A cached AI answer to this question, or null. */
+export function cachedAnswer(
+  question: string,
+  store: CacheStore = browserStore(),
+): SlideyAnswer | null {
+  const key = normaliseQuestion(question);
+  if (!key) return null;
+  return readCache(store).find((e) => e[0] === key)?.[1] ?? null;
+}
+
+/** Keeps an AI answer, newest first, at most `CACHE_SIZE`. */
+export function rememberAnswer(
+  question: string,
+  answer: SlideyAnswer,
+  store: CacheStore = browserStore(),
+): void {
+  const key = normaliseQuestion(question);
+  if (!key || !store) return;
+  const rest = readCache(store).filter((e) => e[0] !== key);
+  try {
+    store.setItem(CACHE_KEY, JSON.stringify([[key, answer], ...rest].slice(0, CACHE_SIZE)));
+  } catch {
+    // storage full or blocked: not cached
+  }
+}
+
 /** Asks the AI: throws when it could not answer (the caller falls back to the rules). */
 export type AskAi = (history: SlideyTurn[]) => Promise<SlideyAnswer>;
 
@@ -94,13 +167,22 @@ export function gatewayAsk(): AskAi | null {
 export async function answerSlidey(
   history: readonly SlideyTurn[],
   ask: AskAi | null = gatewayAsk(),
+  store: CacheStore = browserStore(),
 ): Promise<SlideyAnswer> {
   const turns = trimHistory(history);
   const last = [...turns].reverse().find((t) => t.role === 'user')?.text ?? '';
+  // only a first question has an answer that does not depend on what was said before
+  const first = turns.length === 1 && turns[0]!.role === 'user';
+  if (first) {
+    const hit = cachedAnswer(last, store);
+    if (hit) return hit;
+  }
   if (!ask) return rulesAnswer(last);
   try {
     const answer = await ask(turns);
-    return { ...answer, tools: answer.tools.slice(0, 3) };
+    const result = { ...answer, tools: answer.tools.slice(0, 3) };
+    if (first) rememberAnswer(last, result, store);
+    return result;
   } catch {
     return rulesAnswer(last);
   }

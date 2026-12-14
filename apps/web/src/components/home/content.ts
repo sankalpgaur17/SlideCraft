@@ -79,6 +79,6 @@ export const HOME_FAQ = [
     a:
       PRICING.paywall === 'off'
         ? 'Every tool is open to use right now. The file tools (compress, merge, split, clean, extract, PDF to PPT, quality scan, find and replace) will always be free; the fix and AI tools will need a Premium or Max pass.'
-        : `The file tools are free: compress, merge, split, clean, extract, PDF to PPT, quality scan and find and replace. The fix and AI tools need a Premium or Max pass, for a day, a month or a year, with up to ${PRICING.aiRunsPerDay.max} AI runs a day on Max.`,
+        : `The file tools are free: compress, merge, split, clean, extract, PDF to PPT, quality scan and find and replace. The fix and AI tools need a Premium or Max pass, for a day, a month or a year, with generous AI usage that renews every 6 hours.`,
   },
 ] as const;

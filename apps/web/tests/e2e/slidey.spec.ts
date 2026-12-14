@@ -143,6 +143,13 @@ test.describe('Slidey', () => {
     await tools.first().click();
     await expect(page).toHaveURL(/\/tools\/translate$/);
     await expect(panel).toBeHidden();
+    // the same first question again, after a reload: answered from this browser's cache
+    await page.reload();
+    await page.getByRole('button', { name: 'Ask Slidey, AI assistant' }).click();
+    await panel.getByLabel('Message to Slidey').fill('Translate my deck to Hindi!');
+    await page.keyboard.press('Enter');
+    await expect(panel.getByTestId('slidey-answer')).toContainText('Translate keeps your layout');
+    expect(seen).toHaveLength(1);
     expect(offending()).toEqual([]);
   });
 

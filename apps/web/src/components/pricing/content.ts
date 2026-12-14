@@ -15,11 +15,11 @@ export const PLAN_COPY: Record<Plan, { tagline: string; features: string[] }> = 
       'Every fix and check tool, with downloads',
       'AI writing: Tighten text, Tone, Better titles, Alt text',
       'AI check on the fix tools',
-      `${PRICING.aiRunsPerDay.premium} AI runs a day`,
+      'Generous AI usage that renews every 6 hours',
     ],
   },
   max: {
-    tagline: `Includes everything in Premium, with ${PRICING.aiRunsPerDay.max} AI runs a day`,
+    tagline: 'Includes everything in Premium, with even more AI usage that renews every 6 hours',
     features: [
       'Translate into 10 languages',
       'Speaker notes',

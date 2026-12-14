@@ -16,7 +16,11 @@ import { FEATURES, HOME_FAQ, STEPS } from '@/components/home/content';
 import { PRICING_FAQ } from '@/components/pricing/content';
 import {
   answerSlidey,
+  CACHE_KEY,
+  cachedAnswer,
   cleanMessage,
+  normaliseQuestion,
+  rememberAnswer,
   MAX_INPUT,
   MAX_TURNS,
   RESTING,
@@ -118,6 +122,83 @@ describe('slidey client', () => {
       expect(site, t.slug).toBeDefined();
       expect([t.name, t.plan]).toEqual([site!.name, site!.plan]);
     }
+  });
+});
+
+/** An in-memory stand-in for localStorage. */
+const memoryStore = () => {
+  const m = new Map<string, string>();
+  return {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    raw: m,
+  };
+};
+
+describe('slidey cache', () => {
+  it('normalises questions: case, punctuation and spaces', () => {
+    expect(normaliseQuestion('  Translate my DECK, please!! ')).toBe('translate my deck please');
+    expect(normaliseQuestion("What's   wrong?")).toBe('whats wrong');
+  });
+
+  it('answers a repeated first question from the cache, without asking the AI', async () => {
+    const store = memoryStore();
+    let calls = 0;
+    const ask = async () => {
+      calls++;
+      return aiAnswer('Use Translate.');
+    };
+    const q: SlideyTurn[] = [{ role: 'user', text: 'Translate my deck' }];
+    expect(await answerSlidey(q, ask, store)).toEqual(aiAnswer('Use Translate.'));
+    const again = await answerSlidey([{ role: 'user', text: 'translate my deck!' }], ask, store);
+    expect(again).toEqual(aiAnswer('Use Translate.'));
+    expect(calls).toBe(1);
+    // cached even with no gateway
+    expect((await answerSlidey(q, null, store)).source).toBe('ai');
+  });
+
+  it('caches only AI answers to first questions, never rules answers or follow-ups', async () => {
+    const store = memoryStore();
+    await answerSlidey([{ role: 'user', text: 'compress' }], null, store);
+    await answerSlidey(
+      [{ role: 'user', text: 'compress' }],
+      async () => {
+        throw new Error('busy');
+      },
+      store,
+    );
+    expect(cachedAnswer('compress', store)).toBeNull();
+    await answerSlidey(
+      [
+        { role: 'user', text: 'hi' },
+        { role: 'assistant', text: 'hello' },
+        { role: 'user', text: 'and fonts?' },
+      ],
+      async () => aiAnswer('Fix fonts.'),
+      store,
+    );
+    expect(cachedAnswer('and fonts?', store)).toBeNull();
+  });
+
+  it('keeps the last 50 answers, newest first, and survives broken storage', () => {
+    const store = memoryStore();
+    for (let i = 0; i < 60; i++) rememberAnswer(`question ${i}`, aiAnswer(`a${i}`), store);
+    const saved = JSON.parse(store.raw.get(CACHE_KEY)!) as unknown[];
+    expect(saved).toHaveLength(50);
+    expect(cachedAnswer('question 59', store)?.reply).toBe('a59');
+    expect(cachedAnswer('question 9', store)).toBeNull();
+    store.raw.set(CACHE_KEY, '{not json');
+    expect(cachedAnswer('question 59', store)).toBeNull();
+    const throwing = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+    };
+    expect(cachedAnswer('x', throwing)).toBeNull();
+    expect(() => rememberAnswer('x', aiAnswer('y'), throwing)).not.toThrow();
   });
 });
 
