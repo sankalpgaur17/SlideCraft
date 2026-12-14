@@ -386,35 +386,6 @@ export const FIX_PAGES = {
       FREE('Slide numbers & footer'),
     ],
   },
-  'find-and-replace': {
-    title: 'Find and replace in PowerPoint',
-    description:
-      'Find and replace text across slides, tables, speaker notes, chart titles and alt text, with a preview of every match. Free, no sign-up, and your file never leaves your device.',
-    path: '/tools/find-and-replace',
-    lead: 'Search every slide, table, note, chart title and alt text - preview, pick, replace.',
-    howTitle: 'How to find and replace in PowerPoint',
-    steps: [
-      'Drop your .pptx file above, or choose it with the button.',
-      'Type what to find and what to replace it with; choose match case, whole words or a regular expression.',
-      'Press Find matches, untick any you want to keep, press Replace and download your deck.',
-    ],
-    faq: [
-      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
-      {
-        q: 'Does it keep my formatting?',
-        a: 'Yes. Each replacement takes the formatting of the text it replaces (the first part, if the match spans several styles).',
-      },
-      {
-        q: 'Can it change numbers by mistake?',
-        a: 'No. A match inside a number or web address - like “5” in “2025” - is shown but never replaced. Search for the whole number to change it.',
-      },
-      {
-        q: 'Can I use regular expressions?',
-        a: 'Yes. Tick “Regular expression” and use $1, $2 … in the replacement. A pattern that takes too long is stopped after 2 seconds so your browser stays responsive.',
-      },
-      FREE('Find & replace'),
-    ],
-  },
   '4-3-to-16-9': {
     title: 'Change PowerPoint from 4:3 to 16:9',
     description:
@@ -477,35 +448,6 @@ export const FIX_PAGES = {
 
 /** Copy for the Check pages (step 7). */
 export const CHECK_PAGES = {
-  accessibility: {
-    title: 'PowerPoint accessibility checker',
-    description:
-      'Check a PowerPoint for alt text, slide titles, reading order, colour contrast, small text, table headers, text language and link text - with safe fixes. Free, no sign-up, and your file never leaves your device.',
-    path: '/tools/accessibility',
-    lead: 'Find what makes a deck hard to use with a screen reader or hard to read - and fix the safe parts in one go.',
-    howTitle: 'How to check a PowerPoint for accessibility',
-    steps: [
-      'Drop your .pptx file above, or choose it with the button.',
-      'Keep the three safe fixes ticked (text language, table header rows and faint text), or untick them.',
-      'Press Check accessibility, open each group, and use the links to fix the rest; download the fixed deck if anything was fixed.',
-    ],
-    faq: [
-      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
-      {
-        q: 'What does it check?',
-        a: 'Alt text on pictures and charts (pictures marked decorative need none), a title on every slide and no two slides with the same title, a reading order that follows the slide, text contrast of at least 4.5:1 (3:1 for large text), text under 12 pt, header rows on tables, a language on all text, and links that only say “click here”.',
-      },
-      {
-        q: 'What does it change?',
-        a: 'Only three safe things, each switchable: text without a language gets one from its script (for example en-GB for English text when the rest of the deck is en-GB, hi-IN for Devanagari), tables whose first row is bold get their header row marked - only when the table looks exactly the same afterwards - and text below the contrast minimum gets the nearest theme or neutral colour that reads well (only the text colour changes; logos are left alone).',
-      },
-      {
-        q: 'How do I fix the rest?',
-        a: 'Each finding links to the tool that fixes it - Font sizes for small text, Colours & theme for contrast it could not fix, Fix Canva/Google exports for missing titles, Find & replace for link text. Alt text and reading order are yours to decide.',
-      },
-      FREE('The accessibility checker'),
-    ],
-  },
   'brand-compliance': {
     title: 'Check a PowerPoint against your brand',
     description:
@@ -579,7 +521,7 @@ const AI_SAFE = {
   a: 'No. Numbers, dates, amounts, percentages, names and web addresses are checked automatically: a suggestion that changes, drops or adds one is refused and listed with the reason, and that text stays as it was.',
 };
 
-/** Copy for the AI writing tools (text, notes, alt text and charts proposed by our AI). */
+/** Copy for the AI writing tools (text, notes and charts proposed by our AI). */
 export const AI_PAGES = {
   'tighten-text': {
     ai: true,
@@ -627,32 +569,6 @@ export const AI_PAGES = {
       },
     ],
   },
-  'better-titles': {
-    ai: true,
-    title: 'Better PowerPoint slide titles with AI',
-    description:
-      'Turn vague slide titles into action titles that state the point of each slide, written by AI from that slide only. Review every title before it is applied; your file stays on your device.',
-    path: '/tools/better-titles',
-    lead: 'Titles that say the point of each slide, from what is on the slide.',
-    howTitle: 'How to improve slide titles',
-    steps: [
-      'Drop your .pptx file above, or choose it with the button.',
-      'Choose which slides.',
-      'Press Suggest better titles, keep the ones you like, then apply and download your deck.',
-    ],
-    faq: [
-      AI_PRIVATE,
-      AI_REVIEW,
-      {
-        q: 'Can a title get a number that is not on the slide?',
-        a: 'No. A new title may only use numbers that appear on that slide; anything else is refused and the old title stays.',
-      },
-      {
-        q: 'Will the new titles fit?',
-        a: 'Each title may grow by about a fifth at most, so it stays inside its box. Empty titles are listed for you to write.',
-      },
-    ],
-  },
   translate: {
     ai: true,
     title: 'Translate a PowerPoint with AI',
@@ -680,35 +596,6 @@ export const AI_PAGES = {
         a: 'Boxes keep their size and place. Longer text is shrunk to fit, never below 60%; a box that would need more stays in the original language and is listed.',
       },
       AI_SAFE,
-    ],
-  },
-  'alt-text': {
-    ai: true,
-    title: 'Add alt text to PowerPoint pictures with AI',
-    description:
-      'Write alt text for every picture, chart and diagram in a PowerPoint with AI, and mark decorative pictures, so screen readers can describe your slides. Review each description first; your file stays on your device.',
-    path: '/tools/alt-text',
-    lead: 'Descriptions for pictures, charts and diagrams, for people using screen readers.',
-    howTitle: 'How to add alt text in PowerPoint',
-    steps: [
-      'Drop your .pptx file above, or choose it with the button.',
-      'Choose the language, whether to replace existing alt text, and which slides.',
-      'Press Write alt text, check each description, then apply and download your deck.',
-    ],
-    faq: [
-      {
-        q: 'Is my PowerPoint file uploaded?',
-        a: 'No. Your file stays on your device. Each picture to describe (shrunk first when large) and its slide text are sent to our AI, and they are not stored. Charts are described from their data and diagrams from their text.',
-      },
-      {
-        q: 'Which pictures get alt text?',
-        a: 'Pictures, charts and diagrams without alt text, or all of them if you choose to replace it. Tiny pictures can only be marked decorative; linked pictures and EMF or SVG files are listed for you.',
-      },
-      AI_REVIEW,
-      {
-        q: 'What does decorative mean?',
-        a: 'A picture that only decorates the slide (a line, a background shape) is marked decorative, so screen readers skip it instead of reading a description.',
-      },
     ],
   },
   'speaker-notes': {

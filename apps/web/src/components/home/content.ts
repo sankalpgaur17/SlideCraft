@@ -12,7 +12,7 @@ export const FEATURES = [
   {
     id: 'ai',
     title: 'Redesign with AI',
-    line: 'Better titles, tighter text, the right tone and speaker notes.',
+    line: 'Tighter text, the right tone, speaker notes and charts.',
     href: '/tools#ai',
     ai: true,
   },
@@ -56,11 +56,11 @@ export const PRIVACY_LINE =
 export const HOME_FAQ = [
   {
     q: 'Is my deck uploaded?',
-    a: 'No. The fix, check and file tools run in your browser and your file never leaves your device. AI tools send only the text they work on (or the picture, for Alt text), and it is not stored.',
+    a: 'No. The fix, check and file tools run in your browser and your file never leaves your device. AI tools send only the text they work on, and it is not stored.',
   },
   {
     q: 'What does the AI do?',
-    a: 'AI writes: better titles, tighter text, a new tone, speaker notes, alt text, charts from tables and translations. Layout fixes are made by rules, and the optional AI check only chooses between the changes the rules planned.',
+    a: 'AI writes: tighter text, a new tone, speaker notes, charts from tables and translations. Layout fixes are made by rules, and the optional AI check only chooses between the changes the rules planned.',
   },
   {
     q: 'Will my slides stay editable?',

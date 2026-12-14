@@ -207,7 +207,6 @@ describe('tool tiers', () => {
   it('puts every tool in the approved tier', () => {
     const by = (plan: string) => LIVE_TOOLS.filter((t) => t.plan === plan).map((t) => t.slug);
     expect(by('free')).toEqual([
-      'find-and-replace',
       'quality-scan',
       'compress',
       'merge',
@@ -217,7 +216,7 @@ describe('tool tiers', () => {
       'extract',
     ]);
     expect(by('max')).toEqual(['brand-compliance', 'translate', 'speaker-notes', 'data-to-chart']);
-    expect(by('premium')).toHaveLength(15);
+    expect(by('premium')).toHaveLength(12);
     expect(TOOLS.every((t) => ['free', 'premium', 'max'].includes(t.plan))).toBe(true);
   });
 
@@ -240,9 +239,7 @@ describe('tool tiers', () => {
     expect(PLAN_COPY.premium.features).toHaveLength(5);
     expect(PLAN_COPY.max.features).toHaveLength(5);
     expect(PLAN_COPY.premium.features).toContain('Generous AI usage that renews every 6 hours');
-    expect(PLAN_COPY.premium.features).toContain(
-      'AI writing: Tighten text, Tone, Better titles, Alt text',
-    );
+    expect(PLAN_COPY.premium.features).toContain('AI writing: Tighten text, Tone');
     expect(PLAN_COPY.max.tagline).toBe(
       'Includes everything in Premium, with even more AI usage that renews every 6 hours',
     );
@@ -252,7 +249,7 @@ describe('tool tiers', () => {
     expect(PLAN_COPY.max.features).toEqual([
       'Translate into 10 languages',
       'Speaker notes',
-      'Data to chart',
+      'Make charts',
       'Brand compliance',
       'Infographics (coming soon)',
     ]);

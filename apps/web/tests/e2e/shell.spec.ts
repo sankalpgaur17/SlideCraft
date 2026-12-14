@@ -3,11 +3,11 @@ import type { Page } from '@playwright/test';
 import { setTheme, theme } from './helpers';
 
 const CATEGORIES: [string, number][] = [
-  ['Fix & polish', 11],
-  ['Check', 4],
+  ['Fix & polish', 10],
+  ['Check', 3],
   ['File tools', 4],
   ['Convert & extract', 3],
-  ['AI writing', 7],
+  ['AI writing', 5],
 ];
 
 // paid tools carry their plan chip (and AI tools a small "AI" tag) inside the link
@@ -19,11 +19,9 @@ const LIVE = [
   'Alignment & spacingPremium',
   'Stretched imagesPremium',
   'Slide numbers & footerPremium',
-  'Find & replace',
   '4:3 → 16:9Premium',
   'Fix Canva/Google exportsPremium',
   'Quality scan',
-  'AccessibilityPremium',
   'Spelling & consistencyPremium',
   'Brand complianceMax',
   'Compress',
@@ -35,10 +33,8 @@ const LIVE = [
   'TranslateAIMax',
   'Tighten textAIPremium',
   'ToneAIPremium',
-  'Better titlesAIPremium',
   'Speaker notesAIMax',
-  'Alt textAIPremium',
-  'Data to chartAIMax',
+  'Make chartsAIMax',
 ];
 
 const categoryCounts = (page: Page, scope: string) =>

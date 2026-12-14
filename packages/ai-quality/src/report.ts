@@ -9,7 +9,7 @@ export const TOOL_TITLES: Record<ToolName, string> = {
   translate: 'Translate',
   altText: 'Alt text',
   notes: 'Speaker notes',
-  dataToChart: 'Data to chart',
+  dataToChart: 'Make charts',
   aiCheck: 'AI check (fix and check tools)',
 };
 

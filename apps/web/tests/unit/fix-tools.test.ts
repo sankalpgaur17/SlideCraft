@@ -3,17 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { footerOptions, outName, runJob } from '@/features/file-tools/engine';
 import type { EngineDeps } from '@/features/file-tools/engine';
 import { problemFor } from '@/features/file-tools/messages';
-import type { FindRequest, FindResponse, ToolJob } from '@/features/file-tools/protocol';
-import { handleFind } from '@/features/fix-tools/find-engine';
-import { PATTERN_TOO_COMPLEX, runFind } from '@/features/fix-tools/find-client';
-import type { FindWorkerLike } from '@/features/fix-tools/find-client';
+import type { ToolJob } from '@/features/file-tools/protocol';
 import { footerReady, FOOTER_DEFAULTS } from '@/features/fix-tools/FooterTool';
 import { FONT_SIZE_DEFAULTS } from '@/features/fix-tools/FontSizesTool';
 import { PRO_DEFAULTS } from '@/features/fix-tools/ProfessionalTool';
-import { FIND_DEFAULTS, queryOf } from '@/features/fix-tools/FindReplaceTool';
 import { buildMessyDeck } from '../../../../packages/tools/test/helpers/messy-deck';
 import { buildImageDeck } from '../../../../packages/tools/test/helpers/image-deck';
-import { mixedDeck } from './decks';
 import { buildCanvaDeck } from '../../../../packages/tools/test/helpers/canva-deck';
 import { currentShape, otherShape } from '@/features/fix-tools/SlideSizeTool';
 import { canvaReady, CANVA_DEFAULTS } from '@/features/fix-tools/CanvaTool';
@@ -163,120 +158,8 @@ describe('fix-tool jobs', () => {
 
   it('explains the new error codes', () => {
     expect(problemFor('SEARCH_TIMEOUT').title).toBe('This pattern is too complex');
-    expect(problemFor(PATTERN_TOO_COMPLEX).title).toBe('This pattern is too complex');
     expect(problemFor('INVALID_QUERY', 'Bad pattern').detail).toBe('Bad pattern');
     expect(problemFor('INVALID_PATTERN').title).toBe('Check the pattern');
     expect(problemFor('RECHECK_FAILED').title).toBe('We stopped to keep your deck safe');
-  });
-});
-
-describe('find & replace', () => {
-  const collect = (req: FindRequest) => {
-    const out: Array<FindResponse | { type: 'searching' }> = [];
-    handleFind(req, (m) => out.push(m));
-    return out;
-  };
-
-  it('finds with context, then replaces the chosen matches', () => {
-    const bytes = mixedDeck();
-    const query = queryOf({ ...FIND_DEFAULTS, text: 'alpha', wholeWord: true });
-    const found = collect({ type: 'find', bytes, query });
-    expect(found[0]).toEqual({ type: 'searching' });
-    const f = found[1]!;
-    if (f.type !== 'found') throw new Error(JSON.stringify(f));
-    expect(f.matches).toHaveLength(20);
-    const ids = f.matches.slice(0, 2).map((m) => m.id);
-    const done = collect({
-      type: 'replace',
-      file: file(bytes, 'A.pptx'),
-      query,
-      ids,
-      replacement: 'omega',
-    })[1]!;
-    if (done.type !== 'replaced') throw new Error(JSON.stringify(done));
-    expect(done.replaced).toBe(2);
-    expect(done.download.name).toBe('A-replaced.pptx');
-    ok(done.download.bytes);
-  });
-
-  it('reports a bad pattern as an error message', () => {
-    const r = collect({ type: 'find', bytes: mixedDeck(), query: { text: '(', regex: true } });
-    expect(r.at(-1)).toMatchObject({ type: 'error', code: 'INVALID_PATTERN' });
-  });
-
-  /** A fake worker that answers with `script` (or hangs after `searching`). */
-  const fakeWorker = (script: 'answer' | 'hang' | 'crash') => {
-    const w: FindWorkerLike & { terminated: boolean } = {
-      terminated: false,
-      onmessage: null,
-      onerror: null,
-      postMessage(msg) {
-        setTimeout(() => {
-          if (script === 'crash') return w.onerror?.({ message: 'boom' } as ErrorEvent);
-          w.onmessage?.({ data: { type: 'searching' } } as MessageEvent);
-          if (script === 'answer')
-            handleFind(msg, (m) => w.onmessage?.({ data: m } as MessageEvent));
-        }, 0);
-      },
-      terminate() {
-        w.terminated = true;
-      },
-    };
-    return w;
-  };
-
-  it('a search that runs too long is stopped and its worker terminated', async () => {
-    const w = fakeWorker('hang');
-    const p = runFind(
-      { type: 'find', bytes: mixedDeck(), query: { text: 'a' } },
-      { createWorker: () => w, searchLimitMs: 30 },
-    );
-    await expect(p).rejects.toMatchObject({ code: PATTERN_TOO_COMPLEX });
-    expect(w.terminated).toBe(true);
-  });
-
-  it('answers, copies the input and terminates the worker', async () => {
-    const w = fakeWorker('answer');
-    const bytes = mixedDeck();
-    const copy = bytes.slice();
-    const r = await runFind(
-      { type: 'find', bytes, query: { text: 'beta' } },
-      { createWorker: () => w },
-    );
-    expect(r.type).toBe('found');
-    expect(bytes).toEqual(copy);
-    expect(w.terminated).toBe(true);
-    const e = await runFind(
-      { type: 'find', bytes, query: { text: '', regex: true } },
-      { createWorker: () => fakeWorker('answer') },
-    ).catch((x: unknown) => x);
-    expect(e).toMatchObject({ code: 'INVALID_QUERY' });
-  });
-
-  it('a crashed worker or a silent open rejects', async () => {
-    await expect(
-      runFind(
-        { type: 'find', bytes: mixedDeck(), query: { text: 'a' } },
-        { createWorker: () => fakeWorker('crash') },
-      ),
-    ).rejects.toMatchObject({ code: 'WORKER_CRASHED' });
-    const silent: FindWorkerLike = {
-      onmessage: null,
-      onerror: null,
-      postMessage() {},
-      terminate() {},
-    };
-    await expect(
-      runFind(
-        {
-          type: 'replace',
-          file: file(mixedDeck()),
-          query: { text: 'a' },
-          ids: [],
-          replacement: 'b',
-        },
-        { createWorker: () => silent, openLimitMs: 20 },
-      ),
-    ).rejects.toMatchObject({ code: 'TIMEOUT' });
   });
 });

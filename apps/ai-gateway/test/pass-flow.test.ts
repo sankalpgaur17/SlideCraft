@@ -2,7 +2,13 @@ import { AllProvidersFailed, ProviderError } from '@slidecraft/ai-providers';
 import { FakeProvider } from '@slidecraft/tools/ai';
 import type { AiRequest, AiResponse } from '@slidecraft/tools/ai';
 import { describe, expect, it } from 'vitest';
+import {
+  ALT_BATCH_ITEMS,
+  ALT_ITEM_SCHEMA,
+  ALT_SYSTEM,
+} from '../../../packages/tools/src/ai-tools/alt-text.js';
 import { promptCatalogue } from '../../../packages/tools/src/ai-tools/prompt-catalogue.js';
+import { itemsOutputSchema } from '../../../packages/tools/src/ai-tools/run.js';
 import type { Env } from '../src/config.js';
 import { createHandler } from '../src/handler.js';
 import worker from '../src/index.js';
@@ -1001,7 +1007,7 @@ describe('AI requests in pass mode', () => {
     // max covers premium tasks
     const max = await w.buy('max', 'day', 'max@example.com');
     expect((await complete(aiReq('translate'), max.token)).status).toBe(200);
-    expect((await complete(aiReq('altText'), max.token)).status).toBe(200);
+    expect((await complete(aiReq('speakerNotes'), max.token)).status).toBe(200);
     // expired
     w.clock.t += 31 * DAY;
     expect(await body(await complete(aiReq(), token))).toEqual({ error: 'PASS_EXPIRED' });
@@ -1268,13 +1274,22 @@ describe('AI requests in pass mode', () => {
         await w.call('/v1/complete', { body: aiReq('tightenText', { images: img }), token }),
       ),
     ).toEqual({ error: 'PROMPT_NOT_ALLOWED' });
-    expect(
-      (await w.call('/v1/complete', { body: aiReq('altText', { images: img }), token })).status,
-    ).toBe(200);
+    // Alt text (the one tool that sent pictures) is off the site: its prompt is refused too
+    const alt = {
+      task: 'altText' as const,
+      system: ALT_SYSTEM('en'),
+      outputSchema: itemsOutputSchema(ALT_ITEM_SCHEMA, ALT_BATCH_ITEMS),
+      input: { items: [{ id: 'p1', text: 'A picture.' }] },
+      maxOutputTokens: 300,
+      images: img,
+    };
+    expect(await body(await w.call('/v1/complete', { body: alt, token }))).toEqual({
+      error: 'PROMPT_NOT_ALLOWED',
+    });
     await w.call('/v1/complete', { body: aiReq('tightenText', { tier: 'strong' }), token });
     await w.call('/v1/complete', { body: aiReq('translate', { tier: 'fast' }), token });
     await w.call('/v1/complete', { body: aiReq('classifyFontRoles', { tier: 'strong' }), token });
-    expect(w.fake.requests.map((r) => r.tier)).toEqual(['fast', 'fast', 'strong', undefined]);
+    expect(w.fake.requests.map((r) => r.tier)).toEqual(['fast', 'strong', undefined]);
   });
 
   it('limits each browser per minute; bad tokens per IP', async () => {

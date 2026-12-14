@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  betterTitles,
   changeTone,
   dataToChart,
   FakeProvider,
   fixFonts,
-  generateAltText,
   generateSpeakerNotes,
   makeProfessional,
   promptCatalogue,
@@ -57,11 +55,14 @@ const recorder = () =>
 describe('promptCatalogue', () => {
   it('lists each prompt once, for every task, with a JSON object schema', () => {
     const list = promptCatalogue();
-    expect(new Set(list.map((e) => e.task)).size).toBe(12);
+    expect(new Set(list.map((e) => e.task)).size).toBe(10);
+    // Better titles and Alt text are off the site: the gateway must refuse their prompts
+    expect(list.filter((e) => e.task === 'betterTitles' || e.task === 'altText')).toEqual([]);
+    expect(list.some((e) => e.images)).toBe(false);
     expect(new Set(list.map((e) => `${e.task}\n${e.system}`)).size).toBe(list.length);
     for (const e of list) expect(e.outputSchema.type).toBe('object');
-    // 3 strengths + keep length, 4 tones, titles, 10 alt, 30 notes, 110 translate, 5 fixed, Slidey
-    expect(list).toHaveLength(4 + 4 + 1 + 10 + 30 + 110 + 5 + 1);
+    // 3 strengths + keep length, 4 tones, 30 notes, 110 translate, 5 fixed, Slidey
+    expect(list).toHaveLength(4 + 4 + 30 + 110 + 5 + 1);
   });
 
   it('holds every prompt the writing tools really send', { timeout: 60_000 }, async () => {
@@ -70,16 +71,13 @@ describe('promptCatalogue', () => {
     await tightenText({ deck, provider: p, options: { strength: 'light' } });
     await tightenText({ deck, provider: p, options: { keepLength: true } });
     await changeTone({ deck, provider: p, options: { tone: 'persuasive' } });
-    await betterTitles({ deck, provider: p });
-    await generateAltText({ deck, provider: p, options: { language: 'hi' } });
     await generateSpeakerNotes({ deck, provider: p, options: { length: 'detailed' } });
     await translateDeck({ deck, provider: p, options: { to: 'fr' } });
     await translateDeck({ deck, provider: p, options: { to: 'ja', from: 'en' } });
     const tasks = new Set(p.requests.map((r) => r.task));
     expect([...tasks].sort()).toEqual(
-      ['altText', 'betterTitles', 'changeTone', 'speakerNotes', 'tightenText', 'translate'].sort(),
+      ['changeTone', 'speakerNotes', 'tightenText', 'translate'].sort(),
     );
-    expect(p.requests.some((r) => r.task === 'altText' && (r.images?.length ?? 0) > 0)).toBe(true);
     expect(notListed(p)).toEqual([]);
   });
 

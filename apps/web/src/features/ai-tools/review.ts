@@ -4,7 +4,7 @@ import type { AiEdit, ChartPlan, FixItem, FixReport } from '@slidecraft/tools';
 export interface ReviewItem {
   key: string;
   slide: number;
-  /** What changes: "Text", "Title", "Speaker notes", "Alt text" … */
+  /** What changes: "Text", "Speaker notes", "Alt text" (translated) … */
   what: string;
   before: string;
   after: string;
@@ -21,14 +21,14 @@ const WHAT: Record<AiEdit['kind'], string> = {
 };
 
 /** The review list of a run's proposals, in slide order (stable within a slide). */
-export function reviewItems(edits: readonly AiEdit[], titles = false): ReviewItem[] {
+export function reviewItems(edits: readonly AiEdit[]): ReviewItem[] {
   return edits
     .map((e, i) => ({ e, i }))
     .sort((a, b) => a.e.slide - b.e.slide || a.i - b.i)
     .map(({ e }) => ({
       key: editKey(e),
       slide: e.slide,
-      what: e.kind === 'paragraph' && titles ? 'Title' : WHAT[e.kind],
+      what: WHAT[e.kind],
       before: e.before ?? '',
       after:
         e.kind === 'altText' && e.decorative

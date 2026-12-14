@@ -22,7 +22,6 @@ import { CANVA_DEFAULTS } from '@/features/fix-tools/CanvaTool';
 import { FONT_SIZE_DEFAULTS } from '@/features/fix-tools/FontSizesTool';
 import { FOOTER_DEFAULTS } from '@/features/fix-tools/FooterTool';
 import { PRO_DEFAULTS } from '@/features/fix-tools/ProfessionalTool';
-import { buildA11yDeck } from '../../../../packages/tools/test/helpers/a11y-deck';
 import {
   buildOffBrandDeck,
   buildReferenceDeck,
@@ -98,11 +97,6 @@ const JOBS: Record<(typeof AI_CHECK_TOOLS)[number], () => ToolJob> = {
   slideSize: () => ({ tool: 'slideSize', file: file(deck43()), options: { to: '16:9' } }),
   canva: () => ({ tool: 'canva', file: file(buildCanvaDeck()), options: CANVA_DEFAULTS }),
   pro: () => ({ tool: 'pro', file: file(buildMessyDeck()), options: PRO_DEFAULTS }),
-  a11y: () => ({
-    tool: 'a11y',
-    file: file(buildA11yDeck()),
-    options: { fixLanguage: true, fixTableHeaders: true, fixContrast: true },
-  }),
   brand: () => ({
     tool: 'brand',
     file: file(buildOffBrandDeck()),
@@ -268,7 +262,7 @@ describe('fix and check jobs with the AI check', () => {
     ['busy', 'AI_BUSY'],
     ['offline', 'AI_NETWORK'],
   ])('gateway %s: the rules-only result, with the reason', async (mode, code) => {
-    for (const tool of ['fontSizes', 'footer', 'pro', 'a11y', 'brand', 'spelling'] as const) {
+    for (const tool of ['fontSizes', 'footer', 'pro', 'brand', 'spelling'] as const) {
       const rules = await run(JOBS[tool]());
       const g = gateway(mode);
       const r = await run({ ...JOBS[tool](), gateway: GATEWAY }, g.fetch);

@@ -1,10 +1,12 @@
 # AI quality run (free models)
 
 `packages/ai-quality` runs every AI tool (Tighten text, Tone, Better titles, Translate, Alt text,
-Speaker notes, Data to chart, and the AI check on Alignment, Accessibility and Make it
+Speaker notes, Make charts (`dataToChart`), and the AI check on Alignment, Accessibility and Make it
 professional) on 11 generated decks. It checks every change with rules, not with an AI judge:
 numbers, addresses and names kept, script and length, refusal text, alt text, chart numbers from
 the table, engine verification, fit guard, original unchanged. The result is a readable report.
+Better titles, Alt text and Accessibility are off the website since 2026-12-14; their code stays
+in `@slidecraft/tools` and is still run here.
 
 ## The budget (read this first)
 

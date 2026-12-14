@@ -38,7 +38,6 @@ const MAX: ReadonlySet<string> = new Set([
 ]);
 /** Free tools (no pass needed). */
 const FREE: ReadonlySet<string> = new Set([
-  'find-and-replace',
   'compress',
   'merge',
   'split',
@@ -96,7 +95,6 @@ export const TOOLS: readonly ToolInfo[] = [
     'Add or remove slide numbers, footer and date.',
     true,
   ),
-  t('fix', 'find-and-replace', 'Find & replace', 'Change words everywhere, formatting kept.', true),
   t('fix', '4-3-to-16-9', '4:3 → 16:9', 'Widescreen without distorted slides.', true),
   t('fix', 'apply-company-template', 'Apply company template', 'Move a deck onto your template.'),
   t(
@@ -107,7 +105,6 @@ export const TOOLS: readonly ToolInfo[] = [
     true,
   ),
   t('check', 'quality-scan', 'Quality scan', 'See what needs fixing, slide by slide.', true),
-  t('check', 'accessibility', 'Accessibility', 'Reading order, contrast and alt text.', true),
   t(
     'check',
     'spelling-and-consistency',
@@ -132,10 +129,8 @@ export const TOOLS: readonly ToolInfo[] = [
   t('ai', 'translate', 'Translate', 'Ten languages, layout kept.', true),
   t('ai', 'tighten-text', 'Tighten text', 'Shorter, clearer bullets.', true),
   t('ai', 'tone', 'Tone', 'Make the wording formal, friendly or persuasive.', true),
-  t('ai', 'better-titles', 'Better titles', 'Slide titles that say the point.', true),
   t('ai', 'speaker-notes', 'Speaker notes', 'Draft notes for every slide.', true),
-  t('ai', 'alt-text', 'Alt text', 'Describe images for accessibility.', true),
-  t('ai', 'data-to-chart', 'Data to chart', 'Turn tables into clean charts.', true),
+  t('ai', 'data-to-chart', 'Make charts', 'Turn tables into clean charts.', true),
 ];
 
 /** AI tools send text (or pictures) to our AI; they are tagged "AI" instead of "Free". */

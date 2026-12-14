@@ -31,9 +31,9 @@ export const siteAppJsonLd = () => ({
   applicationCategory: 'BusinessApplication',
   operatingSystem: 'Any (web browser)',
   featureList: [
-    'AI rewriting: tighter text, tone, better titles',
+    'AI rewriting: tighter text and tone',
     'AI translation into 10 languages',
-    'AI speaker notes, alt text and charts from tables',
+    'AI speaker notes and charts from tables',
     'One-click Make it professional',
     'Free compress, merge, split, clean and PDF to PPT',
   ],

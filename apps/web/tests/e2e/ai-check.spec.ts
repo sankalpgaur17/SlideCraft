@@ -30,7 +30,6 @@ const PAGES: PageCase[] = [
   { slug: 'slide-numbers-and-footer', deck: DECKS.messy, run: 'Update slides', asks: true },
   { slug: '4-3-to-16-9', deck: DECKS.old43, run: 'Change to 16:9', asks: false },
   { slug: 'fix-canva-google-exports', deck: DECKS.canva, run: 'Fix export problems', asks: true },
-  { slug: 'accessibility', deck: DECKS.a11y, run: 'Check accessibility', asks: true },
   { slug: 'spelling-and-consistency', deck: DECKS.spelling, run: 'Check spelling', asks: true },
   {
     slug: 'brand-compliance',

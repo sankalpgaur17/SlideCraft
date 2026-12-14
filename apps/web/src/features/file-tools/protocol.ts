@@ -1,13 +1,10 @@
 import type {
-  A11yIssue,
   BrandKit,
   BrandResult,
   EnglishVariant,
   SpellFix,
   SpellingResult,
   SlideAspect,
-  FindMatch,
-  FindQuery,
   FixReport,
   FontChoice,
   MakeProfessionalReport,
@@ -128,12 +125,6 @@ export interface ProChoices {
   body: string;
 }
 
-export interface A11yChoices {
-  fixLanguage: boolean;
-  fixTableHeaders: boolean;
-  fixContrast: boolean;
-}
-
 export interface SpellingChoices {
   variant: EnglishVariant;
   /** Check spelling with a dictionary (loaded from the site); off: consistency only. */
@@ -153,7 +144,6 @@ export const AI_CHECK_TOOLS = [
   'slideSize',
   'canva',
   'pro',
-  'a11y',
   'brand',
   'spelling',
 ] as const;
@@ -170,7 +160,6 @@ type BaseJob =
   | { tool: 'slideSize'; file: InFile; options: SlideSizeChoices }
   | { tool: 'canva'; file: InFile; options: CanvaChoices }
   | { tool: 'pro'; file: InFile; options: ProChoices }
-  | { tool: 'a11y'; file: InFile; options: A11yChoices }
   | { tool: 'brand'; file: InFile; kit: BrandKit | null; reference?: InFile }
   | { tool: 'spelling'; file: InFile; options: SpellingChoices }
   | { tool: 'spellFix'; file: InFile; fix: SpellFix; replacement: string }
@@ -226,7 +215,6 @@ export type Summary =
       offThemeFonts?: string[];
     }
   | { tool: 'pro'; report: MakeProfessionalReport }
-  | { tool: 'a11y'; report: FixReport; issues: A11yIssue[] }
   | {
       tool: 'brand';
       result: BrandResult;
@@ -266,13 +254,3 @@ export type WorkerResponse =
   | { id: number; type: 'progress'; done: number; total: number; label: string }
   | { id: number; type: 'done'; result: ToolResult }
   | { id: number; type: 'error'; code: string | null; message: string };
-
-/** Messages of the short-lived Find & replace worker (one request per worker). */
-export type FindRequest =
-  | { type: 'find'; bytes: Uint8Array; query: FindQuery }
-  | { type: 'replace'; file: InFile; query: FindQuery; ids: string[]; replacement: string };
-
-export type FindResponse =
-  | { type: 'found'; matches: FindMatch[]; truncated: boolean }
-  | { type: 'replaced'; report: FixReport; replaced: number; download: OutFile }
-  | { type: 'error'; code: string | null; message: string };

@@ -295,7 +295,6 @@ describe('review logic', () => {
       ['paragraph:s1-2/p0', 1, 'Text', 'b1', 'a1'],
       ['paragraph:s2-3/p0', 2, 'Text', 'b2', 'a2'],
     ]);
-    expect(reviewItems(edits.slice(0, 1), true)[0]!.what).toBe('Title');
   });
 
   it('keeps the accepted proposals in their order and reports the skipped ones as kept', () => {
@@ -402,9 +401,9 @@ describe('AI jobs in the worker engine', () => {
   });
 
   it('nothing accepted: no download', async () => {
-    const { file } = await propose({ tool: 'titles', slides: all });
+    const { file } = await propose({ tool: 'tone', slides: all, tone: 'formal' });
     const r = await runJob(
-      { tool: 'aiApply', file, aiTool: 'titles', edits: [] },
+      { tool: 'aiApply', file, aiTool: 'tone', edits: [] },
       deps(mockFetch()),
       () => {},
     );
@@ -413,7 +412,6 @@ describe('AI jobs in the worker engine', () => {
 
   it.each([
     [{ tool: 'tone', slides: all, tone: 'formal' } as AiChoices, ['s1-3/p0'], 's1-6/p0'],
-    [{ tool: 'titles', slides: all } as AiChoices, ['s1-2/p0'], 's5-2/p0'],
     [
       {
         tool: 'notes',
@@ -464,18 +462,7 @@ describe('AI jobs in the worker engine', () => {
     expect(textOf(output(r), 's1-2/p0')).toBe('Résultats trimestriels');
   });
 
-  it('Alt text: the photo described, the tiny picture refused', async () => {
-    const { summary } = await propose({
-      tool: 'altText',
-      slides: all,
-      language: 'en',
-      overwrite: false,
-    });
-    expect(summary.edits.map((e) => e.id)).toEqual(['s2-2']);
-    expect(refused(summary.report).map((i) => i.id)).toContain('s2-3');
-  });
-
-  it('Data to chart: two charts proposed, one refused; one accepted is added and verified', async () => {
+  it('Make charts: two charts proposed, one refused; one accepted is added and verified', async () => {
     const { file, summary } = await propose(
       { tool: 'chart', slides: all, replaceTable: false },
       buildChartDeck(),
@@ -502,7 +489,7 @@ describe('AI jobs in the worker engine', () => {
     expect(readChartData).toBeTypeOf('function');
   });
 
-  it('Data to chart: replacing the table removes it', async () => {
+  it('Make charts: replacing the table removes it', async () => {
     const { file, summary } = await propose(
       { tool: 'chart', slides: { all: false, from: 1, to: 1 }, replaceTable: true },
       buildChartDeck(),
@@ -575,7 +562,7 @@ describe('AI jobs in the worker engine', () => {
         {
           tool: 'ai',
           file: { name: 'D.pptx', bytes: buildAiDeck() },
-          choices: { tool: 'titles', slides: all },
+          choices: { tool: 'tone', slides: all, tone: 'formal' },
           gateway,
         },
         deps(fetch),

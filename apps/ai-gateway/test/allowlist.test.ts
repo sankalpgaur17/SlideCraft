@@ -22,8 +22,11 @@ describe('prompt allow-list', () => {
   });
 
   it('gives the tier and whether pictures may go with the prompt', async () => {
-    const alt = promptCatalogue().find((e) => e.task === 'altText')!;
-    expect(await allowedPrompt(alt)).toEqual({ tier: 'fast', images: true });
+    // Better titles and Alt text are off the site: no prompt of theirs is allowed, no pictures
+    expect(promptCatalogue().some((e) => e.task === 'altText' || e.task === 'betterTitles')).toBe(
+      false,
+    );
+    expect(Object.values(PROMPT_ALLOWLIST).some((v) => v.images)).toBe(false);
     const tight = promptCatalogue().find((e) => e.task === 'tightenText')!;
     expect(await allowedPrompt(tight)).toEqual({ tier: 'fast' });
     const fonts = promptCatalogue().find((e) => e.task === 'classifyFontRoles')!;

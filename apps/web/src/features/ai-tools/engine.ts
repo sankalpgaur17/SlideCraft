@@ -2,20 +2,17 @@ import { beginEdit, loadDeck, openPackage, PptxError, verifyEdit } from '@slidec
 import type { ChartExpect, EditExpectations, Operation } from '@slidecraft/pptx-core';
 import {
   applyAiEdits,
-  betterTitles,
   changeTone,
   dataToChart,
-  generateAltText,
   generateSpeakerNotes,
   tightenText,
   translateDeck,
 } from '@slidecraft/tools';
-import type { AiToolResult, ChartPlan, FixItem, FixReport, ImageCodec } from '@slidecraft/tools';
+import type { AiToolResult, ChartPlan, FixItem, FixReport } from '@slidecraft/tools';
 import { GatewayError, GatewayProvider, runDeadline } from './gateway';
 import type { AiJob, AiSummary, AiToolName, SlideRange } from './protocol';
 
 export interface AiDeps {
-  codec: () => ImageCodec;
   /** For tests; the worker uses the global `fetch`. */
   fetch?: (input: string, init: RequestInit) => Promise<Response>;
   /** The clock of the run's soft deadline (tests pass a fake one; default `Date.now`). */
@@ -28,9 +25,7 @@ type Progress = (done: number, total: number, label: string) => void;
 export const REASONS: Record<Exclude<AiToolName, 'chart'>, string> = {
   tighten: 'tightenText',
   tone: 'changeTone',
-  titles: 'betterTitles',
   translate: 'translate',
-  altText: 'altText',
   notes: 'speakerNotes',
 };
 
@@ -114,9 +109,6 @@ export async function runAiJob(
     case 'tone':
       r = await changeTone({ deck, provider, options: { ...common, tone: c.tone } });
       break;
-    case 'titles':
-      r = await betterTitles({ deck, provider, options: common });
-      break;
     case 'translate':
       r = await translateDeck({
         deck,
@@ -128,13 +120,6 @@ export async function runAiJob(
           notes: c.notes,
           altText: c.altText,
         },
-      });
-      break;
-    case 'altText':
-      r = await generateAltText({
-        deck,
-        provider,
-        options: { ...common, language: c.language, overwrite: c.overwrite, codec: deps.codec() },
       });
       break;
     case 'notes':
@@ -166,7 +151,7 @@ const chartItem = (p: ChartPlan, reason: string, detail: string): FixItem => ({
 });
 
 /**
- * Adds the accepted charts (from a Data to chart run) to a copy of the deck, each with its
+ * Adds the accepted charts (from a Make charts run) to a copy of the deck, each with its
  * table removed when it was planned to replace it, and verifies the output against the
  * original: only those charts added (same numbers, workbook and place) and those tables gone.
  * A chart the engine refuses is listed and left out; a failed check returns the original.

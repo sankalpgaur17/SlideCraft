@@ -2,7 +2,6 @@ import { createPictureDeck, loadDeck, openPackage } from '@slidecraft/pptx-core'
 import {
   applySpellingFix,
   brandKitFromDeck,
-  checkAccessibility,
   checkBrand,
   checkSpelling,
   analyseFooter,
@@ -391,15 +390,6 @@ async function runTool(
           mime: PPTX_MIME,
           bytes: r.bytes,
         }),
-      };
-    }
-    case 'a11y': {
-      const r = await checkAccessibility(job.file.bytes, { ...job.options, ...ai });
-      return {
-        summary: { tool: 'a11y', report: r.report, issues: r.issues },
-        ...(r.report.fixed.length
-          ? single({ name: outName(job.file.name, 'accessible'), mime: PPTX_MIME, bytes: r.bytes })
-          : { download: null, files: [] }),
       };
     }
     case 'brand': {
