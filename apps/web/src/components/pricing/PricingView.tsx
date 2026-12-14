@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Faq } from '@/components/Faq';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { maxDiscount, offerActive, PLANS } from '@/lib/pricing';
 import type { Period, Plan } from '@/lib/pricing';
 import { BuyPanel } from './BuyPanel';
@@ -19,17 +19,8 @@ export function PricingView() {
   const { pricing, currency, setCurrency, now } = usePricing();
   const [period, setPeriod] = useState<Period>('month');
   const [plan, setPlan] = useState<Plan | null>(null);
-  const cards = useRef<HTMLDivElement>(null);
   const active = offerActive(pricing, now);
   const upTo = maxDiscount(pricing, currency);
-
-  // a card's Buy button opens its email field: focus it
-  useEffect(() => {
-    if (!plan) return;
-    cards.current
-      ?.querySelector<HTMLInputElement>(`[data-testid="plan-${plan}"] input[type=email]`)
-      ?.focus();
-  }, [plan]);
 
   return (
     <>
@@ -69,7 +60,7 @@ export function PricingView() {
         <CurrencySwitch value={currency} onChange={setCurrency} />
       </div>
 
-      <div ref={cards} className="mt-8 grid items-start gap-6 md:grid-cols-2">
+      <div className="mt-8 grid items-start gap-6 md:grid-cols-2">
         {PLANS.map((p) => (
           <PlanCard
             key={p}
@@ -82,7 +73,14 @@ export function PricingView() {
             selected={plan === p}
             onChoose={() => setPlan(p)}
           >
-            <BuyPanel plan={p} period={period} currency={currency} pricing={pricing} now={now} />
+            <BuyPanel
+              plan={p}
+              period={period}
+              currency={currency}
+              pricing={pricing}
+              now={now}
+              focusEmail
+            />
           </PlanCard>
         ))}
       </div>

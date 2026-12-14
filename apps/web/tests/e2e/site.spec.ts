@@ -8,11 +8,15 @@ test.describe('site', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       'The AI editor for PowerPoint decks',
     );
-    await expect(page.getByText('Drop a messy deck, get it back clean and still editable.')).toBeVisible();
+    await expect(
+      page.getByText('Drop a messy deck, get it back clean and still editable.'),
+    ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Choose PowerPoint file' })).toBeVisible();
     await expect(page.getByTestId('hero-art')).toBeVisible();
     await expect(
-      page.getByTestId('slidey-bar').getByPlaceholder('Tell Slidey what you want to change in your slide'),
+      page
+        .getByTestId('slidey-bar')
+        .getByPlaceholder('Tell Slidey what you want to change in your slide'),
     ).toBeVisible();
     await expect(page.getByTestId('slidey-bar').getByRole('button')).toHaveCount(4);
     // four feature cards, the AI ones badged
@@ -56,14 +60,22 @@ test.describe('site', () => {
     await expect(page.getByTestId('group-ai').getByTestId('tool-card')).toHaveCount(7);
     await expect(page.getByTestId('group-files').getByTestId('tool-card')).toHaveCount(7);
     // every AI tool is badged, and only those
-    await expect(page.getByTestId('group-ai').getByTestId('tool-card').getByTestId('ai-badge')).toHaveCount(7);
+    await expect(
+      page.getByTestId('group-ai').getByTestId('tool-card').getByTestId('ai-badge'),
+    ).toHaveCount(7);
     await expect(page.getByTestId('group-fix').getByTestId('ai-badge')).toHaveCount(0);
     await expect(page.getByRole('main').getByRole('link')).toHaveCount(27);
     await expect(page.getByTestId('group-files').getByText('Free', { exact: true })).toHaveCount(6);
     await expect(
-      page.getByTestId('group-ai').getByRole('link', { name: /Translate/ }).getByTestId('plan-chip'),
+      page
+        .getByTestId('group-ai')
+        .getByRole('link', { name: /Translate/ })
+        .getByTestId('plan-chip'),
     ).toHaveText('Max');
-    await page.getByRole('link', { name: /Fix fonts/ }).first().click();
+    await page
+      .getByRole('link', { name: /Fix fonts/ })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
     await expect(page).toHaveTitle('Fix fonts in PowerPoint | SlideDeck');
     // linked from the sidebar

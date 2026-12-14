@@ -28,6 +28,27 @@ for (const scheme of ['light', 'dark'] as const)
         animations: 'disabled',
       });
 
+      // Slidey answering from the rules (offline, so the picture never depends on the AI)
+      await context.setOffline(true);
+      await page.getByRole('button', { name: 'Ask Slidey, AI assistant' }).click();
+      const panel = page.getByTestId('slidey-panel');
+      await panel.getByRole('button', { name: 'My file is too big to email' }).click();
+      await expect(panel.getByTestId('slidey-tool').first()).toBeVisible();
+      await page.screenshot({
+        path: `${DIR}/slidey-${scheme}-${device}.png`,
+        animations: 'disabled',
+      });
+      await page.keyboard.press('Escape');
+      await context.setOffline(false);
+
+      await page.goto('/tools');
+      await page.screenshot({
+        path: `${DIR}/tools-${scheme}-${device}.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+      await page.goto('/');
+
       if (device === 'mobile') {
         await page.getByRole('button', { name: 'Open menu' }).click();
         await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();

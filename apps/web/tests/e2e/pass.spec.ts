@@ -53,7 +53,9 @@ test.describe('pricing page', () => {
     await expect(page.getByTestId('choose-premium')).toHaveText('Buy Premium');
     await expect(page.getByTestId('choose-max')).toHaveText('Buy Max');
     // below the cards: the free tools line, how a pass works, four questions
-    await expect(page.getByTestId('free-line')).toContainText('Free tools stay free: Find & replace');
+    await expect(page.getByTestId('free-line')).toContainText(
+      'Free tools stay free: Find & replace',
+    );
     await expect(page.getByTestId('pass-steps').getByRole('listitem')).toHaveCount(3);
     await expect(page.getByTestId('pass-steps')).toContainText('Buy with just an email');
     await expect(page.getByTestId('pricing-faq').locator('details')).toHaveCount(4);
