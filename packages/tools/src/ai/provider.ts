@@ -20,6 +20,7 @@ export const AI_TASKS = [
   'dataToChart',
   'reviewFix',
   'judgeItems',
+  'slidey',
 ] as const;
 
 export type AiTask = (typeof AI_TASKS)[number];
