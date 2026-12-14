@@ -31,7 +31,7 @@ function ToolCard({ tool, onOpen }: { tool: SlideyToolPick; onOpen: () => void }
         href={`/tools/${tool.slug}`}
         onClick={onOpen}
         data-testid="slidey-tool"
-        className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 hover:border-brand"
+        className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 transition-colors hover:border-brand"
       >
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium text-ink">{tool.name}</span>
@@ -49,7 +49,7 @@ function ToolCard({ tool, onOpen }: { tool: SlideyToolPick; onOpen: () => void }
 }
 
 /**
- * Slidey on every page: a launcher in the bottom-left corner that opens the chat panel. The
+ * Slidey on every page: a launcher in the bottom-right corner that opens the chat panel. The
  * panel is a modal dialog (focus kept inside, Esc closes, focus goes back to the launcher),
  * full width on phones. Other parts of the page open it with `openSlidey(message)`.
  */
@@ -154,7 +154,7 @@ export function Slidey() {
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="slidey-launcher fixed bottom-4 left-4 z-30 inline-flex h-14 items-center gap-2 rounded-full border border-line bg-surface py-1.5 pr-1.5 pl-1.5 text-sm font-semibold text-ink shadow-lg hover:border-brand sm:pr-4"
+        className="slidey-launcher fixed right-4 bottom-4 z-30 inline-flex h-14 items-center gap-2 rounded-full border border-line bg-surface py-1.5 pr-1.5 pl-1.5 text-sm font-semibold text-ink shadow-(--shadow-lg) transition-[border-color,box-shadow,transform] hover:border-brand motion-safe:hover:-translate-y-0.5 sm:pr-4"
       >
         <SlideyFace className="h-11 w-11" />
         <span className="hidden sm:inline" aria-hidden="true">
@@ -164,7 +164,7 @@ export function Slidey() {
       {open && (
         <div className="fixed inset-0 z-40" onKeyDown={onKeyDown}>
           <div
-            className="absolute inset-0 bg-black/30"
+            className="absolute inset-0 bg-black/30 backdrop-blur-[1px]"
             aria-hidden="true"
             data-testid="slidey-backdrop"
             onClick={() => setOpen(false)}
@@ -175,9 +175,9 @@ export function Slidey() {
             aria-modal="true"
             aria-labelledby={titleId}
             data-testid="slidey-panel"
-            className="slidey-panel absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col rounded-t-2xl border border-line bg-bg shadow-2xl sm:inset-x-auto sm:bottom-20 sm:left-4 sm:max-h-[min(620px,80dvh)] sm:w-[380px] sm:rounded-2xl"
+            className="slidey-panel absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-3xl border border-line bg-bg shadow-2xl sm:inset-x-auto sm:right-4 sm:bottom-20 sm:max-h-[min(620px,80dvh)] sm:w-[392px] sm:rounded-3xl"
           >
-            <div className="flex items-center gap-3 border-b border-line px-4 py-3">
+            <div className="flex items-center gap-3 border-b border-line bg-surface px-4 py-3">
               <SlideyFace className="h-10 w-10 shrink-0" label="Slidey, AI assistant" />
               <div className="min-w-0 flex-1">
                 <h2 id={titleId} className="flex items-center gap-1.5 font-semibold text-ink">
@@ -284,13 +284,13 @@ export function Slidey() {
                   placeholder="What do you want to change?"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  className="min-h-11 min-w-0 flex-1 rounded-md border border-line bg-surface px-3 text-sm text-ink placeholder:text-muted"
+                  className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3.5 text-sm text-ink placeholder:text-muted"
                 />
                 <button
                   type="submit"
                   disabled={busy || draft.trim() === ''}
                   aria-label="Send"
-                  className="inline-flex min-h-11 w-11 shrink-0 items-center justify-center rounded-md bg-brand text-on-brand hover:bg-brand-hover disabled:opacity-50"
+                  className="inline-flex min-h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand text-on-brand hover:bg-brand-hover disabled:opacity-50"
                 >
                   <svg
                     width="18"

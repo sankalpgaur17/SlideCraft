@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Icon } from './Icon';
 import { Logo } from './Logo';
 import { ThemeToggle } from './ThemeToggle';
 import { ToolNav } from './ToolNav';
@@ -9,7 +10,7 @@ import { ToolNav } from './ToolNav';
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <>
-      <div className="flex h-14 shrink-0 items-center px-5">
+      <div className="flex h-16 shrink-0 items-center px-5">
         <Link
           href="/"
           aria-label="SlideDeck home"
@@ -22,22 +23,25 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-6">
         <ToolNav {...(onNavigate ? { onNavigate } : {})} />
       </div>
-      <div className="shrink-0 border-t border-line px-5 py-3">
-        <div className="flex flex-col gap-1.5">
-          {[
-            ['/tools', 'All tools'],
-            ['/pricing', 'Pricing'],
-            ['/pass', 'Your pass'],
-            ['/about', 'About SlideDeck'],
-            ['/feedback', 'Send feedback'],
-            ['/help', 'Help and contact'],
-          ].map(([href, label]) => (
+      <div className="shrink-0 border-t border-line px-3 py-3">
+        <div className="flex flex-col gap-0.5">
+          {(
+            [
+              ['/tools', 'All tools', 'layers'],
+              ['/pricing', 'Pricing', 'key'],
+              ['/pass', 'Your pass', 'lock'],
+              ['/about', 'About SlideDeck', 'compass'],
+              ['/feedback', 'Send feedback', 'chat'],
+              ['/help', 'Help and contact', 'mail'],
+            ] as const
+          ).map(([href, label, icon]) => (
             <Link
               key={href}
-              href={href!}
+              href={href}
               onClick={() => onNavigate?.()}
-              className="text-sm text-muted hover:text-ink"
+              className="flex items-center gap-2.5 rounded-lg px-2 py-1 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink"
             >
+              <Icon name={icon} className="h-4 w-4 shrink-0" />
               {label}
             </Link>
           ))}
@@ -63,8 +67,6 @@ export function Sidebar() {
     >
       <div className="sticky top-0 flex h-dvh flex-col">
         <SidebarContent />
-        {/* room for the Slidey launcher, fixed in the bottom-left corner */}
-        <div className="h-20 shrink-0" aria-hidden="true" />
       </div>
     </aside>
   );

@@ -26,20 +26,20 @@ export function PricingView() {
     <>
       <section
         aria-labelledby="pricing-title"
-        className="relative isolate overflow-hidden rounded-3xl border border-line bg-surface px-5 py-10 sm:px-10 sm:py-12"
+        className="relative isolate overflow-hidden rounded-3xl border border-line bg-surface px-5 py-10 shadow-(--shadow-md) sm:px-10 sm:py-12"
       >
         <div className="pricing-hero-bg absolute inset-0 -z-10" aria-hidden="true" />
         <DriftArt />
         <div className="relative max-w-xl">
           {active && (
-            <p className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-sm font-medium text-ink">
+            <p className="eyebrow">
               <span className="pulse-dot h-2 w-2 rounded-full bg-danger" aria-hidden="true" />
               Launch offer: up to {upTo}% off
             </p>
           )}
           <h1
             id="pricing-title"
-            className="mt-4 text-[32px] leading-[1.1] font-extrabold tracking-tight text-ink sm:text-5xl"
+            className="mt-4 text-[34px] leading-[1.08] font-extrabold tracking-tight text-balance text-ink sm:text-5xl"
           >
             Pro decks, <span className="offer-text">launch prices</span>
           </h1>
@@ -85,44 +85,38 @@ export function PricingView() {
         ))}
       </div>
 
-      <p
-        className="mt-8 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted"
-        data-testid="free-line"
-      >
+      <p className="card mt-8 px-5 py-4 text-sm text-muted" data-testid="free-line">
         <span className="font-semibold text-ink">Free tools stay free:</span>{' '}
         {toolsOf('free').join(', ')}.
       </p>
 
-      <section aria-labelledby="pass-steps-title" className="mt-12">
+      <section aria-labelledby="pass-steps-title" className="reveal mt-14">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="pass-steps-title" className="text-xl font-semibold tracking-tight text-ink">
+          <h2 id="pass-steps-title" className="section-title">
             How a pass works
           </h2>
-          <Link
-            href="/pass"
-            className="text-sm font-medium text-brand-text underline-offset-2 hover:underline"
-          >
+          <Link href="/pass" className="text-link text-sm">
             Already paid? Connect this browser
           </Link>
         </div>
         <ol className="mt-4 grid gap-3 sm:grid-cols-3" data-testid="pass-steps">
           {PASS_STEPS.map((s, i) => (
-            <li key={s.title} className="rounded-2xl border border-line bg-surface p-4">
+            <li key={s.title} className="card p-5">
               <span
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-brand text-sm font-bold text-on-brand"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft text-sm font-bold text-brand-text"
                 aria-hidden="true"
               >
                 {i + 1}
               </span>
-              <p className="mt-2 font-semibold text-ink">{s.title}</p>
+              <p className="mt-3 font-semibold text-ink">{s.title}</p>
               <p className="text-sm text-muted">{s.line}</p>
             </li>
           ))}
         </ol>
       </section>
 
-      <section aria-labelledby="pricing-faq" className="mt-12">
-        <h2 id="pricing-faq" className="text-xl font-semibold tracking-tight text-ink">
+      <section aria-labelledby="pricing-faq" className="reveal mt-14">
+        <h2 id="pricing-faq" className="section-title">
           Questions
         </h2>
         <Faq items={PRICING_FAQ} testId="pricing-faq" />

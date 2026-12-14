@@ -2,22 +2,20 @@
 
 import { useId } from 'react';
 import type { ReactNode } from 'react';
+import { Icon } from '@/components/Icon';
 import { DownloadAction } from '../pass/ui';
 import type { Problem } from './messages';
 import { formatSize } from './messages';
 import type { Progress } from './client';
 
-export const btnPrimary =
-  'inline-flex items-center justify-center rounded-md bg-brand px-4 py-2 font-medium text-on-brand hover:bg-brand-hover disabled:opacity-60';
-export const btnSecondary =
-  'inline-flex items-center justify-center rounded-md border border-line bg-surface px-4 py-2 font-medium text-ink hover:bg-surface-2 disabled:opacity-60';
-export const btnSmall =
-  'inline-flex items-center justify-center rounded-md border border-line bg-surface px-2.5 py-1 text-sm font-medium text-ink hover:bg-surface-2 disabled:opacity-40';
+/** The site's three button kinds (globals.css): primary, secondary and quiet. */
+export const btnPrimary = 'btn btn-primary';
+export const btnSecondary = 'btn btn-secondary';
+export const btnQuiet = 'btn btn-quiet';
+export const btnSmall = 'btn btn-secondary btn-sm';
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return (
-    <div className={`rounded-lg border border-line bg-surface p-5 ${className}`}>{children}</div>
-  );
+  return <div className={`card p-5 sm:p-6 ${className}`}>{children}</div>;
 }
 
 /** Heading that receives focus when its step appears. */
@@ -91,7 +89,10 @@ export function Busy({
 
 export function ErrorView({ problem, onReset }: { problem: Problem; onReset: () => void }) {
   return (
-    <div className="rounded-lg border border-danger bg-danger-soft p-5" data-testid="error">
+    <div
+      className="rounded-2xl border border-danger/60 bg-danger-soft p-5 sm:p-6"
+      data-testid="error"
+    >
       <StepHeading className="font-semibold text-ink">{problem.title}</StepHeading>
       <p className="mt-1 text-ink">{problem.detail}</p>
       <button type="button" onClick={onReset} className={`${btnPrimary} mt-4`}>
@@ -212,8 +213,8 @@ export function DoneCard({
   const showList = files && files.length > 1;
   return (
     <Card>
-      <p className="inline-flex items-center gap-1.5 text-sm text-fixed">
-        <span className="h-1.5 w-1.5 rounded-full bg-fixed" aria-hidden="true" />
+      <p className="inline-flex items-center gap-1.5 rounded-full bg-fixed-soft px-2.5 py-0.5 text-sm font-medium text-fixed">
+        <Icon name="check" className="h-3.5 w-3.5" strokeWidth={2.4} />
         Done
       </p>
       <StepHeading className="mt-1 text-xl font-semibold text-ink" testId="result-title">
@@ -265,10 +266,10 @@ export function Group({
   return (
     <details
       open={open}
-      className="group rounded-lg border border-line bg-surface"
+      className="group rounded-2xl border border-line bg-surface shadow-sm"
       data-testid={testId}
     >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-5 py-3.5 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-3.5 [&::-webkit-details-marker]:hidden">
         <span className="font-medium text-ink">{title}</span>
         <span className="flex items-center gap-3">
           {count !== undefined && <span className="text-sm text-muted tabular-nums">{count}</span>}

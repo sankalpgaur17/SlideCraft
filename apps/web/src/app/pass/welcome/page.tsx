@@ -11,9 +11,7 @@ export const metadata: Metadata = {
 export default function WelcomePage() {
   return (
     <article>
-      <h1 className="mb-6 text-[28px] leading-tight font-bold tracking-tight text-ink sm:text-[32px]">
-        Thank you
-      </h1>
+      <h1 className="page-title mb-6">Thank you</h1>
       <WelcomeClaim />
     </article>
   );

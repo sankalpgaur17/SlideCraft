@@ -336,6 +336,7 @@ export function BrandTool() {
       privacy="Your files never leave your device - they are checked right here in your browser. A brand kit is kept in this browser only."
       renderOptions={({ file, info, options, setOptions, start, reset, ai }) => (
         <OptionsCard
+          customise={false}
           file={file}
           info={info}
           heading="Your brand"

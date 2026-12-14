@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
+import { Icon } from './Icon';
 
 export const ACCEPT =
   '.pptx,.potx,.ppsx,.pptm,application/vnd.openxmlformats-officedocument.presentationml.presentation';
@@ -57,24 +58,13 @@ export function DropZone({
       onDragLeave={() => setOver(false)}
       onDrop={onDrop}
       data-testid="dropzone"
-      className={`flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center sm:py-12 ${
-        over ? 'border-brand bg-brand-soft' : 'border-muted/50 bg-surface'
+      className={`flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-9 text-center shadow-sm transition-colors sm:py-11 ${
+        over ? 'border-brand bg-brand-soft' : 'border-muted/40 bg-surface hover:border-brand/70'
       }`}
     >
-      <svg
-        width="28"
-        height="28"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-        className="text-muted"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
-      </svg>
+      <span className="icon-tile">
+        <Icon name="upload" className="h-6 w-6" />
+      </span>
       <div>
         <p className="font-medium text-ink">{title}</p>
         <p id={hintId} className="mt-1 text-sm text-muted">
@@ -86,7 +76,7 @@ export function DropZone({
         disabled={disabled}
         aria-describedby={hintId}
         onClick={() => input.current?.click()}
-        className="mt-1 rounded-md bg-brand px-4 py-2 font-medium text-on-brand hover:bg-brand-hover disabled:opacity-60"
+        className="btn btn-primary mt-1"
       >
         {button}
       </button>

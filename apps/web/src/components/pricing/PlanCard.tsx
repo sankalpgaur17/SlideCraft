@@ -78,7 +78,7 @@ export function PlanCard({
       data-testid={`plan-${plan}`}
       aria-labelledby={`plan-${plan}-name`}
       className={`tilt relative flex flex-col rounded-2xl p-6 ${
-        highlight ? 'glow-card' : 'border border-line bg-surface'
+        highlight ? 'glow-card' : 'border border-line bg-surface shadow-(--shadow-md)'
       } ${selected ? 'ring-2 ring-brand ring-offset-2 ring-offset-bg' : ''}`}
     >
       {highlight && (
@@ -132,9 +132,9 @@ export function PlanCard({
           type="button"
           onClick={onChoose}
           data-testid={`choose-${plan}`}
-          className={`mt-6 inline-flex min-h-11 items-center justify-center rounded-md px-5 font-semibold ${
+          className={`btn mt-6 ${
             highlight
-              ? 'bg-brand text-on-brand hover:bg-brand-hover'
+              ? 'btn-primary'
               : 'border border-brand bg-surface text-brand-text hover:bg-brand-soft'
           }`}
         >

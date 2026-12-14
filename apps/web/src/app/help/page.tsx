@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Icon } from '@/components/Icon';
+import { PageHeader } from '@/components/PageHeader';
 import { SUPPORT_EMAIL } from '@/lib/contact';
 import { pageMetadata, pageTitle } from '@/lib/seo';
 
@@ -36,41 +38,58 @@ const FAQ = [
 export default function HelpPage() {
   return (
     <article>
-      <h1 className="text-[28px] leading-tight font-bold tracking-tight text-ink sm:text-[32px]">
-        Help and contact
-      </h1>
-      <p className="mt-2 text-muted">If you experience any problems, reach out and we will help.</p>
-      <p className="mt-4">
-        <a
-          href={`mailto:${SUPPORT_EMAIL}`}
-          className="font-medium text-brand-text underline-offset-2 hover:underline"
-        >
-          {SUPPORT_EMAIL}
-        </a>
-      </p>
-      <p className="mt-2 text-sm text-muted">
-        To help us fix it quickly, tell us which tool you used, what you expected and what happened
-        instead. Please do not send files with confidential content.
-      </p>
+      <PageHeader
+        eyebrow={
+          <>
+            <Icon name="mail" className="h-4 w-4 text-brand-text" />
+            Help
+          </>
+        }
+        title="Help and contact"
+        lead="If you experience any problems, reach out and we will help."
+      />
+      <div className="card mt-8 flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
+        <span className="icon-tile">
+          <Icon name="mail" className="h-6 w-6" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p>
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="text-link break-all">
+              {SUPPORT_EMAIL}
+            </a>
+          </p>
+          <p className="mt-1 text-sm text-muted">
+            To help us fix it quickly, tell us which tool you used, what you expected and what
+            happened instead. Please do not send files with confidential content.
+          </p>
+        </div>
+      </div>
 
-      <h2 className="mt-10 text-xl font-semibold tracking-tight text-ink">Common questions</h2>
-      <dl className="mt-4 space-y-5">
+      <h2 className="section-title reveal mt-12">Common questions</h2>
+      <dl className="card reveal mt-4 divide-y divide-line px-5">
         {FAQ.map((f) => (
-          <div key={f.q}>
+          <div key={f.q} className="py-4">
             <dt className="font-medium text-ink">{f.q}</dt>
             <dd className="mt-1 text-muted">{f.a}</dd>
           </div>
         ))}
       </dl>
 
-      <h2 className="mt-10 text-xl font-semibold tracking-tight text-ink">Privacy</h2>
-      <p className="mt-2 text-muted">
-        Your files stay on your device. Every tool runs in your browser and nothing is uploaded.
-      </p>
+      <section className="card reveal mt-6 flex gap-4 p-5 sm:p-6">
+        <span className="icon-tile">
+          <Icon name="shield" className="h-6 w-6" />
+        </span>
+        <div>
+          <h2 className="section-title">Privacy</h2>
+          <p className="mt-1 text-muted">
+            Your files stay on your device. Every tool runs in your browser and nothing is uploaded.
+          </p>
+        </div>
+      </section>
 
       <p className="mt-10">
-        <Link href="/" className="font-medium text-brand-text underline-offset-2 hover:underline">
-          Back to all tools
+        <Link href="/" className="text-link inline-flex items-center gap-1">
+          Back to all tools <Icon name="arrow" className="h-4 w-4" />
         </Link>
       </p>
     </article>

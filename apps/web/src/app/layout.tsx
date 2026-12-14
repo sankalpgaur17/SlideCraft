@@ -52,8 +52,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <div className="flex min-w-0 flex-1 flex-col">
             <OfferBar />
             <MobileBar />
-            <main id="main" className="flex-1 px-4 pt-8 pb-12 sm:px-8 lg:px-12 lg:pt-12">
-              <div className="max-w-[820px]">{children}</div>
+            <main
+              id="main"
+              className="flex-1 overflow-x-clip px-4 pt-8 pb-16 sm:px-8 lg:px-12 lg:pt-12"
+            >
+              <div className="mx-auto w-full max-w-[920px]">{children}</div>
             </main>
             <Footer />
           </div>

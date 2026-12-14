@@ -7,9 +7,9 @@ export function Faq({
   testId?: string;
 }) {
   return (
-    <div className="mt-3 divide-y divide-line border-y border-line" data-testid={testId}>
+    <div className="card mt-4 divide-y divide-line px-5" data-testid={testId}>
       {items.map((f) => (
-        <details key={f.q} className="group py-3">
+        <details key={f.q} className="group py-4">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-medium text-ink [&::-webkit-details-marker]:hidden">
             {f.q}
             <svg
