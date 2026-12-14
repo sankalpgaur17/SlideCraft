@@ -154,9 +154,9 @@ export function Slidey() {
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="slidey-launcher fixed right-4 bottom-4 z-30 inline-flex h-14 items-center gap-2 rounded-full border border-line bg-surface py-1.5 pr-1.5 pl-1.5 text-sm font-semibold text-ink shadow-(--shadow-lg) transition-[border-color,box-shadow,transform] hover:border-brand motion-safe:hover:-translate-y-0.5 sm:pr-4"
+        className="slidey-launcher fixed right-3 bottom-3 z-30 inline-flex h-12 sm:right-4 sm:bottom-4 sm:h-14 items-center gap-2 rounded-full border border-line bg-surface py-1.5 pr-1.5 pl-1.5 text-sm font-semibold text-ink shadow-(--shadow-lg) transition-[border-color,box-shadow,transform] hover:border-brand motion-safe:hover:-translate-y-0.5 sm:pr-4"
       >
-        <SlideyFace className="h-11 w-11" />
+        <SlideyFace className="h-9 w-9 sm:h-11 sm:w-11" />
         <span className="hidden sm:inline" aria-hidden="true">
           Ask Slidey
         </span>

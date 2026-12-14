@@ -44,6 +44,7 @@ function SizeOptions(p: OptionsProps<SlideSizeChoices>) {
   const same = info?.slideSize?.aspect === options.to;
   return (
     <OptionsCard
+      customise={false}
       file={file}
       info={info}
       heading="New slide size"

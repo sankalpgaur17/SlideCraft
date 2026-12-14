@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { AI_GATEWAY_ORIGIN } from '../../scripts/ai-gateway-config.mjs';
 import { mixedDeck, pptxgenDeck } from '../unit/decks';
@@ -71,9 +72,16 @@ export function watchRequests(page: Page, o: { ai?: boolean; pass?: boolean } = 
       const sameOrigin = u.origin === 'http://localhost:3100';
       // the static export prefetches pages as `<page>/__next.*.txt` (GET) and probes them (HEAD)
       const asset =
-        /^\/(_next\/static\/|pdfjs\/|dict\/|(tools(\/[a-z0-9-]+)?|help|about|feedback|pricing|pass(\/welcome|\/connect)?)(\/__next[\w.-]*\.txt)?$|$|[\w.-]+\.(svg|png|ico|txt|xml)$)/.test(
+        /^\/(_next\/static\/|pdfjs\/|dict\/|(tools(\/[a-z0-9-]+)?|help|about|feedback|pricing|pass(\/welcome|\/connect)?)(\/__next[\w.-]*\.txt)?$|$|showcase\/[\w.-]+\.webp$|[\w.-]+\.(svg|png|ico|txt|xml)$)/.test(
           u.pathname,
         );
       return !(sameOrigin && (method === 'GET' || method === 'HEAD') && asset);
     });
+}
+
+/** Opens the options card's "Customise" disclosure (closed by default: the defaults work). */
+export async function customise(page: Page) {
+  const box = page.getByTestId('customise');
+  await box.locator('summary').click();
+  await expect(box).toHaveAttribute('open', '');
 }

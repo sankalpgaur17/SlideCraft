@@ -5,7 +5,7 @@ export function Footer() {
   return (
     <footer
       data-testid="site-footer"
-      className="border-t border-line bg-surface/60 px-4 pt-8 pb-28 text-sm text-muted sm:px-8 sm:pr-28 lg:px-12 lg:pr-28"
+      className="border-t border-line bg-surface/60 px-4 pt-8 pb-28 text-sm text-muted sm:px-8 lg:px-12"
     >
       <div className="mx-auto flex max-w-[920px] flex-col gap-2">
         <p className="font-semibold text-ink">{SITE_TITLE}</p>

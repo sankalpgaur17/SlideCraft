@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FocusEvent } from 'react';
 import { Icon } from '@/components/Icon';
 import { SHOWCASE } from '@/lib/showcase';
-import type { ShowcaseSlide } from '@/lib/showcase';
+import type { ShowcasePair } from '@/lib/showcase';
 
 /**
  * Where each card floats around the hero from 1280 px (left edge as a length, top as a share
@@ -23,7 +23,7 @@ const PLACES = [
   { x: 'calc(100% - 186px)', y: '80%', tilt: -5, dur: 6.6, delay: -5.2, depth: 0.75 },
 ] as const;
 
-function HeroCard({ slide, index }: { slide: ShowcaseSlide; index: number }) {
+function HeroCard({ slide, index }: { slide: ShowcasePair; index: number }) {
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
   const [tapped, setTapped] = useState(false);
@@ -39,12 +39,14 @@ function HeroCard({ slide, index }: { slide: ShowcaseSlide; index: number }) {
     '--delay': `${place.delay}s`,
     '--depth': place.depth,
   } as CSSProperties;
-  const img = (src: string, alt: string) => (
+  const img = (src: string, alt: string, w: number, h: number) => (
     <img
       src={src}
       alt={alt}
-      width={slide.width}
-      height={slide.height}
+      width={w}
+      height={h}
+      // a 4:3 "before" sits whole inside the 16:9 card, on the card's surface
+      className={w * slide.height !== h * slide.width ? '!object-contain' : undefined}
       loading={eager ? 'eager' : 'lazy'}
       fetchPriority={eager ? 'high' : 'low'}
       decoding="async"
@@ -84,13 +86,18 @@ function HeroCard({ slide, index }: { slide: ShowcaseSlide; index: number }) {
               style={{ aspectRatio: `${slide.width} / ${slide.height}` }}
             >
               <div className="card-face card-front">
-                {img(slide.before, `Slide before ${slide.tool}`)}
+                {img(
+                  slide.before,
+                  `Slide before ${slide.tool}`,
+                  slide.beforeWidth,
+                  slide.beforeHeight,
+                )}
                 <span className="absolute top-1.5 left-1.5 rounded-full bg-surface/90 px-2 py-0.5 text-[10px] font-semibold text-muted shadow-sm sm:text-[11px]">
                   Before
                 </span>
               </div>
               <div className="card-face card-back" aria-hidden={!flipped}>
-                {img(slide.after, `Same slide after ${slide.tool}`)}
+                {img(slide.after, `Same slide after ${slide.tool}`, slide.width, slide.height)}
                 <Link
                   href={`/tools/${slide.toolSlug}`}
                   tabIndex={flipped ? 0 : -1}
@@ -122,9 +129,7 @@ export function HeroCards() {
     const ul = list.current;
     const stage = ul?.parentElement;
     if (!ul || !stage) return;
-    const mq = window.matchMedia(
-      '(min-width: 1280px) and (pointer: fine) and (prefers-reduced-motion: no-preference)',
-    );
+    const mq = window.matchMedia('(min-width: 1280px) and (prefers-reduced-motion: no-preference)');
     let frame = 0;
     const set = (x: number, y: number) => {
       cancelAnimationFrame(frame);
