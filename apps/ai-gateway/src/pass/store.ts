@@ -66,16 +66,31 @@ export interface PaymentIssue {
 
 export type ExtendResult = 'extended' | 'duplicate' | 'inactive';
 
+/** AI use of a pass in its usage window (`windowStart` null: no window running, nothing used). */
+export interface WindowUsage {
+  runs: number;
+  tokens: number;
+  windowStart: number | null;
+}
+
+/** `windowStart`: the window the reservation counts in (refused: the running one, if any). */
 export type Reservation =
-  | { ok: true; newRun: boolean }
-  | { ok: false; limit: 'runs' | 'tokens'; runs: number; tokens: number };
+  | { ok: true; newRun: boolean; windowStart: number }
+  | {
+      ok: false;
+      limit: 'runs' | 'tokens';
+      runs: number;
+      tokens: number;
+      windowStart: number | null;
+    };
 
 export interface ReserveArgs {
   passId: string;
   deviceId: string;
   task: string;
-  day: string;
   now: number;
+  /** Length of a usage window: it starts at the first use after the last one ended. */
+  windowMs: number;
   /** Tokens set aside before the call (settled with the real count after). */
   tokens: number;
   maxRuns: number;
@@ -172,14 +187,27 @@ export interface PassStore {
   /** Forgets a webhook id (its handling failed, so the provider's retry is handled). */
   unmarkWebhook(id: string): Promise<void>;
 
-  usage(passId: string, day: string): Promise<{ runs: number; tokens: number }>;
+  /** The pass's use in the usage window running at `now` (none running: zeros). */
+  usage(passId: string, now: number, windowMs: number): Promise<WindowUsage>;
   /**
-   * Counts a run when this browser's last run of the task started more than the window ago,
-   * and sets tokens aside, within the limits (the usage row changes in one conditional upsert).
+   * Counts a run when this browser's last run of the task started more than the run window ago,
+   * and sets tokens aside, within the limits of the usage window running now; when none runs, a
+   * new one starts at `now` from zero (the usage row changes in one conditional upsert).
    */
   reserve(args: ReserveArgs): Promise<Reservation>;
-  /** Corrects a reservation: adds `tokens` (may be negative) and `runs` (0 or -1). */
-  settle(passId: string, day: string, tokens: number, runs: number): Promise<void>;
+  /**
+   * Corrects a reservation of the window that started at `windowStart`: adds `tokens` (may be
+   * negative) and `runs` (0 or -1). Nothing changes when a newer window has started since.
+   */
+  settle(passId: string, windowStart: number, tokens: number, runs: number): Promise<void>;
+
+  /** Adds `tokens` (may be negative; never below zero) to the pass's count of a UTC day. */
+  addDayTokens(passId: string, day: string, tokens: number): Promise<void>;
+  /** Tokens of the pass from UTC day `fromDay` on, and the first of those days with any. */
+  tokensSince(
+    passId: string,
+    fromDay: string,
+  ): Promise<{ tokens: number; firstDay: string | null }>;
 
   /** Adds one hit to `key` in `window` and returns the count so far. */
   hit(key: string, window: number): Promise<number>;

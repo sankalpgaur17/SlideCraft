@@ -12,6 +12,8 @@ import {
   MAX_DEVICES,
   MAX_PASSES_PER_LINK_MAIL,
   MIN_RESERVE_TOKENS,
+  MONTHLY_CAP_DAYS,
+  MONTHLY_TOKEN_CAP,
   nextUtcMidnight,
   type Period,
   PERIOD_MS,
@@ -21,6 +23,7 @@ import {
   RECEIPT_LINK_TTL_MS,
   RUN_WINDOW_MS,
   TASK_PLAN,
+  USAGE_WINDOW_MS,
   utcDay,
 } from './plans.js';
 import { grantsOf, planAt, scheduleFrom } from './grants.js';
@@ -64,6 +67,19 @@ const reply = (status: number, body: Record<string, unknown>, headers?: Record<s
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+/** The share of a window's allowance used, 0 to 100 (the higher of runs and tokens, rounded up). */
+export function usedPercent(
+  u: { runs: number; tokens: number },
+  limits: { runs: number; tokens: number },
+): number {
+  const share = Math.max(u.runs / limits.runs, u.tokens / limits.tokens);
+  return Math.min(100, Math.max(0, Math.ceil(share * 100)));
+}
+
+/** When the usage window that started at `start` ends (ISO), or null when none runs. */
+const windowEnd = (start: number | null): string | null =>
+  start === null ? null : new Date(start + USAGE_WINDOW_MS).toISOString();
+
 const PASS_ID_RE = /^pass_[\w-]{1,64}$/;
 
 /**
@@ -477,9 +493,8 @@ export class PassService {
 
   async statusOf(pass: Pass): Promise<Record<string, unknown>> {
     const now = this.d.now();
-    const usage = await this.d.store.usage(pass.id, utcDay(now));
+    const usage = await this.d.store.usage(pass.id, now, USAGE_WINDOW_MS);
     const f = await this.inForce(pass);
-    const limits = LIMITS[f.plan];
     return {
       active: this.isActive(pass),
       plan: f.plan,
@@ -488,11 +503,9 @@ export class PassService {
       schedule: f.schedule.map((x) => ({ plan: x.plan, until: new Date(x.until).toISOString() })),
       devices: { used: (await this.d.store.devicesOf(pass.id)).length, max: MAX_DEVICES },
       usage: {
-        runs: usage.runs,
-        runsLimit: limits.runs,
-        tokens: usage.tokens,
-        tokensLimit: limits.tokens,
-        resetsAt: nextUtcMidnight(now),
+        percent: usedPercent(usage, LIMITS[f.plan]),
+        windowEndsAt: windowEnd(usage.windowStart),
+        windowHours: USAGE_WINDOW_MS / 3_600_000,
       },
     };
   }
@@ -531,8 +544,8 @@ export class PassService {
 
   /**
    * The entitlement check of `POST /v1/complete` in pass mode: token, device, pass active,
-   * plan high enough for the task, per-browser rate limit, then the day's runs and tokens
-   * (reserved now, settled with the real count after the call).
+   * plan high enough for the task, per-browser rate limit, the day's failed calls, then the
+   * runs and tokens of the usage window (reserved now, settled with the real count after).
    */
   async authorize(
     token: string | null,
@@ -551,13 +564,12 @@ export class PassService {
     const { pass, device } = s;
     if (!this.isActive(pass)) return { ok: false, reply: reply(402, { error: 'PASS_EXPIRED' }) };
     const needed = TASK_PLAN[r.task];
-    const plan = (await this.inForce(pass)).plan;
+    const { plan, period } = await this.inForce(pass);
     if (PLAN_RANK[plan] < PLAN_RANK[needed])
       return { ok: false, reply: reply(403, { error: 'PLAN_TOO_LOW', needed }) };
     const rate = await this.allow(`device:${device.id}`, perMinute);
     if (!rate.ok) return { ok: false, reply: this.tooMany(429, rate.retryAfterS) };
     const now = this.d.now();
-    const day = utcDay(now);
     // failed calls that may have cost us, per pass and UTC day
     const failKey = await this.rateKey(`failed:${pass.id}`);
     const dayStart = Math.floor(now / DAY) * DAY;
@@ -572,12 +584,31 @@ export class PassService {
       };
     const limits = LIMITS[plan];
     const reserved = estimateTokens(r);
+    const day = utcDay(now);
+    // month and year passes: tokens over the last 30 UTC days (checked before, counted after;
+    // concurrent requests can overshoot by one request each)
+    if (period !== 'day') {
+      const since = utcDay(now - (MONTHLY_CAP_DAYS - 1) * DAY);
+      const m = await this.d.store.tokensSince(pass.id, since);
+      if (m.tokens + reserved > MONTHLY_TOKEN_CAP[plan])
+        return {
+          ok: false,
+          reply: reply(429, {
+            error: 'LIMIT_REACHED',
+            limit: 'MONTHLY_CAP',
+            // the first day's tokens drop out 30 days after it began
+            resetsAt: new Date(
+              Date.parse(`${m.firstDay ?? day}T00:00:00Z`) + MONTHLY_CAP_DAYS * DAY,
+            ).toISOString(),
+          }),
+        };
+    }
     const res = await this.d.store.reserve({
       passId: pass.id,
       deviceId: device.id,
       task: r.task,
-      day,
       now,
+      windowMs: USAGE_WINDOW_MS,
       tokens: reserved,
       maxRuns: limits.runs,
       maxTokens: limits.tokens,
@@ -586,13 +617,19 @@ export class PassService {
     if (!res.ok)
       return {
         ok: false,
+        // no window running: the request is bigger than a whole window allows
         reply: reply(429, {
           error: 'LIMIT_REACHED',
           limit: res.limit,
-          resetsAt: nextUtcMidnight(now),
+          ...(res.windowStart !== null ? { resetsAt: windowEnd(res.windowStart) } : {}),
         }),
       };
+    await this.d.store.addDayTokens(pass.id, day, reserved);
     await this.d.store.touchDevice(device.id, now);
+    const correct = async (tokens: number, runs: number) => {
+      await this.d.store.settle(pass.id, res.windowStart, tokens, runs);
+      if (tokens !== 0) await this.d.store.addDayTokens(pass.id, day, tokens);
+    };
     return {
       ok: true,
       settle: async (outcome) => {
@@ -600,16 +637,16 @@ export class PassService {
           const u = outcome.usage;
           const used = Math.max(0, u.inputTokens) + Math.max(0, u.outputTokens);
           // no usage reported: the estimate stands
-          if (used > 0) await this.d.store.settle(pass.id, day, used - reserved, 0);
+          if (used > 0) await correct(used - reserved, 0);
         } else if (isFreeFailure(outcome.error)) {
           // no model was reached: the tokens back, and the run when this call started it
-          await this.d.store.settle(pass.id, day, -reserved, res.newRun ? -1 : 0);
+          await correct(-reserved, res.newRun ? -1 : 0);
         } else {
           // billed: the reservation stays (or the usage the vendors reported, when more), and
           // the day's failures grow
           const u = usageOfError(outcome.error);
           const used = Math.max(0, u.inputTokens) + Math.max(0, u.outputTokens);
-          if (used > reserved) await this.d.store.settle(pass.id, day, used - reserved, 0);
+          if (used > reserved) await correct(used - reserved, 0);
           await this.d.store.hit(failKey, dayStart);
         }
       },

@@ -1,5 +1,5 @@
 import { PURGE } from './memory-store.js';
-import type { Period, Plan } from './plans.js';
+import { type Period, type Plan, utcDay } from './plans.js';
 import type {
   Device,
   ExtendResult,
@@ -13,6 +13,7 @@ import type {
   PaymentStatus,
   Reservation,
   ReserveArgs,
+  WindowUsage,
 } from './store.js';
 
 /** The part of Cloudflare's D1 binding we use (no workers-types dependency). */
@@ -428,13 +429,15 @@ export class D1PassStore implements PassStore {
     await this.q('DELETE FROM webhook_events WHERE id = ?', id).run();
   }
 
-  async usage(passId: string, day: string): Promise<{ runs: number; tokens: number }> {
+  async usage(passId: string, now: number, windowMs: number): Promise<WindowUsage> {
     const r = await this.q(
-      'SELECT runs, tokens FROM usage WHERE pass_id = ? AND day = ?',
+      'SELECT window_start, runs, tokens FROM usage_windows WHERE pass_id = ? AND window_start > ?',
       passId,
-      day,
+      now - windowMs,
     ).first();
-    return r ? { runs: num(r.runs), tokens: num(r.tokens) } : { runs: 0, tokens: 0 };
+    return r
+      ? { runs: num(r.runs), tokens: num(r.tokens), windowStart: num(r.window_start) }
+      : { runs: 0, tokens: 0, windowStart: null };
   }
   async reserve(a: ReserveArgs): Promise<Reservation> {
     const w = await this.q(
@@ -445,30 +448,41 @@ export class D1PassStore implements PassStore {
     ).first();
     const newRun = !w || a.now - num(w.started_at) > a.runWindowMs;
     const runs = newRun ? 1 : 0;
-    // one conditional upsert: a fresh row must fit, an existing one only grows within limits
+    // one conditional upsert: a new window (no row, or the row's window ended) starts at `now`
+    // from zero and must fit; a running one only grows within limits
+    const ended = 'usage_windows.window_start + ? <= excluded.window_start';
     const r =
       runs <= a.maxRuns && a.tokens <= a.maxTokens
         ? await this.q(
-            `INSERT INTO usage (pass_id, day, runs, tokens) VALUES (?, ?, ?, ?)
-             ON CONFLICT (pass_id, day) DO UPDATE SET runs = usage.runs + excluded.runs,
-             tokens = usage.tokens + excluded.tokens
-             WHERE usage.runs + excluded.runs <= ? AND usage.tokens + excluded.tokens <= ?
-             RETURNING runs`,
+            `INSERT INTO usage_windows (pass_id, window_start, runs, tokens) VALUES (?, ?, ?, ?)
+             ON CONFLICT (pass_id) DO UPDATE SET
+             runs = CASE WHEN ${ended} THEN excluded.runs ELSE usage_windows.runs + excluded.runs END,
+             tokens = CASE WHEN ${ended} THEN excluded.tokens
+               ELSE usage_windows.tokens + excluded.tokens END,
+             window_start = CASE WHEN ${ended} THEN excluded.window_start
+               ELSE usage_windows.window_start END
+             WHERE ${ended} OR (usage_windows.runs + excluded.runs <= ?
+               AND usage_windows.tokens + excluded.tokens <= ?)
+             RETURNING window_start`,
             a.passId,
-            a.day,
+            a.now,
             runs,
             a.tokens,
+            a.windowMs,
+            a.windowMs,
+            a.windowMs,
+            a.windowMs,
             a.maxRuns,
             a.maxTokens,
           ).first()
         : null;
     if (!r) {
-      const u = await this.usage(a.passId, a.day);
+      const u = await this.usage(a.passId, a.now, a.windowMs);
       const limit = u.runs + runs > a.maxRuns ? 'runs' : 'tokens';
       return { ok: false, limit, ...u };
     }
-    // the window counts from the run's first request (it does not slide); two concurrent first
-    // requests can both count a run, which only overcounts
+    // the run window counts from the run's first request (it does not slide); two concurrent
+    // first requests can both count a run, which only overcounts
     if (newRun)
       await this.q(
         `INSERT INTO run_windows (pass_id, device_id, task, started_at) VALUES (?, ?, ?, ?)
@@ -478,17 +492,42 @@ export class D1PassStore implements PassStore {
         a.task,
         a.now,
       ).run();
-    return { ok: true, newRun };
+    return { ok: true, newRun, windowStart: num(r.window_start) };
   }
-  async settle(passId: string, day: string, tokens: number, runs: number): Promise<void> {
+  async settle(passId: string, windowStart: number, tokens: number, runs: number): Promise<void> {
     await this.q(
-      `UPDATE usage SET tokens = MAX(0, tokens + ?), runs = MAX(0, runs + ?)
-       WHERE pass_id = ? AND day = ?`,
+      `UPDATE usage_windows SET tokens = MAX(0, tokens + ?), runs = MAX(0, runs + ?)
+       WHERE pass_id = ? AND window_start = ?`,
       tokens,
       runs,
       passId,
-      day,
+      windowStart,
     ).run();
+  }
+
+  async addDayTokens(passId: string, day: string, tokens: number): Promise<void> {
+    await this.q(
+      `INSERT INTO usage (pass_id, day, runs, tokens) VALUES (?, ?, 0, ?)
+       ON CONFLICT (pass_id, day) DO UPDATE SET tokens = MAX(0, usage.tokens + excluded.tokens)`,
+      passId,
+      day,
+      tokens,
+    ).run();
+  }
+  async tokensSince(
+    passId: string,
+    fromDay: string,
+  ): Promise<{ tokens: number; firstDay: string | null }> {
+    const r = await this.q(
+      `SELECT COALESCE(SUM(tokens), 0) AS tokens, MIN(day) AS first_day FROM usage
+       WHERE pass_id = ? AND day >= ? AND tokens > 0`,
+      passId,
+      fromDay,
+    ).first();
+    return {
+      tokens: num(r?.tokens),
+      firstDay: typeof r?.first_day === 'string' ? r.first_day : null,
+    };
   }
 
   async hit(key: string, window: number): Promise<number> {
@@ -513,6 +552,7 @@ export class D1PassStore implements PassStore {
       this.q('DELETE FROM rate_limits WHERE win < ?', now - PURGE.rateWindowMs),
       this.q('DELETE FROM run_windows WHERE started_at < ?', now - PURGE.runWindowMs),
       this.q('DELETE FROM webhook_events WHERE received_at < ?', now - PURGE.webhookMs),
+      this.q('DELETE FROM usage WHERE day < ?', utcDay(now - PURGE.dayTokensMs)),
       this.q('DELETE FROM link_tokens WHERE expires_at < ?', now - PURGE.linkMs),
     ]);
   }

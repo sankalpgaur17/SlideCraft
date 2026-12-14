@@ -11,6 +11,7 @@ import { FakePaymentProvider } from '../src/payments/fake.js';
 import { signWebhook } from '../src/payments/standard-webhooks.js';
 import { passesFromEnv, paymentsFromEnv, siteUrl } from '../src/pass/from-env.js';
 import { MemoryPassStore } from '../src/pass/memory-store.js';
+import { USAGE_WINDOW_MS } from '../src/pass/plans.js';
 import { cleanLabel, estimateTokens, PassService } from '../src/pass/service.js';
 import { sqliteD1 } from './helpers/sqlite-d1.js';
 
@@ -21,6 +22,8 @@ const PASS_SECRET = 'test-pass-signing-secret-0123456789abcdef';
 const T0 = Date.UTC(2027, 0, 15, 8);
 const MIN = 60_000;
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const iso = (t: number) => new Date(t).toISOString();
 const PASS: Env = { AI_MODE: 'pass', GATEWAY_ENV: 'production' };
 
 const entry = (task: string) => {
@@ -145,6 +148,11 @@ function world(opts: { payments?: boolean; mailer?: boolean; owner?: string } = 
     call,
     webhook,
     buy,
+    /** Runs and tokens of the `i`-th pass in its usage window now (not shown to users). */
+    used: async (i = 0) => {
+      const u = await store.usage([...store.passes.keys()][i]!, clock.t, USAGE_WINDOW_MS);
+      return { runs: u.runs, tokens: u.tokens };
+    },
   };
 }
 
@@ -258,13 +266,7 @@ describe('payment webhooks and claims', () => {
       expiresAt: new Date(T0 + 30 * DAY).toISOString(),
       schedule: [{ plan: 'premium', until: new Date(T0 + 30 * DAY).toISOString() }],
       devices: { used: 1, max: 3 },
-      usage: {
-        runs: 0,
-        runsLimit: 10,
-        tokens: 0,
-        tokensLimit: 100_000,
-        resetsAt: '2027-01-16T00:00:00.000Z',
-      },
+      usage: { percent: 0, windowEndsAt: null, windowHours: 6 },
     });
     expect(await body(await w.call('/v1/pass/claim', { body: { session } }))).toEqual({
       error: 'ALREADY_CLAIMED',
@@ -989,11 +991,13 @@ describe('AI requests in pass mode', () => {
     // always sensitive, also in the free-models beta
     await complete(aiReq(), token, { ...PASS, BETA_FREE_ONLY: 'true' });
     expect(w.fake.requests.map((r) => r.sensitive)).toEqual([true, true]);
-    // usage settled to the real count
-    const st = (await body(await w.call('/v1/pass/status', { token }))) as {
-      usage: { runs: number; tokens: number };
-    };
-    expect(st.usage).toMatchObject({ runs: 1, tokens: 140 });
+    // usage settled to the real count; users see a percentage of the window's allowance
+    expect(await w.used()).toEqual({ runs: 1, tokens: 140 });
+    expect((await body(await w.call('/v1/pass/status', { token }))).usage).toEqual({
+      percent: 13,
+      windowEndsAt: iso(T0 + 6 * HOUR),
+      windowHours: 6,
+    });
     // max covers premium tasks
     const max = await w.buy('max', 'day', 'max@example.com');
     expect((await complete(aiReq('translate'), max.token)).status).toBe(200);
@@ -1003,11 +1007,12 @@ describe('AI requests in pass mode', () => {
     expect(await body(await complete(aiReq(), token))).toEqual({ error: 'PASS_EXPIRED' });
   });
 
-  it('counts runs per day and refuses over the limit; free failures give the run back', async () => {
+  it('counts runs per 6 hour window and refuses over the limit; free failures give the run back', async () => {
     const w = world();
     const { token } = await w.buy('premium', 'day');
     const run = () => w.call('/v1/complete', { body: aiReq(), token });
-    for (let i = 0; i < 10; i++) {
+    const status = async () => (await body(await w.call('/v1/pass/status', { token }))).usage;
+    for (let i = 0; i < 8; i++) {
       expect((await run()).status, `run ${i}`).toBe(200);
       // a second request of the same run does not count again
       expect((await run()).status).toBe(200);
@@ -1018,19 +1023,27 @@ describe('AI requests in pass mode', () => {
     expect(await body(over)).toEqual({
       error: 'LIMIT_REACHED',
       limit: 'runs',
-      resetsAt: '2027-01-16T00:00:00.000Z',
+      resetsAt: iso(T0 + 6 * HOUR),
     });
-    // next UTC day: fresh limits
-    w.clock.t = Date.UTC(2027, 0, 16, 1);
+    expect(await status()).toEqual({
+      percent: 100,
+      windowEndsAt: iso(T0 + 6 * HOUR),
+      windowHours: 6,
+    });
+    // the window ended: nothing used, and no window runs until the next use
+    w.clock.t = T0 + 6 * HOUR;
+    expect(await status()).toEqual({ percent: 0, windowEndsAt: null, windowHours: 6 });
+    w.clock.t = T0 + 9 * HOUR;
     w.failures.push(
       new AllProvidersFailed([{ provider: 'openrouter', reason: 'cooldown', message: 'x' }]),
     );
     const failed = await run();
     expect(failed.status).toBe(503);
-    const st = (await body(await w.call('/v1/pass/status', { token }))) as {
-      usage: { runs: number; tokens: number };
-    };
-    expect(st.usage).toMatchObject({ runs: 0, tokens: 0 });
+    expect(await w.used()).toEqual({ runs: 0, tokens: 0 });
+    // the failed call started the window (at 9 h); a new run after its run window counts
+    w.clock.t += 21 * MIN;
+    expect((await run()).status).toBe(200);
+    expect(await status()).toMatchObject({ percent: 13, windowEndsAt: iso(T0 + 15 * HOUR) });
   });
 
   it('N1: an active pass with no grant running now gets the lowest plan, never the highest', async () => {
@@ -1048,25 +1061,62 @@ describe('AI requests in pass mode', () => {
     expect((await w.call('/v1/complete', { body: aiReq('translate'), token })).status).toBe(403);
   });
 
-  it('daily limits are per plan in force: Premium 10 runs and 100k tokens, Max 30 and 300k', async () => {
+  it('window limits are per plan in force: Premium 8 runs and 100k tokens, Max 20 and 250k', async () => {
     const w = world();
-    const usage = async (token: string) =>
-      (await body(await w.call('/v1/pass/status', { token }))).usage as Record<string, unknown>;
+    const percentAfterOneRun = async (token: string) => {
+      expect((await w.call('/v1/complete', { body: aiReq(), token })).status).toBe(200);
+      return ((await body(await w.call('/v1/pass/status', { token }))).usage as { percent: number })
+        .percent;
+    };
     for (const period of ['day', 'month', 'year'] as const) {
       const p = await w.buy('premium', period, `p.${period}@example.com`);
-      expect(await usage(p.token)).toMatchObject({ runsLimit: 10, tokensLimit: 100_000 });
+      expect(await percentAfterOneRun(p.token)).toBe(13);
       const m = await w.buy('max', period, `m.${period}@example.com`);
-      expect(await usage(m.token)).toMatchObject({ runsLimit: 30, tokensLimit: 300_000 });
+      expect(await percentAfterOneRun(m.token)).toBe(5);
     }
     // a Max upgrade on a Premium pass: Max limits while it lasts
     const up = await w.buy('premium', 'year', 'u@example.com');
     await w.buy('max', 'day', 'u@example.com', up.token);
-    expect(await usage(up.token)).toMatchObject({ runsLimit: 30 });
+    expect(await percentAfterOneRun(up.token)).toBe(5);
     w.clock.t += DAY + MIN;
-    expect(await usage(up.token)).toMatchObject({ runsLimit: 10 });
+    expect(await percentAfterOneRun(up.token)).toBe(13);
+    // tokens count too: the higher share wins
+    const t = await w.buy('premium', 'month', 't@example.com');
+    w.failures.push({ ...answer, usage: { inputTokens: 20_000, outputTokens: 1000 } });
+    expect(await percentAfterOneRun(t.token)).toBe(21);
   });
 
-  it('refuses a request whose token estimate is over the day budget', async () => {
+  it('month and year passes have a rolling 30 day token cap (Premium 1.5M, Max 4M)', async () => {
+    const w = world();
+    const heavy = { ...answer, usage: { inputTokens: 95_000, outputTokens: 4000 } };
+    const spend = async (token: string, windows: number) => {
+      for (let i = 0; i < windows; i++) {
+        w.failures.push(heavy);
+        expect((await w.call('/v1/complete', { body: aiReq(), token })).status, `w${i}`).toBe(200);
+        w.clock.t += 6 * HOUR;
+      }
+    };
+    const month = await w.buy('premium', 'month');
+    // 16 windows of 99k: 1.584M (the 16th still started under 1.5M); then no more
+    await spend(month.token, 16);
+    const capped = await w.call('/v1/complete', { body: aiReq(), token: month.token });
+    expect(capped.status).toBe(429);
+    expect(await body(capped)).toEqual({
+      error: 'LIMIT_REACHED',
+      limit: 'MONTHLY_CAP',
+      // the first day's tokens drop out 30 days after that UTC day began
+      resetsAt: iso(Date.UTC(2027, 0, 15) + 30 * DAY),
+    });
+    // a day pass has no 30 day cap (it lasts one day)
+    w.clock.t = T0;
+    const day = await w.buy('premium', 'day', 'day@example.com');
+    await spend(day.token, 4);
+    // after the oldest days drop out, the month pass works again
+    w.clock.t = Date.UTC(2027, 0, 15) + 30 * DAY + HOUR;
+    expect((await w.call('/v1/complete', { body: aiReq(), token: month.token })).status).toBe(200);
+  });
+
+  it('refuses a request whose token estimate is over the window budget', async () => {
     const w = world();
     const { token } = await w.buy('premium', 'month');
     const huge = aiReq('tightenText', {
@@ -1098,12 +1148,7 @@ describe('AI requests in pass mode', () => {
   it('I1/M3: failed calls that reached a model still cost; zero usage costs the estimate', async () => {
     const w = world();
     const { token } = await w.buy('max', 'day');
-    const usage = async () =>
-      (
-        (await body(await w.call('/v1/pass/status', { token }))) as {
-          usage: { runs: number; tokens: number };
-        }
-      ).usage;
+    const usage = () => w.used();
     const req = aiReq();
     const estimate = estimateTokens(req);
     // a provider error after the call went out (bad output, network): the reservation stays
@@ -1138,25 +1183,20 @@ describe('AI requests in pass mode', () => {
   it('B1: every failure after a request went out is billed, with the usage it carries', async () => {
     const w = world();
     const { token } = await w.buy('max', 'day');
-    const usage = async () =>
-      (
-        (await body(await w.call('/v1/pass/status', { token }))) as {
-          usage: { runs: number; tokens: number };
-        }
-      ).usage;
+    const usage = () => w.used();
     const req = aiReq();
     const estimate = estimateTokens(req);
     let expected = 0;
     // a refused repair call (bad request, moderation), thrown bare by the chain: the first
-    // call's 120k tokens are charged, not given back
+    // call's 12k tokens are charged, not given back
     w.failures.push(
       new ProviderError('bad_request', 'x', {
         status: 400,
-        usage: { inputTokens: 120_000, outputTokens: 500 },
+        usage: { inputTokens: 12_000, outputTokens: 500 },
       }),
     );
     expect((await w.call('/v1/complete', { body: req, token })).status).toBe(502);
-    expected += 120_500;
+    expected += 12_500;
     expect(await usage()).toMatchObject({ runs: 1, tokens: expected });
     // rate limited, overloaded, quota, auth, unavailable after a request: the reservation stays
     for (const reason of ['rate_limit', 'overloaded', 'quota', 'auth', 'unavailable'] as const) {
@@ -1172,13 +1212,13 @@ describe('AI requests in pass mode', () => {
           provider: 'openrouter',
           reason: 'overloaded',
           message: 'x',
-          usage: { inputTokens: 90_000, outputTokens: 1000 },
+          usage: { inputTokens: 9_000, outputTokens: 1000 },
         },
         { provider: 'openrouter-free', reason: 'privacy', message: 'x' },
       ]),
     );
     await w.call('/v1/complete', { body: req, token });
-    expected += 91_000;
+    expected += 10_000;
     expect((await usage()).tokens).toBe(expected);
     // an unknown error is billed too
     w.failures.push(new TypeError('boom'));
@@ -1215,11 +1255,8 @@ describe('AI requests in pass mode', () => {
       expect((await w.call('/v1/complete', { body: aiReq(), token })).status).toBe(200);
       w.clock.t += 15 * MIN;
     }
-    const st = (await body(await w.call('/v1/pass/status', { token }))) as {
-      usage: { runs: number };
-    };
     // requests at 0, 15, 30, 45 minutes: runs started at 0 and 30
-    expect(st.usage.runs).toBe(2);
+    expect((await w.used()).runs).toBe(2);
   });
 
   it('M5: pictures only for tasks that send them; the tier is the one of the task', async () => {
@@ -1561,7 +1598,11 @@ describe('from the environment', () => {
       new Request(`${GW}/v1/pass/status`, { headers: { origin: SITE, 'x-pass-token': token } }),
       env,
     );
-    expect(((await body(st)).usage as { runs: number }).runs).toBe(1);
+    expect((await body(st)).usage).toEqual({
+      percent: 13,
+      windowEndsAt: new Date(t - MIN + 6 * 3_600_000).toISOString(),
+      windowHours: 6,
+    });
     expect(calls.filter((u) => u.includes('resend'))).toHaveLength(1);
     // the daily cron purges without error; without a DB it does nothing
     await worker.scheduled({}, env);

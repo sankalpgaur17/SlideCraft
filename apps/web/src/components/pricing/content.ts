@@ -14,7 +14,7 @@ export const PLAN_COPY: Record<Plan, { tagline: string; features: string[] }> = 
       'Make it professional in one click',
       'AI writing: Tighten text, Tone, Better titles, Alt text',
       'AI check on the fix tools',
-      `${PRICING.aiRunsPerDay.premium} AI runs a day`,
+      `Generous AI usage that renews every ${PRICING.aiWindowHours} hours`,
       `Up to ${PRICING.devices} browsers`,
     ],
   },
@@ -25,7 +25,7 @@ export const PLAN_COPY: Record<Plan, { tagline: string; features: string[] }> = 
       'Translate into 10 languages',
       'Speaker notes and Data to chart',
       'Brand compliance',
-      `${PRICING.aiRunsPerDay.max} AI runs a day`,
+      `The most AI usage, renews every ${PRICING.aiWindowHours} hours`,
       `Up to ${PRICING.devices} browsers`,
     ],
   },
@@ -70,10 +70,10 @@ export const COMPARE: CompareRow[] = [
   { label: 'Translate, Speaker notes, Data to chart', free: false, premium: false, max: true },
   { label: 'Brand compliance', free: 'Preview', premium: 'Preview', max: true },
   {
-    label: 'AI runs a day',
+    label: `AI usage, renews every ${PRICING.aiWindowHours} hours`,
     free: false,
-    premium: String(PRICING.aiRunsPerDay.premium),
-    max: String(PRICING.aiRunsPerDay.max),
+    premium: 'Generous',
+    max: 'Most',
   },
   {
     label: 'Browsers per pass',
@@ -103,7 +103,7 @@ export const PRICING_FAQ = [
   },
   {
     q: 'How much AI can I use?',
-    a: `AI runs a day: ${PRICING.aiRunsPerDay.premium} on Premium, ${PRICING.aiRunsPerDay.max} on Max. A run is one AI tool on one deck; the count starts again every day at midnight UTC. A fair-use cap on the amount of text a day applies too, and your pass page shows today's use.`,
+    a: `Generous AI usage that renews every ${PRICING.aiWindowHours} hours: the time starts with your first AI use, and when it ends your usage starts again from zero. Max allows about two and a half times as much as Premium. Your pass page and the AI tools show how much you have used as a percentage, and when it renews. Month and year passes also have a fair-use cap over 30 days.`,
   },
   {
     q: 'How do I upgrade from Premium to Max?',

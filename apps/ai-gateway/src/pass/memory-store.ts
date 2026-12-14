@@ -1,5 +1,5 @@
 import { grantsOf, lastEnd } from './grants.js';
-import { PLAN_RANK } from './plans.js';
+import { PLAN_RANK, utcDay } from './plans.js';
 import type {
   Device,
   ExtendResult,
@@ -13,6 +13,7 @@ import type {
   PaymentStatus,
   Reservation,
   ReserveArgs,
+  WindowUsage,
 } from './store.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -24,6 +25,8 @@ export const PURGE = {
   runWindowMs: DAY,
   webhookMs: 7 * DAY,
   linkMs: 7 * DAY,
+  /** Day token counts older than the 30 day cap looks back. */
+  dayTokensMs: 31 * DAY,
 } as const;
 
 /** In-memory `PassStore` for tests (single-threaded, so every method is atomic). */
@@ -33,7 +36,9 @@ export class MemoryPassStore implements PassStore {
   readonly devices = new Map<string, Device>();
   readonly links = new Map<string, LinkToken>();
   readonly webhooks = new Map<string, number>();
-  readonly usageRows = new Map<string, { runs: number; tokens: number }>();
+  /** Tokens per `pass|UTC day` (the 30 day cap). */
+  readonly dayTokens = new Map<string, number>();
+  readonly usageRows = new Map<string, { windowStart: number; runs: number; tokens: number }>();
   readonly runWindows = new Map<string, number>();
   readonly rates = new Map<string, number>();
   readonly issues = new Map<string, PaymentIssue>();
@@ -245,32 +250,56 @@ export class MemoryPassStore implements PassStore {
     return Promise.resolve();
   }
 
-  usage(passId: string, day: string): Promise<{ runs: number; tokens: number }> {
-    const u = this.usageRows.get(`${passId}|${day}`);
-    return Promise.resolve(u ? { ...u } : { runs: 0, tokens: 0 });
+  usage(passId: string, now: number, windowMs: number): Promise<WindowUsage> {
+    const u = this.usageRows.get(passId);
+    return Promise.resolve(
+      u && now < u.windowStart + windowMs ? { ...u } : { runs: 0, tokens: 0, windowStart: null },
+    );
   }
   reserve(a: ReserveArgs): Promise<Reservation> {
     const wkey = `${a.passId}|${a.deviceId}|${a.task}`;
     const started = this.runWindows.get(wkey);
     const newRun = started === undefined || a.now - started > a.runWindowMs;
-    const key = `${a.passId}|${a.day}`;
-    const u = this.usageRows.get(key) ?? { runs: 0, tokens: 0 };
+    const row = this.usageRows.get(a.passId);
+    const live = row && a.now < row.windowStart + a.windowMs ? row : null;
+    const u = live ?? { runs: 0, tokens: 0, windowStart: a.now };
     const runs = u.runs + (newRun ? 1 : 0);
     const tokens = u.tokens + a.tokens;
-    if (runs > a.maxRuns) return Promise.resolve({ ok: false, limit: 'runs', ...u });
-    if (tokens > a.maxTokens) return Promise.resolve({ ok: false, limit: 'tokens', ...u });
-    this.usageRows.set(key, { runs, tokens });
-    // the window counts from the run's first request, it does not slide
+    const used = { runs: u.runs, tokens: u.tokens, windowStart: live ? live.windowStart : null };
+    if (runs > a.maxRuns) return Promise.resolve({ ok: false, limit: 'runs', ...used });
+    if (tokens > a.maxTokens) return Promise.resolve({ ok: false, limit: 'tokens', ...used });
+    this.usageRows.set(a.passId, { windowStart: u.windowStart, runs, tokens });
+    // the run window counts from the run's first request, it does not slide
     if (newRun) this.runWindows.set(wkey, a.now);
-    return Promise.resolve({ ok: true, newRun });
+    return Promise.resolve({ ok: true, newRun, windowStart: u.windowStart });
   }
-  settle(passId: string, day: string, tokens: number, runs: number): Promise<void> {
-    const u = this.usageRows.get(`${passId}|${day}`);
-    if (u) {
+  settle(passId: string, windowStart: number, tokens: number, runs: number): Promise<void> {
+    const u = this.usageRows.get(passId);
+    if (u && u.windowStart === windowStart) {
       u.tokens = Math.max(0, u.tokens + tokens);
       u.runs = Math.max(0, u.runs + runs);
     }
     return Promise.resolve();
+  }
+
+  addDayTokens(passId: string, day: string, tokens: number): Promise<void> {
+    const k = `${passId}|${day}`;
+    this.dayTokens.set(k, Math.max(0, (this.dayTokens.get(k) ?? 0) + tokens));
+    return Promise.resolve();
+  }
+  tokensSince(
+    passId: string,
+    fromDay: string,
+  ): Promise<{ tokens: number; firstDay: string | null }> {
+    let tokens = 0;
+    let firstDay: string | null = null;
+    for (const [k, n] of this.dayTokens) {
+      const [id, day] = k.split('|') as [string, string];
+      if (id !== passId || day < fromDay || n <= 0) continue;
+      tokens += n;
+      if (firstDay === null || day < firstDay) firstDay = day;
+    }
+    return Promise.resolve({ tokens, firstDay });
   }
 
   hit(key: string, window: number): Promise<number> {
@@ -291,6 +320,9 @@ export class MemoryPassStore implements PassStore {
       if (at < now - PURGE.runWindowMs) this.runWindows.delete(k);
     for (const [k, at] of this.webhooks) if (at < now - PURGE.webhookMs) this.webhooks.delete(k);
     for (const [k, t] of this.links) if (t.expiresAt < now - PURGE.linkMs) this.links.delete(k);
+    const oldDay = utcDay(now - PURGE.dayTokensMs);
+    for (const k of this.dayTokens.keys())
+      if (k.slice(k.indexOf('|') + 1) < oldDay) this.dayTokens.delete(k);
     return Promise.resolve();
   }
 }

@@ -10,6 +10,7 @@ import { PLAN_LABEL } from '@/lib/pricing';
 import { deviceLabel, PassError, passMessage } from './client';
 import type { PassClient, PassDevice, PassState, PassStatus } from './client';
 import { passClient } from './access';
+import { UsageMeter } from './ui';
 
 const btnPrimary =
   'inline-flex min-h-11 items-center justify-center rounded-md bg-brand px-5 font-semibold text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60';
@@ -175,7 +176,6 @@ function RenewPrompt() {
 }
 
 function StatusCard({ status }: { status: PassStatus }) {
-  const { usage } = status;
   return (
     <Card testId="pass-status">
       {status.stale && (
@@ -204,19 +204,12 @@ function StatusCard({ status }: { status: PassStatus }) {
           {scheduleLine(status)}.
         </p>
       )}
-      <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
-        <div>
-          <dt className="text-muted">AI runs today</dt>
-          <dd className="font-semibold text-ink tabular-nums" data-testid="usage-runs">
-            {usage.runs} of {usage.runsLimit}
-          </dd>
+      {status.active && (
+        <div className="mt-4">
+          <UsageMeter usage={status.usage} />
         </div>
-        <div>
-          <dt className="text-muted">AI tokens today</dt>
-          <dd className="font-semibold text-ink tabular-nums">
-            {usage.tokens.toLocaleString('en-US')} of {usage.tokensLimit.toLocaleString('en-US')}
-          </dd>
-        </div>
+      )}
+      <dl className="mt-4 text-sm">
         <div>
           <dt className="text-muted">Browsers</dt>
           <dd className="font-semibold text-ink tabular-nums">
@@ -224,11 +217,6 @@ function StatusCard({ status }: { status: PassStatus }) {
           </dd>
         </div>
       </dl>
-      {usage.resetsAt && (
-        <p className="mt-2 text-xs text-muted">
-          Today’s allowance starts again {fmtDate(usage.resetsAt)}.
-        </p>
-      )}
     </Card>
   );
 }

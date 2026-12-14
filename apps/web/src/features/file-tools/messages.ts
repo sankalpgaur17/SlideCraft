@@ -1,4 +1,6 @@
+import { PRICING } from '@/lib/pricing';
 import { passDetails } from '../ai-tools/gateway';
+import { limitMessage } from '../pass/usage';
 import { checkFile, MAX_FILE_BYTES, messageFor } from '../fix-fonts/messages';
 import type { Problem } from '../fix-fonts/messages';
 
@@ -61,21 +63,9 @@ export function problemFor(code: string | null, message = ''): Problem {
           detail:
             'To keep things fair, AI runs stop after too many failures in a day. Please try again tomorrow. Nothing was changed.',
         };
-      const at = passDetails(message).resetsAt;
-      const t = at ? Date.parse(at) : NaN;
-      const when = Number.isFinite(t)
-        ? new Date(t).toLocaleString('en-GB', {
-            day: 'numeric',
-            month: 'short',
-            hour: '2-digit',
-            minute: '2-digit',
-            timeZoneName: 'short',
-          })
-        : 'tomorrow';
-      return {
-        title: 'You have used today’s AI runs',
-        detail: `Your pass allows a set number of AI runs a day. They start again at ${when}. Nothing was changed.`,
-      };
+      const d = passDetails(message);
+      const m = limitMessage(d.limit, d.resetsAt, PRICING.aiWindowHours);
+      return { title: m.title, detail: `${m.detail} Nothing was changed.` };
     }
     case 'PASS_REQUIRED':
       return {

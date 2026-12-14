@@ -5,7 +5,7 @@ deck, sends only the text (or one picture for Alt text) as an `AiRequest`, and g
 validates and applies that JSON itself. The vendor keys live only in the Worker. The gateway never
 stores or logs request content (logs only say "provider X failed (kind)"). For passes it keeps, in
 Cloudflare D1, only what selling them needs: the buyer's e-mail, plan, expiry, payment reference,
-hashes of browser tokens and links, and counters per day (see "Passes" and docs/payments.md).
+hashes of browser tokens and links, and usage counters (see "Passes" and docs/payments.md).
 
 Code: `apps/ai-gateway` (Worker), `packages/ai-providers` (vendor adapters + provider chain),
 `packages/tools/src/ai` (the shared `AiRequest` / `AiResponse` contract, imported as
@@ -68,8 +68,9 @@ Every answer has `Cache-Control: no-store`.
   and commit the file; the test `prompt-allowlist.test.ts` fails while it is out of date, and a
   tools test checks that the prompts the tools really send are all in the catalogue. `dev` mode
   does not check (our own testing).
-- **Per-pass budget:** daily AI runs and tokens per plan (`src/pass/plans.ts`), reserved before
-  the call and settled with the real count.
+- **Per-pass budget:** AI runs and tokens per 6 hour usage window and plan, plus a 30 day token
+  cap on month and year passes (`src/pass/plans.ts`), reserved before the call and settled with
+  the real count.
 - **Task shape:** the allow-list also says which model tier each prompt uses and whether pictures
   may go with it (only Alt text). In `pass` mode the gateway sets the tier itself (the caller's is
   ignored) and refuses pictures with any other prompt (`PROMPT_NOT_ALLOWED`).
@@ -239,8 +240,12 @@ Dodo adapter, Standard Webhooks check, fake), `src/mail/` (`Mailer`, Resend, fak
   work once and expire (30 minutes; the receipt's connect link 24 hours). A manage link connects
   the browser and signs out all others (for someone with all 3 browsers lost).
 - **Limits:** up to 3 browsers per pass (one atomic insert, so racing claims cannot pass it);
-  runs and tokens per UTC day by the plan in force (`LIMITS` in `plans.ts`: Premium 10 runs and
-  100k tokens, Max 30 and 300k; the cost note is in docs/payments.md). Requests of one
+  runs and tokens per 6 hour usage window by the plan in force (`LIMITS` in `plans.ts`: Premium 8
+  runs and 100k tokens, Max 20 and 250k; a window starts at the first AI use after the last one
+  ended, then usage starts again from zero), and for month and year passes a 30 day token cap
+  (`MONTHLY_TOKEN_CAP`: 1.5M and 4M, `LIMIT_REACHED` with `limit: "MONTHLY_CAP"`). The status
+  shows only a percentage and when the window ends; the cost note is in docs/payments.md.
+  Requests of one
   task from one browser within 20 minutes of the run's **first** request are one run (the window
   does not slide, so a long session counts a run every 20 minutes). Before the call the gateway
   reserves an estimate: UTF-8 bytes of the system prompt and input divided by 3, 1600 per

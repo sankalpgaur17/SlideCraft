@@ -30,7 +30,7 @@ import {
 import { itemLines, ReportGroups } from '../fix-tools/report';
 import { ChartPreview } from './ChartPreview';
 import { useAccess } from '../pass/access';
-import { PassNeeded, usePagePlan } from '../pass/ui';
+import { PassNeeded, UpgradeDialog, usePagePlan, usePassUsage, UsageMeter } from '../pass/ui';
 import { gatewayConfig } from './config';
 import type { GatewayConfig } from './gateway';
 import type { AiChoices, AiToolName, SlideRange } from './protocol';
@@ -269,6 +269,14 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
   useEffect(() => setGateway(gatewayConfig()), []);
   const need = usePagePlan();
   const { access } = useAccess(need);
+  // the meter by the Run button, read again after every AI run
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (state.step === 'review' || state.step === 'pass' || state.step === 'error')
+      setAsked((n) => n + 1);
+  }, [state.step]);
+  const { usage, plan } = usePassUsage(asked);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const fail = (e: unknown) => {
     if (e instanceof EngineError && e.code === 'AI_NOT_SWITCHED_ON') setState({ step: 'soon' });
@@ -434,6 +442,24 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
             {CONSENT} You review every suggestion before anything changes, and you get a copy: your
             original file is never changed.
           </p>
+          {usage && (
+            <div className="mt-4 flex flex-wrap items-end gap-3">
+              <UsageMeter usage={usage} compact />
+              {usage.percent >= 100 && plan === 'premium' && (
+                <button type="button" className={btnSecondary} onClick={() => setMoreOpen(true)}>
+                  Get more AI with Max
+                </button>
+              )}
+            </div>
+          )}
+          <UpgradeDialog
+            open={moreOpen}
+            onClose={() => setMoreOpen(false)}
+            need="max"
+            title="More AI with Max"
+            lead="Max allows about two and a half times as much AI as Premium, in every window."
+            usage={usage}
+          />
           <Actions>
             <button
               type="button"

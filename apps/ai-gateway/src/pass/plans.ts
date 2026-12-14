@@ -53,16 +53,30 @@ export const TASK_PLAN: Record<AiTask, Plan> = {
   dataToChart: 'max',
 };
 
+/** AI use is counted in a usage window per pass: it starts at the pass's first AI use after the
+ * previous window ended, lasts this long, and the next one starts again from zero. */
+export const USAGE_WINDOW_MS = 6 * 60 * 60 * 1000;
+
 /**
- * Daily limits per pass, by the plan in force (UTC calendar day). Tokens count input plus output
- * and are the hard daily cap; runs are what the pricing page shows (`apps/web/pricing.json`,
- * kept equal by a test). Change them here. A heavy user of a cheap long pass can cost more than
- * the pass earns (docs/payments.md); the credit limit on the vendor key is the last defence.
+ * Limits per usage window and pass, by the plan in force. Tokens count input plus output and are
+ * a hard cap; users see the higher of the two shares as a percentage (`apps/web/pricing.json`
+ * holds the window length, kept equal by a test). Change them here. Worst case a day is 4 full
+ * windows (Premium 32 runs and 400k tokens, Max 80 runs and 1M tokens; cost in
+ * docs/payments.md); the credit limit on the vendor key is the last defence.
  */
 export const LIMITS: Record<Plan, { runs: number; tokens: number }> = {
-  premium: { runs: 10, tokens: 100_000 },
-  max: { runs: 30, tokens: 300_000 },
+  premium: { runs: 8, tokens: 100_000 },
+  max: { runs: 20, tokens: 250_000 },
 };
+
+/**
+ * Tokens per pass in any 30 UTC days in a row, for month and year passes (a day pass is held by
+ * its 4 windows). A request is refused when the tokens counted so far reach the cap with its
+ * estimate (`LIMIT_REACHED`, limit `MONTHLY_CAP`).
+ */
+export const MONTHLY_TOKEN_CAP: Record<Plan, number> = { premium: 1_500_000, max: 4_000_000 };
+/** Days the cap looks back over. */
+export const MONTHLY_CAP_DAYS = 30;
 
 /** Requests of one task from one browser within this time of the run's first request are one AI run. */
 export const RUN_WINDOW_MS = 20 * 60 * 1000;
