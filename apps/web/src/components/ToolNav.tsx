@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useId } from 'react';
 import { isAiTool, TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
 import { PlanChip } from './PlanChip';
-import { AiTag } from './ToolList';
+import { AiBadge } from './AiBadge';
 
 /**
  * Tool categories with their tools, for the sidebar and the mobile drawer. Live tools are
@@ -55,7 +55,7 @@ export function ToolNav({ onNavigate }: { onNavigate?: () => void }) {
                     >
                       <span>{tool.name}</span>
                       <span className="flex shrink-0 items-center gap-1">
-                        {isAiTool(tool) && <AiTag />}
+                        {isAiTool(tool) && <AiBadge />}
                         <PlanChip plan={tool.plan} />
                       </span>
                     </Link>

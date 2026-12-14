@@ -152,6 +152,24 @@ export const TOOLS_BY_CATEGORY = CATEGORIES.map((c) => ({
   tools: TOOLS.filter((x) => x.category === c.id),
 }));
 
+/**
+ * The /tools page's three groups: Fix (fix and check tools), AI, Files (file and convert tools),
+ * live tools first in each.
+ */
+export const TOOL_GROUPS = (
+  [
+    { id: 'fix', label: 'Fix and check', categories: ['fix', 'check'] },
+    { id: 'ai', label: 'AI', categories: ['ai'] },
+    { id: 'files', label: 'Files', categories: ['file', 'convert'] },
+  ] as const
+).map((g) => ({
+  id: g.id,
+  label: g.label,
+  tools: TOOLS.filter((x) => (g.categories as readonly CategoryId[]).includes(x.category)).sort(
+    (a, b) => Number(b.live) - Number(a.live),
+  ),
+}));
+
 /** Plans in order: a pass of a higher plan includes the lower ones. */
 export const TIER_RANK: Record<Tier, number> = { free: 0, premium: 1, max: 2 };
 

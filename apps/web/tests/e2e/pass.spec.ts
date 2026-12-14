@@ -18,7 +18,7 @@ const noHorizontalScroll = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
 test.describe('pricing page', () => {
-  test('plans, launch prices, periods, comparison and FAQ; nothing sent while payments are closed', async ({
+  test('plans, launch prices, periods, free line, pass steps and FAQ; nothing sent while payments are closed', async ({
     page,
   }) => {
     const offending = watchRequests(page);
@@ -44,13 +44,28 @@ test.describe('pricing page', () => {
     await expect(page.getByTestId('plan-premium').getByTestId('discount')).toHaveText('50% off');
     await expect(page.getByText('Launch offer: up to 50% off')).toBeVisible();
     await expect(page.getByTestId('countdown')).toHaveCount(0);
-    // comparison and FAQ
-    await expect(page.getByTestId('compare').getByRole('row')).toHaveCount(10);
+    // five bullets a card, Max includes Premium; no comparison table any more
+    await expect(page.getByTestId('plan-premium').getByRole('listitem')).toHaveCount(5);
+    await expect(page.getByTestId('plan-max').getByRole('listitem')).toHaveCount(5);
+    await expect(page.getByTestId('plan-max')).toContainText('Includes everything in Premium');
+    await expect(page.getByTestId('plan-max')).toContainText('Infographics (coming soon)');
+    await expect(page.getByTestId('compare')).toHaveCount(0);
+    await expect(page.getByTestId('choose-premium')).toHaveText('Buy Premium');
+    await expect(page.getByTestId('choose-max')).toHaveText('Buy Max');
+    // below the cards: the free tools line, how a pass works, four questions
+    await expect(page.getByTestId('free-line')).toContainText(
+      'Free tools stay free: Find & replace',
+    );
+    await expect(page.getByTestId('pass-steps').getByRole('listitem')).toHaveCount(3);
+    await expect(page.getByTestId('pass-steps')).toContainText('Buy with just an email');
+    await expect(page.getByTestId('pricing-faq').locator('details')).toHaveCount(4);
     await expect(page.getByText('Does it renew on its own?')).toBeVisible();
+    await expect(page.getByTestId('buy-panel')).toHaveCount(0);
     // payments closed (pricing.json default): disabled, nothing sent
     await page.getByTestId('choose-premium').click();
-    await expect(page.getByTestId('buy')).toHaveText('Opens soon');
+    await expect(page.getByTestId('plan-premium').getByTestId('buy')).toHaveText('Opens soon');
     await expect(page.getByTestId('buy')).toBeDisabled();
+    await expect(page.getByTestId('choose-premium')).toHaveCount(0);
     expect(await page.locator('body').innerText()).not.toMatch(LONG_DASH);
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
       'href',
@@ -126,6 +141,9 @@ test.describe('pricing page', () => {
   test('checkout errors are shown in plain words', async ({ page }) => {
     await mockPass(page, { pricing: ON, paymentsUnavailable: true });
     await page.goto('/pricing');
+    await page.getByTestId('choose-premium').click();
+    // the card's email field gets the focus
+    await expect(page.getByPlaceholder('you@example.com')).toBeFocused();
     await page.getByPlaceholder('you@example.com').fill('buyer@example.in');
     await page.getByTestId('buy').click();
     await expect(page.getByTestId('buy-panel').getByRole('alert')).toContainText(
@@ -508,17 +526,16 @@ test.describe('one pass per purchase', () => {
 });
 
 test.describe('launch offer', () => {
-  test('home: the offer block is above the fold and the bar closes for the session', async ({
+  test('home: the plans strip shows launch prices and the bar closes for the session', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
-    const offer = page.getByTestId('launch-offer');
-    await expect(offer).toBeVisible();
-    const box = await offer.boundingBox();
-    expect(box!.y).toBeLessThan(560);
-    await expect(offer.getByTestId('discount').first()).toBeVisible();
-    await expect(offer.locator('s').first()).toBeVisible();
+    const strip = page.getByTestId('pricing-strip');
+    await expect(strip).toBeVisible();
+    await expect(strip.getByTestId('discount').first()).toBeVisible();
+    await expect(strip.locator('s').first()).toBeVisible();
+    await expect(strip.getByTestId('offer-max')).toHaveAttribute('href', '/pricing');
     const bar = page.getByTestId('offer-bar');
     // pages that do not know the currency name the smaller of the two largest discounts
     await expect(bar).toContainText('Launch offer: up to 50% off Premium and Max.');

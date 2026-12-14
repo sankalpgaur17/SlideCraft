@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import raw from '../../pricing.json';
 import { validEmail } from '@/components/pricing/BuyPanel';
-import { COMPARE, PLAN_COPY, PRICING_FAQ, toolsOf } from '@/components/pricing/content';
+import { PASS_STEPS, PLAN_COPY, PRICING_FAQ, toolsOf } from '@/components/pricing/content';
 import { gatewayConfig } from '@/features/ai-tools/config';
 import {
   codeForStatus,
@@ -235,25 +235,46 @@ describe('tool tiers', () => {
     expect(toolForPath('/pricing')).toBeUndefined();
   });
 
-  it('builds the plan copy and comparison from the catalogue', () => {
+  it('builds the plan copy from the catalogue: five bullets a card, four questions', () => {
     expect(toolsOf('free')).toContain('Compress');
+    expect(PLAN_COPY.premium.features).toHaveLength(5);
+    expect(PLAN_COPY.max.features).toHaveLength(5);
     expect(PLAN_COPY.premium.features).toContain('Generous AI usage that renews every 6 hours');
-    expect(PLAN_COPY.max.features.join(' ')).toMatch(/renews every 6 hours/);
-    const usage = COMPARE.find((r) => r.label === 'AI usage, renews every 6 hours')!;
-    expect([usage.free, usage.premium, usage.max]).toEqual([false, 'Generous', 'Most']);
+    expect(PLAN_COPY.premium.features).toContain(
+      'AI writing: Tighten text, Tone, Better titles, Alt text',
+    );
+    expect(PLAN_COPY.max.tagline).toBe(
+      'Includes everything in Premium, with even more AI usage that renews every 6 hours',
+    );
+    // no run counts or per-day numbers in the plan copy
+    const copy = JSON.stringify([PLAN_COPY, PRICING_FAQ]);
+    expect(copy).not.toMatch(/runs? a day|per day|\d+ AI runs/i);
+    expect(PLAN_COPY.max.features).toEqual([
+      'Translate into 10 languages',
+      'Speaker notes',
+      'Data to chart',
+      'Brand compliance',
+      'Infographics (coming soon)',
+    ]);
+    expect(PASS_STEPS.map((s) => s.title)).toEqual([
+      'Buy with just an email',
+      'Your browser is linked',
+      'Up to 3 devices',
+    ]);
+    expect(PRICING_FAQ.map((f) => f.q)).toEqual([
+      'Does it renew on its own?',
+      'What about refunds?',
+      'Can I use my pass on other devices?',
+      'How do I upgrade from Premium to Max?',
+    ]);
     const faq = PRICING_FAQ.map((f) => f.a).join(' ');
-    // no run counts anywhere on the pricing page
-    expect(JSON.stringify({ PLAN_COPY, COMPARE, PRICING_FAQ })).not.toMatch(/runs a day|AI runs/);
-    expect(faq).toMatch(/renews every 6 hours/);
-    expect(faq).toMatch(/percentage/);
     // upgrades: a Max day or month is a temporary upgrade, a Max year replaces Premium
-    expect(faq).toMatch(/Max day or month pass .*temporary upgrade/);
-    expect(faq).toMatch(/Max year pass .*Max from now on/);
+    expect(faq).toMatch(/Max day or month pass is a temporary upgrade/);
+    expect(faq).toMatch(/Max year pass makes the pass Max from now on/);
     // I1: Premium bought on a Max pass is not lost
     expect(faq).toMatch(/Premium on a Max pass starts when the Max time ends/);
-    expect(COMPARE.find((r) => r.label === 'AI writing')?.detail).toBe(
-      'Tighten text, Tone, Better titles, Alt text',
-    );
+    expect(faq).toMatch(/up to 3 browsers/);
+    expect(faq + PLAN_COPY.premium.tagline + PLAN_COPY.max.tagline).not.toMatch(/[\u2013\u2014]/);
   });
 });
 

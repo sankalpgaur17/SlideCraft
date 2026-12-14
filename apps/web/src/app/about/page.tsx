@@ -6,7 +6,7 @@ import { pageMetadata, pageTitle } from '@/lib/seo';
 export const metadata: Metadata = pageMetadata({
   title: pageTitle('About SlideDeck'),
   description:
-    'SlideDeck is a set of tools that fix, clean and check existing PowerPoint decks, right in your browser. Free tools, AI tools, no sign-up.',
+    'SlideDeck is an AI PowerPoint editor for the decks you already have: AI writing and translation, one-click fixes and free file tools, right in your browser. No sign-up.',
   path: '/about',
 });
 
@@ -21,8 +21,8 @@ export default function AboutPage() {
         About SlideDeck
       </h1>
       <p className="mt-2 text-muted">
-        SlideDeck is a toolkit for the PowerPoint decks you already have: fix what looks wrong,
-        clean what is messy, check what matters, and get a normal, editable .pptx back.
+        SlideDeck is an AI PowerPoint editor for the decks you already have: fix what looks wrong,
+        rewrite and translate with AI, clean what is messy, and get a normal, editable .pptx back.
       </p>
 
       <h2 className={H2}>What it does</h2>
@@ -50,6 +50,15 @@ export default function AboutPage() {
           editable PowerPoint file.
         </li>
       </ul>
+
+      <h2 className={H2}>Where AI is used</h2>
+      <p className="mt-2 text-muted">
+        AI does the writing: Tighten text, Tone, Better titles, Speaker notes, Alt text, Data to
+        chart and Translate. The fix tools work by rules; their optional AI check only chooses
+        between changes the rules planned, and every change is still verified. Slidey, the helper in
+        the corner of every page, uses AI to point you to the right tool and sees only what you type
+        to it.
+      </p>
 
       <h2 className={H2}>Your files and privacy</h2>
       <p className="mt-2 text-muted">
@@ -95,8 +104,11 @@ export default function AboutPage() {
           Send feedback
         </Link>
         {' · '}
-        <Link href="/" className="font-medium text-brand-text underline-offset-2 hover:underline">
-          Back to all tools
+        <Link
+          href="/tools"
+          className="font-medium text-brand-text underline-offset-2 hover:underline"
+        >
+          All tools
         </Link>
       </p>
     </article>

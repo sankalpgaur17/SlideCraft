@@ -25,6 +25,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       <div className="shrink-0 border-t border-line px-5 py-3">
         <div className="flex flex-col gap-1.5">
           {[
+            ['/tools', 'All tools'],
             ['/pricing', 'Pricing'],
             ['/pass', 'Your pass'],
             ['/about', 'About SlideDeck'],
@@ -62,6 +63,8 @@ export function Sidebar() {
     >
       <div className="sticky top-0 flex h-dvh flex-col">
         <SidebarContent />
+        {/* room for the Slidey launcher, fixed in the bottom-left corner */}
+        <div className="h-20 shrink-0" aria-hidden="true" />
       </div>
     </aside>
   );

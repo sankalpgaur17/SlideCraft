@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { currentPrice, formatPrice, PERIOD_SPAN, PLAN_LABEL } from '@/lib/pricing';
 import type { Currency, Period, Plan, Pricing } from '@/lib/pricing';
@@ -27,6 +27,7 @@ export function BuyPanel({
   pricing,
   now,
   redirect = go,
+  focusEmail = false,
 }: {
   plan: Plan;
   period: Period;
@@ -34,6 +35,8 @@ export function BuyPanel({
   pricing: Pricing;
   now: number;
   redirect?: Redirect;
+  /** Puts the focus in the email field once it can be typed in (opened from a Buy button). */
+  focusEmail?: boolean;
 }) {
   const id = useId();
   const [email, setEmail] = useState('');
@@ -44,6 +47,13 @@ export function BuyPanel({
   const [gateway, setGateway] = useState(false);
   useEffect(() => setGateway(gatewayConfig() !== null), []);
   const open = pricing.paymentsEnabled && gateway;
+  const emailRef = useRef<HTMLInputElement>(null);
+  const summaryRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!focusEmail) return;
+    // payments closed: the summary takes the focus, so it is not lost with the Buy button
+    (open ? emailRef.current : summaryRef.current)?.focus();
+  }, [focusEmail, open]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -81,7 +91,12 @@ export function BuyPanel({
       data-testid="buy-panel"
       className="flex flex-col gap-3"
     >
-      <p className="text-sm text-ink" data-testid="buy-summary">
+      <p
+        ref={summaryRef}
+        tabIndex={-1}
+        className="text-sm text-ink outline-none"
+        data-testid="buy-summary"
+      >
         <strong className="font-semibold">{PLAN_LABEL[plan]}</strong> for {PERIOD_SPAN[period]}:{' '}
         <strong className="font-semibold">{formatPrice(price.price, currency)}</strong>
         {price.list > price.price && (
@@ -96,6 +111,7 @@ export function BuyPanel({
           Your email
         </label>
         <input
+          ref={emailRef}
           id={`${id}-email`}
           type="email"
           inputMode="email"

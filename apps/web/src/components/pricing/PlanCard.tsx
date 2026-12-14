@@ -9,6 +9,7 @@ import {
   PLAN_LABEL,
 } from '@/lib/pricing';
 import type { Currency, Period, Plan, Pricing } from '@/lib/pricing';
+import type { ReactNode } from 'react';
 import { PLAN_COPY } from './content';
 import { CountUp } from './parts';
 
@@ -44,7 +45,10 @@ const Check = () => (
   </svg>
 );
 
-/** One plan: price for the chosen period (count-up), struck list price, badge, features, CTA. */
+/**
+ * One plan: price for the chosen period (count-up), struck list price, badge, five bullets and
+ * one Buy button; once chosen, the card shows `children` (the email and checkout) instead.
+ */
 export function PlanCard({
   plan,
   period,
@@ -54,6 +58,7 @@ export function PlanCard({
   highlight,
   selected,
   onChoose,
+  children,
 }: {
   plan: Plan;
   period: Period;
@@ -63,6 +68,7 @@ export function PlanCard({
   highlight: boolean;
   selected: boolean;
   onChoose: () => void;
+  children?: ReactNode;
 }) {
   const price = currentPrice(pricing.prices[currency][plan][period], pricing, now);
   const off = discountPercent(price);
@@ -119,19 +125,22 @@ export function PlanCard({
           </li>
         ))}
       </ul>
-      <button
-        type="button"
-        onClick={onChoose}
-        aria-pressed={selected}
-        data-testid={`choose-${plan}`}
-        className={`mt-6 inline-flex min-h-11 items-center justify-center rounded-md px-5 font-semibold ${
-          highlight
-            ? 'bg-brand text-on-brand hover:bg-brand-hover'
-            : 'border border-line bg-surface text-ink hover:bg-surface-2'
-        }`}
-      >
-        {selected ? `${PLAN_LABEL[plan]} chosen` : `Choose ${PLAN_LABEL[plan]}`}
-      </button>
+      {selected && children ? (
+        <div className="mt-6 border-t border-line pt-4">{children}</div>
+      ) : (
+        <button
+          type="button"
+          onClick={onChoose}
+          data-testid={`choose-${plan}`}
+          className={`mt-6 inline-flex min-h-11 items-center justify-center rounded-md px-5 font-semibold ${
+            highlight
+              ? 'bg-brand text-on-brand hover:bg-brand-hover'
+              : 'border border-brand bg-surface text-brand-text hover:bg-brand-soft'
+          }`}
+        >
+          Buy {PLAN_LABEL[plan]}
+        </button>
+      )}
     </article>
   );
 }

@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 
 export const SITE_URL = 'https://slidedeck.in';
 export const SITE_NAME = 'SlideDeck';
-export const SITE_TITLE = 'SlideDeck | the all-in-one PowerPoint toolkit';
+export const SITE_TITLE = 'SlideDeck | AI PowerPoint editor';
 export const SITE_DESCRIPTION =
-  'Make any PowerPoint look professional in one click. Fix fonts, sizes, colours and alignment; compress, merge, split, clean and check decks - free, no sign-up, right in your browser.';
+  'SlideDeck is an AI PowerPoint editor. Make any deck professional in one click, rewrite, translate and add speaker notes with AI, fix fonts, colours and alignment, and compress, merge, split, clean and check decks. Still editable, no sign-up, your file stays on your device.';
 export const OG_IMAGE = '/social-1200x630.png';
 
 /** Canonical absolute URL for a site path (`/` → the bare domain). */
@@ -18,6 +18,26 @@ export const organizationJsonLd = () => ({
   url: SITE_URL,
   logo: absoluteUrl('/icon-app-512.png'),
   description: SITE_TITLE,
+});
+
+/** The site as an app: an AI PowerPoint editor that runs in the browser. */
+export const siteAppJsonLd = () => ({
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: SITE_NAME,
+  alternateName: 'SlideDeck AI PowerPoint editor',
+  url: SITE_URL,
+  description: SITE_DESCRIPTION,
+  applicationCategory: 'BusinessApplication',
+  operatingSystem: 'Any (web browser)',
+  featureList: [
+    'AI rewriting: tighter text, tone, better titles',
+    'AI translation into 10 languages',
+    'AI speaker notes, alt text and charts from tables',
+    'One-click Make it professional',
+    'Free compress, merge, split, clean and PDF to PPT',
+  ],
+  publisher: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL },
 });
 
 export const websiteJsonLd = () => ({
