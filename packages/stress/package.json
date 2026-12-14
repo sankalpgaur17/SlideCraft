@@ -6,7 +6,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "stress": "tsx src/cli.ts"
+    "stress": "tsx src/cli.ts",
+    "showcase": "tsx src/showcase/main.ts"
   },
   "dependencies": {
     "@slidecraft/pptx-core": "workspace:*",
@@ -23,6 +24,7 @@
     "nspell": "2.1.5",
     "pngjs": "^7.0.0",
     "pptxgenjs": "^4.0.1",
+    "sharp": "0.35.6",
     "tsx": "4.20.6",
     "vitest": "^5.0.0"
   }
