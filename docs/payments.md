@@ -81,7 +81,7 @@ bought on a Max pass (running or scheduled) starts when the Max time ends and no
 and its receipt says "starts <date>". Refunds work the pass out again by the same rule. Migration
 `0003` (applied by the deploy) works out the expiry of passes bought before this rule again; its
 SQL is a recursive query that is tested on SQLite: check one pass's expiry on D1 after the first
-deploy. Migration `0004` (also applied by the deploy) adds
+deploy. Migration `0005` (also applied by the deploy) adds
 the `usage_windows` table for the 6 hour windows; the old `usage` table keeps only tokens per day. The pass page shows it ("Max until ..., then Premium until ..."). "E-mail me a link" sends links for each active pass of the address.
 
 ## 1. Dodo Payments account
