@@ -1,6 +1,6 @@
 import { AllProvidersFailed, type FetchLike, ProviderError } from '@slidecraft/ai-providers';
 import type { AiProvider, AiResponse } from '@slidecraft/tools/ai';
-import { allowedPrompt } from './allowlist.js';
+import { allowedPrompt, promptHash } from './allowlist.js';
 import {
   DEFAULT_MAX_BODY_BYTES,
   DEFAULT_RATE_LIMIT_PER_MINUTE,
@@ -18,8 +18,26 @@ import { RATE } from './pass/plans.js';
 import type { CallOutcome, PassService } from './pass/service.js';
 import { allowedOrigins, originMatcher } from './origins.js';
 import { allowMayLog, betaFreeOnly, buildChain, chainSignature, configured } from './providers.js';
-import { MemoryWindowLimiter, TokenBucketLimiter, type WindowLimiter } from './rate-limit.js';
-import { isSlidey, slideyChainEnv, slideyLimits, slideyShape } from './slidey.js';
+import { MemoryWindowLimiter, TokenBucketLimiter } from './rate-limit.js';
+import {
+  buildSlideyInput,
+  confidentAnswer,
+  firstQuestion,
+  normaliseQuestion,
+  parseSlideyReply,
+  type SlideyAnswer,
+  type SlideyTurn,
+} from '@slidecraft/tools/slidey';
+import {
+  isSlidey,
+  MemorySlideyCache,
+  SLIDEY,
+  type SlideyCache,
+  slideyChainEnv,
+  slideyLimits,
+  slideyShape,
+} from './slidey.js';
+import { sha256Hex } from './pass/crypto.js';
 import { parseAiRequest } from './validate-request.js';
 
 type ChainLike = AiProvider & { status?(): { name: string; state: string }[] };
@@ -105,6 +123,7 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
   let limiter: { perMinute: number; bucket: TokenBucketLimiter } | undefined;
   // Slidey's limits without the durable store (no D1 configured, tests)
   const slideyMemory = new MemoryWindowLimiter(now);
+  const slideyMemoryCache = new MemorySlideyCache(now);
 
   const chainFor = (env: Env): ChainLike => {
     if (deps.chain) return deps.chain(env);
@@ -358,19 +377,84 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     };
 
     // Slidey, the website's assistant: public (no pass, never a pass budget), its own prompt
-    // only, small budgets, per-IP limits and a global daily fuse, the free models
+    // only, small budgets; canned rules answers and cached first questions call no model and use
+    // no limit; then per-IP limits and a global daily fuse, and the free models only
     if (isSlidey(parsed.request)) {
       const shape = slideyShape(parsed.request);
       if (shape) return json(shape.status, shape.body);
       if (mode === 'pass' && !(await allowedPrompt(parsed.request)))
         return json(400, { error: 'PROMPT_NOT_ALLOWED' });
+      const turns = (parsed.request.input as { conversation?: unknown } | null)?.conversation;
+      const input = buildSlideyInput(turns as SlideyTurn[]);
+      if (!input.conversation.some((t) => t.role === 'user'))
+        return json(400, { error: 'BAD_REQUEST', details: ['input: no question'] });
+      const noModel = (output: unknown, source: 'rules' | 'cache') =>
+        json(200, {
+          output,
+          usage: { inputTokens: 0, outputTokens: 0 },
+          model: source,
+          provider: source,
+        });
+      const asOutput = (a: SlideyAnswer) => ({ reply: a.reply, tools: a.tools.map((t) => t.slug) });
       const service = passesFor(env);
-      const limits: WindowLimiter = service ?? slideyMemory;
-      const refused = await slideyLimits(limits, ip, env);
+      const cache: SlideyCache = service
+        ? { get: (k) => service.cachedAnswer(k), put: (k, v, t) => service.cacheAnswer(k, v, t) }
+        : slideyMemoryCache;
+      const question = firstQuestion(input.conversation);
+      const normal = question === null ? '' : normaliseQuestion(question);
+      let cacheKey: string | null = null;
+      if (question !== null) {
+        const canned = confidentAnswer(question);
+        if (canned) return noModel(asOutput(canned), 'rules');
+        if (normal) {
+          cacheKey = await sha256Hex(`slidey\n${await promptHash(parsed.request)}\n${normal}`);
+          const hit = await cache.get(cacheKey).catch(() => null);
+          if (hit !== null) {
+            try {
+              return noModel(JSON.parse(hit), 'cache');
+            } catch {
+              // a broken row is answered afresh (and replaced)
+            }
+          }
+        }
+      }
+      const refused = await slideyLimits(service ?? slideyMemory, ip, env);
       if (refused) return json(refused.status, refused.body, refused.headers);
       const { images: _images, ...rest } = parsed.request;
       void _images;
-      return complete({ ...rest, tier: 'fast', sensitive: false }, slideyChainEnv(env));
+      let res: AiResponse;
+      try {
+        res = await chainFor(slideyChainEnv(env)).complete({
+          ...rest,
+          input,
+          tier: 'fast',
+          sensitive: false,
+        });
+      } catch (e) {
+        log(
+          `ai-gateway: slidey failed (${e instanceof ProviderError ? e.kind : e instanceof AllProvidersFailed ? 'all_failed' : 'error'})`,
+        );
+        return json(
+          429,
+          { error: 'SLIDEY_BUSY' },
+          { 'retry-after': String(SLIDEY.busyRetryAfterS) },
+        );
+      }
+      const answer = parseSlideyReply(res.output, input.conversation);
+      let output = res.output;
+      if (answer.source === 'ai') {
+        output = asOutput(answer);
+        if (cacheKey)
+          await cache.put(cacheKey, JSON.stringify(output), SLIDEY.cacheTtlMs).catch(() => {
+            log('ai-gateway: slidey answer not cached');
+          });
+      }
+      return json(200, {
+        output,
+        usage: res.usage,
+        model: res.model,
+        provider: res.provider ?? null,
+      });
     }
 
     // the payments-test gateway: a test-card pass alone never reaches the paid models

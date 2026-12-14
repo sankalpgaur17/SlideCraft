@@ -1,4 +1,4 @@
-import { AllProvidersFailed } from '@slidecraft/ai-providers';
+import { AllProvidersFailed, ProviderError } from '@slidecraft/ai-providers';
 import { FakeProvider } from '@slidecraft/tools/ai';
 import type { AiRequest, AiResponse } from '@slidecraft/tools/ai';
 import { describe, expect, it } from 'vitest';
@@ -10,6 +10,7 @@ import { randomToken, sha256Hex } from '../src/pass/crypto.js';
 import { MemoryPassStore } from '../src/pass/memory-store.js';
 import { PassService } from '../src/pass/service.js';
 import { MemoryWindowLimiter } from '../src/rate-limit.js';
+import { MemorySlideyCache } from '../src/slidey.js';
 import { SLIDEY } from '../src/slidey.js';
 
 const SITE = 'https://slidedeck.in';
@@ -27,11 +28,17 @@ const answer: AiResponse = {
   provider: 'openrouter-free',
 };
 
-/** What the browser sends: the request `askSlidey` builds. */
+/** What the browser sends: the request `askSlidey` builds (a later turn: never cached). */
 const slidey = (over: Partial<AiRequest> = {}): AiRequest => ({
-  ...slideyRequest([{ role: 'user', text: 'my fonts are all different' }]),
+  ...slideyRequest([
+    { role: 'user', text: 'hello' },
+    { role: 'assistant', text: 'Hi! What do you want to change?' },
+    { role: 'user', text: 'fonts and colours look messy' },
+  ]),
   ...over,
 });
+/** A first question (cacheable). */
+const first = (text: string): AiRequest => slideyRequest([{ role: 'user', text }]);
 
 function world(opts: { service?: boolean } = {}) {
   const clock = { t: T0 };
@@ -169,14 +176,20 @@ describe('Slidey on the gateway: public, no pass', () => {
     expect(w.fake.requests[0]!.tier).toBe('fast');
   });
 
-  it('uses the paid fast model as a fallback only when SLIDEY_PAID_FALLBACK=true and the beta is over', async () => {
+  it('never uses a paid model, whatever BETA_FREE_ONLY and AI_CHAIN say', async () => {
     const w = world();
-    await w.call(slidey(), { env: { ...PASS, SLIDEY_PAID_FALLBACK: 'true' } });
-    expect(w.chainEnvs.at(-1)!.BETA_FREE_ONLY).toBe('false');
-    await w.call(slidey(), {
-      env: { ...PASS, SLIDEY_PAID_FALLBACK: 'true', BETA_FREE_ONLY: 'true' },
-    });
-    expect(w.chainEnvs.at(-1)!.BETA_FREE_ONLY).toBe('true');
+    for (const env of [
+      { ...PASS, BETA_FREE_ONLY: 'false' },
+      { ...PASS, AI_CHAIN: 'openrouter', ALLOW_MAY_LOG: 'false' },
+      { AI_MODE: 'dev', DEV_TOKEN: 'tok', BETA_FREE_ONLY: 'false' },
+    ])
+      await w.call(slidey(), {
+        env,
+        headers: { 'x-dev-token': 'tok' },
+        ip: `10.2.0.${w.chainEnvs.length}`,
+      });
+    expect(w.chainEnvs).toHaveLength(3);
+    for (const e of w.chainEnvs) expect(e.BETA_FREE_ONLY).toBe('true');
     expect(w.fake.requests.every((r) => r.sensitive === false && r.tier === 'fast')).toBe(true);
   });
 
@@ -263,12 +276,14 @@ describe('Slidey: only its own prompt and shape', () => {
     expect(staging.headers.get('access-control-allow-origin')).toBe('https://staging.example');
   });
 
-  it('passes a provider failure on as 503 (the web falls back to the rules)', async () => {
-    const w = world();
-    w.fake.requests.length = 0;
+  it.each([
+    ['every free model failed or is out of quota', new AllProvidersFailed([])],
+    ['a vendor refused the request', new ProviderError('bad_request', 'refused')],
+    ['an unexpected error', new Error('boom')],
+  ])('answers 429 SLIDEY_BUSY when %s (the web falls back to the rules)', async (_l, error) => {
+    void _l;
     const failing = createHandler({
-      now: () => w.clock.t,
-      chain: () => new FakeProvider([new AllProvidersFailed([])]),
+      chain: () => new FakeProvider([error]),
       passes: () => null,
       log: () => {},
     });
@@ -280,7 +295,108 @@ describe('Slidey: only its own prompt and shape', () => {
       }),
       PASS,
     );
-    expect(res.status).toBe(503);
+    expect(res.status).toBe(429);
+    expect(await json(res)).toEqual({ error: 'SLIDEY_BUSY' });
+    expect(res.headers.get('retry-after')).toBe('60');
+  });
+});
+
+describe('Slidey answers without a model: canned rules and the cache', () => {
+  it('answers a very confident first question from the rules: no model, no limits used', async () => {
+    const w = world();
+    for (let i = 0; i < SLIDEY.perMinute + 5; i++) {
+      const res = await w.call(first(i % 2 ? 'Translate to Hindi!' : 'translate to hindi'));
+      expect(res.status).toBe(200);
+      const b = await json(res);
+      expect(b).toMatchObject({ model: 'rules', provider: 'rules' });
+      expect(b.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
+      expect((b.output as { tools: string[] }).tools).toEqual(['translate']);
+    }
+    expect(w.fake.requests).toHaveLength(0);
+    expect(w.store.rates.size).toBe(0);
+  });
+
+  for (const durable of [true, false])
+    it(`${durable ? 'D1' : 'in-memory'} cache: a first question is answered once, then from the cache for 14 days`, async () => {
+      const w = world({ service: durable });
+      const q = 'fonts and colours look messy';
+      const miss = await w.call(first(q));
+      expect(miss.status).toBe(200);
+      expect(await json(miss)).toMatchObject({ model: 'free-model', output: answer.output });
+      expect(w.fake.requests).toHaveLength(1);
+      // the same question, written differently, from another IP: no model call, no limit
+      const ratesBefore = w.store.rates.size;
+      const hit = await w.call(first('  Fonts AND colours, look messy?! '), { ip: '10.3.3.3' });
+      expect(await json(hit)).toEqual({
+        output: answer.output,
+        usage: { inputTokens: 0, outputTokens: 0 },
+        model: 'cache',
+        provider: 'cache',
+      });
+      expect(w.fake.requests).toHaveLength(1);
+      expect(w.store.rates.size).toBe(ratesBefore);
+      if (durable) expect(w.store.slideyCache.size).toBe(1);
+      else expect(w.store.slideyCache.size).toBe(0);
+      // 14 days later the answer is asked again
+      w.clock.t += SLIDEY.cacheTtlMs + 1;
+      await w.call(first(q));
+      expect(w.fake.requests).toHaveLength(2);
+    });
+
+  it('caches only first-turn questions', async () => {
+    const w = world();
+    await w.call(slidey());
+    await w.call(slidey());
+    expect(w.fake.requests).toHaveLength(2);
+    expect(w.store.slideyCache.size).toBe(0);
+  });
+
+  it('caches only validated answers (unknown tools dropped), never unusable ones', async () => {
+    const w = world();
+    const answers: AiResponse[] = [
+      { ...answer, output: { tools: ['fix-fonts'] } },
+      { ...answer, output: { reply: '**Fix fonts** helps.', tools: ['fix-fonts', 'magic'] } },
+    ];
+    w.fake.requests.length = 0;
+    const handle = createHandler({
+      now: () => w.clock.t,
+      chain: () => new FakeProvider(() => answers.shift() ?? answer),
+      passes: () => w.service,
+      log: () => {},
+    });
+    const ask = () =>
+      handle(
+        new Request(GW, {
+          method: 'POST',
+          headers: {
+            origin: SITE,
+            'content-type': 'application/json',
+            'cf-connecting-ip': '10.4.0.1',
+          },
+          body: JSON.stringify(first('fonts and colours look messy')),
+        }),
+        PASS,
+      );
+    // unusable (no reply): passed on as it came, not cached
+    expect(await json(await ask())).toMatchObject({ output: { tools: ['fix-fonts'] } });
+    expect(w.store.slideyCache.size).toBe(0);
+    const ok = await json(await ask());
+    expect(ok.output).toEqual({ reply: 'Fix fonts helps.', tools: ['fix-fonts'] });
+    expect(w.store.slideyCache.size).toBe(1);
+    expect(await json(await ask())).toMatchObject({ model: 'cache', output: ok.output });
+  });
+
+  it('keys the cache by the prompt too (dev mode may send another prompt)', async () => {
+    const w = world();
+    const env: Env = { AI_MODE: 'dev', DEV_TOKEN: 'tok' };
+    const headers = { 'x-dev-token': 'tok' };
+    await w.call(first('fonts and colours look messy'), { env, headers });
+    await w.call(
+      { ...first('fonts and colours look messy'), system: 'Another prompt.' },
+      { env, headers },
+    );
+    expect(w.fake.requests).toHaveLength(2);
+    expect(w.store.slideyCache.size).toBe(2);
   });
 });
 
@@ -361,5 +477,19 @@ describe('pass service', () => {
     const auth = await w.service.authorize(token, '10.0.0.1', slidey(), 30);
     expect(auth.ok).toBe(false);
     expect(w.store.usageRows.size).toBe(0);
+  });
+});
+
+describe('MemorySlideyCache', () => {
+  it('expires entries and keeps at most its size', async () => {
+    let t = 0;
+    const c = new MemorySlideyCache(() => t, 2);
+    await c.put('a', '1', 10);
+    expect(await c.get('a')).toBe('1');
+    t = 11;
+    expect(await c.get('a')).toBeNull();
+    for (const k of ['b', 'c', 'd']) await c.put(k, k, 100);
+    expect(c.size).toBeLessThanOrEqual(2);
+    expect(await c.get('d')).toBe('d');
   });
 });

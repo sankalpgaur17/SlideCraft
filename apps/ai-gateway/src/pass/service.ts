@@ -131,6 +131,13 @@ export class PassService {
     const n = await this.d.store.hit(await this.rateKey(key), win);
     return { ok: n <= limit, retryAfterS: Math.max(1, Math.ceil((win + windowMs - now) / 1000)) };
   }
+  /** Slidey's cached answer (keys are hashes already; values are Slidey's own short answers). */
+  async cachedAnswer(key: string): Promise<string | null> {
+    return this.d.store.cacheGet(key, this.d.now());
+  }
+  async cacheAnswer(key: string, value: string, ttlMs: number): Promise<void> {
+    await this.d.store.cachePut(key, value, this.d.now() + ttlMs);
+  }
   private rateKey(key: string): Promise<string> {
     return hmacHex(this.d.secret, `rate:${key}`);
   }

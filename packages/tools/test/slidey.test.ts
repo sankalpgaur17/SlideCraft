@@ -6,6 +6,10 @@ import { promptCatalogue } from '../src/ai-tools/prompt-catalogue.js';
 import {
   askSlidey,
   buildSlideyInput,
+  confidentAnswer,
+  firstQuestion,
+  normaliseQuestion,
+  SLIDEY_PROMPT_VERSION,
   parseSlideyReply,
   recommendTools,
   SLIDEY_MAX_OUTPUT_TOKENS,
@@ -224,7 +228,7 @@ describe('parseSlideyReply', () => {
 describe('askSlidey', () => {
   it('sends the slidey prompt with the trimmed history and returns the AI answer', async () => {
     const fake = new FakeProvider([ok({ reply: 'Fix fonts will do it.', tools: ['fix-fonts'] })]);
-    const a = await askSlidey({ history: [user('my fonts are all different')], provider: fake });
+    const a = await askSlidey({ history: [user('fonts and colours look messy')], provider: fake });
     expect(a).toMatchObject({ source: 'ai', reply: 'Fix fonts will do it.' });
     const req = fake.requests[0]!;
     expect(req).toMatchObject({
@@ -234,7 +238,7 @@ describe('askSlidey', () => {
       maxOutputTokens: SLIDEY_MAX_OUTPUT_TOKENS,
       tier: 'fast',
       sensitive: false,
-      input: { conversation: [{ role: 'user', text: 'my fonts are all different' }] },
+      input: { conversation: [{ role: 'user', text: 'fonts and colours look messy' }] },
     });
     expect(req.images).toBeUndefined();
   });
@@ -273,5 +277,74 @@ describe('askSlidey', () => {
       provider: null,
     });
     expect(a.tools[0]!.slug).toBe('fix-fonts');
+  });
+});
+
+describe('normaliseQuestion and firstQuestion', () => {
+  it('lowercases, trims, strips punctuation and collapses spaces', () => {
+    expect(normaliseQuestion('  My FONTS,   are all\tdifferent!!! ')).toBe(
+      'my fonts are all different',
+    );
+    expect(normaliseQuestion("What's wrong?")).toBe('whats wrong');
+    expect(normaliseQuestion('4:3 to 16:9')).toBe('4 3 to 16 9');
+    expect(normaliseQuestion('हिंदी में अनुवाद करें।')).toBe('हिंदी में अनुवाद करें');
+    expect(normaliseQuestion('?!')).toBe('');
+    expect(normaliseQuestion('x'.repeat(900)).length).toBe(500);
+  });
+
+  it('is the only user turn of a fresh chat, else null', () => {
+    expect(firstQuestion([user(' Translate to Hindi ')])).toBe('Translate to Hindi');
+    expect(firstQuestion([])).toBeNull();
+    expect(firstQuestion([user('a'), { role: 'assistant', text: 'b' }, user('c')])).toBeNull();
+    expect(firstQuestion([{ role: 'assistant', text: 'hi' }])).toBeNull();
+  });
+
+  it('has a prompt version that follows the prompt', () => {
+    expect(SLIDEY_PROMPT_VERSION).toMatch(/^[0-9a-f]{8}$/);
+  });
+});
+
+describe('confidentAnswer (canned replies, no model)', () => {
+  it.each([
+    ['my fonts are all different', 'fix-fonts'],
+    ['Translate to Hindi', 'translate'],
+    ['file too big to email', 'compress'],
+    ['merge two decks', 'merge'],
+    ['convert 4:3 to 16:9', '4-3-to-16-9'],
+    ['add alt text to my images', 'alt-text'],
+    ['low contrast text', 'accessibility'],
+    ['write speaker notes', 'speaker-notes'],
+  ])('answers %s with %s', (q, slug) => {
+    const a = confidentAnswer(q)!;
+    expect(a).not.toBeNull();
+    expect(a.source).toBe('rules');
+    expect(a.tools[0]!.slug).toBe(slug);
+  });
+
+  it.each([
+    ['fonts and colours look messy'],
+    ['tell me a joke'],
+    ["don't translate the titles"],
+    ['make an infographic'],
+    ['improve'],
+    ['please could you tell me how I should go about changing the fonts in my long deck today'],
+    [''],
+  ])('leaves %s to the model', (q) => {
+    expect(confidentAnswer(q)).toBeNull();
+  });
+
+  it('askSlidey answers a confident first question without calling the model', async () => {
+    const fake = new FakeProvider([]);
+    const a = await askSlidey({ history: [user('Translate to Hindi')], provider: fake });
+    expect(fake.requests).toHaveLength(0);
+    expect(a).toMatchObject({ source: 'rules' });
+    expect(a.tools[0]!.slug).toBe('translate');
+    // a later turn goes to the model even when confident
+    const later = new FakeProvider([ok({ reply: 'Sure.', tools: ['translate'] })]);
+    await askSlidey({
+      history: [user('hello'), { role: 'assistant', text: 'Hi!' }, user('translate to Hindi')],
+      provider: later,
+    });
+    expect(later.requests).toHaveLength(1);
   });
 });

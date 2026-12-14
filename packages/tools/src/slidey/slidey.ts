@@ -205,6 +205,77 @@ export function parseSlideyReply(raw: unknown, history: readonly SlideyTurn[] = 
   return { reply, tools, source: 'ai' };
 }
 
+/** Lower case, punctuation stripped, spaces collapsed, at most 500 characters: a cache key. */
+export function normaliseQuestion(text: string): string {
+  return String(text ?? '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/['\u2019]/g, '')
+    .replace(/[^\p{L}\p{N}\p{M}\s]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, SLIDEY_MAX_INPUT_CHARS)
+    .trim();
+}
+
+/** The visitor's question when the chat holds only that one message (cacheable), else null. */
+export function firstQuestion(history: readonly SlideyTurn[]): string | null {
+  const turns = buildSlideyInput(history).conversation;
+  return turns.length === 1 && turns[0]!.role === 'user' ? turns[0]!.text : null;
+}
+
+/** FNV-1a (32 bit) as 8 hex digits. */
+function fnv1a(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/** Changes whenever the prompt or the answer shape changes (cached answers then expire). */
+export const SLIDEY_PROMPT_VERSION = fnv1a(
+  `${slideySystemPrompt}\n${JSON.stringify(SLIDEY_OUTPUT_SCHEMA)}`,
+);
+
+/**
+ * When the rules answer a first question without the model (documented in docs/ai-gateway.md):
+ * at most `maxWords` words, no negation word, the top tool scores at least `minScore` (so weak
+ * generic words alone never do) and is live, and either no other tool matched, or the top scores
+ * at least `strongScore` and `lead` times the runner-up.
+ */
+export const SLIDEY_CONFIDENCE = { maxWords: 12, minScore: 1, strongScore: 3, lead: 1.5 } as const;
+const NEGATIONS = new Set([
+  'not',
+  'no',
+  'dont',
+  'doesnt',
+  'without',
+  'never',
+  'avoid',
+  'stop',
+  'nor',
+]);
+
+/** A canned rules answer when the recommender is very confident (`SLIDEY_CONFIDENCE`), else null. */
+export function confidentAnswer(text: string): SlideyAnswer | null {
+  const q = normaliseQuestion(text);
+  const words = q ? q.split(' ') : [];
+  if (!words.length || words.length > SLIDEY_CONFIDENCE.maxWords) return null;
+  if (words.some((w) => NEGATIONS.has(w))) return null;
+  const [top, second] = recommendTools(q, 2);
+  if (!top || top.score < SLIDEY_CONFIDENCE.minScore) return null;
+  const tool = SLIDEY_TOOLS.find((t) => t.slug === top.slug)!;
+  if (tool.comingSoon) return null;
+  const leads =
+    !second ||
+    (top.score >= SLIDEY_CONFIDENCE.strongScore &&
+      top.score >= SLIDEY_CONFIDENCE.lead * second.score);
+  if (!leads) return null;
+  return { reply: `Try ${tool.name}. ${tool.summary}`, tools: [pick(tool)], source: 'rules' };
+}
+
 export interface AskSlideyOptions {
   history: readonly SlideyTurn[];
   /** The AI (the gateway in the browser); null or missing: rules only. */
@@ -235,6 +306,9 @@ export async function askSlidey(opts: AskSlideyOptions): Promise<SlideyAnswer> {
   const { history, provider } = opts;
   const hasQuestion = buildSlideyInput(history).conversation.some((t) => t.role === 'user');
   if (!provider || !hasQuestion) return rulesAnswer(history);
+  const first = firstQuestion(history);
+  const canned = first === null ? null : confidentAnswer(first);
+  if (canned) return canned;
   try {
     const res = await provider.complete(slideyRequest(history), {
       timeoutMs: opts.timeoutMs ?? SLIDEY_TIMEOUT_MS,
