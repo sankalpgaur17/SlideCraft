@@ -36,7 +36,7 @@ const keepAt = process.argv.includes('--keep')
   ? process.argv[process.argv.indexOf('--keep') + 1]
   : undefined;
 
-/** Scripted AI answers for the two AI pairs: a fixed Hindi text and a column chart. */
+/** Scripted AI answers: a fixed Hindi text, a column chart and approvals for the AI check. */
 function scriptedAi(): FakeProvider {
   return new FakeProvider((req: AiRequest): AiResponse => {
     const items = ((req.input as { items?: Array<{ id: string; text?: string }> }).items ??
@@ -47,6 +47,9 @@ function scriptedAi(): FakeProvider {
         if (!text) throw new Error(`no Hindi text for "${it.text}"`);
         return [{ id: it.id, text, keep: [] }];
       }
+      // AI check: approve every action the rules planned and asked about
+      if (req.task === 'judgeItems')
+        return [{ id: it.id, decision: 'apply', reason: 'Looks like an accident' }];
       if (req.task === 'dataToChart')
         return [
           {
@@ -89,7 +92,7 @@ const PAIRS: Pair[] = [
   {
     id: '03-alignment',
     before: alignBefore,
-    after: (b) => fixAlignment(b, { tolerance: Math.round(0.1 * 914400) }),
+    after: (b) => fixAlignment(b, { tolerance: Math.round(0.1 * 914400), provider: scriptedAi() }),
   },
   { id: '04-stretched', before: stretchBefore, after: (b) => fixStretchedImages(b, {}) },
   {
@@ -155,6 +158,7 @@ async function main(): Promise<void> {
     const fixed = fixedCount(result.report);
     if (fixed < 1) throw new Error(`${p.id}: the tool fixed nothing`);
     console.log(`${p.id}: ${fixed} fixed`);
+    if (process.env.SHOWCASE_DEBUG) console.log(JSON.stringify(result.report));
     for (const [side, bytes] of [
       ['before', before],
       ['after', after],

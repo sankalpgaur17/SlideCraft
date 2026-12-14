@@ -51,8 +51,27 @@ function siteTheme(pkg: Pkg): void {
 const done = (pres: Pres): Promise<Uint8Array> => finish(pres, siteTheme);
 
 /** A light master: white page, a short brand bar, title and body placeholders. */
-function master(pres: Pres, s: { w: number; h: number }): string {
+/** Placeholders a slide gets: pptxgenjs puts every master placeholder on the slide, used or not. */
+type Body = 'bullets' | 'columns' | 'none';
+
+function master(pres: Pres, s: { w: number; h: number }, body: Body): string {
   const m = s.w * 0.06;
+  const colW = (s.w - 3 * m) / 2;
+  const column = (name: string, x: number) => ({
+    placeholder: {
+      options: {
+        name,
+        type: 'body' as const,
+        x,
+        y: s.h * 0.29,
+        w: colW,
+        h: s.h * 0.48,
+        fontSize: 24,
+        valign: 'top' as const,
+      },
+      text: '',
+    },
+  });
   pres.author = 'SlideDeck showcase';
   pres.company = '';
   pres.title = 'Showcase';
@@ -79,29 +98,35 @@ function master(pres: Pres, s: { w: number; h: number }): string {
           text: '',
         },
       },
-      {
-        placeholder: {
-          options: {
-            name: 'body',
-            type: 'body',
-            x: m,
-            y: s.h * 0.29,
-            w: s.w - 2 * m,
-            h: s.h * 0.62,
-            fontSize: 20,
-            valign: 'top',
-          },
-          text: '',
-        },
-      },
+      ...(body === 'bullets'
+        ? [
+            {
+              placeholder: {
+                options: {
+                  name: 'body',
+                  type: 'body' as const,
+                  x: m,
+                  y: s.h * 0.29,
+                  w: s.w - 2 * m,
+                  h: s.h * 0.62,
+                  fontSize: 20,
+                  valign: 'top' as const,
+                },
+                text: '',
+              },
+            },
+          ]
+        : []),
+      ...(body === 'columns' ? [column('left', m), column('right', 2 * m + colW)] : []),
     ],
   });
   return 'SHOWCASE';
 }
 
-function deck(layout = 'LAYOUT_16x9'): { pres: Pres; slide: Slide } {
+function deck(body: Body, layout = 'LAYOUT_16x9'): { pres: Pres; slide: Slide } {
   const pres = newPres(layout);
-  const name = master(pres, layout === 'LAYOUT_4x3' ? { w: 10, h: 7.5 } : { w: 10, h: 5.625 });
+  const four3 = layout === 'LAYOUT_4x3';
+  const name = master(pres, four3 ? { w: 10, h: 7.5 } : { w: 10, h: 5.625 }, body);
   return { pres, slide: pres.addSlide({ masterName: name }) };
 }
 
@@ -119,7 +144,7 @@ const bullets = (slide: Slide, runs: Run[]) =>
 
 /** 1. Fonts: a title and bullets in unrelated faces. */
 export async function fontsBefore(): Promise<Uint8Array> {
-  const { pres, slide } = deck();
+  const { pres, slide } = deck('bullets');
   title(slide, 'Q3 sales review', { fontFace: 'Times New Roman' });
   bullets(slide, [
     { text: 'Revenue grew 18% on the quarter, ahead of plan' },
@@ -132,7 +157,7 @@ export async function fontsBefore(): Promise<Uint8Array> {
 
 /** 2. Crowded text: big mixed sizes that run past the bottom of the slide. */
 export async function crowdedBefore(): Promise<Uint8Array> {
-  const { pres, slide } = deck();
+  const { pres, slide } = deck('bullets');
   title(slide, 'Launch plan', { fontSize: 40 });
   bullets(slide, [
     { text: 'Week 1: final checks with the support team', options: { fontSize: 30 } },
@@ -148,14 +173,15 @@ export async function crowdedBefore(): Promise<Uint8Array> {
 
 /** 3. Alignment: three cards with ragged tops, widths and gaps. */
 export async function alignBefore(): Promise<Uint8Array> {
-  const { pres, slide } = deck();
+  const { pres, slide } = deck('none');
   title(slide, 'Our three goals');
-  // tops a little off on purpose, all within the Loose (0.1 in) setting of the tool
+  // tops 0.14 in and 0.19 in off: beyond the rules alone (Loose, 0.1 in), so the tool asks
+  // its AI check, which approves the snaps the rules propose
   const cards = [
-    { x: 0.6, y: 1.66, t: 'Faster onboarding', b: 'New users set up in one day' },
-    { x: 3.38, y: 1.75, t: 'Happier customers', b: 'Every ticket answered in 4 hours' },
-    { x: 6.25, y: 1.7, t: 'Leaner costs', b: 'Tooling spend down by 12%' },
-  ].map((c) => ({ ...c, w: 2.7, h: 2.4 }));
+    { x: 0.6, y: 1.62, t: 'Faster onboarding', b: 'New users set up in one day' },
+    { x: 3.42, y: 1.95, t: 'Happier customers', b: 'Every ticket answered in 4 hours' },
+    { x: 6.24, y: 1.76, t: 'Leaner costs', b: 'Tooling spend down by 12%' },
+  ].map((c) => ({ ...c, w: 2.6, h: 2.4 }));
   for (const c of cards)
     slide.addText(
       [
@@ -193,7 +219,7 @@ export async function illustration(): Promise<Buffer> {
 
 /** 4. Stretched picture: a 4:3 picture pulled into a wide box. */
 export async function stretchBefore(): Promise<Uint8Array> {
-  const { pres, slide } = deck();
+  const { pres, slide } = deck('none');
   title(slide, 'Where we grow next');
   const png = await illustration();
   slide.addImage({
@@ -215,7 +241,7 @@ export async function stretchBefore(): Promise<Uint8Array> {
 
 /** 5. Numbers in a table, ready to become a native chart. */
 export async function chartBefore(): Promise<Uint8Array> {
-  const { pres, slide } = deck();
+  const { pres, slide } = deck('none');
   title(slide, 'Sign ups by quarter');
   const head = (t: string) => ({
     text: t,
@@ -256,7 +282,7 @@ export const HINDI: Record<string, string> = {
 
 /** 6. An English slide to translate into Hindi. */
 export async function translateBefore(): Promise<Uint8Array> {
-  const { pres, slide } = deck();
+  const { pres, slide } = deck('bullets');
   const [head, ...lines] = Object.keys(HINDI);
   title(slide, head!);
   bullets(
@@ -266,41 +292,56 @@ export async function translateBefore(): Promise<Uint8Array> {
   return done(pres);
 }
 
-/** 7. A 4:3 slide (10 x 7.5 in) with a row of cards, to convert to 16:9. */
+/** 7. A full 4:3 slide (10 x 7.5 in): title, two columns and a band, to convert to 16:9. */
 export async function wideBefore(): Promise<Uint8Array> {
-  const { pres, slide } = deck('LAYOUT_4x3');
+  const { pres, slide } = deck('columns', 'LAYOUT_4x3');
   title(slide, 'Roadmap for next year');
-  const steps = [
-    ['Spring', 'New pricing page'],
-    ['Summer', 'Team workspaces'],
-    ['Autumn', 'Offline mode'],
-    ['Winter', 'Reports and exports'],
-  ];
-  steps.forEach(([season, what], i) =>
+  const column = (name: string, head: string, items: string[]) =>
     slide.addText(
       [
-        { text: season!, options: { bold: true, fontSize: 20, color: C.brand, breakLine: true } },
-        { text: what!, options: { fontSize: 17, color: C.ink } },
+        { text: head, options: { bold: true, fontSize: 26, color: C.brand, breakLine: true } },
+        ...items.map((text) => ({
+          text,
+          options: { fontSize: 22, bullet: true, breakLine: true },
+        })),
       ],
-      {
-        shape: 'rect',
-        x: 0.6 + i * 2.25,
-        y: 2.5,
-        w: 2.05,
-        h: 3.2,
-        fill: { color: i % 2 ? C.surface2 : C.brandSoft },
-        valign: 'top',
-        margin: [12, 12, 12, 12],
-        fontFace: FONT,
-      },
-    ),
+      { placeholder: name },
+    );
+  column('left', 'First half', [
+    'New pricing page',
+    'Team workspaces',
+    'Faster search',
+    'Shared templates',
+  ]);
+  column('right', 'Second half', [
+    'Offline mode',
+    'Reports and exports',
+    'Mobile app',
+    'Admin roles',
+  ]);
+  // a full-width band: the tool stretches it with the slide
+  slide.addText(
+    [{ text: 'Goal: 10,000 teams on the new plan by December', options: { bold: true } }],
+    {
+      shape: 'rect',
+      x: 0,
+      y: 5.9,
+      w: 10,
+      h: 0.9,
+      fill: { color: C.brandSoft },
+      align: 'center',
+      valign: 'middle',
+      fontFace: FONT,
+      fontSize: 18,
+      color: C.ink,
+    },
   );
   return done(pres);
 }
 
 /** 8. Clutter: off-palette shades, mixed faces and sizes on one slide. */
 export async function clutterBefore(): Promise<Uint8Array> {
-  const { pres, slide } = deck();
+  const { pres, slide } = deck('bullets');
   title(slide, 'Customer survey results', { fontFace: 'Georgia', color: '2E3FC2', fontSize: 36 });
   bullets(slide, [
     {
