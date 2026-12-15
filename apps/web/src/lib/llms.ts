@@ -1,0 +1,74 @@
+import { LIVE_TOOLS, toolHref, type LiveTool } from './tools';
+import { SITE_NAME, SITE_URL } from './seo';
+
+/**
+ * The text of /llms.txt and /llms-full.txt: a plain summary of the site for AI assistants.
+ * Built from the tool catalogue, so the list of tools can never drift from the real one.
+ * Facts here must stay true: check them against the About and Pricing pages when they change.
+ */
+
+/** AI crawlers named in robots.txt: all welcome on the public pages. */
+export const AI_CRAWLERS = [
+  'GPTBot',
+  'OAI-SearchBot',
+  'ChatGPT-User',
+  'ClaudeBot',
+  'Claude-SearchBot',
+  'Claude-User',
+  'PerplexityBot',
+  'Perplexity-User',
+  'Google-Extended',
+  'Applebot-Extended',
+  'CCBot',
+] as const;
+
+const PLAN_LABEL = { free: 'Free', premium: 'Premium', max: 'Max' } as const;
+
+const SUMMARY =
+  `${SITE_NAME} is an AI PowerPoint editor that runs in the browser. It fixes, cleans, rewrites and ` +
+  'translates existing .pptx decks and gives back a normal, still-editable PowerPoint file.';
+
+const FACTS = [
+  'Your deck stays in your browser. Fixes are made by rules that run on your device; AI tools send only the slide text they work on (never the whole file).',
+  'The original file is never changed: you download a new copy.',
+  'Numbers, dates, names, currency, percentages and links are checked so they stay exactly the same.',
+  'No sign-up and no password. Free tools need nothing; paid tools use a day, month or year pass bought with just an email.',
+  'Plans: Free (file tools), Premium (fix tools and light AI), Max (everything in Premium plus Translate, speaker notes, charts, brand check and more). Current prices are on the pricing page.',
+  'Decks can be up to 150 MB per file. Works with decks from PowerPoint, Google Slides and Canva exports.',
+];
+
+const toolLine = (t: LiveTool): string =>
+  `- [${t.name}](${SITE_URL}${toolHref(t)}): ${t.blurb} (${PLAN_LABEL[t.plan]})`;
+
+const byPlan = (plan: LiveTool['plan']): LiveTool[] => LIVE_TOOLS.filter((t) => t.plan === plan);
+
+export function llmsTxt(): string {
+  const sections = (['free', 'premium', 'max'] as const).map(
+    (plan) => `## ${PLAN_LABEL[plan]} tools\n\n${byPlan(plan).map(toolLine).join('\n')}`,
+  );
+  const pages = [
+    '## Pages',
+    '',
+    `- [All tools](${SITE_URL}/tools): every tool grouped by what it does`,
+    `- [Pricing](${SITE_URL}/pricing): Premium and Max passes, day, month and year`,
+    `- [About](${SITE_URL}/about): how it works, privacy and where AI is used`,
+    `- [Help and contact](${SITE_URL}/help): support`,
+  ].join('\n');
+  return (
+    [
+      `# ${SITE_NAME}`,
+      `> ${SUMMARY}`,
+      FACTS.map((f) => `- ${f}`).join('\n'),
+      ...sections,
+      pages,
+    ].join('\n\n') + '\n'
+  );
+}
+
+export function llmsFullTxt(): string {
+  const detail = LIVE_TOOLS.map(
+    (t) =>
+      `### ${t.name}\n\n- Link: [${t.name}](${SITE_URL}${toolHref(t)})\n- Plan: ${PLAN_LABEL[t.plan]}\n- What it does: ${t.blurb}`,
+  ).join('\n\n');
+  return [llmsTxt().trimEnd(), '## Tool details', detail].join('\n\n') + '\n';
+}

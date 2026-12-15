@@ -157,6 +157,25 @@ test.describe('site', () => {
     expect(await page.locator('body').innerText()).not.toMatch(/beta/i);
   });
 
+  test('llms.txt, llms-full.txt, robots and security.txt', async ({ request }) => {
+    for (const path of ['/llms.txt', '/llms-full.txt', '/.well-known/security.txt']) {
+      const res = await request.get(path);
+      expect(res.status(), path).toBe(200);
+      expect(res.headers()['content-type'], path).toMatch(/text\/plain/);
+    }
+    const llms = await (await request.get('/llms.txt')).text();
+    expect(llms).toMatch(/^# SlideDeck/);
+    expect(llms).toContain('https://slidedeck.in/tools/translate');
+    expect(llms).not.toMatch(/[\u2013\u2014]/);
+    const robots = await (await request.get('/robots.txt')).text();
+    expect(robots).toContain('User-Agent: GPTBot');
+    expect(robots).toContain('Disallow: /pass');
+    expect(robots).toContain('Sitemap: https://slidedeck.in/sitemap.xml');
+    const security = await (await request.get('/.well-known/security.txt')).text();
+    expect(security).toMatch(/^Contact: mailto:/);
+    expect(security).toMatch(/Expires: 20\d\d-/);
+  });
+
   test('sitemap and robots', async ({ request }) => {
     const sitemap = await (await request.get('/sitemap.xml')).text();
     expect(sitemap).toContain('<loc>https://slidedeck.in</loc>');
