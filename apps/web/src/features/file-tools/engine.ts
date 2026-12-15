@@ -27,6 +27,7 @@ import type { AiProvider, FixResult, FooterOptions, ImageCodec, Speller } from '
 import { AiCheckProvider, withAiCheck } from '../ai-check/engine';
 import { runDeadline } from '../ai-tools/gateway';
 import { runAiJob } from '../ai-tools/engine';
+import { runInfoJob } from '../infographics/engine';
 import { AI_SUFFIX } from '../ai-tools/names';
 import { brandReportMarkdown } from '../check-tools/reports';
 import { summariseAnalysis } from '../fix-fonts/engine';
@@ -526,6 +527,17 @@ async function runTool(
           mime: PPTX_MIME,
           bytes,
         }),
+      };
+    }
+    case 'infoRead':
+    case 'infoSlide':
+    case 'infoPlan':
+    case 'infoApply': {
+      const { summary, bytes } = await runInfoJob(job, deps);
+      if (!bytes) return { summary, download: null, files: [] };
+      return {
+        summary,
+        ...single({ name: outName(job.file.name, 'infographic'), mime: PPTX_MIME, bytes }),
       };
     }
     default:

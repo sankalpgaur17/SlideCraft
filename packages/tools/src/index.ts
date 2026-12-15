@@ -321,7 +321,7 @@ export type {
   LayoutDef,
   LayoutId,
 } from './infographics/types.js';
-export { drawInfographic, isWide, MAX_LEVEL, MIN_LEVEL } from './infographics/layouts.js';
+export { drawInfographic, hexOf, isWide, MAX_LEVEL, MIN_LEVEL } from './infographics/layouts.js';
 export type { DrawInput, Drawn } from './infographics/layouts.js';
 export {
   dateIn,

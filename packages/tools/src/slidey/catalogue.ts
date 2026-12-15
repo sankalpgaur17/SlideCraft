@@ -496,7 +496,7 @@ export const SLIDEY_TOOLS: readonly SlideyTool[] = [
     'infographics',
     'Infographics',
     'max',
-    "Rebuilds a slide's content as an editable infographic (coming soon).",
+    "Rebuilds a slide's text as an editable infographic (process, timeline, comparison, KPI cards, cycle, funnel, pyramid, hub, roadmap, numbered list), on a new slide after it.",
     [
       'infographic',
       'infographics',
@@ -512,6 +512,5 @@ export const SLIDEY_TOOLS: readonly SlideyTool[] = [
       '~icons',
       'smartart',
     ],
-    true,
   ),
 ];

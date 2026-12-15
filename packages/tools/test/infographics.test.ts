@@ -424,3 +424,12 @@ describe('AI mapping', () => {
     expect(none.by).toBe('rules');
   });
 });
+
+describe('hexOf', () => {
+  it('maps text and background colours through the usual colour map', async () => {
+    const { hexOf } = await import('../src/index.js');
+    expect(hexOf({ scheme: 'tx1' }, null)).toBe('000000');
+    expect(hexOf({ scheme: 'bg1' }, new Map([['lt1', 'FAFAFA']]))).toBe('FAFAFA');
+    expect(hexOf({ scheme: 'accent1', lumMod: 20, lumOff: 80 }, null)).toMatch(/^[0-9A-F]{6}$/);
+  });
+});

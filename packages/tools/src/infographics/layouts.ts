@@ -88,6 +88,9 @@ const OFFICE: Record<string, string> = {
   accent6: '70AD47',
 };
 
+/** Text and background colours as the usual colour map maps them. */
+const ALIAS: Record<string, string> = { tx1: 'dk1', bg1: 'lt1', tx2: 'dk2', bg2: 'lt2' };
+
 function hexToHsl(hex: string): [number, number, number] {
   const n = parseInt(hex, 16);
   const [R, G, B] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255) as [
@@ -138,7 +141,8 @@ function hslToHex([h, s, l]: [number, number, number]): string {
 
 /** RRGGBB of a draw colour under the theme (luminance changes applied as PowerPoint does). */
 export function hexOf(c: DrawColour, colours: ReadonlyMap<string, string> | null): string {
-  const base = colours?.get(c.scheme) ?? OFFICE[c.scheme] ?? '808080';
+  const key = ALIAS[c.scheme] ?? c.scheme;
+  const base = colours?.get(key) ?? OFFICE[key] ?? '808080';
   if (c.lumMod === undefined && c.lumOff === undefined) return base.toUpperCase();
   const [h, s, l] = hexToHsl(base);
   const l2 = Math.min(1, Math.max(0, l * ((c.lumMod ?? 100) / 100) + (c.lumOff ?? 0) / 100));
