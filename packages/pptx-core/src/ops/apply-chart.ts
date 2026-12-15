@@ -300,7 +300,7 @@ function freeName(deck: Deck, prefix: string, ext: string): string {
 }
 
 /** The largest `cNvPr` id in a slide's shape tree. */
-function maxShapeId(v: NsView, el: XmlElement): number {
+export function maxShapeId(v: NsView, el: XmlElement): number {
   let max = 0;
   const walk = (e: XmlElement): void => {
     if (v.local(e) === 'cNvPr') max = Math.max(max, Number(v.attr(e, 'id')) || 0);
@@ -310,7 +310,7 @@ function maxShapeId(v: NsView, el: XmlElement): number {
   return max;
 }
 
-const prefixed = (name: string): string =>
+export const prefixed = (name: string): string =>
   name.slice(0, name.length - name.split(':').pop()!.length);
 
 export function applyCreateChart(deck: Deck, op: CreateChart): Applied {

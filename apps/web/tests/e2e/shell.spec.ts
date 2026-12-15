@@ -7,7 +7,7 @@ const CATEGORIES: [string, number][] = [
   ['Check', 3],
   ['File tools', 4],
   ['Convert & extract', 3],
-  ['AI writing', 5],
+  ['AI writing', 6],
 ];
 
 // paid tools carry their plan chip (and AI tools a small "AI" tag) inside the link
@@ -35,6 +35,7 @@ const LIVE = [
   'ToneAIPremium',
   'Speaker notesAIMax',
   'Make chartsAIMax',
+  'InfographicsAIMax',
 ];
 
 const categoryCounts = (page: Page, scope: string) =>

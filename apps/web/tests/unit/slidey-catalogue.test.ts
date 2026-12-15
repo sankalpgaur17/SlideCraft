@@ -17,9 +17,7 @@ describe('Slidey catalogue matches the website tools', () => {
   it('marks only tools without a live page as coming soon', () => {
     const live = new Set(LIVE_TOOLS.map((t) => t.slug));
     for (const t of SLIDEY_TOOLS.filter((x) => x.comingSoon)) expect(live.has(t.slug)).toBe(false);
-    expect(SLIDEY_TOOLS.find((t) => t.slug === 'infographics')).toMatchObject({
-      plan: 'max',
-      comingSoon: true,
-    });
+    expect(SLIDEY_TOOLS.find((t) => t.slug === 'infographics')).toMatchObject({ plan: 'max' });
+    expect(live.has('infographics')).toBe(true);
   });
 });

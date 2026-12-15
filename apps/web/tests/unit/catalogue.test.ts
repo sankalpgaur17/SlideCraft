@@ -32,7 +32,10 @@ describe('tool catalogue', () => {
       ['Check', ['Quality scan', 'Spelling & consistency', 'Brand compliance']],
       ['File tools', ['Compress', 'Merge', 'Split', 'Clean file']],
       ['Convert & extract', ['PDF → PPT', 'PPT → PDF/images', 'Extract text, images & notes']],
-      ['AI writing', ['Translate', 'Tighten text', 'Tone', 'Speaker notes', 'Make charts']],
+      [
+        'AI writing',
+        ['Translate', 'Tighten text', 'Tone', 'Speaker notes', 'Make charts', 'Infographics'],
+      ],
     ]);
     expect(CATEGORIES.map((c) => c.label)).toEqual(TOOLS_BY_CATEGORY.map((c) => c.label));
   });
@@ -70,6 +73,7 @@ describe('tool catalogue', () => {
       'tone',
       'speaker-notes',
       'data-to-chart',
+      'infographics',
     ]);
     expect(toolHref(LIVE_TOOLS[1]!)).toBe('/tools/fix-fonts');
   });
@@ -87,7 +91,7 @@ describe('tool catalogue', () => {
 
   it('has a page for every AI tool, which never claims the file never leaves the device', () => {
     const ai = LIVE_TOOLS.filter(isAiTool);
-    expect(ai).toHaveLength(5);
+    expect(ai).toHaveLength(6);
     const pages: Record<string, ToolPageContent> = AI_PAGES;
     for (const t of ai) {
       const c = pages[t.slug]!;

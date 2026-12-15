@@ -20,6 +20,7 @@ const MOBILE = new Set([
   'spelling-and-consistency',
   'tighten-text',
   'data-to-chart',
+  'infographics',
 ]);
 // SCREEN_TOOLS=a,b limits the run to some tools (e.g. when only new pages need pictures)
 const ONLY = process.env.SCREEN_TOOLS ? new Set(process.env.SCREEN_TOOLS.split(',')) : null;

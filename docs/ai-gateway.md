@@ -128,6 +128,11 @@ Slidey.
   and the `altText` / `betterTitles` task names stay in `@slidecraft/tools`, the provider tiers
   and `TASK_PLAN`). In `pass` mode the gateway sets the tier itself (the caller's is ignored) and
   refuses pictures with any prompt (`PROMPT_NOT_ALLOWED`).
+- **Infographics** (2026-12-15): task `infographic`, tier `fast`, text only, plan Max. The AI only
+  maps a slide's paragraphs into an infographic style's slots and may write short labels; every
+  answer is checked in the browser (`checkMapping`: text copied exactly, numbers kept) and the
+  rules' mapping is used when it fails. Adding the task changed the allow-list: redeploy the
+  gateway.
 - **Durable rate limits** (D1, fixed windows) per browser on completions and per IP on the open
   pass endpoints and on wrong tokens. The in-memory per-IP bucket stays as a first, cheap limit.
 

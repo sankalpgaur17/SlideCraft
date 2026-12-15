@@ -55,14 +55,14 @@ const recorder = () =>
 describe('promptCatalogue', () => {
   it('lists each prompt once, for every task, with a JSON object schema', () => {
     const list = promptCatalogue();
-    expect(new Set(list.map((e) => e.task)).size).toBe(10);
+    expect(new Set(list.map((e) => e.task)).size).toBe(11);
     // Better titles and Alt text are off the site: the gateway must refuse their prompts
     expect(list.filter((e) => e.task === 'betterTitles' || e.task === 'altText')).toEqual([]);
     expect(list.some((e) => e.images)).toBe(false);
     expect(new Set(list.map((e) => `${e.task}\n${e.system}`)).size).toBe(list.length);
     for (const e of list) expect(e.outputSchema.type).toBe('object');
-    // 3 strengths + keep length, 4 tones, 30 notes, 110 translate, 5 fixed, Slidey
-    expect(list).toHaveLength(4 + 4 + 30 + 110 + 5 + 1);
+    // 3 strengths + keep length, 4 tones, 30 notes, 110 translate, 5 fixed, Slidey (+ infographic)
+    expect(list).toHaveLength(4 + 4 + 30 + 110 + 5 + 1 + 1);
   });
 
   it('holds every prompt the writing tools really send', { timeout: 60_000 }, async () => {
