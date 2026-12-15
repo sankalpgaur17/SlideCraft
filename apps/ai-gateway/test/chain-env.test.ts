@@ -130,6 +130,7 @@ describe('chain built from the environment', () => {
       ok: true,
       mode: 'dev',
       ready: true,
+      images: false,
       allowMayLog: false,
       origins: ['https://slidedeck.in', 'https://www.slidedeck.in'],
       providers: [

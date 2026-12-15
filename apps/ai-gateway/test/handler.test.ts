@@ -361,7 +361,7 @@ describe('worker entry', () => {
     const res = await worker.fetch(post(aiReq()), {});
     expect(res.status).toBe(402);
     const health = await worker.fetch(new Request(URL_HEALTH), {});
-    expect(await body(health)).toEqual({ ok: true, mode: 'closed', ready: false });
+    expect(await body(health)).toEqual({ ok: true, mode: 'closed', ready: false, images: false });
   });
 });
 
@@ -371,12 +371,23 @@ describe('health', () => {
 
   it('says whether this caller may use AI; details only with the dev token', async () => {
     const { handle } = setup();
-    expect(await health(handle, {})).toEqual({ ok: true, mode: 'closed', ready: false });
-    expect(await health(handle, DEV)).toEqual({ ok: true, mode: 'dev', ready: false });
+    expect(await health(handle, {})).toEqual({
+      ok: true,
+      mode: 'closed',
+      ready: false,
+      images: false,
+    });
+    expect(await health(handle, DEV)).toEqual({
+      ok: true,
+      mode: 'dev',
+      ready: false,
+      images: false,
+    });
     expect(await health(handle, DEV, { 'x-dev-token': 'wrong' })).toEqual({
       ok: true,
       mode: 'dev',
       ready: false,
+      images: false,
     });
     const full = await health(
       handle,
@@ -394,19 +405,29 @@ describe('health', () => {
     // closed: never ready, even with the token
     expect(
       await health(handle, { AI_MODE: 'closed', DEV_TOKEN: 'secret-token' }, devHeaders),
-    ).toMatchObject({ mode: 'closed', ready: false });
+    ).toMatchObject({ mode: 'closed', ready: false, images: false });
   });
 
   it('pass: ready only when the entitlements say so', async () => {
     const PASS: Env = { AI_MODE: 'pass', GATEWAY_ENV: 'production' };
-    expect(await health(setup().handle, PASS)).toEqual({ ok: true, mode: 'pass', ready: false });
+    expect(await health(setup().handle, PASS)).toEqual({
+      ok: true,
+      mode: 'pass',
+      ready: false,
+      images: false,
+    });
     const yes = setup({
       entitlements: {
         check: () => Promise.resolve({ allowed: true }),
         ready: () => Promise.resolve(true),
       },
     });
-    expect(await health(yes.handle, PASS)).toEqual({ ok: true, mode: 'pass', ready: true });
+    expect(await health(yes.handle, PASS)).toEqual({
+      ok: true,
+      mode: 'pass',
+      ready: true,
+      images: false,
+    });
     const noReady = setup({ entitlements: { check: () => Promise.resolve({ allowed: true }) } });
     expect((await health(noReady.handle, PASS)).ready).toBe(false);
   });

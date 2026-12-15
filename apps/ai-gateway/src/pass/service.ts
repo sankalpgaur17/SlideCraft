@@ -662,4 +662,62 @@ export class PassService {
       },
     };
   }
+  /**
+   * The photo search and photo endpoints of Add images (`/v1/images/*`): the browser's pass must
+   * be active and allow the `addImages` task (Max), within the device's per-minute rate and the
+   * pass's hourly `perHour` count of this `kind`. A search also counts as one run of the
+   * `addImages` task in the usage window (no tokens; the AI call of the same run within
+   * `RUN_WINDOW_MS` is the same run). A photo download is counted only by the hourly limit.
+   */
+  async authorizeImages(
+    token: string | null,
+    ip: string,
+    kind: 'search' | 'photo',
+    perMinute: number,
+    perHour: number,
+  ): Promise<{ ok: true } | { ok: false; reply: Reply }> {
+    const s = await this.session(token);
+    if (!s) {
+      if (token !== null) {
+        const guess = await this.allow(`badtoken:${ip}`, RATE.badTokenPerMinute);
+        if (!guess.ok) return { ok: false, reply: this.tooMany(429, guess.retryAfterS) };
+      }
+      return { ok: false, reply: reply(401, { error: 'PASS_REQUIRED' }) };
+    }
+    const { pass, device } = s;
+    if (!this.isActive(pass)) return { ok: false, reply: reply(402, { error: 'PASS_EXPIRED' }) };
+    const needed = TASK_PLAN.addImages;
+    const { plan } = await this.inForce(pass);
+    if (PLAN_RANK[plan] < PLAN_RANK[needed])
+      return { ok: false, reply: reply(403, { error: 'PLAN_TOO_LOW', needed }) };
+    const rate = await this.allow(`device:${device.id}`, perMinute);
+    if (!rate.ok) return { ok: false, reply: this.tooMany(429, rate.retryAfterS) };
+    const hour = await this.allow(`images-${kind}:${pass.id}`, perHour, HOUR);
+    if (!hour.ok) return { ok: false, reply: this.tooMany(429, hour.retryAfterS) };
+    if (kind === 'photo') return { ok: true };
+    const now = this.d.now();
+    const limits = LIMITS[plan];
+    const res = await this.d.store.reserve({
+      passId: pass.id,
+      deviceId: device.id,
+      task: 'addImages',
+      now,
+      windowMs: USAGE_WINDOW_MS,
+      tokens: 0,
+      maxRuns: limits.runs,
+      maxTokens: limits.tokens,
+      runWindowMs: RUN_WINDOW_MS,
+    });
+    if (!res.ok)
+      return {
+        ok: false,
+        reply: reply(429, {
+          error: 'LIMIT_REACHED',
+          limit: res.limit,
+          ...(res.windowStart !== null ? { resetsAt: windowEnd(res.windowStart) } : {}),
+        }),
+      };
+    await this.d.store.touchDevice(device.id, now);
+    return { ok: true };
+  }
 }

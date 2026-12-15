@@ -38,6 +38,19 @@ import {
   slideyShape,
 } from './slidey.js';
 import { sha256Hex } from './pass/crypto.js';
+import {
+  fetchImage,
+  IMAGES,
+  imagesReady,
+  isImageRoute,
+  parsePhoto,
+  parseSearch,
+  pexelsHourlyCap,
+  photoUrl,
+  SearchCache,
+  searchPexels,
+  UpstreamError,
+} from './images.js';
 import { parseAiRequest } from './validate-request.js';
 
 type ChainLike = AiProvider & { status?(): { name: string; state: string }[] };
@@ -124,6 +137,9 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
   // Slidey's limits without the durable store (no D1 configured, tests)
   const slideyMemory = new MemoryWindowLimiter(now);
   const slideyMemoryCache = new MemorySlideyCache(now);
+  // Add images: per-isolate search results, and limits without the durable store
+  const imageCache = new SearchCache(now);
+  const imageMemory = new MemoryWindowLimiter(now);
 
   const chainFor = (env: Env): ChainLike => {
     if (deps.chain) return deps.chain(env);
@@ -191,7 +207,9 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
       return plain(res.status, res.body);
     }
     const passMethod = PASS_ROUTES[path];
-    const route = path === '/v1/complete' || path === '/v1/health' ? path : null;
+    const imageRoute = isImageRoute(path) ? path : null;
+    const route =
+      path === '/v1/complete' || path === '/v1/health' || imageRoute !== null ? path : null;
     if (!route && !passMethod) return json(404, { error: 'NOT_FOUND' });
     if (origin !== null && !originOk) return json(403, { error: 'ORIGIN_NOT_ALLOWED' });
     // on Cloudflare every request has it; local `wrangler dev` callers share one bucket
@@ -248,8 +266,7 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
         headers: {
           ...cors,
           'cache-control': 'no-store',
-          'access-control-allow-methods':
-            route === '/v1/complete' ? 'POST, OPTIONS' : 'GET, OPTIONS',
+          'access-control-allow-methods': route === '/v1/health' ? 'GET, OPTIONS' : 'POST, OPTIONS',
           // the same in every mode: a browser that holds a pass sends its token everywhere
           'access-control-allow-headers': 'content-type, x-dev-token, x-pass-token',
           'access-control-max-age': '600',
@@ -304,7 +321,9 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
             : { ready: false };
       if (mode === 'pass' && passNeedsDevToken(env) && !tokenOk) state.ready = false;
       const ready = state.ready;
-      if (!tokenOk) return json(200, { ok: true, mode, ...state });
+      // whether Add images can search photos here (a Pexels key is set)
+      const images = imagesReady(env);
+      if (!tokenOk) return json(200, { ok: true, mode, ...state, images });
       const states = new Map(
         (mode === 'closed' ? [] : (chainFor(env).status?.() ?? [])).map((s) => [s.name, s.state]),
       );
@@ -312,6 +331,7 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
         ok: true,
         mode,
         ready,
+        images,
         allowMayLog: allowMayLog(env),
         origins: allowedOrigins(env.ALLOWED_ORIGINS),
         providers: configured(env).map((p) => ({
@@ -329,6 +349,82 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     const busy = limited();
     if (busy) return busy;
     if (mode === 'dev' && !tokenOk) return json(401, { error: 'DEV_TOKEN_REQUIRED' });
+
+    if (imageRoute) {
+      // Add images: photo search and download from Pexels, for Max passes (see images.ts)
+      if (mode === 'pass' && passNeedsDevToken(env) && !tokenOk)
+        return json(401, { error: 'DEV_TOKEN_REQUIRED' });
+      if (!imagesReady(env)) return json(503, { error: 'IMAGES_UNAVAILABLE' });
+      const raw = await readCapped(request, IMAGES.maxBodyBytes);
+      if (raw === null) return json(413, { error: 'TOO_LARGE', maxBytes: IMAGES.maxBodyBytes });
+      let given: unknown;
+      try {
+        given = JSON.parse(raw);
+      } catch {
+        return json(400, { error: 'BAD_JSON' });
+      }
+      const kind = imageRoute === '/v1/images/search' ? 'search' : 'photo';
+      const search = kind === 'search' ? parseSearch(given) : null;
+      const photo = kind === 'photo' ? parsePhoto(given) : null;
+      const bad = search && !search.ok ? search : photo && !photo.ok ? photo : null;
+      if (bad && !bad.ok) return json(400, { error: 'BAD_REQUEST', details: bad.details });
+      const perHour = kind === 'search' ? IMAGES.searchesPerHour : IMAGES.photosPerHour;
+      const service = passesFor(env);
+      const counter = service ?? imageMemory;
+      if (mode === 'pass') {
+        if (!service || deps.entitlements) return json(402, { error: 'PASS_REQUIRED' });
+        const auth = await service.authorizeImages(
+          request.headers.get('x-pass-token'),
+          ip,
+          kind,
+          intVar(env.RATE_LIMIT_PER_MINUTE, DEFAULT_RATE_LIMIT_PER_MINUTE),
+          perHour,
+        );
+        if (!auth.ok) return json(auth.reply.status, auth.reply.body, auth.reply.headers);
+      } else {
+        const hour = await counter.allow(`images-${kind}:${ip}`, perHour, 60 * 60_000);
+        if (!hour.ok)
+          return json(429, { error: 'RATE_LIMITED' }, { 'retry-after': String(hour.retryAfterS) });
+      }
+      const fetchFn: FetchLike = deps.fetch ?? ((u, init) => fetch(u, init));
+      try {
+        if (search?.ok) {
+          const key = `${search.value.orientation ?? 'any'}|${search.value.query}`;
+          const hit = imageCache.get(key);
+          if (hit) return json(200, { photos: hit });
+          // Pexels allows a fixed number of calls an hour per key: a fuse below it
+          const fuse = await counter.allow('pexels-all', pexelsHourlyCap(env), 60 * 60_000);
+          if (!fuse.ok)
+            return json(429, { error: 'IMAGES_BUSY' }, { 'retry-after': String(fuse.retryAfterS) });
+          const photos = await searchPexels(fetchFn, env.PEXELS_API_KEY!.trim(), search.value);
+          imageCache.put(key, photos);
+          return json(200, { photos });
+        }
+        const img = await fetchImage(
+          fetchFn,
+          photoUrl(photo?.ok ? photo.value.src : ''),
+          IMAGES.maxPhotoBytes,
+        );
+        return new Response(img.bytes as Uint8Array<ArrayBuffer>, {
+          status: 200,
+          headers: {
+            ...cors,
+            'content-type': img.type,
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            'content-security-policy': "default-src 'none'",
+          },
+        });
+      } catch (e) {
+        if (!(e instanceof UpstreamError)) throw e;
+        log(`ai-gateway: images failed (${e.message})`);
+        return json(
+          503,
+          { error: 'IMAGES_UNAVAILABLE' },
+          e.retryAfterS ? { 'retry-after': String(e.retryAfterS) } : {},
+        );
+      }
+    }
 
     const max = intVar(env.MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES);
     const text = await readCapped(request, max);

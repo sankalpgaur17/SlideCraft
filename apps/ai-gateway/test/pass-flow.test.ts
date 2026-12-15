@@ -1317,12 +1317,14 @@ describe('AI requests in pass mode', () => {
       mode: 'pass',
       ready: false,
       pass: 'none',
+      images: false,
     });
     expect(await body(await w.call('/v1/health', { token }))).toEqual({
       ok: true,
       mode: 'pass',
       ready: true,
       pass: 'active',
+      images: false,
     });
     // a wrong token is counted as a guess: after 10, the IP is limited on the other endpoints
     for (let i = 0; i < 10; i++)
@@ -1336,6 +1338,7 @@ describe('AI requests in pass mode', () => {
       mode: 'pass',
       ready: false,
       pass: 'expired',
+      images: false,
     });
     const pre = await w.call('/v1/complete', { method: 'OPTIONS' });
     expect(pre.headers.get('access-control-allow-headers')).toBe(
@@ -1374,7 +1377,7 @@ describe('AI requests in pass mode', () => {
       await body(
         await w.call('/v1/health', { token, env, headers: { 'x-dev-token': 'dev-secret' } }),
       ),
-    ).toMatchObject({ ready: true });
+    ).toMatchObject({ ready: true, images: false });
     // production does not ask for it
     expect(
       (

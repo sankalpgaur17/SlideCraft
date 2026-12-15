@@ -113,6 +113,10 @@ export interface Env {
   RATE_LIMIT_PER_MINUTE?: string;
   /** UTC hour at which daily vendor quotas count as reset (default 0). */
   QUOTA_RESET_UTC_HOUR?: string;
+  /** Pexels API key for Add images (photo search). Missing: the photo endpoints answer 503. */
+  PEXELS_API_KEY?: string;
+  /** All Pexels API calls per hour before photo search answers 429 IMAGES_BUSY (default 180). */
+  PEXELS_HOURLY_CAP?: string;
   /** Slidey (the public assistant): all requests per UTC day before it answers 429 SLIDEY_BUSY (default 2000). */
   SLIDEY_DAILY_CAP?: string;
 
