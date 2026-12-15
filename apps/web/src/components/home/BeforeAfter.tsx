@@ -82,12 +82,15 @@ export function BeforeAfter() {
   const [focus, setFocus] = useState(false);
   const [visible, setVisible] = useState(true);
   const [still, setStill] = useState(false);
+  /** Hydrated: the player listens (tests wait for it). */
+  const [ready, setReady] = useState(false);
   const root = useRef<HTMLElement>(null);
   const dragging = useRef(false);
   const slide = SHOWCASE[index % count]!;
 
   // reduced motion: no autoplay, the fixed slide
   useEffect(() => {
+    setReady(true);
     if (!reducedMotion()) return;
     setStill(true);
     setPhase('after');
@@ -187,6 +190,7 @@ export function BeforeAfter() {
       data-index={index}
       data-phase={phase}
       data-paused={paused ? 'true' : 'false'}
+      data-ready={ready ? 'true' : undefined}
       className="min-w-0"
       onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(true)}
       onPointerLeave={(e) => e.pointerType === 'mouse' && setHover(false)}

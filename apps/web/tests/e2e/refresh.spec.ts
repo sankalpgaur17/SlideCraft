@@ -27,6 +27,7 @@ test.describe('hero before/after', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     const fig = hero(page);
+    await expect(fig).toHaveAttribute('data-ready', 'true');
     await expect(fig).toHaveAttribute('data-index', '0');
     await expect(fig).toHaveAttribute('data-phase', 'before');
     // the pointer stays off the slide (hover pauses)
@@ -47,6 +48,7 @@ test.describe('hero before/after', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     const fig = hero(page);
+    await expect(fig).toHaveAttribute('data-ready', 'true');
     await page.getByTestId('ba-frame').hover();
     await expect(fig).toHaveAttribute('data-paused', 'true');
     await page.clock.runFor(TIMING.before * 3);
@@ -65,6 +67,7 @@ test.describe('hero before/after', () => {
     const page = await context.newPage();
     await page.goto('/');
     const fig = hero(page);
+    await expect(fig).toHaveAttribute('data-ready', 'true');
     await expect(fig).toHaveAttribute('data-phase', 'after');
     await expect(fig).toHaveAttribute('data-paused', 'true');
     await expect(page.getByTestId('ba-state')).toHaveText('After');
@@ -98,6 +101,7 @@ test.describe('hero before/after', () => {
   test('the divider: keyboard (slider role) and pointer drag', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
+    await expect(hero(page)).toHaveAttribute('data-ready', 'true');
     const slider = page.getByTestId('ba-slider');
     await expect(slider).toHaveAttribute('role', 'slider');
     await expect(slider).toHaveAccessibleName(new RegExp(SHOWCASE[0]!.tool));
