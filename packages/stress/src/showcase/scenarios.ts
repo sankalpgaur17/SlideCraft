@@ -3,6 +3,7 @@
 // see docs/showcase.md) is one entry here, one before deck in decks.ts and one manifest line in
 // apps/web/src/lib/showcase.ts.
 import {
+  buildInfographic,
   convertSlideSize,
   dataToChart,
   FakeProvider,
@@ -11,6 +12,7 @@ import {
   fixFonts,
   fixStretchedImages,
   makeProfessional,
+  proposeInfographic,
   tightenText,
   translateDeck,
 } from '@slidecraft/tools';
@@ -24,6 +26,7 @@ import {
   crowdedBefore,
   fontsBefore,
   HINDI,
+  processBefore,
   stretchBefore,
   TIGHTEN,
   tightenBefore,
@@ -65,6 +68,23 @@ function scriptedAi(): FakeProvider {
         if (!text) throw new Error(`no Hindi text for "${it.text}"`);
         return [{ id: it.id, text, keep: [] }];
       }
+      if (req.task === 'infographic') {
+        // one item per "Step: what happens" bullet: the words before the colon are the label,
+        // the rest is copied as the detail
+        const paras = (it as unknown as { paragraphs: Array<{ id: string; text: string }> })
+          .paragraphs;
+        return [
+          {
+            id: it.id,
+            items: paras.map((p) => {
+              const [label, ...rest] = p.text.split(': ');
+              return { paragraphs: [p.id], label, detail: rest.join(': '), value: '', group: 0 };
+            }),
+            groupTitles: [],
+            centre: '',
+          },
+        ];
+      }
       if (req.task === 'tightenText') {
         // the card's short caption is already tight: the AI returns it unchanged
         return [{ id: it.id, text: TIGHTEN[it.text ?? ''] ?? it.text }];
@@ -97,7 +117,20 @@ function scriptedAi(): FakeProvider {
 /** The fonts picked in the tool (the page lets people change the suggested pair). */
 const INTER = { heading: 'Inter', body: 'Inter' };
 
+/** Infographics: the AI maps the slide's bullets into process steps; the engine builds them. */
+async function infographic(b: Uint8Array): Promise<ToolOutput> {
+  const proposal = await proposeInfographic(b, 1, 'process', scriptedAi());
+  if (proposal.by !== 'ai') throw new Error(`infographic: AI answer refused (${proposal.notes})`);
+  return buildInfographic(b, proposal.plan, { mode: 'replace' });
+}
+
 export const SCENARIOS: readonly Scenario[] = [
+  {
+    id: '11-infographic',
+    kind: 'ai',
+    before: processBefore,
+    after: infographic,
+  },
   {
     id: '02-crowded',
     kind: 'fix',

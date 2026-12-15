@@ -123,7 +123,7 @@ function markObjects(s: Size, logo: Buffer) {
           bold: true,
           color: C.ink,
           margin: 0,
-          valign: 'middle',
+          valign: 'middle' as const,
         },
       },
     },
@@ -142,7 +142,8 @@ function markObjects(s: Size, logo: Buffer) {
 function master(pres: Pres, s: Size, body: Body, logo: Buffer): string {
   const Y = yOf(s);
   const colW = (s.w - 2 * M - 0.5) / 2;
-  const bodyH = s.h - Y.body - 0.95;
+  // a full-width bullet body runs down to just above the bottom rule
+  const bodyH = s.h - Y.body - (body === 'bullets' ? 0.62 : 0.95);
   // the 4:3 deck has no mark and rule: 4:3 to 16:9 re-centres small master shapes while the
   // placeholders stretch, so the mark would no longer line up with the title
   const brand = s.h < 6;
@@ -158,7 +159,7 @@ function master(pres: Pres, s: Size, body: Body, logo: Buffer): string {
         fontSize,
         color: C.ink,
         valign: 'top' as const,
-        paraSpaceAfter: 8,
+        paraSpaceAfter: 6,
       },
       text: '',
     },
@@ -393,11 +394,14 @@ export async function chartBefore(): Promise<Uint8Array> {
   const { pres, slide } = await deck('none');
   eyebrow(slide, 'Growth');
   title(slide, 'Sign ups by quarter');
-  const head = (t: string, align = 'left') => ({
+  const head = (t: string, align: 'left' | 'right' = 'left') => ({
     text: t,
     options: { bold: true, color: C.ink, fill: { color: C.terraWash }, align },
   });
-  const cell = (t: string, align = 'left') => ({ text: t, options: { color: C.ink, align } });
+  const cell = (t: string, align: 'left' | 'right' = 'left') => ({
+    text: t,
+    options: { color: C.ink, align },
+  });
   const rows: Array<[string, string, string]> = [
     ['Q1', '1,200', '1,850'],
     ['Q2', '1,450', '2,300'],
@@ -467,6 +471,8 @@ export async function stretchBefore(): Promise<Uint8Array> {
 /** 4:3 to 16:9: a full 4:3 slide (title, two columns, a full-width band). */
 export async function wideBefore(): Promise<Uint8Array> {
   const { pres, slide } = await deck('columns', FOUR3);
+  // a terracotta band across the top: it spans the slide, so the tool stretches it
+  slide.addShape('rect', { x: 0, y: 0, w: 10, h: 0.14, fill: { color: C.terracotta } });
   title(slide, 'What we ship next year', { fontSize: 34 });
   const column = (name: string, head: string, items: string[]) =>
     slide.addText(
@@ -606,5 +612,26 @@ export async function clutterBefore(): Promise<Uint8Array> {
     color: '6A6475',
     margin: 0,
   });
+  return done(pres);
+}
+
+/** Infographics (AI): four plain bullets that describe a process, as "Step: what happens". */
+export const PROCESS_STEPS = [
+  'Brief: agree goals, budget and dates with the client',
+  'Design: sketch two directions and choose one together',
+  'Build: make the pages and test them on every device',
+  'Launch: go live and review the numbers after 30 days',
+] as const;
+
+export async function processBefore(): Promise<Uint8Array> {
+  const { pres, slide } = await deck('bullets');
+  title(slide, 'From brief to launch');
+  bullets(
+    slide,
+    PROCESS_STEPS.map((text) => ({ text })),
+  );
+  // a short accent bar above the title, drawn last (see docs/showcase.md: Infographics' replace
+  // mode needs the replaced text not to be the slide's last shape)
+  slide.addShape('rect', { x: M, y: 0.88, w: 0.5, h: 0.06, fill: { color: C.terracotta } });
   return done(pres);
 }

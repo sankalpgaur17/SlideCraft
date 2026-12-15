@@ -23,6 +23,9 @@ const PLACES = [
   { x: 'calc(100% - 186px)', y: '80%', tilt: -5, dur: 6.6, delay: -5.2, depth: 0.75 },
 ] as const;
 
+/** The first pairs of the showcase loop, one per place. */
+export const HERO_CARDS = SHOWCASE.slice(0, PLACES.length);
+
 function HeroCard({ slide, index }: { slide: ShowcasePair; index: number }) {
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
@@ -162,7 +165,7 @@ export function HeroCards() {
       data-testid="hero-cards"
       className="pointer-events-none relative z-0 mx-auto mt-10 flex max-w-[640px] justify-center gap-3 sm:gap-5 xl:absolute xl:inset-0 xl:mt-0 xl:block xl:max-w-none"
     >
-      {SHOWCASE.map((s, i) => (
+      {HERO_CARDS.map((s, i) => (
         <HeroCard key={s.id} slide={s} index={i} />
       ))}
     </ul>
