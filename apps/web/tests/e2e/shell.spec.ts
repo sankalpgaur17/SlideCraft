@@ -7,22 +7,22 @@ const CATEGORIES: [string, number][] = [
   ['Check', 3],
   ['File toolsFree', 4],
   ['Convert & extractFree', 3],
-  ['AI writing', 6],
+  ['AI writing', 7],
 ];
 
-// only Max tools carry a plan marker in the nav (Premium is the usual plan, free groups say so)
+// paid tools carry a plan marker in the nav (free groups say so in the heading)
 const LIVE = [
-  'Make it professional',
-  'Fix fonts',
-  'Font sizes',
-  'Colours & theme',
-  'Alignment & spacing',
-  'Stretched images',
-  'Slide numbers & footer',
-  '4:3 → 16:9',
-  'Fix Canva/Google exports',
+  'Make it professionalPremium',
+  'Fix fontsPremium',
+  'Font sizesPremium',
+  'Colours & themePremium',
+  'Alignment & spacingPremium',
+  'Stretched imagesPremium',
+  'Slide numbers & footerPremium',
+  '4:3 → 16:9Premium',
+  'Fix Canva/Google exportsPremium',
   'Quality scan',
-  'Spelling & consistency',
+  'Spelling & consistencyPremium',
   'Brand complianceMax',
   'Compress',
   'Merge',
@@ -31,8 +31,8 @@ const LIVE = [
   'PDF → PPT',
   'Extract text, images & notes',
   'TranslateMax',
-  'Tighten text',
-  'Tone',
+  'Tighten textPremium',
+  'TonePremium',
   'Speaker notesMax',
   'Make chartsMax',
   'InfographicsMax',
@@ -65,7 +65,7 @@ test.describe('app shell', () => {
     await expect(nav.locator('[aria-current]')).toHaveCount(1);
     // the live tools are links; tools that are not built yet are plain text
     await expect(nav.getByRole('link')).toHaveText(LIVE);
-    await expect(nav.getByText('Soon', { exact: true })).toHaveCount(2);
+    await expect(nav.getByText('Soon', { exact: true })).toHaveCount(3);
     await expect(nav.getByText('PPT → PDF/images')).toBeVisible();
     await nav.getByRole('link', { name: 'Merge' }).click();
     await expect(page).toHaveURL(/\/tools\/merge$/);
