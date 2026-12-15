@@ -182,7 +182,7 @@ test.describe('Slidey', () => {
     await page.goto('/');
     const bar = page.getByTestId('slidey-bar');
     await bar
-      .getByPlaceholder('Tell Slidey what you want to change in your slide')
+      .getByPlaceholder('Ask Slidey to change a slide')
       .fill('my slides feel messy and I am not sure what is wrong with them');
     await bar.getByRole('button', { name: 'Ask' }).click();
     const panel = page.getByTestId('slidey-panel');
@@ -236,7 +236,8 @@ test.describe('Slidey', () => {
         .first()
         .evaluate((el) => getComputedStyle(el).animationName);
     expect(await anim('.slidey-eyes')).toBe('none');
-    expect(await anim('.hero-card-drift')).toBe('none');
+    expect(await anim('.ba-scene')).toBe('none');
+    expect(await anim('.offer-sticker')).toBe('none');
     await ctx.close();
   });
 });

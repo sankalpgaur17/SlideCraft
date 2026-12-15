@@ -24,7 +24,10 @@ export interface Price {
 export interface Pricing {
   paywall: 'off' | 'on';
   paymentsEnabled: boolean;
-  /** ISO time the early-bird prices end, or null (no countdown). */
+  /**
+   * ISO time the early-bird prices end, or null (no end shown, no countdown). Set either here or
+   * as the optional `earlyBird.endsAt` in pricing.json; never invented by the site.
+   */
   earlyBirdEndsAt: string | null;
   defaultCurrency: Currency;
   /** Browsers one pass can be used in. */
@@ -54,9 +57,24 @@ export function parsePricing(v: unknown): Pricing {
     throw new Error('pricing.json: "paywall" must be "off" or "on"');
   if (typeof v.paymentsEnabled !== 'boolean')
     throw new Error('pricing.json: "paymentsEnabled" must be true or false');
-  const ends = v.earlyBirdEndsAt;
-  if (ends !== null && (typeof ends !== 'string' || !Number.isFinite(Date.parse(ends))))
+  const isDate = (x: unknown) => typeof x === 'string' && Number.isFinite(Date.parse(x));
+  const ends = v.earlyBirdEndsAt ?? null;
+  if (ends !== null && !isDate(ends))
     throw new Error('pricing.json: "earlyBirdEndsAt" must be null or an ISO date');
+  // optional `earlyBird: { endsAt?: ISO date }`; absent means no end date and no countdown
+  const bird = v.earlyBird;
+  if (bird !== undefined && bird !== null) {
+    if (!isObj(bird)) throw new Error('pricing.json: "earlyBird" must be an object');
+    if (bird.endsAt !== undefined && bird.endsAt !== null && !isDate(bird.endsAt))
+      throw new Error('pricing.json: "earlyBird.endsAt" must be an ISO date');
+    if (isDate(bird.endsAt) && ends !== null && ends !== bird.endsAt)
+      throw new Error('pricing.json: "earlyBird.endsAt" and "earlyBirdEndsAt" disagree');
+  }
+  const endsAt = (
+    isDate(bird && isObj(bird) ? bird.endsAt : undefined)
+      ? (bird as { endsAt: string }).endsAt
+      : ends
+  ) as string | null;
   if (!CURRENCIES.includes(v.defaultCurrency as Currency))
     throw new Error('pricing.json: "defaultCurrency" must be INR or USD');
   if (!positive(v.devices)) throw new Error('pricing.json: "devices" must be a number');
@@ -74,7 +92,7 @@ export function parsePricing(v: unknown): Pricing {
         if (x.list < x.price)
           throw new Error(`pricing.json: prices.${c}.${p}.${d}: list is below the price`);
       }
-  return v as unknown as Pricing;
+  return { ...(v as unknown as Pricing), earlyBirdEndsAt: endsAt };
 }
 
 /** The build's config. */
@@ -139,6 +157,40 @@ export function maxDiscount(p: Pricing = PRICING, currency?: Currency): number {
 export function formatPrice(amount: number, currency: Currency): string {
   if (currency === 'INR') return `₹${Math.round(amount).toLocaleString('en-IN')}`;
   return `$${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
+}
+
+/** How much the early-bird price saves on the list price (never negative, currency step). */
+export function savings({ price, list }: Price, currency: Currency): number {
+  const d = Math.max(0, list - price);
+  return currency === 'INR' ? Math.round(d) : Math.round(d * 100) / 100;
+}
+
+/** "Save ₹150" / "Save $5", or '' when nothing is saved. */
+export function savingsLabel(x: Price, currency: Currency): string {
+  const d = savings(x, currency);
+  return d > 0 ? `Save ${formatPrice(d, currency)}` : '';
+}
+
+/** "Ends 31 Jan 2027" for an end time (UTC date), or '' without one. */
+export function endsLabel(endsAt: string | null): string {
+  if (!endsAt) return '';
+  const d = new Date(endsAt);
+  if (!Number.isFinite(d.getTime())) return '';
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return `Ends ${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
 /** A year's price per month (rounded down to the currency's step). */

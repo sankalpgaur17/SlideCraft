@@ -143,11 +143,9 @@ test.describe('AI tools', () => {
       const body = await page.locator('body').innerText();
       expect(body).not.toMatch(/[–—]/);
       expect(body).not.toMatch(/never leaves? your device/);
+      // the sidebar groups the AI tools under "AI writing" (no AI tag per item)
       await expect(
-        page
-          .getByTestId('sidebar')
-          .getByRole('link', { name: /AI (Premium|Max)$/ })
-          .first(),
+        page.getByTestId('sidebar').locator('[data-category="ai"]').getByRole('link').first(),
       ).toBeVisible();
     }
   });

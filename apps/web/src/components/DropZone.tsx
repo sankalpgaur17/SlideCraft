@@ -58,13 +58,11 @@ export function DropZone({
       onDragLeave={() => setOver(false)}
       onDrop={onDrop}
       data-testid="dropzone"
-      className={`flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-9 text-center shadow-sm transition-colors sm:py-11 ${
-        over ? 'border-brand bg-brand-soft' : 'border-muted/40 bg-surface hover:border-brand/70'
+      className={`flex flex-col items-center justify-center gap-3 rounded-[14px] border-[1.5px] border-dashed px-6 py-9 text-center transition-colors sm:py-10 ${
+        over ? 'border-accent bg-brand-soft' : 'border-line-strong bg-surface hover:border-accent'
       }`}
     >
-      <span className="icon-tile">
-        <Icon name="upload" className="h-6 w-6" />
-      </span>
+      <Icon name="upload" className="h-7 w-7 text-brand-text" strokeWidth={1.6} />
       <div>
         <p className="font-medium text-ink">{title}</p>
         <p id={hintId} className="mt-1 text-sm text-muted">

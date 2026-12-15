@@ -126,18 +126,22 @@ test.describe('Fix fonts', () => {
   test('a file dropped on a page without a drop zone does not leave the site', async ({ page }) => {
     await page.goto('/no-such-page');
     await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
-    // the browser opens a dropped file unless dragover/drop are default-prevented
-    const prevented = await page.evaluate(() => {
-      const dt = new DataTransfer();
-      dt.items.add(new File(['x'], 'deck.pptx'));
-      const h1 = document.querySelector('h1')!;
-      return ['dragover', 'drop'].map((type) => {
-        const e = new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true });
-        h1.dispatchEvent(e);
-        return e.defaultPrevented;
-      });
-    });
-    expect(prevented).toEqual([true, true]);
+    // the browser opens a dropped file unless dragover/drop are default-prevented (the guard is
+    // set up once the page has hydrated)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const dt = new DataTransfer();
+          dt.items.add(new File(['x'], 'deck.pptx'));
+          const h1 = document.querySelector('h1')!;
+          return ['dragover', 'drop'].map((type) => {
+            const e = new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true });
+            h1.dispatchEvent(e);
+            return e.defaultPrevented;
+          });
+        }),
+      )
+      .toEqual([true, true]);
   });
 
   test('a file dropped anywhere on the home page opens Make it professional', async ({ page }) => {

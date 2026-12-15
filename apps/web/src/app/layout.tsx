@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { Fraunces, Inter } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { DropGuard } from '@/components/DropGuard';
 import { Footer } from '@/components/Footer';
@@ -14,6 +14,13 @@ import './globals.css';
 
 // Self-hosted at build time by Next: no request to Google from the visitor's browser.
 const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-inter' });
+// Display serif for headings (variable: optical size and softness axes).
+const fraunces = Fraunces({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-fraunces',
+  axes: ['opsz', 'SOFT'],
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -33,7 +40,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={inter.variable} suppressHydrationWarning>
+    <html lang="en" className={`${inter.variable} ${fraunces.variable}`} suppressHydrationWarning>
       <head>
         {/* Sets the theme (and the theme-color meta it owns) before first paint: no flash. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
@@ -54,7 +61,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <MobileBar />
             <main
               id="main"
-              className="flex-1 overflow-x-clip px-4 pt-8 pb-16 sm:px-8 lg:px-12 lg:pt-12"
+              className="flex-1 overflow-x-clip px-4 pt-8 pb-24 sm:px-8 lg:px-12 lg:pt-14"
             >
               <div className="mx-auto w-full max-w-[920px]">{children}</div>
             </main>

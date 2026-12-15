@@ -5,24 +5,24 @@ import { setTheme, theme } from './helpers';
 const CATEGORIES: [string, number][] = [
   ['Fix & polish', 10],
   ['Check', 3],
-  ['File tools', 4],
-  ['Convert & extract', 3],
+  ['File toolsFree', 4],
+  ['Convert & extractFree', 3],
   ['AI writing', 6],
 ];
 
-// paid tools carry their plan chip (and AI tools a small "AI" tag) inside the link
+// only Max tools carry a plan marker in the nav (Premium is the usual plan, free groups say so)
 const LIVE = [
-  'Make it professionalPremium',
-  'Fix fontsPremium',
-  'Font sizesPremium',
-  'Colours & themePremium',
-  'Alignment & spacingPremium',
-  'Stretched imagesPremium',
-  'Slide numbers & footerPremium',
-  '4:3 → 16:9Premium',
-  'Fix Canva/Google exportsPremium',
+  'Make it professional',
+  'Fix fonts',
+  'Font sizes',
+  'Colours & theme',
+  'Alignment & spacing',
+  'Stretched images',
+  'Slide numbers & footer',
+  '4:3 → 16:9',
+  'Fix Canva/Google exports',
   'Quality scan',
-  'Spelling & consistencyPremium',
+  'Spelling & consistency',
   'Brand complianceMax',
   'Compress',
   'Merge',
@@ -30,12 +30,12 @@ const LIVE = [
   'Clean file',
   'PDF → PPT',
   'Extract text, images & notes',
-  'TranslateAIMax',
-  'Tighten textAIPremium',
-  'ToneAIPremium',
-  'Speaker notesAIMax',
-  'Make chartsAIMax',
-  'InfographicsAIMax',
+  'TranslateMax',
+  'Tighten text',
+  'Tone',
+  'Speaker notesMax',
+  'Make chartsMax',
+  'InfographicsMax',
 ];
 
 const categoryCounts = (page: Page, scope: string) =>

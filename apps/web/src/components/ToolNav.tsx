@@ -3,13 +3,14 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useId } from 'react';
-import { isAiTool, TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
+import { TOOLS_BY_CATEGORY, toolHref } from '@/lib/tools';
 import { PlanChip } from './PlanChip';
-import { AiBadge } from './AiBadge';
 
 /**
  * Tool categories with their tools, for the sidebar and the mobile drawer. Live tools are
- * links (the current page marked with `aria-current`); the rest are plain text with "Soon".
+ * links (the current page marked with `aria-current` and a terracotta bar); the rest are plain
+ * text with "Soon". Plans are marked only where they differ from the usual Premium: "Max" on
+ * Max tools, "Free" on a category whose tools are all free.
  */
 export function ToolNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
@@ -23,17 +24,20 @@ export function ToolNav({ onNavigate }: { onNavigate?: () => void }) {
           <div key={c.id} data-category={c.id}>
             <h2
               id={headingId}
-              className="px-3 text-xs font-semibold tracking-wide text-muted uppercase"
+              className="flex items-baseline justify-between gap-2 px-3 text-[11px] font-semibold tracking-[0.14em] text-muted uppercase"
             >
               {c.label}
+              {c.tools.every((t) => t.plan === 'free') && (
+                <span className="font-medium tracking-[0.08em] text-brand-text">Free</span>
+              )}
             </h2>
-            <ul aria-labelledby={headingId} className="mt-1.5 flex flex-col">
+            <ul aria-labelledby={headingId} className="mt-1 flex flex-col">
               {c.tools.map((tool) => {
                 if (!tool.live)
                   return (
                     <li
                       key={tool.slug}
-                      className="flex items-baseline justify-between gap-2 px-3 py-1.5 text-sm text-muted"
+                      className="flex items-baseline justify-between gap-2 px-3 py-1 text-sm text-muted"
                     >
                       <span>{tool.name}</span>
                       <span className="shrink-0 text-xs">Soon</span>
@@ -47,17 +51,14 @@ export function ToolNav({ onNavigate }: { onNavigate?: () => void }) {
                       href={href}
                       aria-current={active ? 'page' : undefined}
                       onClick={() => onNavigate?.()}
-                      className={`relative flex items-baseline justify-between gap-2 rounded-lg px-3 py-1.5 text-sm transition-colors ${
+                      className={`relative flex items-center justify-between gap-2 rounded-md px-3 py-1 text-sm transition-colors ${
                         active
-                          ? 'bg-brand-soft font-medium text-ink before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-brand'
-                          : 'text-ink hover:bg-surface-2'
+                          ? 'font-semibold text-brand-text before:absolute before:inset-y-1 before:left-0 before:w-[3px] before:rounded-full before:bg-accent'
+                          : 'text-ink/85 hover:bg-surface-2 hover:text-ink'
                       }`}
                     >
                       <span>{tool.name}</span>
-                      <span className="flex shrink-0 items-center gap-1">
-                        {isAiTool(tool) && <AiBadge />}
-                        <PlanChip plan={tool.plan} />
-                      </span>
+                      {tool.plan === 'max' && <PlanChip plan="max" />}
                     </Link>
                   </li>
                 );
