@@ -39,10 +39,11 @@ describe('SLIDEY_TOOLS', () => {
     }
   });
 
-  it('lists Infographics as a coming-soon Max tool', () => {
+  it('lists Infographics as a live Max tool', () => {
     const info = SLIDEY_TOOLS.find((t) => t.slug === 'infographics');
-    expect(info).toMatchObject({ plan: 'max', comingSoon: true });
-    expect(SLIDEY_TOOLS.filter((t) => t.comingSoon)).toHaveLength(1);
+    expect(info).toMatchObject({ plan: 'max' });
+    expect(info?.comingSoon).toBeUndefined();
+    expect(SLIDEY_TOOLS.filter((t) => t.comingSoon)).toHaveLength(0);
   });
 
   it('never uses long dashes', () => {
@@ -270,11 +271,12 @@ describe('askSlidey', () => {
     expect(a.reply.length).toBeGreaterThan(0);
   });
 
-  it('rules answers: one tool, several tools, coming soon, nothing matched', async () => {
+  it('rules answers: one tool, several tools, infographics, nothing matched', async () => {
     const one = await askSlidey({ history: [user('check for typos')], provider: null });
     expect(one.reply).toContain('Spelling & consistency');
     const soon = await askSlidey({ history: [user('make an infographic')], provider: null });
-    expect(soon.reply.toLowerCase()).toContain('coming soon');
+    expect(soon.reply).toContain('Infographics');
+    expect(soon.reply.toLowerCase()).not.toContain('coming soon');
     const none = await askSlidey({ history: [user('tell me a joke')], provider: null });
     expect(none.tools.map((t) => t.slug)).toEqual(['quality-scan']);
     for (const a of [one, soon, none]) expect(a.reply.split(/\s+/).length).toBeLessThanOrEqual(80);
@@ -333,7 +335,6 @@ describe('confidentAnswer (canned replies, no model)', () => {
     ['fonts and colours look messy'],
     ['tell me a joke'],
     ["don't translate the titles"],
-    ['make an infographic'],
     ['improve'],
     ['please could you tell me how I should go about changing the fonts in my long deck today'],
     [''],

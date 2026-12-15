@@ -1,4 +1,5 @@
 import type { Deck } from '../model/deck.js';
+import { DRAW_GEOMETRIES } from './types.js';
 import type { Operation } from './types.js';
 
 export interface OpError {
@@ -296,6 +297,126 @@ const chartValues: Check = (v, path, errs) => {
   });
 };
 
+const pct100: Check = (v, path, errs) => {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100)
+    errs.push({ path, message: 'must be a number from 0 to 100' });
+};
+const drawColour: Check = (v, path, errs) => {
+  if (!isObj(v)) errs.push({ path, message: 'must be an object' });
+  else
+    fields(
+      v,
+      { scheme: oneOf(SCHEME_NAMES), lumMod: opt(pct100), lumOff: opt(pct100), alpha: opt(pct100) },
+      path,
+      errs,
+    );
+};
+const MAX_DRAW_SHAPES = 400;
+const MAX_DRAW_PARAGRAPHS = 50;
+const drawParagraph: Check = (v, path, errs) => {
+  if (!isObj(v)) errs.push({ path, message: 'must be an object' });
+  else
+    fields(
+      v,
+      {
+        text: (t, at, e) => {
+          if (typeof t === 'string') text(t.replace(/\n/g, ' '), at, e);
+          else text(t, at, e);
+        },
+        size: fontSize,
+        bold: opt(bool),
+        colour: drawColour,
+        align: opt(oneOf(['l', 'ctr', 'r'])),
+        font: opt(oneOf(['major', 'minor'])),
+        rtl: opt(bool),
+        spaceAfter: opt(integer(0, 400)),
+      },
+      path,
+      errs,
+    );
+};
+const INSET = integer(0, 2147483647);
+const drawText: Check = (v, path, errs) => {
+  if (!isObj(v)) {
+    errs.push({ path, message: 'must be an object' });
+    return;
+  }
+  fields(
+    v,
+    {
+      paragraphs: (ps, at, e) => {
+        if (!Array.isArray(ps) || ps.length === 0 || ps.length > MAX_DRAW_PARAGRAPHS)
+          e.push({
+            path: at,
+            message: `must be an array of 1 to ${MAX_DRAW_PARAGRAPHS} paragraphs`,
+          });
+        else ps.forEach((x, i) => drawParagraph(x, `${at}[${i}]`, e));
+      },
+      anchor: opt(oneOf(['t', 'ctr', 'b'])),
+      insets: opt((x, at, e) => {
+        if (!isObj(x)) e.push({ path: at, message: 'must be an object' });
+        else fields(x, { l: INSET, t: INSET, r: INSET, b: INSET }, at, e);
+      }),
+      lang: opt((x, at, e) => {
+        if (typeof x !== 'string' || !/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/.test(x))
+          e.push({ path: at, message: 'must be a BCP 47 language tag' });
+      }),
+    },
+    path,
+    errs,
+  );
+};
+const drawShape: Check = (v, path, errs) => {
+  if (!isObj(v)) {
+    errs.push({ path, message: 'must be an object' });
+    return;
+  }
+  fields(
+    v,
+    {
+      name: shortText(MAX_LABEL),
+      geometry: oneOf(DRAW_GEOMETRIES),
+      bounds,
+      rotation: opt((x, at, e) => {
+        if (typeof x !== 'number' || !Number.isFinite(x) || x < -360 || x > 360)
+          e.push({ path: at, message: 'must be degrees from -360 to 360' });
+      }),
+      flipH: opt(bool),
+      flipV: opt(bool),
+      adjust: opt((x, at, e) => {
+        if (!isObj(x)) e.push({ path: at, message: 'must be an object' });
+        else
+          for (const [k, n] of Object.entries(x)) {
+            if (!/^adj\d?$/.test(k))
+              e.push({ path: join(at, k), message: 'must be adj, adj1 ... adj9' });
+            else integer(-1000000, 1000000)(n, join(at, k), e);
+          }
+      }),
+      fill: opt(nullable(drawColour)),
+      line: opt(
+        nullable((x, at, e) => {
+          if (!isObj(x)) e.push({ path: at, message: 'must be an object' });
+          else
+            fields(
+              x,
+              {
+                colour: drawColour,
+                width: integer(1, 1270000),
+                dash: opt(oneOf(['solid', 'dash', 'sysDot'])),
+                tailEnd: opt(oneOf(['none', 'triangle', 'oval'])),
+              },
+              at,
+              e,
+            );
+        }),
+      ),
+      text: opt(drawText),
+    },
+    path,
+    errs,
+  );
+};
+
 const SPECS: Record<Operation['op'], Record<string, Check>> = {
   setFontRef: { op: () => {}, target, slot: oneOf(SLOTS), typeface },
   setThemeFont: {
@@ -398,6 +519,26 @@ const SPECS: Record<Operation['op'], Record<string, Check>> = {
   setLang: { op: () => {}, runId: nonEmpty, lang },
   setRunStyle: { op: () => {}, runId: nonEmpty, bold: opt(bool), italic: opt(bool) },
   setTableHeader: { op: () => {}, id: nonEmpty, firstRow: bool },
+  addShapes: {
+    op: () => {},
+    slide: (v, path, errs, deck) => {
+      const max = deck ? deck.slides.length : 100000;
+      if (!Number.isInteger(v) || (v as number) < 1 || (v as number) > max)
+        errs.push({ path, message: `must be a slide number from 1 to ${max}` });
+    },
+    group: (v, path, errs) => {
+      if (v === null) return;
+      if (!isObj(v)) errs.push({ path, message: 'must be an object or null' });
+      else fields(v, { name: shortText(MAX_LABEL), altText: opt(text) }, path, errs);
+    },
+    shapes: (v, path, errs) => {
+      if (!Array.isArray(v) || v.length === 0 || v.length > MAX_DRAW_SHAPES) {
+        errs.push({ path, message: `must be an array of 1 to ${MAX_DRAW_SHAPES} shapes` });
+        return;
+      }
+      v.forEach((s, i) => drawShape(s, `${path}[${i}]`, errs));
+    },
+  },
   createChart: {
     op: () => {},
     slide: (v, path, errs, deck) => {
@@ -457,6 +598,13 @@ function crossCheck(op: Operation, errs: OpError[]): void {
   if (op.op === 'setFontSize' && Math.round(op.size * 100) < 100)
     errs.push({ path: 'size', message: 'must be at least 1 point' });
   if (op.op === 'createChart') chartCheck(op, errs);
+  if (op.op === 'addShapes')
+    op.shapes.forEach((sh, i) => {
+      if (sh.geometry === 'line' && !sh.line)
+        errs.push({ path: `shapes[${i}].line`, message: 'a line needs a line style' });
+      if (sh.geometry === 'line' && sh.text)
+        errs.push({ path: `shapes[${i}].text`, message: 'a line cannot hold text' });
+    });
 }
 
 function chartCheck(op: Extract<Operation, { op: 'createChart' }>, errs: OpError[]): void {

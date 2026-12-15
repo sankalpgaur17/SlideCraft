@@ -14,6 +14,7 @@ describe('AI entry point (@slidecraft/tools/ai)', () => {
       'speakerNotes',
       'translate',
       'dataToChart',
+      'infographic',
       'reviewFix',
       'judgeItems',
       'slidey',

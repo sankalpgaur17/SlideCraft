@@ -33,6 +33,7 @@ const MAX: ReadonlySet<string> = new Set([
   'translate',
   'speaker-notes',
   'data-to-chart',
+  'infographics',
   'brand-compliance',
   'apply-company-template',
 ]);
@@ -131,6 +132,7 @@ export const TOOLS: readonly ToolInfo[] = [
   t('ai', 'tone', 'Tone', 'Make the wording formal, friendly or persuasive.', true),
   t('ai', 'speaker-notes', 'Speaker notes', 'Draft notes for every slide.', true),
   t('ai', 'data-to-chart', 'Make charts', 'Turn tables into clean charts.', true),
+  t('ai', 'infographics', 'Infographics', 'Turn a slide into an editable infographic.', true),
 ];
 
 /** AI tools send text (or pictures) to our AI; they are tagged "AI" instead of "Free". */

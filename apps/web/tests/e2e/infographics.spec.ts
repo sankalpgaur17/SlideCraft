@@ -1,0 +1,113 @@
+import { expect, test } from './fixtures';
+import { loadDeck } from '@slidecraft/pptx-core';
+import { mockGateway } from './ai';
+import { checkDeck, DECKS, download } from './files';
+import { infographicFlow } from './flows';
+import { upload, watchRequests } from './helpers';
+
+const groupText = (bytes: Uint8Array, slide: number): string[] => {
+  const deck = loadDeck(checkDeck(bytes));
+  const g = deck.slides[slide - 1]!.shapes.find((s) => s.name === 'Infographic');
+  return (g?.children ?? []).flatMap((c) =>
+    c.paragraphs.map((p) => p.runs.map((r) => r.text).join('')),
+  );
+};
+
+test.describe('Infographics', () => {
+  test('pick a slide and a style, edit an item, build a new slide after the original', async ({
+    page,
+  }) => {
+    const offending = watchRequests(page, { ai: true });
+    const seen = await mockGateway(page);
+    await page.goto('/tools/infographics');
+    await expect(page.getByTestId('ai-consent')).toContainText('It is not stored.');
+    await upload(page, DECKS.info());
+    await expect(page.getByTestId('slide-picker')).toHaveValue('1');
+    const gallery = page.getByTestId('gallery');
+    await expect(gallery.locator('li')).toHaveCount(10);
+    // the fitting styles come first, each drawn with the slide's own text
+    await expect(page.getByTestId('style-process')).toBeEnabled();
+    await expect(page.getByTestId('style-kpi')).toBeDisabled();
+    await expect(page.getByTestId('style-kpi')).toContainText('Needs a number on each point');
+    await expect(page.getByRole('img', { name: 'Process steps preview' })).toBeVisible();
+    await page.getByTestId('style-process').click();
+    await expect(page.getByTestId('review-title')).toHaveText('Process steps with 4 items');
+    await expect(page.getByTestId('review-by')).toContainText('Our AI placed');
+    expect(seen.map((r) => r.task)).toEqual(['infographic']);
+    const items = page.getByTestId('mapping-item');
+    await expect(items).toHaveCount(4);
+    await expect(items.first().getByTestId('item-label')).toHaveValue('Discover');
+    await items.first().getByTestId('item-label').fill('Listen');
+    await page.getByRole('button', { name: 'Build infographic' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Infographic added as slide 2');
+    const out = await download(page);
+    expect(out.name).toBe('Plan-infographic.pptx');
+    const deck = loadDeck(checkDeck(out.bytes));
+    expect(deck.slides).toHaveLength(4);
+    const texts = groupText(out.bytes, 2);
+    expect(texts).toContain('Listen');
+    expect(texts).toContain('a plan is drafted within 5 days');
+    expect(deck.notesParagraphs(2).map((p) => p.text)).toEqual(['Mention the 30 minute call']);
+    expect(offending()).toEqual([]);
+  });
+
+  test('Customise: replace the slide with KPI cards in theme accents', async ({ page }) => {
+    await mockGateway(page);
+    await page.goto('/tools/infographics');
+    await upload(page, DECKS.info());
+    await page.getByTestId('slide-picker').selectOption('2');
+    await expect(page.getByTestId('style-kpi')).toBeEnabled();
+    await page.getByTestId('customise').locator('summary').click();
+    await page.getByRole('radio', { name: /^Replace the slide/ }).check();
+    await page.getByRole('radio', { name: /^Theme accents/ }).check();
+    await page.getByTestId('style-kpi').click();
+    await expect(page.getByTestId('review-title')).toHaveText('KPI cards with 3 items');
+    await page.getByRole('button', { name: 'Build infographic' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Slide 2 rebuilt as an infographic');
+    const out = await download(page);
+    const deck = loadDeck(checkDeck(out.bytes));
+    expect(deck.slides).toHaveLength(3);
+    expect(deck.slides[1]!.shapes.map((s) => s.name)).toEqual([
+      'Title 1',
+      'Footer 7',
+      'Infographic',
+    ]);
+  });
+
+  test('replacing with an item removed is refused in plain words, nothing built', async ({
+    page,
+  }) => {
+    await mockGateway(page);
+    await page.goto('/tools/infographics');
+    await upload(page, DECKS.info());
+    await page.getByTestId('customise').locator('summary').click();
+    await page.getByRole('radio', { name: /^Replace the slide/ }).check();
+    await page.getByTestId('style-process').click();
+    await page.getByRole('button', { name: 'Remove item 4' }).click();
+    await page.getByRole('button', { name: 'Build infographic' }).click();
+    await expect(page.getByTestId('build-error')).toContainText('would drop text');
+    await expect(page.getByTestId('download')).toHaveCount(0);
+  });
+
+  test('a closed gateway shows "coming soon" and gets no slide text', async ({ page }) => {
+    const seen = await mockGateway(page, 'closed');
+    await page.goto('/tools/infographics');
+    await upload(page, DECKS.info());
+    await page.getByTestId('style-process').click();
+    await expect(page.getByTestId('ai-coming-soon')).toBeVisible();
+    expect(seen).toEqual([]);
+  });
+
+  test('a busy gateway falls back to the rules mapping', async ({ page }) => {
+    await mockGateway(page, 'busy');
+    await page.goto('/tools/infographics');
+    await upload(page, DECKS.info());
+    await page.getByTestId('style-process').click();
+    await expect(page.getByTestId('review-by')).toContainText('by our rules', { timeout: 30_000 });
+  });
+
+  test('the flow used by the screenshots ends with a download', async ({ page }) => {
+    await infographicFlow(page);
+    await expect(page.getByTestId('download')).toBeVisible();
+  });
+});

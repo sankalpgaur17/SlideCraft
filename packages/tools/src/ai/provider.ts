@@ -18,6 +18,7 @@ export const AI_TASKS = [
   'speakerNotes',
   'translate',
   'dataToChart',
+  'infographic',
   'reviewFix',
   'judgeItems',
   'slidey',

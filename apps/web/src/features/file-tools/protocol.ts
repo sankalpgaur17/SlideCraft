@@ -22,6 +22,7 @@ import type {
 import type { AiCheckOutcome } from '../ai-check/engine';
 import type { GatewayConfig } from '../ai-tools/gateway';
 import type { AiJob, AiSummary } from '../ai-tools/protocol';
+import type { InfoJob, InfoSummary } from '../infographics/protocol';
 
 /** Messages between the file-tool pages and their Web Worker. Bytes are transferred, not copied. */
 export interface InFile {
@@ -170,7 +171,8 @@ type BaseJob =
   | { tool: 'merge'; files: InFile[] }
   | { tool: 'scan'; file: InFile }
   | { tool: 'pdf'; file: InFile; options: PdfChoices }
-  | AiJob;
+  | AiJob
+  | InfoJob;
 
 /**
  * One job for the worker. `gateway` switches the AI check on for the tools in `AI_CHECK_TOOLS`
@@ -238,7 +240,8 @@ export type Summary =
   | { tool: 'merge'; report: MergeDecksReport }
   | { tool: 'scan'; result: ScanResult }
   | { tool: 'pdf'; summary: PdfSummary }
-  | AiSummary;
+  | AiSummary
+  | InfoSummary;
 
 export interface ToolResult {
   summary: Summary;

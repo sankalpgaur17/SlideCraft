@@ -215,7 +215,13 @@ describe('tool tiers', () => {
       'pdf-to-ppt',
       'extract',
     ]);
-    expect(by('max')).toEqual(['brand-compliance', 'translate', 'speaker-notes', 'data-to-chart']);
+    expect(by('max')).toEqual([
+      'brand-compliance',
+      'translate',
+      'speaker-notes',
+      'data-to-chart',
+      'infographics',
+    ]);
     expect(by('premium')).toHaveLength(12);
     expect(TOOLS.every((t) => ['free', 'premium', 'max'].includes(t.plan))).toBe(true);
   });
@@ -251,7 +257,7 @@ describe('tool tiers', () => {
       'Speaker notes',
       'Make charts',
       'Brand compliance',
-      'Infographics (coming soon)',
+      'Infographics',
     ]);
     expect(PASS_STEPS.map((s) => s.title)).toEqual([
       'Buy with just an email',

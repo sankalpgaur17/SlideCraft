@@ -34,6 +34,18 @@ import { relsPartFor } from '../opc/names.js';
 import type { Autofit } from '../model/types.js';
 import { checkAddedCharts, newChartFrames } from './verify-chart.js';
 import type { ChartExpect } from './verify-chart.js';
+import { checkAddedShapes } from './verify-draw.js';
+import type { DrawExpect } from './verify-draw.js';
+
+/** A slide an edit inserted (`insertSlideCopy`), see `EditExpectations.insertedSlides`. */
+export interface InsertedSlide {
+  /** 1-based position in the output. */
+  at: number;
+  /** 1-based index of the original slide it copies. */
+  from: number;
+  /** Shape ids (of the original slide) the copy keeps; the others are left out. */
+  keep: ReadonlySet<string>;
+}
 
 /**
  * What an edit was allowed to change. Ids are the original deck's model ids. Everything not
@@ -136,6 +148,18 @@ export interface EditExpectations {
    * relationships may change; everything else on the slide stays.
    */
   expectedCharts?: ReadonlyMap<number, readonly ChartExpect[]>;
+  /**
+   * Output slide (1-based) → shapes drawn on it (`addShapes`), in order. They are checked
+   * (group, presets, places, fills, exact text and sizes) and left out of the slide comparison.
+   */
+  expectedAddedShapes?: ReadonlyMap<number, readonly DrawExpect[]>;
+  /**
+   * Slides inserted into the output. Every original slide is compared with its counterpart one
+   * to one (positions shift); an inserted slide is compared with its source less the shapes it
+   * does not keep, and its notes must equal the source's. The new slide and notes parts, the
+   * presentation part and its relationships may change.
+   */
+  insertedSlides?: readonly InsertedSlide[];
 }
 
 /** Run properties `expectedRunProps` may set. */
@@ -330,6 +354,8 @@ export interface SlideCompareOptions {
   expectedRtl?: ReadonlyMap<string, boolean>;
   /** Charts were added to this slide: new chart frames of the output are left out of the comparison. */
   addedCharts?: boolean;
+  /** Ids (in the output) of shapes an edit drew, left out of the comparison. */
+  addedShapeIds?: ReadonlySet<string>;
 }
 
 /** Header-row flag of a table shape; null for other shapes. */
@@ -953,6 +979,7 @@ export function compareSlidePair(
     const added = new Set(newChartFrames(a, b, ia).map((s) => s.id));
     fb.shapes = fb.shapes.filter((s) => !added.has(s.id));
   }
+  if (opts.addedShapeIds) fb.shapes = fb.shapes.filter((s) => !opts.addedShapeIds!.has(s.id));
   const norm = opts.themeColoursChanged ? schemeOnly : (v: unknown): unknown => v;
   if (opts.footerMayChange)
     for (const f of [fa, fb])
@@ -1192,9 +1219,11 @@ export function verifyEdit(
     const counted = (x: { code: string; detail: string }): boolean =>
       (!!expectations.partMayGo ||
         (expectations.expectedNotes?.size ?? 0) > 0 ||
-        (expectations.expectedCharts?.size ?? 0) > 0) &&
+        (expectations.expectedCharts?.size ?? 0) > 0 ||
+        (expectations.insertedSlides?.length ?? 0) > 0) &&
       x.code === 'COUNT_CHANGED' &&
-      /^(partCount|relationshipCount) /.test(x.detail);
+      (/^(partCount|relationshipCount) /.test(x.detail) ||
+        ((expectations.insertedSlides?.length ?? 0) > 0 && /^slideCount /.test(x.detail)));
     for (const p of integrity.problems.filter(
       (x) => !known.has(`${x.code}|${x.part}|${x.detail}`) && !counted(x),
     ))
@@ -1216,8 +1245,23 @@ export function verifyEdit(
     const sp = a.slides[slide - 1]?.partName;
     if (sp) chartParts.add(sp.toLowerCase()).add(relsPartFor(sp).toLowerCase());
   }
+  const inserted = expectations.insertedSlides ?? [];
+  const insertedParts = new Set<string>();
+  if (inserted.length) {
+    const main = pb.mainPart;
+    for (const p of [main, relsPartFor(main)]) insertedParts.add(p.toLowerCase());
+    for (const x of inserted) {
+      const sp = b.slides[x.at - 1]?.partName;
+      if (!sp || pa.hasPart(sp)) continue;
+      insertedParts.add(sp.toLowerCase()).add(relsPartFor(sp).toLowerCase());
+      const notes = notesPartOf(b, x.at);
+      if (notes && !pa.hasPart(notes))
+        insertedParts.add(notes.toLowerCase()).add(relsPartFor(notes).toLowerCase());
+    }
+  }
   for (const part of changedParts)
-    if (!pb.hasPart(part) && pa.hasPart(part) && expectations.partMayGo?.(part)) continue;
+    if (insertedParts.has(part.toLowerCase())) continue;
+    else if (!pb.hasPart(part) && pa.hasPart(part) && expectations.partMayGo?.(part)) continue;
     else if (chartParts.has(part.toLowerCase()) && pb.hasPart(part)) continue;
     else if (notesPart(part)) continue;
     else if (pa.hasPart(part) && pb.hasPart(part) && textParts.has(part.toLowerCase()))
@@ -1238,27 +1282,38 @@ export function verifyEdit(
       where: '',
       detail: `slide size ${a.slideSize.cx}×${a.slideSize.cy} → ${b.slideSize.cx}×${b.slideSize.cy}${expectations.expectedSlideSize ? ` (expected ${wantSize.cx}×${wantSize.cy})` : ''}`,
     });
-  if (a.slides.length !== b.slides.length) {
+  if (a.slides.length + inserted.length !== b.slides.length) {
     diffs.push({
       kind: 'slideCount',
       where: '',
-      detail: `${a.slides.length} slides → ${b.slides.length}`,
+      detail: `${a.slides.length} slides → ${b.slides.length}${inserted.length ? ` (expected ${a.slides.length + inserted.length})` : ''}`,
     });
     return done(changedParts);
   }
+  // original slide → its position in the output
+  const newAt = new Set(inserted.map((x) => x.at));
+  const outIndex = new Map<number, number>();
+  for (let ib = 1, ia = 1; ib <= b.slides.length; ib++) if (!newAt.has(ib)) outIndex.set(ia++, ib);
+  const drawn = (ia: number, ib: number, keep?: ReadonlySet<string>): Set<string> | undefined => {
+    const want = expectations.expectedAddedShapes?.get(ib);
+    return want ? checkAddedShapes(diffs, a, b, ia, ib, want, keep) : undefined;
+  };
   const e = expectations;
   const followers = attachedConnectors(a, e.expectedBounds);
   const merged = [...(e.expectedMerges?.values() ?? [])].flat();
   const deleted =
     e.deletedShapes || merged.length ? new Set([...(e.deletedShapes ?? []), ...merged]) : undefined;
-  for (const slide of a.slides)
+  for (const slide of a.slides) {
+    const ib = outIndex.get(slide.index)!;
+    const addedShapeIds = drawn(slide.index, ib);
     compareSlidePair(
       diffs,
       a,
       b,
       slide.index,
-      slide.index,
+      ib,
       {
+        ...(addedShapeIds ? { addedShapeIds } : {}),
         ...(e.expectedFonts ? { expectedFonts: e.expectedFonts } : {}),
         ...(e.expectedSizes ? { expectedSizes: e.expectedSizes } : {}),
         ...(e.expectedRunColours ? { expectedRunColours: e.expectedRunColours } : {}),
@@ -1289,6 +1344,40 @@ export function verifyEdit(
       },
       counts,
     );
+  }
+  for (const x of inserted) {
+    if (!a.slides[x.from - 1] || !b.slides[x.at - 1]) {
+      diffs.push({
+        kind: 'slideCount',
+        where: `slide ${x.at}`,
+        detail: 'inserted slide not found',
+      });
+      continue;
+    }
+    const addedShapeIds = drawn(x.from, x.at, x.keep);
+    compareSlidePair(
+      diffs,
+      a,
+      b,
+      x.from,
+      x.at,
+      {
+        ...(addedShapeIds ? { addedShapeIds } : {}),
+        shapeMayGo: (s) => !x.keep.has(s.id),
+        compareBindings: true,
+        themeColoursChanged: e.themeColoursChanged ?? false,
+      },
+      { slides: 0, shapes: 0, runs: 0 },
+    );
+    const notesA = a.notesParagraphs(x.from).map((p) => p.text);
+    const notesB = b.notesParagraphs(x.at).map((p) => p.text);
+    if (JSON.stringify(notesA) !== JSON.stringify(notesB))
+      diffs.push({
+        kind: 'notes',
+        where: `slide ${x.at}`,
+        detail: `notes ${JSON.stringify(notesB.join('\n'))} (expected ${JSON.stringify(notesA.join('\n'))})`,
+      });
+  }
   for (const [slide, want] of e.expectedNotes ?? []) {
     const got = b.notesParagraphs(slide).map((p) => p.text);
     if (got.join('\n') !== want || (got.length === 0 && want !== ''))

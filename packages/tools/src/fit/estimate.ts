@@ -326,3 +326,67 @@ function glyphsOf(
   }
   return { glyphs, size: size || fallbackSize * scale };
 }
+
+/** Full-width scripts break between any two characters. */
+const FULL_WIDTH = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
+
+/** A paragraph of plain text in one font, size and weight (see `measureText`). */
+export interface PlainParagraph {
+  text: string;
+  /** Points. */
+  size: number;
+  bold: boolean;
+  font: string | undefined;
+  /** Space after the paragraph (pt). */
+  spaceAfter?: number;
+}
+
+export interface PlainMeasure {
+  /** The text fits the area (with the margin) and no word is wider than a line. */
+  fits: boolean;
+  /** Height the text needs (pt). */
+  needPt: number;
+  /** Lines per paragraph. */
+  lines: number[];
+  /** Widest line (pt). */
+  widestPt: number;
+}
+
+/**
+ * The fit estimate of plain paragraphs in an area of `widthPt` × `heightPt` (inside the insets),
+ * with the same character widths, wrapping, line height and safety margin as `estimateFit`, so
+ * text sized with it passes the fit guard. A word wider than a line counts as not fitting (it
+ * would break between letters).
+ */
+export function measureText(
+  paragraphs: readonly PlainParagraph[],
+  widthPt: number,
+  heightPt: number,
+  margin = FIT_MARGIN,
+): PlainMeasure {
+  const width = Math.max(1, widthPt * (1 - margin));
+  let need = 0;
+  let widest = 0;
+  let longWord = false;
+  const lines: number[] = [];
+  paragraphs.forEach((p, i) => {
+    const glyphs = [...p.text].map((ch) => ({
+      ch,
+      w: ch === '\n' ? 0 : charWidthPt(ch, p.font, p.bold, p.size),
+    }));
+    for (const word of p.text.split(/[\s\n]+/))
+      if (word && !FULL_WIDTH.test(word) && textWidthPt(word, p.font, p.bold, p.size) > width)
+        longWord = true;
+    const r = wrap(glyphs, width);
+    lines.push(r.lines);
+    widest = Math.max(widest, r.widest);
+    need += r.lines * p.size * LINE_HEIGHT;
+    if (i < paragraphs.length - 1) need += p.spaceAfter ?? 0;
+  });
+  return {
+    fits: !longWord && need <= heightPt * (1 - margin),
+    needPt: need,
+    lines,
+    widestPt: widest,
+  };
+}
