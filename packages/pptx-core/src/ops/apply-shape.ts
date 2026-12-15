@@ -13,6 +13,7 @@ import type { SlideEl } from './apply-text.js';
 import { aEl, cloneElement, fail, named, qname, Rec } from './kit.js';
 import type { Applied } from './kit.js';
 import { pathOf } from '../model/font-origin.js';
+import { retireShapeIds } from './apply-chart.js';
 import type { Operation, SrcRect } from './types.js';
 
 /** Child order inside `p:spPr` (CT_ShapeProperties). */
@@ -498,6 +499,9 @@ export function applyDeleteShape(
   const at = shapeAt(deck, op.id);
   const path = pathOf(at.doc, at.sEl)!;
   const parent = at.ns.parent(at.sEl)!;
+  let tree: XmlElement | undefined = parent;
+  while (tree && at.ns.local(tree) !== 'spTree') tree = at.ns.parent(tree);
+  if (tree) retireShapeIds(at.ns, tree);
   const rec = new Rec();
   const removal = removeShapes(rec, at.ns, at.doc, [at.shape]);
   return {

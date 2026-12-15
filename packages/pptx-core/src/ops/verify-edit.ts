@@ -1303,9 +1303,25 @@ export function verifyEdit(
   const merged = [...(e.expectedMerges?.values() ?? [])].flat();
   const deleted =
     e.deletedShapes || merged.length ? new Set([...(e.deletedShapes ?? []), ...merged]) : undefined;
+  /** Shapes of `a`'s slide `ia` that are not deleted: a drawn shape may take a deleted one's id. */
+  const keptOf = (ia: number): Set<string> | undefined => {
+    if (!deleted) return undefined;
+    const out = new Set<string>();
+    const walk = (list: readonly Shape[]): void => {
+      for (const s of list)
+        if (!deleted.has(s.id)) {
+          out.add(s.id);
+          walk(s.children);
+        }
+    };
+    walk(a.slides[ia - 1]?.shapes ?? []);
+    return out;
+  };
+  const drawnIds = new Set<string>();
   for (const slide of a.slides) {
     const ib = outIndex.get(slide.index)!;
-    const addedShapeIds = drawn(slide.index, ib);
+    const addedShapeIds = drawn(slide.index, ib, keptOf(slide.index));
+    for (const id of addedShapeIds ?? []) drawnIds.add(id);
     compareSlidePair(
       diffs,
       a,
@@ -1388,6 +1404,7 @@ export function verifyEdit(
       });
   }
   for (const id of deleted ?? []) {
+    if (drawnIds.has(id)) continue; // a drawn shape took the deleted one's id
     let still = false;
     try {
       b.getShape(id);

@@ -268,7 +268,7 @@ describe('buildInfographic', () => {
   });
 
   describe('replace mode wherever the body sits in the shape tree', () => {
-    const cases: Array<[InfoSlide['bodyAs'], InfoSlide['bodyAt']]> = [];
+    const cases: Array<['box' | 'placeholder' | 'group', 'first' | 'middle' | 'last']> = [];
     for (const as of ['box', 'placeholder', 'group'] as const)
       for (const at of ['first', 'middle', 'last'] as const) cases.push([as, at]);
     it.each(cases)('body as %s, %s in the tree', (bodyAs, bodyAt) => {
