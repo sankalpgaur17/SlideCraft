@@ -22,6 +22,7 @@ import {
 } from './speaker-notes.js';
 import { TRANSLATE_BATCH_ITEMS, TRANSLATE_ITEM_SCHEMA, TRANSLATE_SYSTEM } from './translate.js';
 import { AI_LANGUAGES } from './validate.js';
+import { INFOGRAPHIC_ANSWER_SCHEMA, INFOGRAPHIC_SYSTEM } from '../infographics/ai.js';
 
 /** One prompt the tools can send: the task, its fixed system prompt and its output schema. */
 export interface PromptEntry {
@@ -43,6 +44,7 @@ export const TASK_SHAPE: Record<AiTask, { tier?: AiTier; images: boolean }> = {
   speakerNotes: { tier: 'fast', images: false },
   translate: { tier: 'strong', images: false },
   dataToChart: { tier: 'strong', images: false },
+  infographic: { tier: 'fast', images: false },
   judgeItems: { tier: 'strong', images: false },
   reviewFix: { tier: 'strong', images: false },
   classifyFontRoles: { images: false },
@@ -86,6 +88,7 @@ export function promptCatalogue(): PromptEntry[] {
     DATA_TO_CHART_SYSTEM,
     itemsOutputSchema(CHART_ANSWER_SCHEMA, CHART_BATCH_ITEMS),
   );
+  add('infographic', INFOGRAPHIC_SYSTEM, itemsOutputSchema(INFOGRAPHIC_ANSWER_SCHEMA, 1));
   add('classifyFontRoles', CLASSIFY_SYSTEM, CLASSIFY_OUTPUT_SCHEMA);
   add('reviewFontFix', REVIEW_SYSTEM, REVIEW_OUTPUT_SCHEMA);
   add('judgeItems', JUDGE_SYSTEM, itemsOutputSchema(JUDGE_ITEM_SCHEMA, JUDGE_BATCH_ITEMS));

@@ -308,3 +308,44 @@ export type { JudgeDecision, JudgeItem, JudgeKind, JudgeOptions, JudgeResult } f
 export type { AiDecisionRecord, AiOptions, AiReport } from './ai/judged.js';
 // Slidey, the SlideDeck assistant (catalogue, offline recommender, prompt, answer checks)
 export * from './slidey/index.js';
+
+// ── Infographics ────────────────────────────────────────────────────────────
+export { measureText } from './fit/estimate.js';
+export type { PlainMeasure, PlainParagraph } from './fit/estimate.js';
+export { LAYOUT_IDS, LAYOUTS } from './infographics/types.js';
+export type {
+  Frame,
+  InfoItem,
+  InfoPlan,
+  InfoStyle,
+  LayoutDef,
+  LayoutId,
+} from './infographics/types.js';
+export { drawInfographic, isWide, MAX_LEVEL, MIN_LEVEL } from './infographics/layouts.js';
+export type { DrawInput, Drawn } from './infographics/layouts.js';
+export {
+  dateIn,
+  frameFor,
+  numberIn,
+  rankLayouts,
+  readSlideContent,
+  rulesMapping,
+  splitLabel,
+} from './infographics/content.js';
+export type { LayoutFit, Mapping, SlideContent, SourceParagraph } from './infographics/content.js';
+export {
+  buildInfographic,
+  GROUP_NAME as INFOGRAPHIC_GROUP,
+  planProblems,
+  styleFor,
+} from './infographics/build.js';
+export type { BuildOptions, InfographicResult } from './infographics/build.js';
+export {
+  checkMapping,
+  INFOGRAPHIC_ANSWER_SCHEMA,
+  INFOGRAPHIC_SYSTEM,
+  planOfAnswer,
+  planOfMapping,
+  proposeInfographic,
+} from './infographics/ai.js';
+export type { InfographicAnswer, Proposal, ProposeOptions } from './infographics/ai.js';
