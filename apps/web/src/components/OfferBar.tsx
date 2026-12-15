@@ -17,15 +17,13 @@ export function OfferBar() {
   return (
     <div
       data-testid="offer-bar"
-      className="offer-bar relative z-30 border-b border-line bg-ink text-bg"
+      data-pay
+      className="offer-bar relative z-30 bg-ink text-bg dark:border-b dark:border-line dark:bg-surface-2 dark:text-ink"
       role="region"
       aria-label="Launch offer"
     >
       <div className="flex min-h-9 items-center gap-2 py-1.5 pr-11 pl-4 text-[13px] sm:pl-8 lg:pl-12">
-        <span
-          className="pulse-dot h-2 w-2 shrink-0 rounded-full bg-fuchsia-400"
-          aria-hidden="true"
-        />
+        <span className="h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
         <p className="min-w-0">
           <strong className="font-semibold">Launch offer:</strong> up to {maxDiscount()}% off
           Premium and Max.{' '}

@@ -22,7 +22,7 @@ export function SlideyBar() {
     openSlidey(message);
   };
   return (
-    <section aria-label="Ask Slidey" data-testid="slidey-bar" className="card p-3 shadow-md sm:p-4">
+    <section aria-label="Ask Slidey" data-testid="slidey-bar" className="card p-3 sm:p-4">
       <form onSubmit={submit} className="flex items-center gap-2 sm:gap-3">
         <SlideyFace className="hidden h-10 w-10 shrink-0 sm:block" />
         <label htmlFor={id} className="sr-only">
@@ -36,7 +36,7 @@ export function SlideyBar() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Tell Slidey what you want to change in your slide"
-          className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-bg px-3.5 text-sm text-ink placeholder:text-muted"
+          className="min-h-11 min-w-0 flex-1 rounded-[10px] border border-line-strong bg-bg px-3.5 text-sm text-ink placeholder:text-muted"
         />
         <button type="submit" className="btn btn-primary shrink-0 text-sm">
           Ask
@@ -48,7 +48,7 @@ export function SlideyBar() {
             key={x}
             type="button"
             onClick={() => openSlidey(x)}
-            className="rounded-full border border-line bg-bg px-3 py-1 text-xs text-ink transition-colors hover:border-brand hover:text-brand-text"
+            className="rounded-full border border-line px-3 py-1 text-xs text-ink transition-colors hover:border-accent hover:text-brand-text"
           >
             {x}
           </button>

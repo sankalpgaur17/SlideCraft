@@ -9,7 +9,7 @@ test.describe('universal theme', () => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/');
     expect(await theme(page)).toBe('dark');
-    expect(await bg(page)).toBe('rgb(15, 17, 23)');
+    expect(await bg(page)).toBe('rgb(23, 21, 29)');
     await expect(page.locator('img.logo-dark').first()).toBeVisible();
     await expect(page.locator('img.logo-light').first()).toBeHidden();
     await expect(page.getByRole('radio', { name: 'System' })).toHaveAttribute(
@@ -19,7 +19,7 @@ test.describe('universal theme', () => {
 
     await page.emulateMedia({ colorScheme: 'light' });
     await expect.poll(() => theme(page)).toBe('light');
-    expect(await bg(page)).toBe('rgb(246, 247, 251)');
+    expect(await bg(page)).toBe('rgb(246, 245, 248)');
     await expect(page.locator('img.logo-light').first()).toBeVisible();
   });
 
@@ -75,11 +75,11 @@ test.describe('universal theme', () => {
       page
         .locator('meta[name="theme-color"]')
         .evaluateAll((ms) => ms.map((m) => m.getAttribute('content')));
-    expect(new Set(await colours())).toEqual(new Set(['#F6F7FB']));
+    expect(new Set(await colours())).toEqual(new Set(['#F6F5F8']));
     await setTheme(page, 'dark');
-    expect(new Set(await colours())).toEqual(new Set(['#0F1117']));
+    expect(new Set(await colours())).toEqual(new Set(['#17151D']));
     await page.reload();
-    expect(new Set(await colours())).toEqual(new Set(['#0F1117']));
+    expect(new Set(await colours())).toEqual(new Set(['#17151D']));
   });
 
   test('the toggle is one tab stop and works with arrow keys', async ({ page }) => {

@@ -109,6 +109,7 @@ export function ScanTool() {
                     download={download.name}
                     className={btnPrimary}
                     data-testid="download"
+                    data-cta
                   >
                     Download report
                   </a>

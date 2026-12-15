@@ -19,26 +19,28 @@ export function PricingStrip() {
   const { pricing, currency, setCurrency, now } = usePricing();
   const active = offerActive(pricing, now);
   return (
-    <section aria-labelledby="strip-title" data-testid="pricing-strip">
+    <section aria-labelledby="strip-title" data-testid="pricing-strip" data-pay>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="strip-title" className="section-title">
           Plans
           {active && (
-            <span className="ml-2 align-middle text-sm font-medium text-muted">
-              launch offer, up to {maxDiscount(pricing, currency)}% off
+            <span className="ml-3 align-middle font-sans text-sm font-medium tracking-normal text-brand-text">
+              Launch offer, up to {maxDiscount(pricing, currency)}% off
             </span>
           )}
         </h2>
         <CurrencySwitch value={currency} onChange={setCurrency} />
       </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <div className="mt-6 grid gap-3 sm:grid-cols-3">
         <Link
           href="/tools#files"
           data-testid="offer-free"
-          className="card card-link flex flex-col px-5 py-4"
+          className="card card-link flex flex-col px-5 py-5"
         >
-          <span className="font-bold text-ink">Free</span>
-          <span className="mt-1 text-2xl font-extrabold text-ink">{formatPrice(0, currency)}</span>
+          <span className="font-semibold text-ink">Free</span>
+          <span className="font-display mt-2 text-3xl font-medium text-ink">
+            {formatPrice(0, currency)}
+          </span>
           <span className="text-xs text-muted">File tools, always</span>
         </Link>
         {PLANS.map((p) => {
@@ -48,16 +50,16 @@ export function PricingStrip() {
               key={p}
               href="/pricing"
               data-testid={`offer-${p}`}
-              className={`card-link flex flex-col rounded-2xl px-5 py-4 ${
-                p === 'max' ? 'glow-card' : 'card'
+              className={`card card-link flex flex-col px-5 py-5 ${
+                p === 'max' ? 'border-2 border-accent' : ''
               }`}
             >
               <span className="flex items-center justify-between gap-2">
-                <span className="font-bold text-ink">{PLAN_LABEL[p]}</span>
+                <span className="font-semibold text-ink">{PLAN_LABEL[p]}</span>
                 <DiscountBadge percent={discountPercent(price)} />
               </span>
-              <span className="mt-1 flex flex-wrap items-baseline gap-x-2">
-                <span className="text-2xl font-extrabold text-ink tabular-nums">
+              <span className="mt-2 flex flex-wrap items-baseline gap-x-2">
+                <span className="font-display text-3xl font-medium text-ink tabular-nums">
                   {formatPrice(price.price, currency)}
                 </span>
                 {price.list > price.price && (

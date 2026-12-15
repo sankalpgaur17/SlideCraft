@@ -39,9 +39,9 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               key={href}
               href={href}
               onClick={() => onNavigate?.()}
-              className="flex items-center gap-2.5 rounded-lg px-2 py-1 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+              className="flex items-center gap-2.5 rounded-md px-2 py-1 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink"
             >
-              <Icon name={icon} className="h-4 w-4 shrink-0" />
+              <Icon name={icon} className="h-4 w-4 shrink-0" strokeWidth={1.6} />
               {label}
             </Link>
           ))}
@@ -63,7 +63,7 @@ export function Sidebar() {
   return (
     <aside
       data-testid="sidebar"
-      className="hidden w-[248px] shrink-0 border-r border-line bg-surface lg:block"
+      className="hidden w-[248px] shrink-0 border-r border-line bg-bg lg:block"
     >
       <div className="sticky top-0 flex h-dvh flex-col">
         <SidebarContent />

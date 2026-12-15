@@ -31,7 +31,7 @@ function ToolCard({ tool, onOpen }: { tool: SlideyToolPick; onOpen: () => void }
         href={`/tools/${tool.slug}`}
         onClick={onOpen}
         data-testid="slidey-tool"
-        className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 transition-colors hover:border-brand"
+        className="flex items-center gap-2 rounded-[10px] border border-line bg-surface px-3 py-2 transition-colors hover:border-accent"
       >
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium text-ink">{tool.name}</span>
@@ -39,13 +39,67 @@ function ToolCard({ tool, onOpen }: { tool: SlideyToolPick; onOpen: () => void }
         </span>
         {info && isAiTool(info) && <AiBadge />}
         {tier === 'free' ? (
-          <span className="text-[11px] font-semibold text-fixed">Free</span>
+          <span className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">Free</span>
         ) : (
           <PlanChip plan={tier} />
         )}
       </Link>
     </li>
   );
+}
+
+/** The launcher's corner, with a little room around it (px). */
+const launcherRect = (el: HTMLElement) => {
+  const gap = window.innerWidth >= 640 ? 16 : 12;
+  const pad = 8;
+  const right = window.innerWidth - gap + pad;
+  const bottom = window.innerHeight - gap + pad;
+  return {
+    left: right - el.offsetWidth - 2 * pad,
+    top: bottom - el.offsetHeight - 2 * pad,
+    right,
+    bottom,
+  };
+};
+
+/**
+ * True while a primary call to action (`[data-cta]`: Buy, Download) sits under the launcher's
+ * corner: the launcher then slides out of the way, so it never covers the button.
+ */
+function useTuckAway(launcher: { current: HTMLElement | null }): boolean {
+  const [tucked, setTucked] = useState(false);
+  useEffect(() => {
+    let raf = 0;
+    const check = () => {
+      raf = 0;
+      const el = launcher.current;
+      if (!el) return;
+      if (document.activeElement === el) return setTucked(false);
+      const r = launcherRect(el);
+      const hit = [...document.querySelectorAll<HTMLElement>('[data-cta]')].some((c) => {
+        const b = c.getBoundingClientRect();
+        return (
+          b.width > 0 && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top
+        );
+      });
+      setTucked(hit);
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(check);
+    };
+    schedule();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    const watch = new MutationObserver(schedule);
+    watch.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      watch.disconnect();
+    };
+  }, [launcher]);
+  return tucked;
 }
 
 /**
@@ -68,6 +122,7 @@ export function Slidey() {
   messagesRef.current = messages;
   const pathname = usePathname();
   const titleId = useId();
+  const tucked = useTuckAway(launcher);
 
   const send = useCallback(async (text: string) => {
     if (busyRef.current) return;
@@ -154,17 +209,18 @@ export function Slidey() {
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="slidey-launcher fixed right-3 bottom-3 z-30 inline-flex h-12 sm:right-4 sm:bottom-4 sm:h-14 items-center gap-2 rounded-full border border-line bg-surface py-1.5 pr-1.5 pl-1.5 text-sm font-semibold text-ink shadow-(--shadow-lg) transition-[border-color,box-shadow,transform] hover:border-brand motion-safe:hover:-translate-y-0.5 sm:pr-4"
+        data-tucked={tucked ? 'true' : undefined}
+        className="slidey-launcher fixed right-3 bottom-3 z-30 inline-flex h-12 items-center gap-2 rounded-full border border-line-strong bg-surface p-1 text-sm font-semibold text-ink shadow-(--shadow-sm) transition-[border-color,transform,opacity] duration-200 hover:border-accent sm:right-4 sm:bottom-4 2xl:pr-4"
       >
-        <SlideyFace className="h-9 w-9 sm:h-11 sm:w-11" />
-        <span className="hidden sm:inline" aria-hidden="true">
+        <SlideyFace className="h-10 w-10" />
+        <span className="hidden 2xl:inline" aria-hidden="true">
           Ask Slidey
         </span>
       </button>
       {open && (
         <div className="fixed inset-0 z-40" onKeyDown={onKeyDown}>
           <div
-            className="absolute inset-0 bg-black/30 backdrop-blur-[1px]"
+            className="absolute inset-0 bg-ink/25"
             aria-hidden="true"
             data-testid="slidey-backdrop"
             onClick={() => setOpen(false)}
@@ -175,12 +231,12 @@ export function Slidey() {
             aria-modal="true"
             aria-labelledby={titleId}
             data-testid="slidey-panel"
-            className="slidey-panel absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-3xl border border-line bg-bg shadow-2xl sm:inset-x-auto sm:right-4 sm:bottom-20 sm:max-h-[min(620px,80dvh)] sm:w-[392px] sm:rounded-3xl"
+            className="slidey-panel absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-[18px] border border-line-strong bg-bg shadow-(--shadow-lg) sm:inset-x-auto sm:right-4 sm:bottom-[72px] sm:max-h-[min(620px,80dvh)] sm:w-[392px] sm:rounded-[18px]"
           >
             <div className="flex items-center gap-3 border-b border-line bg-surface px-4 py-3">
               <SlideyFace className="h-10 w-10 shrink-0" label="Slidey, AI assistant" />
               <div className="min-w-0 flex-1">
-                <h2 id={titleId} className="flex items-center gap-1.5 font-semibold text-ink">
+                <h2 id={titleId} className="font-display flex items-center gap-1.5 text-lg font-medium text-ink">
                   Slidey <AiBadge />
                 </h2>
                 <p className="text-xs text-muted">{PRIVACY}</p>
@@ -264,7 +320,7 @@ export function Slidey() {
                       key={x}
                       type="button"
                       onClick={() => void send(x)}
-                      className="rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink hover:border-brand"
+                      className="rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink hover:border-accent"
                     >
                       {x}
                     </button>
@@ -284,13 +340,13 @@ export function Slidey() {
                   placeholder="What do you want to change?"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3.5 text-sm text-ink placeholder:text-muted"
+                  className="min-h-11 min-w-0 flex-1 rounded-[10px] border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-muted"
                 />
                 <button
                   type="submit"
                   disabled={busy || draft.trim() === ''}
                   aria-label="Send"
-                  className="inline-flex min-h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand text-on-brand hover:bg-brand-hover disabled:opacity-50"
+                  className="inline-flex min-h-11 w-11 shrink-0 items-center justify-center rounded-[10px] bg-brand text-on-brand hover:bg-brand-hover disabled:opacity-50"
                 >
                   <svg
                     width="18"

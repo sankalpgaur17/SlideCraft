@@ -282,6 +282,7 @@ export function DownloadAction({
           download={download.name}
           className={className}
           data-testid="download"
+          data-cta
           aria-describedby="download-name"
         >
           {label}
@@ -299,6 +300,7 @@ export function DownloadAction({
         type="button"
         className={className}
         data-testid="unlock-download"
+        data-cta
         disabled={access === 'checking'}
         onClick={() => setOpen(true)}
       >
