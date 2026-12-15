@@ -25,18 +25,18 @@ Each layout is data (`id`, name, `min`/`max` items, which slots it uses: label, 
 date, groups, centre) plus one geometry function `frame + items + style -> DrawShape[]`. The
 gallery previews call the same function with the slide's real items and draw the shapes as SVG.
 
-| Layout     | Items | Shapes                                                                 |
-| ---------- | ----- | ---------------------------------------------------------------------- |
-| process    | 3-6   | numbered badges on a thin line, label + detail under each (column on portrait) |
-| timeline   | 3-6   | axis line, dots, date above, label + detail below (vertical on portrait) |
-| comparison | 2 groups, 1-6 each | two header bars + text cards, thin divider               |
-| kpi        | 2-4   | cards: big value, label, accent bar (2x2 grid on portrait)             |
-| cycle      | 3-6   | ring of circles with curved arrows, text boxes outside                 |
-| funnel     | 3-5   | trapezoid layers narrowing, label inside, detail beside                |
-| pyramid    | 3-5   | triangle split in layers (top triangle, trapezoids), detail beside     |
-| hub        | 3-6   | centre circle (title or centre text), spokes to item cards             |
-| roadmap    | 3-5   | phase arrows (homePlate/chevron) in a band, detail under each          |
-| list       | 2-8   | numbered badges + label + detail rows (two columns when more than 4)   |
+| Layout     | Items              | Shapes                                                                         |
+| ---------- | ------------------ | ------------------------------------------------------------------------------ |
+| process    | 3-6                | numbered badges on a thin line, label + detail under each (column on portrait) |
+| timeline   | 3-6                | axis line, dots, date above, label + detail below (vertical on portrait)       |
+| comparison | 2 groups, 1-6 each | two header bars + text cards, thin divider                                     |
+| kpi        | 2-4                | cards: big value, label, accent bar (2x2 grid on portrait)                     |
+| cycle      | 3-6                | ring of circles with curved arrows, text boxes outside                         |
+| funnel     | 3-5                | trapezoid layers narrowing, label inside, detail beside                        |
+| pyramid    | 3-5                | triangle split in layers (top triangle, trapezoids), detail beside             |
+| hub        | 3-6                | centre circle (title or centre text), spokes to item cards                     |
+| roadmap    | 3-5                | phase arrows (homePlate/chevron) in a band, detail under each                  |
+| list       | 2-8                | numbered badges + label + detail rows (two columns when more than 4)           |
 
 Style: theme fonts (`+mj-lt` labels, `+mn-lt` text), theme colours only (`accent1` shades by
 default, accents 1-6 on request; text `tx1`, muted text `tx1` 75 %; text on fills picks `lt1` or
@@ -63,7 +63,7 @@ dates on each item for timeline/roadmap, numbers on each item for KPI, two group
 comparison, words such as step, phase, stage, funnel, cycle).
 
 `rulesMapping(content, layout)`: level 0 paragraphs are items, deeper ones their detail;
-`Label: detail` (or ` - `) splits into label and detail; KPI value and timeline date are the
+`Label: detail` (or `-`) splits into label and detail; KPI value and timeline date are the
 first number/date token. Used when the AI cannot be reached (with a note) and in tests.
 
 AI task `infographic` (tier `fast`, text only, Max): input `{ slideTitle, layout: { id, min, max,
