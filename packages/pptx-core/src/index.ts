@@ -77,7 +77,19 @@ export {
 } from './ops/apply-chart.js';
 export type { ChartData } from './ops/apply-chart.js';
 export type { ChartExpect } from './ops/verify-chart.js';
+export { checkAddedShapes, newTopShapes } from './ops/verify-draw.js';
+export type { DrawExpect } from './ops/verify-draw.js';
 export type { ChartSpec, ChartType } from './ops/types.js';
+export { DRAW_GEOMETRIES } from './ops/types.js';
+export type {
+  DrawColour,
+  DrawGeometry,
+  DrawLine,
+  DrawParagraph,
+  DrawShape,
+  DrawText,
+} from './ops/types.js';
+export { DEFAULT_INSETS, unionBounds } from './ops/apply-draw.js';
 export { validateOperation } from './ops/validate.js';
 export type { OpError, ValidationResult } from './ops/validate.js';
 export { beginEdit } from './ops/session.js';
@@ -87,11 +99,14 @@ export type {
   EditDifference,
   EditExpectations,
   EditReport,
+  InsertedSlide,
   RunPropsExpect,
 } from './ops/verify-edit.js';
 export type { StyledTextReason, ThemeFontScheme } from './model/text-info.js';
 export { pruneUnreachable } from './structure/common.js';
 export { keepSlides, pruneUnusedLayouts, removeSlides } from './structure/slides.js';
+export { insertSlideCopy } from './structure/insert-slide.js';
+export type { InsertSlideResult } from './structure/insert-slide.js';
 export type { PruneLayoutsResult, RemoveSlidesResult } from './structure/slides.js';
 export { removeNotes } from './structure/notes.js';
 export type { RemoveNotesResult } from './structure/notes.js';

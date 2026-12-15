@@ -7,7 +7,7 @@ const CATEGORIES: [string, number][] = [
   ['Check', 3],
   ['File toolsFree', 4],
   ['Convert & extractFree', 3],
-  ['AI writing', 5],
+  ['AI writing', 6],
 ];
 
 // only Max tools carry a plan marker in the nav (Premium is the usual plan, free groups say so)
@@ -35,6 +35,7 @@ const LIVE = [
   'Tone',
   'Speaker notesMax',
   'Make chartsMax',
+  'InfographicsMax',
 ];
 
 const categoryCounts = (page: Page, scope: string) =>

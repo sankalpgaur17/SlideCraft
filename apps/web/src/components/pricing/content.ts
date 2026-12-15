@@ -25,7 +25,7 @@ export const PLAN_COPY: Record<Plan, { tagline: string; features: string[] }> = 
       'Speaker notes',
       'Make charts',
       'Brand compliance',
-      'Infographics (coming soon)',
+      'Infographics',
     ],
   },
 };

@@ -66,6 +66,25 @@ function answer(task: string, item: Item): Record<string, unknown> | undefined {
         categoriesIn: 'firstColumn',
         reason: 'Compares the values side by side',
       };
+    case 'infographic': {
+      // one item per top-level point: the words before a colon as its heading
+      const paras = (item.paragraphs ?? []) as { id: string; text: string }[];
+      const max = (item.style as { max: number }).max;
+      return {
+        items: paras.slice(0, max).map((p) => {
+          const at = p.text.indexOf(':');
+          return {
+            paragraphs: [p.id],
+            label: at > 0 ? p.text.slice(0, at) : '',
+            detail: at > 0 ? p.text.slice(at + 1).trim() : p.text,
+            value: '',
+            group: 0,
+          };
+        }),
+        groupTitles: ['', ''],
+        centre: '',
+      };
+    }
     default:
       return undefined;
   }

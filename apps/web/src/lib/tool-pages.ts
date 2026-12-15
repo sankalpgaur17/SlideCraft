@@ -656,4 +656,36 @@ export const AI_PAGES = {
       },
     ],
   },
+  infographics: {
+    ai: true,
+    title: 'Turn a PowerPoint slide into an infographic',
+    description:
+      'Turn a slide of bullet points into a clean, editable infographic: process steps, timeline, comparison, KPI cards, cycle, funnel, pyramid and more, in your theme colours and fonts. Your file stays on your device.',
+    path: '/tools/infographics',
+    lead: 'A slide of bullet points becomes a clean infographic made of native, editable shapes.',
+    howTitle: 'How to turn a slide into an infographic',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Pick a slide, then pick a style from the gallery. Each preview is drawn with your own text.',
+      'Check the text of each item, change or remove any, then build the infographic and download your deck.',
+    ],
+    faq: [
+      {
+        q: 'Is my PowerPoint file uploaded?',
+        a: 'No. Your file stays on your device. Only the text of the slide you pick is sent to our AI to place it into the style, and it is not stored.',
+      },
+      {
+        q: 'Can I edit the infographic in PowerPoint?',
+        a: 'Yes. It is made of native PowerPoint shapes and text boxes in your theme colours and fonts, grouped together, never a picture. Ungroup it to move or restyle any part.',
+      },
+      {
+        q: 'Does the AI rewrite my text?',
+        a: 'No. It only places your slide’s text into the style and may write a short heading. Numbers, dates, amounts and web addresses are checked against your slide before anything is built.',
+      },
+      {
+        q: 'What happens to my original slide?',
+        a: 'By default the infographic goes on a new slide right after it, and the original is kept as it is. You can choose to replace the slide’s text instead; its title, speaker notes and pictures stay.',
+      },
+    ],
+  },
 } as const satisfies Record<string, ToolPageContent>;

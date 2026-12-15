@@ -56,16 +56,16 @@ test.describe('site', () => {
     await page.goto('/tools');
     await expect(page).toHaveTitle('All tools | SlideDeck');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('All tools');
-    await expect(page.getByTestId('tool-card')).toHaveCount(25);
+    await expect(page.getByTestId('tool-card')).toHaveCount(26);
     await expect(page.getByTestId('group-fix').getByTestId('tool-card')).toHaveCount(13);
-    await expect(page.getByTestId('group-ai').getByTestId('tool-card')).toHaveCount(5);
+    await expect(page.getByTestId('group-ai').getByTestId('tool-card')).toHaveCount(6);
     await expect(page.getByTestId('group-files').getByTestId('tool-card')).toHaveCount(7);
     // every AI tool is badged, and only those
     await expect(
       page.getByTestId('group-ai').getByTestId('tool-card').getByTestId('ai-badge'),
-    ).toHaveCount(5);
+    ).toHaveCount(6);
     await expect(page.getByTestId('group-fix').getByTestId('ai-badge')).toHaveCount(0);
-    await expect(page.getByTestId('tool-card').getByRole('link')).toHaveCount(23);
+    await expect(page.getByTestId('tool-card').getByRole('link')).toHaveCount(24);
     // jump links to the three groups
     await expect(
       page.getByRole('navigation', { name: 'Tool groups' }).getByRole('link'),
@@ -153,6 +153,25 @@ test.describe('site', () => {
     await expect(page.getByLabel('Your feedback')).toBeVisible();
     await page.goto('/');
     expect(await page.locator('body').innerText()).not.toMatch(/beta/i);
+  });
+
+  test('llms.txt, llms-full.txt, robots and security.txt', async ({ request }) => {
+    for (const path of ['/llms.txt', '/llms-full.txt', '/.well-known/security.txt']) {
+      const res = await request.get(path);
+      expect(res.status(), path).toBe(200);
+      expect(res.headers()['content-type'], path).toMatch(/text\/plain/);
+    }
+    const llms = await (await request.get('/llms.txt')).text();
+    expect(llms).toMatch(/^# SlideDeck/);
+    expect(llms).toContain('https://slidedeck.in/tools/translate');
+    expect(llms).not.toMatch(/[\u2013\u2014]/);
+    const robots = await (await request.get('/robots.txt')).text();
+    expect(robots).toContain('User-Agent: GPTBot');
+    expect(robots).toContain('Disallow: /pass');
+    expect(robots).toContain('Sitemap: https://slidedeck.in/sitemap.xml');
+    const security = await (await request.get('/.well-known/security.txt')).text();
+    expect(security).toMatch(/^Contact: mailto:/);
+    expect(security).toMatch(/Expires: 20\d\d-/);
   });
 
   test('sitemap and robots', async ({ request }) => {

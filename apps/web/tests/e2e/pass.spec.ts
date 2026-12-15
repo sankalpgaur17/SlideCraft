@@ -48,7 +48,7 @@ test.describe('pricing page', () => {
     await expect(page.getByTestId('plan-premium').getByRole('listitem')).toHaveCount(5);
     await expect(page.getByTestId('plan-max').getByRole('listitem')).toHaveCount(5);
     await expect(page.getByTestId('plan-max')).toContainText('Includes everything in Premium');
-    await expect(page.getByTestId('plan-max')).toContainText('Infographics (coming soon)');
+    await expect(page.getByTestId('plan-max')).toContainText('Infographics');
     await expect(page.getByTestId('compare')).toHaveCount(0);
     await expect(page.getByTestId('choose-premium')).toHaveText('Buy Premium');
     await expect(page.getByTestId('choose-max')).toHaveText('Buy Max');

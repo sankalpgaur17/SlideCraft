@@ -41,6 +41,18 @@ const aiFlow =
     await expect(page.getByTestId('result-title')).toHaveText(done);
   };
 
+/** Infographics: pick the first slide, the process style, build. */
+export async function infographicFlow(page: Page) {
+  await mockGateway(page);
+  await page.goto('/tools/infographics');
+  await upload(page, DECKS.info());
+  await expect(page.getByTestId('gallery')).toBeVisible();
+  await page.getByTestId('style-process').click();
+  await expect(page.getByTestId('review-title')).toHaveText('Process steps with 4 items');
+  await page.getByRole('button', { name: 'Build infographic' }).click();
+  await expect(page.getByTestId('result-title')).toHaveText('Infographic added as slide 2');
+}
+
 export const AI_FLOWS: Record<string, (page: Page) => Promise<void>> = {
   'tighten-text': aiFlow(
     'tighten-text',
@@ -90,6 +102,7 @@ export const AI_FLOWS: Record<string, (page: Page) => Promise<void>> = {
     'Add 2 charts',
     '2 charts added',
   ),
+  infographics: infographicFlow,
 };
 
 /** Brings each tool page to its result state (used by the tool tests and the screenshots). */

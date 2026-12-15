@@ -55,9 +55,9 @@ PRODUCT FACTS:
 - No sign-up and no login. Open a tool page and drop in a .pptx file.
 - Files are processed in the visitor's browser and never uploaded to our servers. The original file is never changed; the tool gives back a new copy.
 - AI tools send only the text they work on to our AI, never the whole file.
-- Free tools need nothing. Other tools need a pass: Premium (standard fix tools and light AI) or Max (everything in Premium plus Translate, Speaker notes, Make charts and Brand compliance). Passes last a day, a month or a year, are bought with an email at checkout, and work in up to 3 browsers. Prices are on the pricing page.
+- Free tools need nothing. Other tools need a pass: Premium (standard fix tools and light AI) or Max (everything in Premium plus Translate, Speaker notes, Make charts, Infographics and Brand compliance). Passes last a day, a month or a year, are bought with an email at checkout, and work in up to 3 browsers. Prices are on the pricing page.
 - Fair use: files up to 150 MB.
-- Not available yet: Infographics (coming soon), applying a company template, exporting to PDF or images.
+- Not available yet: applying a company template, exporting to PDF or images.
 
 POWERPOINT BASICS AND TIPS:
 - Themes hold the deck's fonts and colours; the slide master and its layouts hold placeholders (title, body, footer) that slides inherit. Fixing the master or theme fixes every slide.
