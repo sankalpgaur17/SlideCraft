@@ -12,9 +12,8 @@ const publicFile = (p: string): string =>
   fileURLToPath(new URL(`../../public${p}`, import.meta.url));
 
 describe('hero showcase manifest', () => {
-  it('has 6 to 8 cards with unique ids', () => {
+  it('has at least 6 pairs with unique ids (the hero cards show the first 8)', () => {
     expect(SHOWCASE.length).toBeGreaterThanOrEqual(6);
-    expect(SHOWCASE.length).toBeLessThanOrEqual(8);
     expect(new Set(SHOWCASE.map((s) => s.id)).size).toBe(SHOWCASE.length);
   });
 

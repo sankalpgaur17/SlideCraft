@@ -1,6 +1,9 @@
 import { expect, test } from './fixtures';
 import { deckFile, upload } from './helpers';
 import { SHOWCASE } from '../../src/lib/showcase';
+
+/** The hero shows a card for each of the first 8 showcase pairs. */
+const CARDS = Math.min(SHOWCASE.length, 8);
 import { LIVE_TOOLS, toolHref } from '../../src/lib/tools';
 
 /** En and em dashes, never used on the site. */
@@ -22,15 +25,15 @@ test.describe('hero slide cards', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
     const cards = page.getByTestId('hero-card');
-    await expect(cards).toHaveCount(SHOWCASE.length);
-    for (let i = 0; i < SHOWCASE.length; i++) await expect(cards.nth(i)).toBeVisible();
+    await expect(cards).toHaveCount(CARDS);
+    for (let i = 0; i < CARDS; i++) await expect(cards.nth(i)).toBeVisible();
     // the cards never cover the headline, the chat bar or the drop zone
     const center = [
       await page.getByRole('heading', { level: 1 }).boundingBox(),
       await page.getByTestId('slidey-bar').boundingBox(),
       await page.getByTestId('dropzone').boundingBox(),
     ];
-    for (let i = 0; i < SHOWCASE.length; i++) {
+    for (let i = 0; i < CARDS; i++) {
       const c = (await cards.nth(i).boundingBox())!;
       for (const b of center)
         expect(c.x + c.width <= b!.x || c.x >= b!.x + b!.width, `card ${i}`).toBe(true);

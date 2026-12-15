@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SHOWCASE, SHOWCASE_MAX_BYTES } from '@/lib/showcase';
-import { LIVE_TOOLS } from '@/lib/tools';
+import { LIVE_TOOLS, TOOLS } from '@/lib/tools';
 
 const PUBLIC = fileURLToPath(new URL('../../public', import.meta.url));
 
@@ -22,8 +22,9 @@ function webpSize(b: Buffer): { width: number; height: number } {
 }
 
 describe('showcase slides', () => {
-  it('lists eight before/after pairs with unique ids', () => {
-    expect(SHOWCASE).toHaveLength(8);
+  // the set grows one scenario at a time (docs/showcase.md lists the ones still to add)
+  it('lists at least ten before/after pairs with unique ids', () => {
+    expect(SHOWCASE.length).toBeGreaterThanOrEqual(10);
     expect(new Set(SHOWCASE.map((s) => s.id)).size).toBe(SHOWCASE.length);
   });
 
@@ -35,6 +36,15 @@ describe('showcase slides', () => {
     }
   });
 
+  it('gives every pair a kind that matches the tool, and a one-sentence caption', () => {
+    for (const s of SHOWCASE) {
+      const tool = TOOLS.find((t) => t.slug === s.toolSlug)!;
+      expect(s.kind, s.id).toBe(tool.category === 'ai' ? 'ai' : 'fix');
+      expect(s.caption, s.id).toMatch(/^[A-Z0-9][^.!?]*$/);
+      expect(s.caption!.length, s.id).toBeLessThanOrEqual(64);
+    }
+  });
+
   it('has short chip labels and no long dashes in any text', () => {
     for (const s of SHOWCASE) {
       expect(s.label.length, s.label).toBeLessThanOrEqual(24);
@@ -42,8 +52,15 @@ describe('showcase slides', () => {
     }
   });
 
+  it('orders the loop so the same tool and two AI pairs never follow each other', () => {
+    for (const [i, s] of SHOWCASE.entries()) {
+      const next = SHOWCASE[(i + 1) % SHOWCASE.length]!;
+      expect(next.toolSlug, `${s.id} then ${next.id}`).not.toBe(s.toolSlug);
+      expect(s.kind === 'ai' && next.kind === 'ai', `${s.id} then ${next.id}`).toBe(false);
+    }
+  });
+
   it('points at webp files that exist, match the recorded sizes and stay under budget', () => {
-    let total = 0;
     for (const s of SHOWCASE)
       for (const [src, size] of [
         [s.before, { width: s.beforeWidth, height: s.beforeHeight }],
@@ -51,17 +68,18 @@ describe('showcase slides', () => {
       ] as const) {
         expect(src).toMatch(/^\/showcase\/[\w-]+\.webp$/);
         const data = readFileSync(`${PUBLIC}${src}`);
-        const bytes = data.length;
-        expect(bytes, src).toBeLessThanOrEqual(SHOWCASE_MAX_BYTES);
+        expect(data.length, src).toBeLessThanOrEqual(SHOWCASE_MAX_BYTES);
         expect(webpSize(data), src).toEqual(size);
-        total += bytes;
       }
-    expect(total).toBeLessThanOrEqual(SHOWCASE.length * 2 * SHOWCASE_MAX_BYTES);
   });
 
-  it('keeps 4:3 to 16:9 honest: the before is 4:3 and the after 16:9', () => {
-    const wide = SHOWCASE.find((s) => s.toolSlug === '4-3-to-16-9')!;
-    expect(wide.beforeWidth / wide.beforeHeight).toBeCloseTo(4 / 3, 2);
-    expect(wide.width / wide.height).toBeCloseTo(16 / 9, 2);
+  it('renders every slide 720 px high, 16:9 except the 4:3 before of 4:3 to 16:9', () => {
+    for (const s of SHOWCASE) {
+      expect(s.height).toBe(720);
+      expect(s.beforeHeight).toBe(720);
+      expect(s.width / s.height).toBeCloseTo(16 / 9, 2);
+      const before = s.toolSlug === '4-3-to-16-9' ? 4 / 3 : 16 / 9;
+      expect(s.beforeWidth / s.beforeHeight, s.id).toBeCloseTo(before, 2);
+    }
   });
 });
