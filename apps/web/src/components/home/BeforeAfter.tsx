@@ -220,7 +220,7 @@ export function BeforeAfter() {
         </div>
         <span
           data-testid="ba-state"
-          className={`pointer-events-none absolute top-2.5 left-2.5 rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase ${
+          className={`pointer-events-none absolute bottom-2.5 left-2.5 rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase ${
             fixed ? 'bg-brand text-on-brand' : 'bg-ink/85 text-bg'
           }`}
         >

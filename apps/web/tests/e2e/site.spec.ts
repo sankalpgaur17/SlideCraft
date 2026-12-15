@@ -17,7 +17,7 @@ test.describe('site', () => {
     await expect(page.getByRole('button', { name: 'Choose PowerPoint file' })).toBeVisible();
     await expect(page.getByTestId('before-after')).toBeVisible();
     await expect(
-      page.getByTestId('slidey-bar').getByPlaceholder('Tell Slidey what to change in your slide'),
+      page.getByTestId('slidey-bar').getByPlaceholder('Ask Slidey to change a slide'),
     ).toBeVisible();
     await expect(page.getByTestId('slidey-bar').getByRole('button')).toHaveCount(4);
     // four feature cards, the AI ones badged

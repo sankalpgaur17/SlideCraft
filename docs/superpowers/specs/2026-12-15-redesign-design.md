@@ -86,14 +86,40 @@ number ("01") above each H2 on the home page.
 
 ## Home hero
 
-Left-aligned, calm, no glow. On the left: H1 "The AI editor for PowerPoint decks" with a
-hand-drawn highlighter stroke (inline SVG, terracotta at low opacity) behind "AI editor" that draws
-in once (fully drawn and still under reduced motion), one line of copy, the Slidey chat bar and the
-drop zone. On the right (below on screens under 1280 px) **one large before/after slide** with a
-draggable divider (`role="slider"`, `aria-valuenow`, label; arrows, Page Up/Down, Home/End; pointer
-drag anywhere on the picture), from the showcase set. Under it: thumbnail buttons for the 8 pairs
-and a chip naming the tool, linking to the tool page. The floating tilted cards are removed. Only
-the first pair loads eagerly; the rest lazy.
+Left-aligned, calm, no glow. On the left: an "Early bird" ticket (see below), H1 "The AI editor for
+PowerPoint decks" with a hand-drawn highlighter stroke (inline SVG, terracotta at low opacity)
+behind "AI editor" that draws in once (fully drawn and still under reduced motion), one line of
+copy, the Slidey chat bar and the drop zone. On the right (below on screens under 1280 px) **one
+large slide that plays by itself** (`BeforeAfter`, timings in `lib/showcase-player.ts`): the bad
+slide for 2.5 s, a thin terracotta scan line sweeps left to right in 1.2 s revealing the fixed
+slide (CSS `clip-path` and `left` only, no layout shift), the fixed slide holds for 3 s, then the
+next scenario slides in, forever. A caption names what happens (the manifest's optional `caption`,
+else `label`) and links to the tool; a dot per scenario (clickable, arrow keys) with a thin
+progress fill. It pauses on hover, while anything in the hero has focus, off-screen
+(IntersectionObserver) and in a hidden tab. Under reduced motion it never plays: the fixed slide
+shows and the dots switch scenarios. The divider stays draggable and keyboard-operable as a bonus
+(`role="slider"`, arrows, Page Up/Down, Home/End). Only the current scenario's two pictures are in
+the page; the next one is preloaded once the current one is under way. Works with any number of
+manifest entries (one or more). The floating tilted cards are removed.
+
+## Early-bird and payments (the one place with emphasis)
+
+- Announcement bar: solid brand terracotta `#D96846` with ink `#1E1B26` text (4.85:1) and an ink
+  "See prices" button with paper text, in both themes. Closable for the session; always shown (no
+  close) on /pricing; never on the pass pages.
+- Hero ticket: "Early bird up to N% off", slightly turned, pops in once (still under reduced
+  motion), links to /pricing.
+- Home plans section: Day / Month / Year (Year marked "Best value") and INR / USD; Premium and Max
+  cards with the struck list price, the early-bird price, a savings chip ("Save ₹150", computed by
+  `savings()` from pricing.json) and Buy buttons that open that plan on /pricing
+  (`?plan=max&period=year`). Max has a terracotta border, ring and soft terracotta glow
+  (`.pay-glow`).
+- /pricing: an offer band at the top ("Launch prices are locked in for early members"), the same
+  card treatment and savings chips. An end date and countdown show **only** when pricing.json has
+  `earlyBird.endsAt` (or `earlyBirdEndsAt`); absent means no end text and no countdown. The site
+  never invents a deadline.
+- Sidebar: a small "Early bird" pill above the theme switch.
+- All numbers come from `apps/web/pricing.json`; list prices are the real prices after the offer.
 
 ## Components
 

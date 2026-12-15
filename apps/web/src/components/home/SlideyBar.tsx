@@ -35,7 +35,7 @@ export function SlideyBar() {
           maxLength={MAX_INPUT}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Tell Slidey what to change in your slide"
+          placeholder="Ask Slidey to change a slide"
           className="min-h-11 min-w-0 flex-1 rounded-[10px] border border-line-strong bg-bg px-3.5 text-sm text-ink placeholder:text-muted"
         />
         <button type="submit" className="btn btn-primary shrink-0 text-sm">
