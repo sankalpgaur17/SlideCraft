@@ -1177,7 +1177,9 @@ export function drawInfographic(input: DrawInput): Drawn | null {
   const def = LAYOUTS[input.layout];
   if (input.items.length < (def.uses.groups ? 2 : def.min) || input.items.length > def.max)
     return null;
-  const pieces = BUILDERS[input.layout](ctx);
+  const build = Object.hasOwn(BUILDERS, input.layout) ? BUILDERS[input.layout] : undefined;
+  if (!build) return null;
+  const pieces = build(ctx);
   const top = Math.min(MAX_LEVEL, input.maxLevel ?? MAX_LEVEL, Math.max(MIN_LEVEL, r(pt(f.h) / 9)));
   for (let level = top; level >= MIN_LEVEL; level--) {
     if (!fitsAt(pieces, level, style)) continue;

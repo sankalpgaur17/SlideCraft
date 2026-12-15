@@ -50,7 +50,12 @@ export function readSlideContent(deck: Deck, slide: number): SlideContent {
     const ph = sh.placeholder?.type;
     if (ph && TITLES.has(ph)) {
       keep.push(sh.id);
-      if (!title) title = textOf(sh).replace(/\s*\n\s*/g, ' ');
+      if (!title)
+        title = textOf(sh)
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .join(' ');
       continue;
     }
     if (ph && FOOTERS.has(ph)) {
@@ -159,7 +164,33 @@ export function numberIn(text: string): string {
 // ── rules mapping ────────────────────────────────────────────────────────────
 
 const words = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;
-const SPLIT = /^(.{1,60}?)\s*(?::|\s[-\u2013\u2014]\s)\s*(.+)$/s;
+const WS = /\s/;
+const DASHES = '-\u2013\u2014';
+
+/** End of a separator (`:` or a spaced dash) starting at `i`, or -1. */
+function separatorEnd(text: string, i: number): number {
+  if (text[i] === ':') return i + 1;
+  if (WS.test(text[i] ?? '') && DASHES.includes(text[i + 1] ?? '\0') && WS.test(text[i + 2] ?? ''))
+    return i + 3;
+  return -1;
+}
+
+/**
+ * `Label: detail` or `Label - detail` with a label of at most 60 characters,
+ * split at the first separator. A plain scan (no regex backtracking).
+ */
+function splitAtSeparator(text: string): [string, string] | null {
+  for (let len = 1; len <= Math.min(60, text.length); len++) {
+    let ws = len;
+    while (ws < text.length && WS.test(text[ws]!)) ws++;
+    for (let q = ws; q >= len; q--) {
+      const end = separatorEnd(text, q);
+      if (end < 0 || end >= text.length) continue;
+      return [text.slice(0, len), text.slice(end).trimStart() || text.slice(end)];
+    }
+  }
+  return null;
+}
 
 interface RawItem {
   head: SourceParagraph;
@@ -178,8 +209,8 @@ function rawItems(paragraphs: readonly SourceParagraph[]): RawItem[] {
 
 /** Label and detail of a paragraph: `Label: detail`, a short heading, or plain text. */
 export function splitLabel(text: string, hasMore: boolean): { label: string; detail: string } {
-  const m = SPLIT.exec(text);
-  if (m && words(m[1]!) <= 6 && m[2]!.trim()) return { label: m[1]!.trim(), detail: m[2]!.trim() };
+  const m = splitAtSeparator(text);
+  if (m && words(m[0]) <= 6 && m[1].trim()) return { label: m[0].trim(), detail: m[1].trim() };
   if (hasMore && words(text) <= 8) return { label: text, detail: '' };
   return { label: '', detail: text };
 }
