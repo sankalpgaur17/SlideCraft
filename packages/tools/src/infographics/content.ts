@@ -20,7 +20,7 @@ export interface SlideContent {
   keepShapes: string[];
   /** Content paragraphs in reading order (title and footers left out). */
   paragraphs: SourceParagraph[];
-  /** Text shapes the paragraphs come from (removed when the slide is replaced). */
+  /** Top-level shapes the paragraphs come from, a group of text boxes as one (removed when the slide is replaced). */
   sourceShapes: string[];
   /** Two groups for a comparison (paragraph ids, headings first), or null. */
   groups: [string[], string[]] | null;
@@ -40,12 +40,28 @@ const textOf = (s: Shape): string =>
     .join('\n')
     .trim();
 
+/** The text boxes of a group made only of shapes (no pictures, tables or charts), else null. */
+function textLeaves(g: Shape): Shape[] | null {
+  const out: Shape[] = [];
+  for (const c of g.children) {
+    if (c.hidden) continue;
+    if (c.kind === 'group') {
+      const inner = textLeaves(c);
+      if (!inner) return null;
+      out.push(...inner);
+    } else if (c.kind !== 'shape') return null;
+    else if (textOf(c)) out.push(c);
+  }
+  return out;
+}
+
 /** Reads the title, the content paragraphs and their shapes of slide `slide` (1-based). */
 export function readSlideContent(deck: Deck, slide: number): SlideContent {
   const s = deck.slides[slide - 1]!;
   let title = '';
   const keep: string[] = [];
   const sources: Shape[] = [];
+  const tops: string[] = [];
   for (const sh of s.shapes) {
     const ph = sh.placeholder?.type;
     if (ph && TITLES.has(ph)) {
@@ -62,8 +78,17 @@ export function readSlideContent(deck: Deck, slide: number): SlideContent {
       keep.push(sh.id);
       continue;
     }
-    if (sh.hidden || sh.kind !== 'shape' || !textOf(sh)) continue;
-    sources.push(sh);
+    if (sh.hidden) continue;
+    if (sh.kind === 'shape' && textOf(sh)) {
+      sources.push(sh);
+      tops.push(sh.id);
+    } else if (sh.kind === 'group') {
+      // a group of text boxes only: its boxes are read, the whole group is replaced
+      const leaves = textLeaves(sh);
+      if (!leaves?.length) continue;
+      sources.push(...leaves);
+      tops.push(sh.id);
+    }
   }
   // reading order: top to bottom, then left to right
   const pos = (sh: Shape): Bounds =>
@@ -94,7 +119,7 @@ export function readSlideContent(deck: Deck, slide: number): SlideContent {
     title,
     keepShapes: keep,
     paragraphs,
-    sourceShapes: sources.map((x) => x.id),
+    sourceShapes: tops,
     groups: groupsOf(deck, sources, paragraphs),
     rtl,
     lang: lang || 'en-US',

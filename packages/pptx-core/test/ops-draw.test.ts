@@ -13,6 +13,7 @@ import {
 import type { Deck, DrawExpect, DrawShape, EditExpectations, Operation } from '../src/index.js';
 import { buildDeck, sp, txBody } from './helpers/deck-builder.js';
 import { slideXml } from './helpers/shape-deck.js';
+import { setPartBytes } from '../src/internal.js';
 import { notesXml } from './helpers/structure-decks.js';
 
 const reopen = (bytes: Uint8Array): Deck => loadDeck(openPackage(bytes));
@@ -194,6 +195,48 @@ describe('addShapes', () => {
     }
     // and without the expectation the new group is a structural change
     expect(verifyEdit(input, out, { allowedParts: allow(slidePart(1)) }).ok).toBe(false);
+  });
+
+  it('never reuses the id of a shape deleted earlier in the edit', () => {
+    // the body (id 3) is the slide's last shape and has its highest id
+    const input = deckBytes();
+    const edit = beginEdit(reopen(input));
+    edit.apply([{ op: 'deleteShape', id: 's1-3' }, draw()]);
+    const out = edit.write();
+    const group = reopen(out).slides[0]!.shapes.at(-1)!;
+    expect(group.nvId).toBeGreaterThan(3);
+    for (const c of group.children) expect(c.nvId).toBeGreaterThan(3);
+    const r = verifyEdit(input, out, {
+      allowedParts: allow(slidePart(1)),
+      expectedAddedShapes: new Map([[1, [drawExpect(draw())]]]),
+      deletedShapes: new Set(['s1-3']),
+    });
+    expect(r.differences).toEqual([]);
+  });
+
+  it('the verifier finds a drawn group that took the id of a deleted shape', () => {
+    const input = deckBytes();
+    const edit = beginEdit(reopen(input));
+    edit.apply([{ op: 'deleteShape', id: 's1-3' }, draw()]);
+    const pkg = openPackage(edit.write());
+    const xml = new TextDecoder().decode(pkg.getBytes(slidePart(1)));
+    const id = reopen(writePackage(pkg)).slides[0]!.shapes.at(-1)!.nvId;
+    // as another writer may do: the group takes the deleted body's id 3
+    setPartBytes(
+      pkg,
+      slidePart(1),
+      new TextEncoder().encode(
+        xml.replace(`<p:cNvPr id="${id}" name="Infographic"`, '<p:cNvPr id="3" name="Infographic"'),
+      ),
+    );
+    const out = writePackage(pkg);
+    expect(reopen(out).slides[0]!.shapes.at(-1)!.nvId).toBe(3);
+    const r = verifyEdit(input, out, {
+      allowedParts: allow(slidePart(1)),
+      expectedAddedShapes: new Map([[1, [drawExpect(draw())]]]),
+      deletedShapes: new Set(['s1-3']),
+    });
+    expect(r.differences).toEqual([]);
   });
 
   it('draws loose shapes when no group is asked for, and undo removes them', () => {

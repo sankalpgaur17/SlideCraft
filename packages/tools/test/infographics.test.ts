@@ -267,6 +267,43 @@ describe('buildInfographic', () => {
     ]);
   });
 
+  describe('replace mode wherever the body sits in the shape tree', () => {
+    const cases: Array<['box' | 'placeholder' | 'group', 'first' | 'middle' | 'last']> = [];
+    for (const as of ['box', 'placeholder', 'group'] as const)
+      for (const at of ['first', 'middle', 'last'] as const) cases.push([as, at]);
+    it.each(cases)('body as %s, %s in the tree', (bodyAs, bodyAt) => {
+      for (const [base, layout] of [
+        [PROCESS, 'process'],
+        [COMPARE, 'comparison'],
+      ] as const) {
+        const s: InfoSlide = { ...base, bodyAs, bodyAt };
+        const input = buildInfoDeck([s]);
+        const r = buildInfographic(input, plan(s, layout, input), { mode: 'replace' });
+        expect(r.verify.ok, `${layout}`).toBe(true);
+        const out = open(r.bytes);
+        expect(out.slides).toHaveLength(1);
+        const shapes = out.slides[0]!.shapes;
+        expect(shapes.map((x) => x.name).sort()).toEqual(['Footer 7', 'Infographic', 'Title 1']);
+        // every shape id on the slide is new or kept, never a deleted one
+        const ids = new Set<number>();
+        const walk = (list: typeof shapes): void => {
+          for (const x of list) {
+            expect(ids.has(x.nvId)).toBe(false);
+            ids.add(x.nvId);
+            walk(x.children);
+          }
+        };
+        walk(shapes);
+        const gone = open(input).slides[0]!.shapes.filter(
+          (x) => !['Title 1', 'Footer 7'].includes(x.name),
+        );
+        const goneIds = gone.flatMap((x) => [x.nvId, ...x.children.map((c) => c.nvId)]);
+        const group = shapes.find((x) => x.name === 'Infographic')!;
+        for (const x of [group, ...group.children]) expect(goneIds).not.toContain(x.nvId);
+      }
+    });
+  });
+
   it('builds every layout on 16:9, 4:3 and portrait, verified', () => {
     const decks: Record<string, InfoSlide> = {
       process: PROCESS,

@@ -300,8 +300,20 @@ function freeName(deck: Deck, prefix: string, ext: string): string {
 }
 
 /** The largest `cNvPr` id in a slide's shape tree. */
+/**
+ * Highest shape id a shape tree has held: shapes deleted during an edit keep their ids retired,
+ * so a shape added later never takes the id of one that was removed (animations, comments and
+ * checks may still name it).
+ */
+const retired = new WeakMap<XmlElement, number>();
+
+/** Remembers the ids of a shape tree before shapes are removed from it. */
+export function retireShapeIds(v: NsView, tree: XmlElement): void {
+  retired.set(tree, maxShapeId(v, tree));
+}
+
 export function maxShapeId(v: NsView, el: XmlElement): number {
-  let max = 0;
+  let max = retired.get(el) ?? 0;
   const walk = (e: XmlElement): void => {
     if (v.local(e) === 'cNvPr') max = Math.max(max, Number(v.attr(e, 'id')) || 0);
     for (const c of v.children(e)) walk(c);

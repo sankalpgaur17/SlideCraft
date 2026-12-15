@@ -28,6 +28,13 @@ export interface InfoSlide {
   lang?: string;
   /** A picture-like rectangle on the right half (replace mode must avoid it). */
   blocker?: boolean;
+  /** How the body is drawn: a text box (default), a body placeholder, or text boxes in a group. */
+  bodyAs?: 'box' | 'placeholder' | 'group';
+  /**
+   * Where the body sits in the shape tree: after the title (default), first, or last with the
+   * highest shape ids of the slide.
+   */
+  bodyAt?: 'first' | 'middle' | 'last';
 }
 
 export const SIZES = {
@@ -47,47 +54,63 @@ export function buildInfoDeck(slides: InfoSlide[], size: keyof typeof SIZES = 'w
     const two = Array.isArray(s.body[0]);
     const cols = (two ? s.body : [s.body]) as Array<Array<P | string>>;
     const w = Math.round((cx - 2 * m - (cols.length - 1) * m * 0.5) / cols.length);
-    const bodies = cols
+    const first = s.bodyAt === 'last' ? 20 : 3;
+    const as = s.bodyAs ?? 'box';
+    const id0 = as === 'group' ? first + 1 : first;
+    const xfrmOf = (k: number) => ({
+      x: Math.round(m + k * (w + m * 0.5)),
+      y: Math.round(cy * 0.22),
+      cx: w,
+      cy: Math.round(cy * 0.6),
+    });
+    const boxes = cols
       .map((ps, k) =>
         sp({
-          id: 3 + k,
-          name: `TextBox ${3 + k}`,
-          xfrm: {
-            x: Math.round(m + k * (w + m * 0.5)),
-            y: Math.round(cy * 0.22),
-            cx: w,
-            cy: Math.round(cy * 0.6),
-          },
+          id: id0 + k,
+          name: `${as === 'placeholder' ? 'Content' : 'TextBox'} ${id0 + k}`,
+          ...(as === 'placeholder' ? { ph: { type: 'body', idx: 1 + k } } : {}),
+          xfrm: xfrmOf(k),
           inner: txBody(ps.map((p) => para(p, s.lang)).join(''), { bodyPr: 'wrap="square"' }),
         }),
       )
       .join('');
+    const gx = xfrmOf(0);
+    const gw = xfrmOf(cols.length - 1).x + w - gx.x;
+    const ext = `<a:off x="${gx.x}" y="${gx.y}"/><a:ext cx="${gw}" cy="${gx.cy}"/>`;
+    const bodies =
+      as === 'group'
+        ? `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="${first}" name="Group ${first}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>` +
+          `<p:grpSpPr><a:xfrm>${ext}${ext.replace('<a:off', '<a:chOff').replace('<a:ext', '<a:chExt')}</a:xfrm></p:grpSpPr>${boxes}</p:grpSp>`
+        : boxes;
     const blocker = s.blocker
       ? `<p:sp><p:nvSpPr><p:cNvPr id="9" name="Picture box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${Math.round(cx * 0.55)}" y="${Math.round(cy * 0.3)}"/><a:ext cx="${Math.round(cx * 0.35)}" cy="${Math.round(cy * 0.4)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr val="accent2"/></a:solidFill></p:spPr></p:sp>`
       : '';
-    return slideXml(
-      sp({
-        id: 2,
-        name: 'Title 1',
-        ph: { type: 'title' },
-        xfrm: { x: m, y: Math.round(cy * 0.05), cx: cx - 2 * m, cy: Math.round(cy * 0.12) },
-        inner: txBody(para({ text: s.title, rtl: s.lang?.startsWith('ar') ?? false }, s.lang)),
-      }) +
-        bodies +
-        blocker +
-        sp({
-          id: 8,
-          name: 'Footer 7',
-          ph: { type: 'ftr', idx: 11 },
-          xfrm: {
-            x: m,
-            y: Math.round(cy * 0.92),
-            cx: Math.round(cx * 0.4),
-            cy: Math.round(cy * 0.05),
-          },
-          inner: txBody(para('Acme Corp')),
-        }),
-    );
+    const title = sp({
+      id: 2,
+      name: 'Title 1',
+      ph: { type: 'title' },
+      xfrm: { x: m, y: Math.round(cy * 0.05), cx: cx - 2 * m, cy: Math.round(cy * 0.12) },
+      inner: txBody(para({ text: s.title, rtl: s.lang?.startsWith('ar') ?? false }, s.lang)),
+    });
+    const footer = sp({
+      id: 8,
+      name: 'Footer 7',
+      ph: { type: 'ftr', idx: 11 },
+      xfrm: {
+        x: m,
+        y: Math.round(cy * 0.92),
+        cx: Math.round(cx * 0.4),
+        cy: Math.round(cy * 0.05),
+      },
+      inner: txBody(para('Acme Corp')),
+    });
+    const order =
+      s.bodyAt === 'first'
+        ? [bodies, title, blocker, footer]
+        : s.bodyAt === 'last'
+          ? [title, blocker, footer, bodies]
+          : [title, bodies, blocker, footer];
+    return slideXml(order.join(''));
   };
   return buildDeck({
     presentation: presentation(cx, cy),
