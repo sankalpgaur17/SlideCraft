@@ -60,10 +60,11 @@ export default function AboutPage() {
           <h2 className={H2}>Where AI is used</h2>
           <div>
             <p className="text-muted">
-              AI does the writing: Tighten text, Tone, Speaker notes, Make charts and Translate. The
-              fix tools work by rules; their optional AI check only chooses between changes the
-              rules planned, and every change is still verified. Slidey, the helper in the corner of
-              every page, uses AI to point you to the right tool and sees only what you type to it.
+              AI does the writing: Tighten text, Tone, Speaker notes, Make charts and Translate, and
+              places a slide&apos;s text into an Infographics style (it never rewrites it). The fix
+              tools work by rules; their optional AI check only chooses between changes the rules
+              planned, and every change is still verified. Slidey, the helper in the corner of every
+              page, uses AI to point you to the right tool and sees only what you type to it.
             </p>
           </div>
         </section>
