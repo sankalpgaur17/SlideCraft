@@ -15,21 +15,25 @@
 | `favicon.svg`, `favicon-32.png`, `favicon-16.png` | Browser tab                                  |
 | `social-1200x630.png`                             | Link previews (Open Graph / Twitter)         |
 
-## Colours
+## Colours (2026-12-15 redesign: two brand colours only)
 
-| Role                      | Hex       |
-| ------------------------- | --------- |
-| Brand indigo              | `#3B4BDB` |
-| Indigo light (back slide) | `#C9CEF6` |
-| Indigo on dark            | `#7C88F2` |
-| Ink (text)                | `#1F2433` |
-| Muted text                | `#6B7280` |
-| Accent "fixed" teal       | `#14B8A6` |
-| Page background           | `#F6F7FB` |
+| Role                              | Hex       |
+| --------------------------------- | --------- |
+| Terracotta (front slide, accent)  | `#D96846` |
+| Lavender-grey (back slide, rules) | `#CDCBD6` |
+| Back slide on dark backgrounds    | `#6B6580` |
+| Ink (wordmark, text)              | `#1E1B26` |
+| Paper (page background)           | `#F6F5F8` |
+| Deep terracotta (buttons, links)  | `#B4502E` |
+
+Full token table and contrast ratios: `docs/superpowers/specs/2026-12-15-redesign-design.md`.
+Standalone files for social profiles: `apps/web/public/brand/` (`logo-mark.svg`,
+`logo-mark-512.png`, `logo-wordmark-light.svg` / `-dark.svg` and `.png`).
 
 ## Type
 
-Inter — "Slide" Medium (500), "Deck" ExtraBold (800), tracking −2%. UI text: Inter 400/500/700.
+Wordmark: Fraunces SemiBold, converted to outlines (renders without the font). Site headings:
+Fraunces; UI and body text: Inter.
 
 ## Rules
 
@@ -37,4 +41,4 @@ Flat — no gradients, shadows or outlines. Keep clear space around the logo of 
 
 ## To do before launch
 
-Convert the wordmark text in the SVGs to outlines (paths) so it renders without the Inter font; trademark search for the logo.
+Trademark search for the logo.

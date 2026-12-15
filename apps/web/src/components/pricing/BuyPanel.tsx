@@ -121,13 +121,14 @@ export function BuyPanel({
           onChange={(e) => setEmail(e.target.value)}
           disabled={!open}
           aria-describedby={`${id}-note`}
-          className="min-h-11 min-w-0 flex-1 rounded-md border border-line bg-surface px-3 text-ink placeholder:text-muted disabled:opacity-60"
+          className="min-h-11 min-w-0 flex-1 rounded-[10px] border border-line-strong bg-surface px-3 text-ink placeholder:text-muted disabled:opacity-60"
         />
         <button
           type="submit"
           disabled={!open || busy}
           data-testid="buy"
-          className="inline-flex min-h-11 items-center justify-center rounded-md bg-brand px-5 font-semibold text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+          data-cta
+          className="inline-flex min-h-11 items-center justify-center rounded-[10px] bg-brand px-5 font-semibold text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           {!open ? 'Opens soon' : busy ? 'Opening checkout…' : `Buy ${PLAN_LABEL[plan]}`}
         </button>

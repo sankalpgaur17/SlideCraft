@@ -7,13 +7,14 @@ import {
   PERIOD_SPAN,
   perMonth,
   PLAN_LABEL,
+  savingsLabel,
 } from '@/lib/pricing';
-import type { Currency, Period, Plan, Pricing } from '@/lib/pricing';
+import type { Currency, Period, Plan, Price, Pricing } from '@/lib/pricing';
 import type { ReactNode } from 'react';
 import { PLAN_COPY } from './content';
 import { CountUp } from './parts';
 
-/** "60% off" with a shimmer sweep. */
+/** "60% off" badge: terracotta tint, flat. */
 export function DiscountBadge({
   percent,
   className = '',
@@ -25,9 +26,31 @@ export function DiscountBadge({
   return (
     <span
       data-testid="discount"
-      className={`shimmer inline-flex items-center rounded-full bg-fixed px-2.5 py-0.5 text-xs font-bold text-white dark:text-bg ${className}`}
+      className={`inline-flex items-center rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand-text ${className}`}
     >
       {percent}% off
+    </span>
+  );
+}
+
+/** "Save ₹150": what the early-bird price saves on the list price (from pricing.json). */
+export function SavingsChip({
+  price,
+  currency,
+  testId,
+}: {
+  price: Price;
+  currency: Currency;
+  testId?: string;
+}) {
+  const text = savingsLabel(price, currency);
+  if (!text) return null;
+  return (
+    <span
+      data-testid={testId}
+      className="inline-flex items-center rounded-full border border-accent px-2.5 py-0.5 text-xs font-semibold text-brand-text"
+    >
+      {text}
     </span>
   );
 }
@@ -35,7 +58,7 @@ export function DiscountBadge({
 const Check = () => (
   <svg
     viewBox="0 0 20 20"
-    className="mt-0.5 h-4 w-4 shrink-0 text-fixed"
+    className="mt-0.5 h-4 w-4 shrink-0 text-brand-text"
     fill="none"
     stroke="currentColor"
     strokeWidth="2.5"
@@ -77,17 +100,18 @@ export function PlanCard({
     <article
       data-testid={`plan-${plan}`}
       aria-labelledby={`plan-${plan}-name`}
-      className={`tilt relative flex flex-col rounded-2xl p-6 ${
-        highlight ? 'glow-card' : 'border border-line bg-surface shadow-(--shadow-md)'
-      } ${selected ? 'ring-2 ring-brand ring-offset-2 ring-offset-bg' : ''}`}
+      data-pay
+      className={`relative flex flex-col rounded-[14px] bg-surface p-6 sm:p-7 ${
+        highlight ? 'pay-glow border-2 border-accent' : 'border border-line-strong'
+      } ${selected ? 'ring-4 ring-accent/20' : ''}`}
     >
       {highlight && (
-        <span className="absolute -top-3 left-6 rounded-full bg-ink px-3 py-0.5 text-xs font-semibold text-bg">
+        <span className="absolute -top-3 left-6 rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-on-brand">
           Best value
         </span>
       )}
       <div className="flex items-center justify-between gap-3">
-        <h3 id={`plan-${plan}-name`} className="text-xl font-bold text-ink">
+        <h3 id={`plan-${plan}-name`} className="font-display text-2xl font-medium text-ink">
           {PLAN_LABEL[plan]}
         </h3>
         <DiscountBadge percent={off} />
@@ -99,7 +123,7 @@ export function PlanCard({
           from={price.list}
           currency={currency}
           testId={`price-${plan}`}
-          className="text-4xl font-extrabold tracking-tight text-ink"
+          className="font-display text-[44px] leading-none font-medium tracking-tight text-ink"
         />
         {price.list > price.price && (
           <s className="text-lg text-muted tabular-nums" data-testid={`list-${plan}`}>
@@ -107,6 +131,7 @@ export function PlanCard({
             {formatPrice(price.list, currency)}
           </s>
         )}
+        <SavingsChip price={price} currency={currency} testId={`savings-${plan}`} />
       </div>
       <p className="mt-1 text-sm text-muted">
         for {PERIOD_SPAN[period]}
@@ -132,10 +157,9 @@ export function PlanCard({
           type="button"
           onClick={onChoose}
           data-testid={`choose-${plan}`}
-          className={`btn mt-6 ${
-            highlight
-              ? 'btn-primary'
-              : 'border border-brand bg-surface text-brand-text hover:bg-brand-soft'
+          data-cta
+          className={`btn mt-7 ${
+            highlight ? 'btn-primary' : 'border border-brand text-brand-text hover:bg-brand-soft'
           }`}
         >
           Buy {PLAN_LABEL[plan]}

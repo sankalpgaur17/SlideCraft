@@ -68,23 +68,22 @@ export function SlideyFace({
         width="32"
         height="21"
         rx="4.5"
-        className="fill-brand"
-        fillOpacity="0.35"
+        className="fill-lavender"
         transform="rotate(-10 25 16.5)"
       />
-      <rect x="6" y="16" width="36" height="24" rx="4.5" className="fill-brand" />
+      <rect x="6" y="16" width="36" height="24" rx="4.5" className="fill-accent" />
       <g className="slidey-eyes">
         <ellipse cx="17.5" cy="25" rx="3.6" ry="4" fill="#fff" />
         <ellipse cx="30.5" cy="25" rx="3.6" ry="4" fill="#fff" />
         <g ref={pupils}>
-          <circle cx="17.5" cy="25.4" r="1.9" fill="#1f2433" />
-          <circle cx="30.5" cy="25.4" r="1.9" fill="#1f2433" />
+          <circle cx="17.5" cy="25.4" r="1.9" fill="#1e1b26" />
+          <circle cx="30.5" cy="25.4" r="1.9" fill="#1e1b26" />
         </g>
       </g>
       <path
         d="M19 33.2q5 3.6 10 0"
         fill="none"
-        className="stroke-on-brand"
+        stroke="#fff"
         strokeWidth="2.2"
         strokeLinecap="round"
       />

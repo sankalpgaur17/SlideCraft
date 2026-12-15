@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { Icon } from '@/components/Icon';
 import { PageHeader } from '@/components/PageHeader';
 import { PassManager } from '@/features/pass/pages';
 import { pageTitle } from '@/lib/seo';
@@ -15,12 +14,7 @@ export default function PassPage() {
   return (
     <article>
       <PageHeader
-        eyebrow={
-          <>
-            <Icon name="key" className="h-4 w-4 text-brand-text" />
-            Pass
-          </>
-        }
+        eyebrow="Pass"
         title="Your pass"
         lead="No account needed: this browser keeps a private key to your pass."
       />

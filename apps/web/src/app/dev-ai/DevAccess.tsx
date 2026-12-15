@@ -53,7 +53,7 @@ export function DevAccess() {
           type="button"
           onClick={save}
           disabled={!value.trim()}
-          className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-on-brand disabled:opacity-50"
         >
           Save in this browser
         </button>

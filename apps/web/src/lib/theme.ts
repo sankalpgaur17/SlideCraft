@@ -15,7 +15,7 @@ export function resolveTheme(pref: ThemePref, systemDark: boolean): Theme {
 }
 
 /** Browser UI colour (`<meta name="theme-color">`) per theme: the page background. */
-export const THEME_COLOR: Record<Theme, string> = { light: '#F6F7FB', dark: '#0F1117' };
+export const THEME_COLOR: Record<Theme, string> = { light: '#F6F5F8', dark: '#17151D' };
 
 /**
  * Inline script for `<head>`: sets `data-theme` / `data-theme-pref` on `<html>` before first

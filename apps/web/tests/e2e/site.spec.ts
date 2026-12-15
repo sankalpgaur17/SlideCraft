@@ -15,11 +15,9 @@ test.describe('site', () => {
       page.getByText('Drop a messy deck, get it back clean and still editable.'),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Choose PowerPoint file' })).toBeVisible();
-    await expect(page.getByTestId('hero-cards')).toBeVisible();
+    await expect(page.getByTestId('before-after')).toBeVisible();
     await expect(
-      page
-        .getByTestId('slidey-bar')
-        .getByPlaceholder('Tell Slidey what you want to change in your slide'),
+      page.getByTestId('slidey-bar').getByPlaceholder('Ask Slidey to change a slide'),
     ).toBeVisible();
     await expect(page.getByTestId('slidey-bar').getByRole('button')).toHaveCount(4);
     // four feature cards, the AI ones badged
@@ -46,8 +44,12 @@ test.describe('site', () => {
       .map((t) => JSON.parse(t) as { '@type': string; mainEntity?: { name: string }[] })
       .find((x) => x['@type'] === 'FAQPage');
     expect(ld?.mainEntity).toHaveLength(6);
-    // no infographics, no long tool list on the home page
-    const text = await page.locator('main').innerText();
+    // no infographics section, no long tool list on the home page (the hero player may show any tool)
+    const text = await page.locator('main').evaluate((m) => {
+      const c = m.cloneNode(true) as HTMLElement;
+      c.querySelector('[data-testid="before-after"]')?.remove();
+      return c.textContent ?? '';
+    });
     expect(text).not.toMatch(/infographic/i);
     await expect(page.getByTestId('tool-list')).toHaveCount(0);
     await page.getByRole('main').getByRole('link', { name: 'See all tools' }).click();
@@ -218,7 +220,11 @@ test.describe('site', () => {
   test('no third-party requests', async ({ page }) => {
     const hosts = new Set<string>();
     page.on('request', (r) => hosts.add(new URL(r.url()).host));
-    await page.goto('/');
+    // the serif and sans fonts are self-hosted: no Google Fonts request on any page
+    for (const path of ['/', '/pricing', '/about', '/pass', '/tools']) {
+      await page.goto(path);
+      await page.waitForLoadState('networkidle');
+    }
     for (const slug of [
       'fix-fonts',
       'merge',

@@ -90,7 +90,7 @@ export function Busy({
 export function ErrorView({ problem, onReset }: { problem: Problem; onReset: () => void }) {
   return (
     <div
-      className="rounded-2xl border border-danger/60 bg-danger-soft p-5 sm:p-6"
+      className="rounded-[14px] border border-danger/60 bg-danger-soft p-5 sm:p-6"
       data-testid="error"
     >
       <StepHeading className="font-semibold text-ink">{problem.title}</StepHeading>
@@ -217,7 +217,10 @@ export function DoneCard({
         <Icon name="check" className="h-3.5 w-3.5" strokeWidth={2.4} />
         Done
       </p>
-      <StepHeading className="mt-1 text-xl font-semibold text-ink" testId="result-title">
+      <StepHeading
+        className="font-display mt-2 text-2xl font-medium text-ink"
+        testId="result-title"
+      >
         {title}
       </StepHeading>
       {children && <div className="mt-2 text-muted">{children}</div>}
@@ -266,10 +269,10 @@ export function Group({
   return (
     <details
       open={open}
-      className="group rounded-2xl border border-line bg-surface shadow-sm"
+      className="group rounded-[14px] border border-line bg-surface"
       data-testid={testId}
     >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-3.5 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-[14px] px-5 py-3.5 [&::-webkit-details-marker]:hidden">
         <span className="font-medium text-ink">{title}</span>
         <span className="flex items-center gap-3">
           {count !== undefined && <span className="text-sm text-muted tabular-nums">{count}</span>}

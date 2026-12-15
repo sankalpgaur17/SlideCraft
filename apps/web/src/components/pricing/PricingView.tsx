@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { Faq } from '@/components/Faq';
-import { useState } from 'react';
-import { maxDiscount, offerActive, PLANS } from '@/lib/pricing';
+import { Marker } from '@/components/Marker';
+import { useEffect, useState } from 'react';
+import { endsLabel, maxDiscount, offerActive, PLANS } from '@/lib/pricing';
 import type { Period, Plan } from '@/lib/pricing';
 import { BuyPanel } from './BuyPanel';
 import { PASS_STEPS, PRICING_FAQ, toolsOf } from './content';
 import { PlanCard } from './PlanCard';
-import { Countdown, CurrencySwitch, DriftArt, PeriodTabs } from './parts';
+import { Countdown, CurrencySwitch, PeriodTabs } from './parts';
 import { usePricing } from './use-pricing';
 
 /**
@@ -21,41 +22,63 @@ export function PricingView() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const active = offerActive(pricing, now);
   const upTo = maxDiscount(pricing, currency);
+  const ends = active ? endsLabel(pricing.earlyBirdEndsAt) : '';
+
+  // /pricing?plan=max&period=year (the home page's Buy buttons): open that plan
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const per = q.get('period');
+    if (per === 'day' || per === 'month' || per === 'year') setPeriod(per);
+    const pl = q.get('plan');
+    if (pl === 'premium' || pl === 'max') {
+      setPlan(pl);
+      requestAnimationFrame(() =>
+        document.getElementById(`plan-${pl}-name`)?.scrollIntoView({ block: 'center' }),
+      );
+    }
+  }, []);
 
   return (
     <>
-      <section
-        aria-labelledby="pricing-title"
-        className="relative isolate overflow-hidden rounded-3xl border border-line bg-surface px-5 py-10 shadow-(--shadow-md) sm:px-10 sm:py-12"
-      >
-        <div className="pricing-hero-bg absolute inset-0 -z-10" aria-hidden="true" />
-        <DriftArt />
-        <div className="relative max-w-xl">
-          {active && (
-            <p className="eyebrow">
-              <span className="pulse-dot h-2 w-2 rounded-full bg-danger" aria-hidden="true" />
-              Launch offer: up to {upTo}% off
-            </p>
-          )}
-          <h1
-            id="pricing-title"
-            className="mt-4 text-[34px] leading-[1.08] font-extrabold tracking-tight text-balance text-ink sm:text-5xl"
+      <section aria-labelledby="pricing-title">
+        {active && (
+          <div
+            data-pay
+            data-testid="offer-band"
+            className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[14px] border border-accent bg-brand-soft px-5 py-4"
           >
-            Pro decks, <span className="offer-text">launch prices</span>
-          </h1>
-          <p className="mt-4 text-lg text-muted">
-            One pass for the AI editor. No sign-up, no auto-renewal.
-          </p>
-          {active && pricing.earlyBirdEndsAt && (
-            <div className="mt-5">
-              <p className="mb-1.5 text-sm font-medium text-ink">Early-bird prices end in</p>
-              <Countdown endsAt={pricing.earlyBirdEndsAt} />
-            </div>
-          )}
-        </div>
+            <span className="offer-sticker text-sm font-extrabold tracking-[0.06em] uppercase">
+              Early bird
+            </span>
+            <p className="min-w-0 flex-1 text-ink">
+              <strong className="font-semibold">Up to {upTo}% off Premium and Max.</strong>{' '}
+              <span className="text-muted" data-testid="price-locked">
+                Launch prices are locked in for early members.
+              </span>
+            </p>
+            {ends && (
+              <p className="text-sm font-semibold text-brand-text" data-testid="offer-ends">
+                {ends}
+              </p>
+            )}
+          </div>
+        )}
+        <h1
+          id="pricing-title"
+          className="font-display text-[40px] leading-[1.04] font-medium tracking-[-0.02em] text-balance text-ink sm:text-[54px]"
+        >
+          Pro decks, <Marker>launch prices</Marker>
+        </h1>
+        <p className="lead mt-4">One pass for the AI editor. No sign-up, no auto-renewal.</p>
+        {active && pricing.earlyBirdEndsAt && (
+          <div className="mt-6" data-pay>
+            <p className="mb-1.5 text-sm font-medium text-ink">Early-bird prices end in</p>
+            <Countdown endsAt={pricing.earlyBirdEndsAt} />
+          </div>
+        )}
       </section>
 
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6">
         <PeriodTabs value={period} onChange={setPeriod} />
         <CurrencySwitch value={currency} onChange={setCurrency} />
       </div>
@@ -85,12 +108,12 @@ export function PricingView() {
         ))}
       </div>
 
-      <p className="card mt-8 px-5 py-4 text-sm text-muted" data-testid="free-line">
+      <p className="mt-10 border-y border-line py-4 text-sm text-muted" data-testid="free-line">
         <span className="font-semibold text-ink">Free tools stay free:</span>{' '}
         {toolsOf('free').join(', ')}.
       </p>
 
-      <section aria-labelledby="pass-steps-title" className="reveal mt-14">
+      <section aria-labelledby="pass-steps-title" className="reveal mt-[72px] sm:mt-24">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="pass-steps-title" className="section-title">
             How a pass works
@@ -99,23 +122,23 @@ export function PricingView() {
             Already paid? Connect this browser
           </Link>
         </div>
-        <ol className="mt-4 grid gap-3 sm:grid-cols-3" data-testid="pass-steps">
+        <ol className="mt-8 grid gap-8 sm:grid-cols-3 sm:gap-10" data-testid="pass-steps">
           {PASS_STEPS.map((s, i) => (
-            <li key={s.title} className="card p-5">
+            <li key={s.title}>
               <span
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft text-sm font-bold text-brand-text"
+                className="font-display text-[40px] leading-none text-accent italic"
                 aria-hidden="true"
               >
                 {i + 1}
               </span>
               <p className="mt-3 font-semibold text-ink">{s.title}</p>
-              <p className="text-sm text-muted">{s.line}</p>
+              <p className="mt-0.5 text-muted">{s.line}</p>
             </li>
           ))}
         </ol>
       </section>
 
-      <section aria-labelledby="pricing-faq" className="reveal mt-14">
+      <section aria-labelledby="pricing-faq" className="reveal mt-[72px] sm:mt-24">
         <h2 id="pricing-faq" className="section-title">
           Questions
         </h2>

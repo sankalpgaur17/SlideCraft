@@ -1,41 +1,43 @@
 import Link from 'next/link';
-import { SITE_TITLE } from '@/lib/seo';
+import { Logo } from './Logo';
+
+const LINKS = [
+  ['/tools', 'All tools'],
+  ['/pricing', 'Pricing'],
+  ['/about', 'About'],
+  ['/feedback', 'Send feedback'],
+  ['/help', 'Help and contact'],
+] as const;
 
 export function Footer() {
   return (
     <footer
       data-testid="site-footer"
-      className="border-t border-line bg-surface/60 px-4 pt-8 pb-28 text-sm text-muted sm:px-8 lg:px-12"
+      className="border-t border-line px-4 pt-10 pb-28 text-sm text-muted sm:px-8 lg:px-12"
     >
-      <div className="mx-auto flex max-w-[920px] flex-col gap-2">
-        <p className="font-semibold text-ink">{SITE_TITLE}</p>
-        <p>
-          SlideDeck fixes decks with rules in your browser and writes, rewrites and translates them
-          with AI. Your files stay on your device; AI tools and the AI check send only the text (or
-          pictures) they work on. Buying a pass shares only your email for the receipt and your pass
-          links.
-        </p>
-        <p>
-          © {new Date().getFullYear()} SlideDeck ·{' '}
-          <Link href="/tools" className="underline-offset-2 hover:underline">
-            All tools
-          </Link>{' '}
-          ·{' '}
-          <Link href="/pricing" className="underline-offset-2 hover:underline">
-            Pricing
-          </Link>{' '}
-          ·{' '}
-          <Link href="/about" className="underline-offset-2 hover:underline">
-            About
-          </Link>{' '}
-          ·{' '}
-          <Link href="/feedback" className="underline-offset-2 hover:underline">
-            Send feedback
-          </Link>{' '}
-          ·{' '}
-          <Link href="/help" className="underline-offset-2 hover:underline">
-            Help and contact
-          </Link>
+      <div className="mx-auto grid max-w-[920px] gap-6 sm:grid-cols-[1fr_auto] sm:gap-10">
+        <div className="max-w-[60ch]">
+          <Logo className="h-6 w-auto" />
+          <p className="mt-3">
+            SlideDeck fixes decks with rules in your browser and writes, rewrites and translates
+            them with AI. Your files stay on your device; AI tools and the AI check send only the
+            text (or pictures) they work on. Buying a pass shares only your email for the receipt
+            and your pass links.
+          </p>
+        </div>
+        <nav aria-label="Footer">
+          <ul className="flex flex-col gap-1.5">
+            {LINKS.map(([href, label]) => (
+              <li key={href}>
+                <Link href={href} className="text-ink/85 hover:text-brand-text">
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <p className="border-t border-line pt-4 text-xs sm:col-span-2">
+          © {new Date().getFullYear()} SlideDeck | The AI editor for PowerPoint decks
         </p>
       </div>
     </footer>

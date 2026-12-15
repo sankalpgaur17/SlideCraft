@@ -5,14 +5,14 @@ export function Logo({ className = 'h-8 w-auto' }: { className?: string }) {
       <img
         src="/logo-light.svg"
         alt="SlideDeck"
-        width={236}
+        width={195}
         height={48}
         className={`logo-light ${className}`}
       />
       <img
         src="/logo-dark.svg"
         alt="SlideDeck"
-        width={236}
+        width={195}
         height={48}
         className={`logo-dark ${className}`}
       />
