@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+/* global process, console, fetch, URL */
 // IndexNow: tells Bing (and other IndexNow search engines) which pages exist or changed, right after
 // a production deploy. The key is public by design (the protocol checks it by fetching
 // https://<host>/<key>.txt), so it lives in apps/web/public. Never fails the deploy.
