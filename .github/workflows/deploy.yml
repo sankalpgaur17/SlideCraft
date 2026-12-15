@@ -164,6 +164,26 @@ jobs:
           node-version-file: .nvmrc
       - run: node apps/web/scripts/smoke-check.mjs "${{ needs.deploy.outputs.url }}"
 
+  indexnow:
+    name: tell Bing about the new pages (IndexNow)
+    needs: [gate, deploy, smoke]
+    # Production only, after the smoke check. Never blocks or fails a deploy.
+    if: needs.gate.outputs.target == 'production' && needs.smoke.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            apps/web/scripts
+            apps/web/public
+          ref: ${{ needs.deploy.outputs.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node apps/web/scripts/indexnow.mjs
+
   comment:
     name: comment preview URL
     needs: [gate, deploy, smoke]

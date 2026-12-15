@@ -191,3 +191,12 @@ and scale-to-zero, so idle cost stays ~₹0:
   them after 1 hour).
 - These get their own deploy jobs in the same pipeline (same pattern: tested artifact → deploy →
   smoke check), their own minimal API tokens, and a CSP `connect-src` entry for the API origin.
+
+## IndexNow (Bing and other search engines)
+
+After every **production** deploy (and its smoke check) the `indexnow` job in `deploy.yml` sends all
+page URLs of `https://slidedeck.in/sitemap.xml` to IndexNow (`apps/web/scripts/indexnow.mjs`), so Bing
+learns about new and changed pages at once. The key is public by design: the file
+`apps/web/public/<32 hex digits>.txt` holds the key and the protocol checks it by fetching it from the
+site. The job never fails or blocks a deploy (`continue-on-error`). To rotate the key, replace that
+file with a new random 32 hex digit name and content.
