@@ -36,6 +36,7 @@ const MAX: ReadonlySet<string> = new Set([
   'infographics',
   'brand-compliance',
   'apply-company-template',
+  'add-images',
 ]);
 /** Free tools (no pass needed). */
 const FREE: ReadonlySet<string> = new Set([
@@ -133,6 +134,7 @@ export const TOOLS: readonly ToolInfo[] = [
   t('ai', 'speaker-notes', 'Speaker notes', 'Draft notes for every slide.', true),
   t('ai', 'data-to-chart', 'Make charts', 'Turn tables into clean charts.', true),
   t('ai', 'infographics', 'Infographics', 'Turn a slide into an editable infographic.', true),
+  t('ai', 'add-images', 'Add images', 'Add fitting photos to your slides.'),
 ];
 
 /** AI tools send text (or pictures) to our AI; they are tagged "AI" instead of "Free". */

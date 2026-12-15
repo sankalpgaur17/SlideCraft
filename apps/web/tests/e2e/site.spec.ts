@@ -60,14 +60,14 @@ test.describe('site', () => {
     await page.goto('/tools');
     await expect(page).toHaveTitle('All tools | SlideDeck');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('All tools');
-    await expect(page.getByTestId('tool-card')).toHaveCount(26);
+    await expect(page.getByTestId('tool-card')).toHaveCount(27);
     await expect(page.getByTestId('group-fix').getByTestId('tool-card')).toHaveCount(13);
-    await expect(page.getByTestId('group-ai').getByTestId('tool-card')).toHaveCount(6);
+    await expect(page.getByTestId('group-ai').getByTestId('tool-card')).toHaveCount(7);
     await expect(page.getByTestId('group-files').getByTestId('tool-card')).toHaveCount(7);
     // every AI tool is badged, and only those
     await expect(
       page.getByTestId('group-ai').getByTestId('tool-card').getByTestId('ai-badge'),
-    ).toHaveCount(6);
+    ).toHaveCount(7);
     await expect(page.getByTestId('group-fix').getByTestId('ai-badge')).toHaveCount(0);
     await expect(page.getByTestId('tool-card').getByRole('link')).toHaveCount(24);
     // jump links to the three groups

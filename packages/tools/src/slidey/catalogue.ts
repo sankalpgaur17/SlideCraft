@@ -513,4 +513,22 @@ export const SLIDEY_TOOLS: readonly SlideyTool[] = [
       'smartart',
     ],
   ),
+  tool(
+    'add-images',
+    'Add images',
+    'max',
+    'Adds fitting photos to your slides from what each slide says (coming soon).',
+    [
+      'image',
+      'images',
+      'photo',
+      'photos',
+      'picture',
+      'pictures',
+      '~illustrate',
+      '~visual',
+      'stock',
+    ],
+    true,
+  ),
 ];

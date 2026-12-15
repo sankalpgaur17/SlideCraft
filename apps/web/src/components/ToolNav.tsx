@@ -9,8 +9,8 @@ import { PlanChip } from './PlanChip';
 /**
  * Tool categories with their tools, for the sidebar and the mobile drawer. Live tools are
  * links (the current page marked with `aria-current` and a terracotta bar); the rest are plain
- * text with "Soon". Plans are marked only where they differ from the usual Premium: "Max" on
- * Max tools, "Free" on a category whose tools are all free.
+ * text with "Soon". Every paid tool carries its plan next to its name ("Premium" or "Max"); a
+ * category whose tools are all free is marked "Free".
  */
 export function ToolNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
@@ -40,7 +40,10 @@ export function ToolNav({ onNavigate }: { onNavigate?: () => void }) {
                       className="flex items-baseline justify-between gap-2 px-3 py-1 text-sm text-muted"
                     >
                       <span>{tool.name}</span>
-                      <span className="shrink-0 text-xs">Soon</span>
+                      <span className="flex shrink-0 items-center gap-1.5 text-xs">
+                        <PlanChip plan={tool.plan} />
+                        <span>Soon</span>
+                      </span>
                     </li>
                   );
                 const href = toolHref(tool);
@@ -58,7 +61,7 @@ export function ToolNav({ onNavigate }: { onNavigate?: () => void }) {
                       }`}
                     >
                       <span>{tool.name}</span>
-                      {tool.plan === 'max' && <PlanChip plan="max" />}
+                      <PlanChip plan={tool.plan} />
                     </Link>
                   </li>
                 );
