@@ -44,8 +44,12 @@ test.describe('site', () => {
       .map((t) => JSON.parse(t) as { '@type': string; mainEntity?: { name: string }[] })
       .find((x) => x['@type'] === 'FAQPage');
     expect(ld?.mainEntity).toHaveLength(6);
-    // no infographics, no long tool list on the home page
-    const text = await page.locator('main').innerText();
+    // no infographics section, no long tool list on the home page (the hero player may show any tool)
+    const text = await page.locator('main').evaluate((m) => {
+      const c = m.cloneNode(true) as HTMLElement;
+      c.querySelector('[data-testid="before-after"]')?.remove();
+      return c.textContent ?? '';
+    });
     expect(text).not.toMatch(/infographic/i);
     await expect(page.getByTestId('tool-list')).toHaveCount(0);
     await page.getByRole('main').getByRole('link', { name: 'See all tools' }).click();
