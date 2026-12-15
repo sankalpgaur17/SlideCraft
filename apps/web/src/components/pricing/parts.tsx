@@ -161,7 +161,7 @@ export function PeriodTabs({
     <div
       role="radiogroup"
       aria-label="Pass length"
-      className="inline-flex rounded-full border border-line bg-surface p-1 text-sm"
+      className="inline-flex rounded-full border border-line-strong bg-surface p-1 text-sm"
     >
       {PERIODS.map((p) => (
         <button
@@ -171,14 +171,14 @@ export function PeriodTabs({
           aria-checked={value === p}
           onClick={() => onChange(p)}
           className={`inline-flex items-center gap-1.5 rounded-full font-medium ${compact ? 'px-3 py-1' : 'px-4 py-1.5'} ${
-            value === p ? 'bg-brand text-on-brand shadow-sm' : 'text-ink hover:bg-surface-2'
+            value === p ? 'bg-brand text-on-brand' : 'text-ink hover:bg-surface-2'
           }`}
         >
           {PERIOD_LABEL[p]}
           {p === 'year' && !compact && (
             <span
               className={`rounded-full px-1.5 text-[10px] leading-4 font-semibold uppercase ${
-                value === p ? 'bg-on-brand/20' : 'bg-fixed-soft text-fixed'
+                value === p ? 'bg-on-brand/20' : 'bg-brand-soft text-brand-text'
               }`}
             >
               Best value
@@ -190,7 +190,8 @@ export function PeriodTabs({
   );
 }
 
-const CONFETTI_COLOURS = ['#3b4bdb', '#c026d3', '#22d3ee', '#f59e0b', '#10b981', '#f43f5e'];
+// the two brand colours and their tints only
+const CONFETTI_COLOURS = ['#d96846', '#cdcbd6', '#b4502e', '#f6e2da', '#8f8aa3'];
 
 /** A short confetti burst (hidden under reduced motion; purely decorative). */
 export function Confetti() {
@@ -209,32 +210,6 @@ export function Confetti() {
       {pieces.map((style, i) => (
         <i key={i} style={style} />
       ))}
-    </div>
-  );
-}
-
-/** Small slide-card drawings that drift in the pricing hero (decorative). */
-export function DriftArt() {
-  const card = (cls: string, tilt: string, accent: string) => (
-    <svg
-      viewBox="0 0 160 90"
-      className={`absolute w-28 rounded-lg shadow-lg sm:w-36 ${cls}`}
-      style={{ '--tilt': tilt } as CSSProperties}
-      aria-hidden="true"
-    >
-      <rect width="160" height="90" rx="8" fill="var(--surface)" stroke="var(--border)" />
-      <rect x="12" y="12" width="70" height="9" rx="3" fill={accent} />
-      <rect x="12" y="30" width="100" height="5" rx="2" fill="var(--border)" />
-      <rect x="12" y="41" width="86" height="5" rx="2" fill="var(--border)" />
-      <rect x="12" y="52" width="94" height="5" rx="2" fill="var(--border)" />
-      <rect x="118" y="30" width="30" height="46" rx="4" fill={accent} opacity="0.25" />
-    </svg>
-  );
-  return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-      {card('drift -top-3 right-4 hidden sm:block', '8deg', 'var(--brand)')}
-      {card('drift-slow right-28 bottom-2 hidden md:block', '-7deg', '#c026d3')}
-      {card('drift-slow -top-6 -left-8 opacity-60 sm:opacity-100', '-10deg', '#22d3ee')}
     </div>
   );
 }

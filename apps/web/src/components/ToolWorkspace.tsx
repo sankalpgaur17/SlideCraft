@@ -29,12 +29,12 @@ export function ToolWorkspace({ children }: { children: ReactNode }) {
   const stage = stageOf(step);
   const at = STAGES.findIndex((s) => s.id === stage);
   return (
-    <div data-testid="tool-layout" className="mt-8">
+    <div data-testid="tool-layout" className="mt-10">
       <ol
         aria-label="Steps"
         data-testid="tool-stages"
         data-stage={stage}
-        className="grid grid-cols-3 gap-2 sm:gap-3"
+        className="grid grid-cols-3 gap-3 sm:gap-5"
       >
         {STAGES.map((s, i) => {
           const done = i < at || (i === at && step === 'result');
@@ -44,20 +44,22 @@ export function ToolWorkspace({ children }: { children: ReactNode }) {
               key={s.id}
               data-stage-id={s.id}
               aria-current={current ? 'step' : undefined}
-              className={`flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-sm transition-colors sm:px-3 ${
+              className={`flex min-w-0 items-center gap-2 border-b-2 pb-2.5 text-sm transition-colors ${
                 current
-                  ? 'border-brand/50 bg-brand-soft font-semibold text-ink'
-                  : 'border-line bg-surface text-muted'
+                  ? 'border-accent font-semibold text-ink'
+                  : done
+                    ? 'border-ink/60 text-ink'
+                    : 'border-line text-muted'
               }`}
             >
               <span
                 aria-hidden="true"
                 className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                   done
-                    ? 'bg-fixed text-surface'
+                    ? 'bg-ink text-bg'
                     : current
                       ? 'bg-brand text-on-brand'
-                      : 'bg-surface-2 text-muted'
+                      : 'border border-line-strong text-muted'
                 }`}
               >
                 {done ? <Icon name="check" className="h-3.5 w-3.5" strokeWidth={2.6} /> : i + 1}
@@ -70,7 +72,7 @@ export function ToolWorkspace({ children }: { children: ReactNode }) {
           );
         })}
       </ol>
-      <div ref={root} data-testid="tool-workspace" className="mt-4">
+      <div ref={root} data-testid="tool-workspace" className="mt-6">
         {children}
       </div>
     </div>

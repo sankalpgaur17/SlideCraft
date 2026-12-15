@@ -116,7 +116,9 @@ export function BeforeAfter() {
         ref={frame}
         data-testid="ba-frame"
         className="relative touch-pan-y overflow-hidden rounded-[14px] border border-line-strong bg-white select-none"
-        style={{ aspectRatio: `${slide.width} / ${slide.height}`, '--pos': `${pos}%` } as CSSProperties}
+        style={
+          { aspectRatio: `${slide.width} / ${slide.height}`, '--pos': `${pos}%` } as CSSProperties
+        }
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={stop}
@@ -156,7 +158,15 @@ export function BeforeAfter() {
             aria-hidden="true"
             className="ba-knob absolute top-1/2 left-0 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong bg-surface text-ink"
           >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-5 w-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <path d="M9 7l-5 5 5 5M15 7l5 5-5 5" />
             </svg>
           </span>

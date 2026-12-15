@@ -33,7 +33,7 @@ const fmtDate = (iso: string): string => {
 
 function Card({ children, testId }: { children: ReactNode; testId?: string }) {
   return (
-    <div className="relative rounded-lg border border-line bg-surface p-5" data-testid={testId}>
+    <div className="relative rounded-[14px] border border-line bg-surface p-5" data-testid={testId}>
       {children}
     </div>
   );

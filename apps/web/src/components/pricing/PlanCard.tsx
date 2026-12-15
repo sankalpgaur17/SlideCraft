@@ -135,9 +135,7 @@ export function PlanCard({
           data-testid={`choose-${plan}`}
           data-cta
           className={`btn mt-7 ${
-            highlight
-              ? 'btn-primary'
-              : 'border border-brand text-brand-text hover:bg-brand-soft'
+            highlight ? 'btn-primary' : 'border border-brand text-brand-text hover:bg-brand-soft'
           }`}
         >
           Buy {PLAN_LABEL[plan]}

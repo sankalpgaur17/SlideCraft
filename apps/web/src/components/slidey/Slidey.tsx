@@ -39,7 +39,9 @@ function ToolCard({ tool, onOpen }: { tool: SlideyToolPick; onOpen: () => void }
         </span>
         {info && isAiTool(info) && <AiBadge />}
         {tier === 'free' ? (
-          <span className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">Free</span>
+          <span className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
+            Free
+          </span>
         ) : (
           <PlanChip plan={tier} />
         )}
@@ -79,7 +81,11 @@ function useTuckAway(launcher: { current: HTMLElement | null }): boolean {
       const hit = [...document.querySelectorAll<HTMLElement>('[data-cta]')].some((c) => {
         const b = c.getBoundingClientRect();
         return (
-          b.width > 0 && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top
+          b.width > 0 &&
+          b.left < r.right &&
+          b.right > r.left &&
+          b.top < r.bottom &&
+          b.bottom > r.top
         );
       });
       setTucked(hit);
@@ -236,7 +242,10 @@ export function Slidey() {
             <div className="flex items-center gap-3 border-b border-line bg-surface px-4 py-3">
               <SlideyFace className="h-10 w-10 shrink-0" label="Slidey, AI assistant" />
               <div className="min-w-0 flex-1">
-                <h2 id={titleId} className="font-display flex items-center gap-1.5 text-lg font-medium text-ink">
+                <h2
+                  id={titleId}
+                  className="font-display flex items-center gap-1.5 text-lg font-medium text-ink"
+                >
                   Slidey <AiBadge />
                 </h2>
                 <p className="text-xs text-muted">{PRIVACY}</p>

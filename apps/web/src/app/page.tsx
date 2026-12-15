@@ -7,6 +7,7 @@ import { JsonLd } from '@/components/JsonLd';
 import { FEATURES, HOME_FAQ, PRIVACY_LINE, RULES_AND_AI, STEPS } from '@/components/home/content';
 import { BeforeAfter } from '@/components/home/BeforeAfter';
 import { Icon } from '@/components/Icon';
+import { Marker } from '@/components/Marker';
 import { PricingStrip } from '@/components/home/PricingStrip';
 import { SlideyBar } from '@/components/home/SlideyBar';
 import {
@@ -37,24 +38,6 @@ function Rule({ n, label }: { n: string; label: string }) {
   );
 }
 
-/** The hand-drawn highlighter stroke behind the key words of the H1 (draws in once). */
-function Marker({ children }: { children: string }) {
-  return (
-    <span className="marker" data-testid="hero-marker">
-      <svg viewBox="0 0 200 30" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-        <path
-          d="M3 19 C 46 12, 118 24, 197 14"
-          pathLength={1}
-          fill="none"
-          strokeWidth="22"
-          strokeLinecap="round"
-        />
-      </svg>
-      {children}
-    </span>
-  );
-}
-
 export default function HomePage() {
   return (
     <>
@@ -73,7 +56,7 @@ export default function HomePage() {
               id="hero-title"
               className="font-display mt-4 text-[40px] leading-[1.04] font-medium tracking-[-0.02em] text-balance text-ink sm:text-[54px]"
             >
-              The <Marker>AI editor</Marker> for PowerPoint decks
+              The <Marker testId="hero-marker">AI editor</Marker> for PowerPoint decks
             </h1>
             <p className="lead mt-5 max-w-[42ch]">
               Drop a messy deck, get it back clean and still editable.

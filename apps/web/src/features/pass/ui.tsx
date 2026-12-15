@@ -152,7 +152,7 @@ export function UpgradeDialog({
       onClick={(e) => e.target === ref.current && onClose()}
       aria-labelledby="upgrade-title"
       data-testid="upgrade-dialog"
-      className="m-auto w-[min(560px,calc(100vw-24px))] rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/50"
+      className="m-auto w-[min(560px,calc(100vw-24px))] rounded-[18px] border border-line-strong bg-surface p-0 text-ink shadow-(--shadow-lg) backdrop:bg-ink/40"
     >
       <div className="relative p-6">
         <button
@@ -175,10 +175,10 @@ export function UpgradeDialog({
           </svg>
         </button>
         <p className="inline-flex items-center gap-2 text-sm font-medium text-ink">
-          <span className="pulse-dot h-2 w-2 rounded-full bg-danger" aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
           Launch offer
         </p>
-        <h2 id="upgrade-title" className="mt-1 pr-8 text-xl font-bold text-ink">
+        <h2 id="upgrade-title" className="font-display mt-1 pr-8 text-2xl font-medium text-ink">
           {title}
         </h2>
         <p className="mt-1 text-sm text-muted">{lead}</p>
@@ -200,7 +200,12 @@ export function UpgradeDialog({
           <PeriodTabs value={period} onChange={setPeriod} compact />
           <CurrencySwitch value={currency} onChange={setCurrency} />
         </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Plan">
+        <div
+          className="mt-4 grid gap-3 sm:grid-cols-2"
+          role="radiogroup"
+          aria-label="Plan"
+          data-pay
+        >
           {plans.map((p) => {
             const price = currentPrice(pricing.prices[currency][p][period], pricing, now);
             const off = discountPercent(price);
@@ -212,18 +217,18 @@ export function UpgradeDialog({
                 aria-checked={plan === p}
                 onClick={() => setPlan(p)}
                 className={`flex flex-col items-start rounded-xl border-2 p-4 text-left ${
-                  plan === p ? 'border-brand bg-brand-soft/50' : 'border-line hover:bg-surface-2'
+                  plan === p ? 'border-accent bg-brand-soft/50' : 'border-line hover:bg-surface-2'
                 }`}
               >
                 <span className="flex w-full items-center justify-between gap-2">
                   <span className="font-bold text-ink">{PLAN_LABEL[p]}</span>
                   {off > 0 && (
-                    <span className="shimmer rounded-full bg-fixed px-2 py-px text-[11px] font-bold text-white dark:text-bg">
+                    <span className="rounded-full bg-brand-soft px-2 py-px text-[11px] font-semibold text-brand-text">
                       {off}% off
                     </span>
                   )}
                 </span>
-                <span className="mt-1 text-2xl font-extrabold text-ink tabular-nums">
+                <span className="font-display mt-1 text-3xl font-medium text-ink tabular-nums">
                   {formatPrice(price.price, currency)}
                 </span>
                 {price.list > price.price && (
@@ -340,7 +345,7 @@ export function PassNeeded({
         : `Get ${PLAN_LABEL[need]}${need === 'premium' ? ' or Max' : ''} to use it. Nothing was sent to our AI.`;
   return (
     <div
-      className="rounded-lg border border-line bg-surface p-5"
+      className="rounded-[14px] border border-line bg-surface p-5"
       data-testid="pass-needed"
       data-code={code}
     >

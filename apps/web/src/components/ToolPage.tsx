@@ -3,9 +3,6 @@ import type { ReactNode } from 'react';
 import { JsonLd } from '@/components/JsonLd';
 import { ToolPlanNote } from '@/components/ToolPlanNote';
 import { CATEGORIES, toolForPath } from '@/lib/tools';
-import type { CategoryId } from '@/lib/tools';
-import { Icon } from './Icon';
-import type { IconName } from './Icon';
 import { PageHeader } from './PageHeader';
 import { ToolWorkspace } from './ToolWorkspace';
 import { faqJsonLd, pageMetadata, pageTitle, softwareAppJsonLd } from '@/lib/seo';
@@ -27,14 +24,6 @@ export interface ToolPageContent {
 
 export const toolMetadata = (c: ToolPageContent): Metadata =>
   pageMetadata({ title: pageTitle(c.title), description: c.description, path: c.path });
-
-const CATEGORY_ICON: Record<CategoryId, IconName> = {
-  fix: 'wand',
-  check: 'search',
-  file: 'files',
-  convert: 'layers',
-  ai: 'sparkle',
-};
 
 /**
  * Shared layout of every tool page: header (category, H1, plan, lead), the tool in three steps
@@ -62,33 +51,24 @@ export function ToolPage({
       />
       <JsonLd data={faqJsonLd(c.faq)} />
       <section aria-labelledby="tool-title" data-testid="tool-page">
-        <PageHeader
-          id="tool-title"
-          title={c.title}
-          lead={c.lead}
-          eyebrow={
-            category && (
-              <>
-                <Icon name={CATEGORY_ICON[category.id]} className="h-4 w-4 text-brand-text" />
-                {category.label}
-              </>
-            )
-          }
-        >
+        <PageHeader id="tool-title" title={c.title} lead={c.lead} eyebrow={category?.label}>
           <ToolPlanNote plan={tool?.plan ?? 'free'} ai={tool?.category === 'ai'} />
         </PageHeader>
         <ToolWorkspace>{children}</ToolWorkspace>
       </section>
-      <section aria-labelledby="how-title" className="reveal mt-16">
+      <section
+        aria-labelledby="how-title"
+        className="reveal mt-[72px] border-t border-line pt-8 sm:mt-24"
+      >
         <h2 id="how-title" className="section-title">
           {c.howTitle}
         </h2>
-        <ol className="mt-4 grid gap-3 sm:grid-cols-3">
+        <ol className="mt-6 grid gap-6 sm:grid-cols-3 sm:gap-10">
           {c.steps.map((s, i) => (
-            <li key={s} className="card flex gap-3 p-4 text-ink sm:flex-col sm:p-5">
+            <li key={s} className="flex gap-4 text-ink sm:flex-col sm:gap-2">
               <span
                 aria-hidden="true"
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-bold text-brand-text"
+                className="font-display w-6 shrink-0 text-[32px] leading-none text-accent italic"
               >
                 {i + 1}
               </span>
@@ -97,15 +77,15 @@ export function ToolPage({
           ))}
         </ol>
       </section>
-      <section aria-labelledby="faq-title" className="reveal mt-16">
+      <section aria-labelledby="faq-title" className="reveal mt-[72px] sm:mt-24">
         <h2 id="faq-title" className="section-title">
           Questions
         </h2>
-        <dl className="card mt-4 divide-y divide-line px-5">
+        <dl className="mt-6 divide-y divide-line border-y border-line">
           {c.faq.map((f) => (
-            <div key={f.q} className="py-4">
+            <div key={f.q} className="py-5">
               <dt className="font-medium text-ink">{f.q}</dt>
-              <dd className="mt-1 text-muted">{f.a}</dd>
+              <dd className="mt-1 max-w-[70ch] text-muted">{f.a}</dd>
             </div>
           ))}
         </dl>

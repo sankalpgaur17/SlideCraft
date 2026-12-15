@@ -39,49 +39,38 @@ export default function HelpPage() {
   return (
     <article>
       <PageHeader
-        eyebrow={
-          <>
-            <Icon name="mail" className="h-4 w-4 text-brand-text" />
-            Help
-          </>
-        }
+        eyebrow="Help"
         title="Help and contact"
         lead="If you experience any problems, reach out and we will help."
       />
-      <div className="card mt-8 flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
-        <span className="icon-tile">
-          <Icon name="mail" className="h-6 w-6" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p>
-            <a href={`mailto:${SUPPORT_EMAIL}`} className="text-link break-all">
-              {SUPPORT_EMAIL}
-            </a>
-          </p>
-          <p className="mt-1 text-sm text-muted">
-            To help us fix it quickly, tell us which tool you used, what you expected and what
-            happened instead. Please do not send files with confidential content.
-          </p>
-        </div>
+      <div className="mt-10 border-y border-line py-6">
+        <p className="eyebrow">Email us</p>
+        <p className="font-display mt-2 text-2xl font-medium sm:text-3xl">
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="text-link break-all">
+            {SUPPORT_EMAIL}
+          </a>
+        </p>
+        <p className="mt-2 max-w-[62ch] text-sm text-muted">
+          To help us fix it quickly, tell us which tool you used, what you expected and what
+          happened instead. Please do not send files with confidential content.
+        </p>
       </div>
 
-      <h2 className="section-title reveal mt-12">Common questions</h2>
-      <dl className="card reveal mt-4 divide-y divide-line px-5">
+      <h2 className="section-title reveal mt-16">Common questions</h2>
+      <dl className="reveal mt-6 divide-y divide-line border-y border-line">
         {FAQ.map((f) => (
-          <div key={f.q} className="py-4">
+          <div key={f.q} className="py-5">
             <dt className="font-medium text-ink">{f.q}</dt>
-            <dd className="mt-1 text-muted">{f.a}</dd>
+            <dd className="mt-1 max-w-[70ch] text-muted">{f.a}</dd>
           </div>
         ))}
       </dl>
 
-      <section className="card reveal mt-6 flex gap-4 p-5 sm:p-6">
-        <span className="icon-tile">
-          <Icon name="shield" className="h-6 w-6" />
-        </span>
+      <section className="reveal mt-16 flex gap-3">
+        <Icon name="shield" className="mt-1.5 h-5 w-5 shrink-0 text-ink" />
         <div>
           <h2 className="section-title">Privacy</h2>
-          <p className="mt-1 text-muted">
+          <p className="mt-2 text-muted">
             Your files stay on your device. Every tool runs in your browser and nothing is uploaded.
           </p>
         </div>
