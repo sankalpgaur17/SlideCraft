@@ -42,7 +42,7 @@ export function ToolNav({ onNavigate }: { onNavigate?: () => void }) {
                       <span>{tool.name}</span>
                       <span className="flex shrink-0 items-center gap-1.5 text-xs">
                         <PlanChip plan={tool.plan} />
-                        Soon
+                        <span>Soon</span>
                       </span>
                     </li>
                   );
