@@ -308,6 +308,13 @@ test.describe('paywall', () => {
     await expect(nav.getByRole('link', { name: /^Compress/ }).getByTestId('plan-chip')).toHaveCount(
       0,
     );
+    // every paid tool shows its plan, also the ones that are not live yet
+    await expect(nav.getByRole('link', { name: /^Fix fonts/ }).getByTestId('plan-chip')).toHaveText(
+      'Premium',
+    );
+    const soon = nav.locator('li', { hasText: 'Add images' });
+    await expect(soon).toContainText('Soon');
+    await expect(soon.getByTestId('plan-chip')).toHaveText('Max');
   });
 
   test('on, no pass: the report is shown and the download is locked behind the upgrade dialog', async ({

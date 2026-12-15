@@ -43,7 +43,7 @@ describe('SLIDEY_TOOLS', () => {
     const info = SLIDEY_TOOLS.find((t) => t.slug === 'infographics');
     expect(info).toMatchObject({ plan: 'max' });
     expect(info?.comingSoon).toBeUndefined();
-    expect(SLIDEY_TOOLS.filter((t) => t.comingSoon)).toHaveLength(0);
+    expect(SLIDEY_TOOLS.filter((t) => t.comingSoon).map((t) => t.slug)).toEqual(['add-images']);
   });
 
   it('never uses long dashes', () => {

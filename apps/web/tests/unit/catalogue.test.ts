@@ -34,7 +34,15 @@ describe('tool catalogue', () => {
       ['Convert & extract', ['PDF → PPT', 'PPT → PDF/images', 'Extract text, images & notes']],
       [
         'AI writing',
-        ['Translate', 'Tighten text', 'Tone', 'Speaker notes', 'Make charts', 'Infographics'],
+        [
+          'Translate',
+          'Tighten text',
+          'Tone',
+          'Speaker notes',
+          'Make charts',
+          'Infographics',
+          'Add images',
+        ],
       ],
     ]);
     expect(CATEGORIES.map((c) => c.label)).toEqual(TOOLS_BY_CATEGORY.map((c) => c.label));

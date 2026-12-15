@@ -19,5 +19,10 @@ describe('Slidey catalogue matches the website tools', () => {
     for (const t of SLIDEY_TOOLS.filter((x) => x.comingSoon)) expect(live.has(t.slug)).toBe(false);
     expect(SLIDEY_TOOLS.find((t) => t.slug === 'infographics')).toMatchObject({ plan: 'max' });
     expect(live.has('infographics')).toBe(true);
+    expect(SLIDEY_TOOLS.find((t) => t.slug === 'add-images')).toMatchObject({
+      plan: 'max',
+      comingSoon: true,
+    });
+    expect(live.has('add-images')).toBe(false);
   });
 });

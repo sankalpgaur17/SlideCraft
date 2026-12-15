@@ -52,7 +52,10 @@ export default function ToolsPage() {
                     <span className="flex shrink-0 items-center gap-2">
                       {isAiTool(tool) && <AiBadge />}
                       {!tool.live ? (
-                        <span className="text-xs text-muted">Soon</span>
+                        <>
+                          <PlanChip plan={tool.plan} />
+                          <span className="text-xs text-muted">Soon</span>
+                        </>
                       ) : tool.plan === 'free' ? (
                         <span className="text-[10.5px] font-semibold tracking-[0.06em] text-muted uppercase">
                           Free
