@@ -85,7 +85,10 @@ describe('hero player', () => {
 
   it('captions fall back to the label', () => {
     const s = SHOWCASE[0]!;
-    expect(captionOf(s)).toBe(s.label);
+    expect(captionOf(s)).toBe(s.caption || s.label);
+    const bare = { ...s };
+    delete bare.caption;
+    expect(captionOf(bare)).toBe(s.label);
     expect(captionOf({ ...s, caption: 'Translate to Hindi' })).toBe('Translate to Hindi');
     expect(captionOf({ ...s, caption: '' })).toBe(s.label);
   });
