@@ -52,7 +52,7 @@ function ToolCard({ tool, onOpen }: { tool: SlideyToolPick; onOpen: () => void }
 
 /** The launcher's corner, with a little room around it (px). */
 const launcherRect = (el: HTMLElement) => {
-  const gap = window.innerWidth >= 640 ? 16 : 12;
+  const gap = window.innerWidth >= 640 ? 20 : 12;
   const pad = 8;
   const right = window.innerWidth - gap + pad;
   const bottom = window.innerHeight - gap + pad;
@@ -216,10 +216,10 @@ export function Slidey() {
         aria-expanded={open}
         onClick={() => setOpen(true)}
         data-tucked={tucked ? 'true' : undefined}
-        className="slidey-launcher fixed right-3 bottom-3 z-30 inline-flex h-12 items-center gap-2 rounded-full border border-line-strong bg-surface p-1 text-sm font-semibold text-ink shadow-(--shadow-sm) transition-[border-color,transform,opacity] duration-200 hover:border-accent sm:right-4 sm:bottom-4 2xl:pr-4"
+        className="slidey-launcher fixed right-3 bottom-3 z-30 inline-flex h-14 items-center gap-2 rounded-full border border-line-strong bg-surface p-1 text-sm font-semibold text-ink shadow-(--shadow-md) transition-[border-color,transform,opacity] duration-200 hover:border-accent sm:right-5 sm:bottom-5 sm:pr-4"
       >
-        <SlideyFace className="h-10 w-10" />
-        <span className="hidden 2xl:inline" aria-hidden="true">
+        <SlideyFace className="h-12 w-12" />
+        <span className="hidden sm:inline" aria-hidden="true">
           Ask Slidey
         </span>
       </button>
@@ -237,7 +237,7 @@ export function Slidey() {
             aria-modal="true"
             aria-labelledby={titleId}
             data-testid="slidey-panel"
-            className="slidey-panel absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-[18px] border border-line-strong bg-bg shadow-(--shadow-lg) sm:inset-x-auto sm:right-4 sm:bottom-[72px] sm:max-h-[min(620px,80dvh)] sm:w-[392px] sm:rounded-[18px]"
+            className="slidey-panel absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-[18px] border border-line-strong bg-bg shadow-(--shadow-lg) sm:inset-x-auto sm:right-4 sm:bottom-[88px] sm:max-h-[min(620px,80dvh)] sm:w-[392px] sm:rounded-[18px]"
           >
             <div className="flex items-center gap-3 border-b border-line bg-surface px-4 py-3">
               <SlideyFace className="h-10 w-10 shrink-0" label="Slidey, AI assistant" />

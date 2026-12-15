@@ -7,8 +7,9 @@ import {
   PERIOD_SPAN,
   perMonth,
   PLAN_LABEL,
+  savingsLabel,
 } from '@/lib/pricing';
-import type { Currency, Period, Plan, Pricing } from '@/lib/pricing';
+import type { Currency, Period, Plan, Price, Pricing } from '@/lib/pricing';
 import type { ReactNode } from 'react';
 import { PLAN_COPY } from './content';
 import { CountUp } from './parts';
@@ -28,6 +29,28 @@ export function DiscountBadge({
       className={`inline-flex items-center rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand-text ${className}`}
     >
       {percent}% off
+    </span>
+  );
+}
+
+/** "Save ₹150": what the early-bird price saves on the list price (from pricing.json). */
+export function SavingsChip({
+  price,
+  currency,
+  testId,
+}: {
+  price: Price;
+  currency: Currency;
+  testId?: string;
+}) {
+  const text = savingsLabel(price, currency);
+  if (!text) return null;
+  return (
+    <span
+      data-testid={testId}
+      className="inline-flex items-center rounded-full border border-accent px-2.5 py-0.5 text-xs font-semibold text-brand-text"
+    >
+      {text}
     </span>
   );
 }
@@ -79,7 +102,7 @@ export function PlanCard({
       aria-labelledby={`plan-${plan}-name`}
       data-pay
       className={`relative flex flex-col rounded-[14px] bg-surface p-6 sm:p-7 ${
-        highlight ? 'border-2 border-accent' : 'border border-line-strong'
+        highlight ? 'pay-glow border-2 border-accent' : 'border border-line-strong'
       } ${selected ? 'ring-4 ring-accent/20' : ''}`}
     >
       {highlight && (
@@ -108,6 +131,7 @@ export function PlanCard({
             {formatPrice(price.list, currency)}
           </s>
         )}
+        <SavingsChip price={price} currency={currency} testId={`savings-${plan}`} />
       </div>
       <p className="mt-1 text-sm text-muted">
         for {PERIOD_SPAN[period]}

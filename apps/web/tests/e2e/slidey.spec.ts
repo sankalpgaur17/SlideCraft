@@ -182,7 +182,7 @@ test.describe('Slidey', () => {
     await page.goto('/');
     const bar = page.getByTestId('slidey-bar');
     await bar
-      .getByPlaceholder('Tell Slidey what you want to change in your slide')
+      .getByPlaceholder('Tell Slidey what to change in your slide')
       .fill('my slides feel messy and I am not sure what is wrong with them');
     await bar.getByRole('button', { name: 'Ask' }).click();
     const panel = page.getByTestId('slidey-panel');

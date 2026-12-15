@@ -10,6 +10,7 @@ import { Icon } from '@/components/Icon';
 import { Marker } from '@/components/Marker';
 import { PricingStrip } from '@/components/home/PricingStrip';
 import { SlideyBar } from '@/components/home/SlideyBar';
+import { OfferSticker } from '@/components/home/OfferSticker';
 import {
   faqJsonLd,
   organizationJsonLd,
@@ -47,14 +48,17 @@ export default function HomePage() {
       <JsonLd data={faqJsonLd(HOME_FAQ)} />
 
       <section aria-labelledby="hero-title" data-testid="hero" className="hero-wide pt-2">
-        <div className="grid items-start gap-10 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] xl:gap-12">
+        <div className="grid items-start gap-10 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] xl:gap-12">
           <div className="max-w-[560px]">
-            <p className="eyebrow">
-              AI PowerPoint editor <AiBadge />
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="eyebrow">
+                AI PowerPoint editor <AiBadge />
+              </p>
+              <OfferSticker />
+            </div>
             <h1
               id="hero-title"
-              className="font-display mt-4 text-[40px] leading-[1.04] font-medium tracking-[-0.02em] text-balance text-ink sm:text-[54px]"
+              className="font-display mt-4 text-[40px] leading-[1.04] font-medium tracking-[-0.02em] text-balance text-ink sm:text-[54px] xl:text-[50px]"
             >
               The <Marker testId="hero-marker">AI editor</Marker> for PowerPoint decks
             </h1>

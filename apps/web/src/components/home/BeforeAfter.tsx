@@ -1,22 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
 import { Icon } from '@/components/Icon';
 import { SHOWCASE } from '@/lib/showcase';
 import type { ShowcasePair } from '@/lib/showcase';
 
+/** One autoplay round (ms): the bad slide, the sweep that reveals the fixed one, the fixed one. */
+export const TIMING = { before: 2500, sweep: 1200, after: 3000 } as const;
+
+type Phase = 'before' | 'sweep' | 'after';
+
 const clamp = (v: number) => Math.min(100, Math.max(0, v));
 /** Keyboard steps of the divider (percent of the width). */
 const STEP = 5;
 const PAGE = 20;
-
-/** Where a pointer is across the picture, in percent. */
-const at = (el: HTMLElement, clientX: number) => {
-  const r = el.getBoundingClientRect();
-  return r.width ? clamp(((clientX - r.left) / r.width) * 100) : 50;
-};
 
 /** The next divider position for a key, or null when the key is not ours. */
 export function keyStep(key: string, pos: number): number | null {
@@ -39,6 +38,33 @@ export function keyStep(key: string, pos: number): number | null {
       return null;
   }
 }
+
+/** Caption of a scenario: its own caption when the manifest has one, else the chip label. */
+export const captionOf = (s: ShowcasePair & { caption?: string }): string => s.caption || s.label;
+
+/** Where a pointer is across the picture, in percent. */
+const at = (el: HTMLElement, clientX: number) => {
+  const r = el.getBoundingClientRect();
+  return r.width ? clamp(((clientX - r.left) / r.width) * 100) : 50;
+};
+
+const reducedMotion = (): boolean => {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return true;
+  }
+};
+
+/** Warms the browser cache for a scenario's two pictures. */
+const preload = (s: ShowcasePair | undefined) => {
+  if (!s) return;
+  for (const src of [s.before, s.after]) {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = src;
+  }
+};
 
 function Picture({
   slide,
@@ -72,73 +98,165 @@ function Picture({
 }
 
 /**
- * One large before/after slide with a draggable divider (pointer anywhere on the picture, or
- * the keyboard on the handle: arrows, Page Up/Down, Home/End), thumbnails to switch between the
- * showcase pairs and a chip that opens the tool used.
+ * The home hero's showcase: one large slide that plays by itself. The bad slide shows, a thin
+ * terracotta scan line sweeps across and reveals the fixed slide, the fixed slide holds, then
+ * the next scenario slides in, forever. It pauses while the pointer is over it, while anything
+ * in the hero has focus, while it is off-screen and while the tab is hidden. Reduced motion: no
+ * autoplay, the fixed slide shows and the dots (or arrow keys on them) switch scenarios. The
+ * divider can also be dragged, or moved with the keyboard (`role="slider"`).
  */
 export function BeforeAfter() {
+  const count = Math.max(1, SHOWCASE.length);
   const [index, setIndex] = useState(0);
-  const [pos, setPos] = useState(50);
-  const [loaded, setLoaded] = useState<ReadonlySet<number>>(() => new Set([0]));
-  const frame = useRef<HTMLDivElement>(null);
+  const [phase, setPhase] = useState<Phase>('before');
+  /** Set while the user drags or keys the divider: the shown split; autoplay stops. */
+  const [manual, setManual] = useState<number | null>(null);
+  const [hover, setHover] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [visible, setVisible] = useState(true);
+  const [still, setStill] = useState(false);
+  const root = useRef<HTMLElement>(null);
   const dragging = useRef(false);
-  const slide = SHOWCASE[index]!;
+  const slide = SHOWCASE[index % count]!;
+
+  // reduced motion: no autoplay, the fixed slide
+  useEffect(() => {
+    if (!reducedMotion()) return;
+    setStill(true);
+    setPhase('after');
+  }, []);
+
+  // pause off-screen, in a hidden tab, and while anything in the hero has focus
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const hero = el.closest('[data-testid="hero"]') ?? el;
+    let onScreen = true;
+    const update = () => setVisible(onScreen && document.visibilityState !== 'hidden');
+    const io =
+      'IntersectionObserver' in window
+        ? new IntersectionObserver((e) => {
+            onScreen = e.some((x) => x.isIntersecting);
+            update();
+          })
+        : null;
+    io?.observe(el);
+    const onFocusIn = () => setFocus(true);
+    const onFocusOut = (e: Event) => {
+      if (!hero.contains((e as FocusEvent).relatedTarget as Node | null)) setFocus(false);
+    };
+    hero.addEventListener('focusin', onFocusIn);
+    hero.addEventListener('focusout', onFocusOut);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      io?.disconnect();
+      hero.removeEventListener('focusin', onFocusIn);
+      hero.removeEventListener('focusout', onFocusOut);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
+
+  const paused = still || hover || focus || !visible || manual !== null;
+
+  // the autoplay loop: one timer per phase
+  useEffect(() => {
+    if (paused) return;
+    const t = setTimeout(() => {
+      if (phase === 'before') setPhase('sweep');
+      else if (phase === 'sweep') setPhase('after');
+      else if (count > 1) {
+        setIndex((i) => (i + 1) % count);
+        setPhase('before');
+      } else setPhase('before');
+    }, TIMING[phase]);
+    return () => clearTimeout(t);
+  }, [paused, phase, count, index]);
+
+  // fetch only the next scenario's pictures, once this one is under way
+  useEffect(() => {
+    if (phase !== 'before' && count > 1) preload(SHOWCASE[(index + 1) % count]);
+  }, [phase, index, count]);
 
   const choose = (i: number) => {
-    setIndex(i);
-    setPos(50);
-    setLoaded((s) => (s.has(i) ? s : new Set(s).add(i)));
+    setIndex(((i % count) + count) % count);
+    setManual(null);
+    setPhase(still ? 'after' : 'before');
   };
 
   const onPointerDown = useCallback((e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     dragging.current = true;
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    setPos(at(e.currentTarget, e.clientX));
+    setManual(at(e.currentTarget, e.clientX));
   }, []);
   const onPointerMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    if (dragging.current) setPos(at(e.currentTarget, e.clientX));
+    if (dragging.current) setManual(at(e.currentTarget, e.clientX));
   }, []);
   const stop = useCallback(() => {
     dragging.current = false;
   }, []);
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+
+  // the fixed (after) picture shows to the left of `pos`
+  const pos = manual ?? (phase === 'before' ? 0 : 100);
+  const onSliderKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const next = keyStep(e.key, pos);
     if (next === null) return;
     e.preventDefault();
-    setPos(next);
+    setManual(next);
+  };
+  const onDotsKey = (e: KeyboardEvent<HTMLUListElement>) => {
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const i = (index + d + count) % count;
+    choose(i);
+    e.currentTarget.querySelectorAll<HTMLButtonElement>('button')[i]?.focus();
   };
 
   const rounded = Math.round(pos);
+  const sweeping = manual === null && phase === 'sweep';
+  const fixed = pos >= 50;
   return (
-    <figure data-testid="before-after" className="min-w-0">
+    <figure
+      ref={root}
+      data-testid="before-after"
+      data-index={index}
+      data-phase={phase}
+      data-paused={paused ? 'true' : 'false'}
+      className="min-w-0"
+      onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(true)}
+      onPointerLeave={(e) => e.pointerType === 'mouse' && setHover(false)}
+    >
       <div
-        ref={frame}
         data-testid="ba-frame"
-        className="relative touch-pan-y overflow-hidden rounded-[14px] border border-line-strong bg-white select-none"
+        data-sweeping={sweeping ? 'true' : undefined}
+        data-manual={manual !== null ? 'true' : undefined}
+        className="ba-frame relative touch-pan-y overflow-hidden rounded-[14px] border border-line-strong bg-white select-none"
         style={
-          { aspectRatio: `${slide.width} / ${slide.height}`, '--pos': `${pos}%` } as CSSProperties
+          {
+            aspectRatio: `${slide.width} / ${slide.height}`,
+            '--pos': `${pos}%`,
+            '--sweep': `${TIMING.sweep}ms`,
+          } as CSSProperties
         }
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={stop}
         onPointerCancel={stop}
       >
-        {SHOWCASE.map((s, i) =>
-          loaded.has(i) ? (
-            <div key={s.id} className={i === index ? '' : 'hidden'} aria-hidden={i !== index}>
-              <Picture slide={s} side="after" eager={i === 0} />
-              <div className="ba-before absolute inset-0">
-                <Picture slide={s} side="before" eager={i === 0} />
-              </div>
-            </div>
-          ) : null,
-        )}
-        <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-ink/85 px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] text-bg uppercase">
-          Before
-        </span>
-        <span className="pointer-events-none absolute top-2.5 right-2.5 rounded-full bg-brand px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] text-on-brand uppercase">
-          After
+        <div key={slide.id} className="ba-scene absolute inset-0" data-testid="ba-scene">
+          <Picture slide={slide} side="before" eager={index === 0} />
+          <div className="ba-after absolute inset-0" data-testid="ba-after">
+            <Picture slide={slide} side="after" eager={index === 0} />
+          </div>
+        </div>
+        <span
+          data-testid="ba-state"
+          className={`pointer-events-none absolute top-2.5 left-2.5 rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase ${
+            fixed ? 'bg-brand text-on-brand' : 'bg-ink/85 text-bg'
+          }`}
+        >
+          {fixed ? 'After' : 'Before'}
         </span>
         <div
           className="ba-handle absolute inset-y-0 -ml-5 w-10 cursor-ew-resize"
@@ -149,11 +267,11 @@ export function BeforeAfter() {
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={rounded}
-          aria-valuetext={`${rounded}% before, ${100 - rounded}% after`}
+          aria-valuetext={`${rounded}% fixed`}
           aria-orientation="horizontal"
-          onKeyDown={onKeyDown}
+          onKeyDown={onSliderKey}
         >
-          <span className="absolute inset-y-0 left-[19px] w-0.5 bg-white" aria-hidden="true" />
+          <span className="ba-line absolute inset-y-0 left-[19px] w-0.5" aria-hidden="true" />
           <span
             aria-hidden="true"
             className="ba-knob absolute top-1/2 left-0 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong bg-surface text-ink"
@@ -172,48 +290,62 @@ export function BeforeAfter() {
           </span>
         </div>
       </div>
-      <figcaption className="mt-3 flex flex-wrap items-center justify-between gap-2">
+      <figcaption className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <Link
           href={`/tools/${slide.toolSlug}`}
           data-testid="ba-chip"
-          className="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-3 py-1 text-sm text-ink transition-colors hover:border-accent hover:text-brand-text"
+          className="group inline-flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-ink"
         >
-          <Icon name="check" className="h-3.5 w-3.5 text-brand-text" strokeWidth={2.4} />
-          <span className="font-semibold">{slide.label}</span>
-          <span className="text-muted">with {slide.tool}</span>
-          <Icon name="arrow" className="h-3.5 w-3.5" />
+          <Icon name="check" className="h-4 w-4 shrink-0 text-brand-text" strokeWidth={2.2} />
+          <span className="font-semibold" data-testid="ba-caption">
+            {captionOf(slide)}
+          </span>
+          <span className="text-muted group-hover:text-brand-text">
+            with {slide.tool}
+            <Icon name="arrow" className="ml-1 inline h-3.5 w-3.5 align-[-2px]" />
+          </span>
         </Link>
-        <span className="text-xs text-muted">Drag the divider</span>
+        {count > 1 && (
+          <ul
+            aria-label="Examples"
+            data-testid="ba-dots"
+            className="flex items-center gap-1"
+            onKeyDown={onDotsKey}
+          >
+            {SHOWCASE.map((s, i) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  aria-pressed={i === index}
+                  aria-label={`${captionOf(s)} (${s.tool})`}
+                  onClick={() => choose(i)}
+                  className="group flex h-6 items-center px-0.5"
+                >
+                  <span
+                    className={`block h-1 overflow-hidden rounded-full ${
+                      i === index ? 'w-7 bg-line-strong' : 'w-3 bg-line-strong group-hover:bg-muted'
+                    }`}
+                  >
+                    {i === index && (
+                      <span
+                        key={index}
+                        className="ba-progress block h-full bg-accent"
+                        data-run={paused ? undefined : 'true'}
+                        data-full={still ? 'true' : undefined}
+                        style={
+                          {
+                            '--cycle': `${TIMING.before + TIMING.sweep + TIMING.after}ms`,
+                          } as CSSProperties
+                        }
+                      />
+                    )}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </figcaption>
-      <ul
-        aria-label="More examples"
-        data-testid="ba-thumbs"
-        className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-8"
-      >
-        {SHOWCASE.map((s, i) => (
-          <li key={s.id}>
-            <button
-              type="button"
-              aria-pressed={i === index}
-              aria-label={`${s.label} (${s.tool})`}
-              onClick={() => choose(i)}
-              className={`block w-full overflow-hidden rounded-md border-2 transition-colors ${
-                i === index ? 'border-accent' : 'border-transparent hover:border-line-strong'
-              }`}
-            >
-              <img
-                src={s.after}
-                alt=""
-                width={s.width}
-                height={s.height}
-                loading="lazy"
-                decoding="async"
-                className="block aspect-video w-full bg-white object-cover"
-              />
-            </button>
-          </li>
-        ))}
-      </ul>
     </figure>
   );
 }
