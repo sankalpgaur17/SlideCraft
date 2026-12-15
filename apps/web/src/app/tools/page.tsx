@@ -72,7 +72,7 @@ export default function ToolsPage() {
                       {body}
                     </Link>
                   ) : (
-                    <div className="block h-full py-4 opacity-70">{body}</div>
+                    <div className="block h-full py-4 [&_.font-semibold]:text-muted">{body}</div>
                   )}
                 </li>
               );

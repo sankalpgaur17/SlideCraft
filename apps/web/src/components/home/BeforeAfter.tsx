@@ -6,41 +6,8 @@ import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
 import { Icon } from '@/components/Icon';
 import { SHOWCASE } from '@/lib/showcase';
 import type { ShowcasePair } from '@/lib/showcase';
-
-/** One autoplay round (ms): the bad slide, the sweep that reveals the fixed one, the fixed one. */
-export const TIMING = { before: 2500, sweep: 1200, after: 3000 } as const;
-
-type Phase = 'before' | 'sweep' | 'after';
-
-const clamp = (v: number) => Math.min(100, Math.max(0, v));
-/** Keyboard steps of the divider (percent of the width). */
-const STEP = 5;
-const PAGE = 20;
-
-/** The next divider position for a key, or null when the key is not ours. */
-export function keyStep(key: string, pos: number): number | null {
-  switch (key) {
-    case 'ArrowLeft':
-    case 'ArrowDown':
-      return clamp(pos - STEP);
-    case 'ArrowRight':
-    case 'ArrowUp':
-      return clamp(pos + STEP);
-    case 'PageDown':
-      return clamp(pos - PAGE);
-    case 'PageUp':
-      return clamp(pos + PAGE);
-    case 'Home':
-      return 0;
-    case 'End':
-      return 100;
-    default:
-      return null;
-  }
-}
-
-/** Caption of a scenario: its own caption when the manifest has one, else the chip label. */
-export const captionOf = (s: ShowcasePair & { caption?: string }): string => s.caption || s.label;
+import { captionOf, clamp, keyStep, nextPhase, TIMING } from '@/lib/showcase-player';
+import type { Phase } from '@/lib/showcase-player';
 
 /** Where a pointer is across the picture, in percent. */
 const at = (el: HTMLElement, clientX: number) => {
@@ -162,12 +129,9 @@ export function BeforeAfter() {
   useEffect(() => {
     if (paused) return;
     const t = setTimeout(() => {
-      if (phase === 'before') setPhase('sweep');
-      else if (phase === 'sweep') setPhase('after');
-      else if (count > 1) {
-        setIndex((i) => (i + 1) % count);
-        setPhase('before');
-      } else setPhase('before');
+      const n = nextPhase(phase);
+      if (n.advance) setIndex((i) => (i + 1) % count);
+      setPhase(n.phase);
     }, TIMING[phase]);
     return () => clearTimeout(t);
   }, [paused, phase, count, index]);

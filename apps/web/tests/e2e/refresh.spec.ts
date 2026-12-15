@@ -1,6 +1,8 @@
 import { expect, test } from './fixtures';
 import { deckFile, upload } from './helpers';
+import type { Page } from '@playwright/test';
 import { SHOWCASE } from '../../src/lib/showcase';
+import { captionOf, TIMING } from '../../src/lib/showcase-player';
 import { LIVE_TOOLS, toolHref } from '../../src/lib/tools';
 
 /** En and em dashes, never used on the site. */
@@ -17,122 +19,133 @@ const PAGES = [
   '/feedback',
 ];
 
-test.describe('hero slide cards', () => {
-  test('desktop: every card floats around the hero, lazy below the first two', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
+const hero = (page: Page) => page.getByTestId('before-after');
+
+test.describe('hero before/after', () => {
+  test('plays by itself: before, sweep, after, then the next scenario', async ({ page }) => {
+    await page.clock.install();
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
-    const cards = page.getByTestId('hero-card');
-    await expect(cards).toHaveCount(SHOWCASE.length);
-    for (let i = 0; i < SHOWCASE.length; i++) await expect(cards.nth(i)).toBeVisible();
-    // the cards never cover the headline, the chat bar or the drop zone
-    const center = [
-      await page.getByRole('heading', { level: 1 }).boundingBox(),
-      await page.getByTestId('slidey-bar').boundingBox(),
-      await page.getByTestId('dropzone').boundingBox(),
-    ];
-    for (let i = 0; i < SHOWCASE.length; i++) {
-      const c = (await cards.nth(i).boundingBox())!;
-      for (const b of center)
-        expect(c.x + c.width <= b!.x || c.x >= b!.x + b!.width, `card ${i}`).toBe(true);
-    }
-    const imgs = page.getByTestId('hero-cards').locator('.card-front img');
-    await expect(imgs.nth(0)).toHaveAttribute('loading', 'eager');
-    await expect(imgs.nth(1)).toHaveAttribute('loading', 'eager');
-    await expect(imgs.nth(2)).toHaveAttribute('loading', 'lazy');
-    for (const attr of ['width', 'height']) await expect(imgs.nth(0)).toHaveAttribute(attr, /\d+/);
+    const fig = hero(page);
+    await expect(fig).toHaveAttribute('data-index', '0');
+    await expect(fig).toHaveAttribute('data-phase', 'before');
+    // the pointer stays off the slide (hover pauses)
+    await page.mouse.move(5, 895);
+    await page.clock.runFor(TIMING.before + 50);
+    await expect(fig).toHaveAttribute('data-phase', 'sweep');
+    await page.clock.runFor(TIMING.sweep + 50);
+    await expect(fig).toHaveAttribute('data-phase', 'after');
+    await expect(page.getByTestId('ba-slider')).toHaveAttribute('aria-valuenow', '100');
+    await page.clock.runFor(TIMING.after + 50);
+    await expect(fig).toHaveAttribute('data-index', '1');
+    await expect(fig).toHaveAttribute('data-phase', 'before');
+    await expect(page.getByTestId('ba-caption')).toHaveText(captionOf(SHOWCASE[1]!));
   });
 
-  test('hover flips a card to after, with a chip that opens the tool', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
+  test('pauses while the pointer is over it', async ({ page }) => {
+    await page.clock.install();
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
-    const card = page.getByTestId('hero-card').first();
-    await expect(card).toHaveAttribute('data-flipped', 'false');
-    // the cards drift, so hover by position (Playwright waits for still elements otherwise)
-    const at = (await card.boundingBox())!;
-    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
-    await expect(card).toHaveAttribute('data-flipped', 'true');
-    const chip = card.getByTestId('hero-card-chip');
-    await expect(chip).toHaveText(SHOWCASE[0]!.label);
-    await expect(chip).toHaveAttribute('href', `/tools/${SHOWCASE[0]!.toolSlug}`);
-    await page.mouse.move(640, 790);
-    await expect(card).toHaveAttribute('data-flipped', 'false');
+    const fig = hero(page);
+    await page.getByTestId('ba-frame').hover();
+    await expect(fig).toHaveAttribute('data-paused', 'true');
+    await page.clock.runFor(TIMING.before * 3);
+    await expect(fig).toHaveAttribute('data-phase', 'before');
+    await page.mouse.move(5, 895);
+    await expect(fig).toHaveAttribute('data-paused', 'false');
+    await page.clock.runFor(TIMING.before + 50);
+    await expect(fig).toHaveAttribute('data-phase', 'sweep');
   });
 
-  test('keyboard: focus flips a card, Tab reaches its chip, Enter opens the tool', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/');
-    const card = page.getByTestId('hero-card').nth(1);
-    await expect(card).toHaveAccessibleName(new RegExp(SHOWCASE[1]!.label));
-    await card.focus();
-    await expect(card).toHaveAttribute('data-flipped', 'true');
-    await page.keyboard.press('Tab');
-    await expect(card.getByTestId('hero-card-chip')).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(new RegExp(`/tools/${SHOWCASE[1]!.toolSlug}$`));
-  });
-
-  test('pointer parallax on large screens', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/');
-    const list = page.getByTestId('hero-cards');
-    // keep moving until the page has hydrated and the cards follow
-    await expect
-      .poll(async () => {
-        await page.mouse.move(400, 120);
-        await page.mouse.move(1200, 600, { steps: 4 });
-        return list.evaluate((el) => el.style.getPropertyValue('--px'));
-      })
-      .not.toBe('');
-  });
-
-  test('reduced motion: still cards, the after side shows without turning', async ({ browser }) => {
+  test('reduced motion: the fixed slide, no animation, dots switch', async ({ browser }) => {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
       reducedMotion: 'reduce',
     });
     const page = await context.newPage();
     await page.goto('/');
-    const item = page.getByTestId('hero-card-item').first();
-    const drift = item.locator('.hero-card-drift');
-    expect(await drift.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
-    const card = page.getByTestId('hero-card').first();
-    await card.hover();
-    await expect(card).toHaveAttribute('data-flipped', 'true');
-    const inner = card.locator('.card-flip-inner');
-    expect(await inner.evaluate((el) => getComputedStyle(el).transform)).toBe('none');
-    const back = card.locator('.card-back');
-    await expect(back).toHaveCSS('opacity', '1');
-    await page.mouse.move(400, 120);
-    await page.mouse.move(1200, 600, { steps: 4 });
+    const fig = hero(page);
+    await expect(fig).toHaveAttribute('data-phase', 'after');
+    await expect(fig).toHaveAttribute('data-paused', 'true');
+    await expect(page.getByTestId('ba-state')).toHaveText('After');
+    const scene = page.getByTestId('ba-scene');
+    expect(await scene.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
     expect(
-      await page.getByTestId('hero-cards').evaluate((el) => el.style.getPropertyValue('--px')),
-    ).toBe('');
+      await page
+        .getByTestId('hero-marker')
+        .locator('path')
+        .evaluate((el) => getComputedStyle(el).animationName),
+    ).toBe('none');
+    const dots = page.getByTestId('ba-dots').getByRole('button');
+    await dots.nth(0).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(fig).toHaveAttribute('data-index', '1');
+    await expect(dots.nth(1)).toBeFocused();
+    await expect(dots.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(fig).toHaveAttribute('data-phase', 'after');
     await context.close();
   });
 
-  test('phones: three smaller cards under the drop zone, tap to turn', async ({ browser }) => {
+  test('the caption links to the tool', async ({ page }) => {
+    await page.goto('/');
+    const chip = page.getByTestId('ba-chip');
+    await expect(chip).toHaveAttribute('href', `/tools/${SHOWCASE[0]!.toolSlug}`);
+    await expect(chip).toContainText(captionOf(SHOWCASE[0]!));
+    await chip.click();
+    await expect(page).toHaveURL(new RegExp(`/tools/${SHOWCASE[0]!.toolSlug}$`));
+  });
+
+  test('the divider: keyboard (slider role) and pointer drag', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    const slider = page.getByTestId('ba-slider');
+    await expect(slider).toHaveAttribute('role', 'slider');
+    await expect(slider).toHaveAccessibleName(new RegExp(SHOWCASE[0]!.tool));
+    await slider.focus();
+    await expect(hero(page)).toHaveAttribute('data-paused', 'true');
+    await page.keyboard.press('End');
+    await expect(slider).toHaveAttribute('aria-valuenow', '100');
+    await page.keyboard.press('ArrowLeft');
+    await expect(slider).toHaveAttribute('aria-valuenow', '95');
+    await page.keyboard.press('PageDown');
+    await expect(slider).toHaveAttribute('aria-valuenow', '75');
+    await page.keyboard.press('Home');
+    await expect(slider).toHaveAttribute('aria-valuenow', '0');
+    const box = (await page.getByTestId('ba-frame').boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    const v = Number(await slider.getAttribute('aria-valuenow'));
+    expect(v).toBeGreaterThan(65);
+    expect(v).toBeLessThan(75);
+  });
+
+  test('only the first pair loads up front; the slide is large and readable', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    const imgs = page.getByTestId('ba-scene').locator('img');
+    await expect(imgs).toHaveCount(2);
+    for (let i = 0; i < 2; i++) await expect(imgs.nth(i)).toHaveAttribute('loading', 'eager');
+    const frame = (await page.getByTestId('ba-frame').boundingBox())!;
+    expect(frame.width).toBeGreaterThanOrEqual(560);
+    expect(frame.width / frame.height).toBeCloseTo(16 / 9, 1);
+    // nothing floats over the headline, the chat bar or the drop zone
+    await expect(page.locator('.hero-card')).toHaveCount(0);
+  });
+
+  test('phones: the slide stacks under the drop zone, full width', async ({ browser }) => {
     const context = await browser.newContext({
-      viewport: { width: 360, height: 780 },
+      viewport: { width: 390, height: 844 },
       hasTouch: true,
       isMobile: true,
     });
     const page = await context.newPage();
     await page.goto('/');
-    const items = page.getByTestId('hero-card-item');
-    let visible = 0;
-    for (let i = 0; i < (await items.count()); i++) if (await items.nth(i).isVisible()) visible++;
-    expect(visible).toBe(3);
     const drop = (await page.getByTestId('dropzone').boundingBox())!;
-    const first = page.getByTestId('hero-card').first();
-    const c = (await first.boundingBox())!;
-    expect(c.y).toBeGreaterThan(drop.y + drop.height);
-    expect(c.width).toBeLessThan(130);
-    await first.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    const t = (await first.boundingBox())!;
-    await page.touchscreen.tap(t.x + t.width / 2, t.y + t.height / 2);
-    await expect(first).toHaveAttribute('data-flipped', 'true');
+    const frame = (await page.getByTestId('ba-frame').boundingBox())!;
+    expect(frame.y).toBeGreaterThan(drop.y + drop.height);
+    expect(frame.width).toBeGreaterThan(340);
     await context.close();
   });
 });

@@ -27,7 +27,7 @@ test.describe('pricing page', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pro decks, launch prices');
     await page.getByRole('radio', { name: '₹ INR' }).click();
     // the largest discount of the currency shown, worked out from the prices
-    await expect(page.getByText('Launch offer: up to 60% off')).toBeVisible();
+    await expect(page.getByTestId('offer-band')).toContainText('Up to 60% off Premium and Max.');
     // month by default: early-bird price, struck list price, discount
     await expect(page.getByTestId('price-premium')).toHaveText('₹99');
     await expect(page.getByTestId('list-premium')).toContainText('₹249');
@@ -42,7 +42,7 @@ test.describe('pricing page', () => {
     await page.getByRole('radio', { name: '$ USD' }).click();
     await expect(page.getByTestId('price-premium')).toHaveText('$1.99');
     await expect(page.getByTestId('plan-premium').getByTestId('discount')).toHaveText('50% off');
-    await expect(page.getByText('Launch offer: up to 50% off')).toBeVisible();
+    await expect(page.getByTestId('offer-band')).toContainText('Up to 50% off Premium and Max.');
     await expect(page.getByTestId('countdown')).toHaveCount(0);
     // five bullets a card, Max includes Premium; no comparison table any more
     await expect(page.getByTestId('plan-premium').getByRole('listitem')).toHaveCount(5);
@@ -97,6 +97,17 @@ test.describe('pricing page', () => {
     await page.goto('/pricing');
     await expect(page.getByTestId('countdown')).toBeVisible();
     await expect(page.getByText('Early-bird prices end in')).toBeVisible();
+    await expect(page.getByTestId('offer-ends')).toHaveText(/^Ends \d{1,2} \w{3} \d{4}$/);
+  });
+
+  test('without an end date: no countdown and no end text (never invented)', async ({ page }) => {
+    await page.goto('/pricing');
+    await expect(page.getByTestId('offer-band')).toBeVisible();
+    await expect(page.getByTestId('price-locked')).toBeVisible();
+    await expect(page.getByTestId('countdown')).toHaveCount(0);
+    await expect(page.getByTestId('offer-ends')).toHaveCount(0);
+    await page.goto('/');
+    await expect(page.getByTestId('strip-offer')).not.toContainText('Ends');
   });
 
   test('buy: checkout redirect, then the welcome page polls the claim (202, then 200)', async ({
@@ -535,15 +546,27 @@ test.describe('launch offer', () => {
     await expect(strip).toBeVisible();
     await expect(strip.getByTestId('discount').first()).toBeVisible();
     await expect(strip.locator('s').first()).toBeVisible();
-    await expect(strip.getByTestId('offer-max')).toHaveAttribute('href', '/pricing');
+    await expect(strip.getByTestId('strip-buy-max')).toHaveAttribute(
+      'href',
+      '/pricing?plan=max&period=month',
+    );
     const bar = page.getByTestId('offer-bar');
     // pages that do not know the currency name the smaller of the two largest discounts
-    await expect(bar).toContainText('Launch offer: up to 50% off Premium and Max.');
+    await expect(bar).toContainText(
+      'Early-bird launch: up to 50% off Premium and Max, price locked in for early members.',
+    );
+    await expect(bar.getByRole('link', { name: 'See prices' })).toHaveAttribute('href', '/pricing');
     await bar.getByRole('button', { name: 'Close the launch offer' }).click();
     await expect(bar).toBeHidden();
     await page.goto('/tools/compress');
     await expect(page.getByTestId('offer-bar')).toBeHidden();
+    // on the pricing page it always shows, without a close button
     await page.goto('/pricing');
+    await expect(page.getByTestId('offer-bar')).toBeVisible();
+    await expect(
+      page.getByTestId('offer-bar').getByRole('button', { name: 'Close the launch offer' }),
+    ).toHaveCount(0);
+    await page.goto('/pass');
     await expect(page.getByTestId('offer-bar')).toHaveCount(0);
   });
 
@@ -557,8 +580,8 @@ test.describe('launch offer', () => {
         .locator(sel)
         .first()
         .evaluate((el) => getComputedStyle(el).animationName);
-    expect(await anim('.glow-card')).toBe('none');
-    expect(await anim('.drift')).toBe('none');
+    expect(await anim('[data-testid="plan-max"]')).toBe('none');
+    expect(await anim('.offer-sticker')).toBe('none');
     await expect(page.getByTestId('price-max')).toHaveText('₹149');
     await ctx.close();
   });

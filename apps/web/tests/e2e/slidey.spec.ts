@@ -236,7 +236,8 @@ test.describe('Slidey', () => {
         .first()
         .evaluate((el) => getComputedStyle(el).animationName);
     expect(await anim('.slidey-eyes')).toBe('none');
-    expect(await anim('.hero-card-drift')).toBe('none');
+    expect(await anim('.ba-scene')).toBe('none');
+    expect(await anim('.offer-sticker')).toBe('none');
     await ctx.close();
   });
 });
