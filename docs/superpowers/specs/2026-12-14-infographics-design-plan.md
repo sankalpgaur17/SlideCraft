@@ -122,3 +122,14 @@ About mention. Gateway: `TASK_PLAN.infographic = 'max'`, tiers, allow-list regen
 - Web: unit (job protocol), e2e with a mocked gateway (pick slide, pick style, edit, add,
   download opens and has the new slide), screenshots light and dark.
 - LibreOffice render of every layout on 16:9, 4:3 and a long-text deck, looked at by eye.
+
+## Render check (2026-12-15)
+
+Every layout built on 16:9, 4:3 and portrait (A4-like) slides, short and long text, converted with
+LibreOffice and looked at: `docs/testing/infographics-render-16x9.png`,
+`docs/testing/infographics-render-portrait.png`. Fixes from the check: row layouts are centred in
+the free area (top-anchored text boxes shrink to their text), comparison cards have a height cap,
+a single short line is body text (not a bold heading), KPI cards show the number once, the hub's
+centre text is sized to the circle's inner square, the portrait cycle stays inside its area.
+Known: with five long items the hub's cards get small text (the review warns below 14 pt; the
+numbered list or pyramid reads better).
