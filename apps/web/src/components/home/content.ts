@@ -78,7 +78,7 @@ export const HOME_FAQ = [
     q: 'Is SlideDeck free?',
     a:
       PRICING.paywall === 'off'
-        ? 'Every tool is open to use right now. The file tools (compress, merge, split, clean, extract, PDF to PPT, quality scan, find and replace) will always be free; the fix and AI tools will need a Premium or Max pass.'
-        : `The file tools are free: compress, merge, split, clean, extract, PDF to PPT, quality scan and find and replace. The fix and AI tools need a Premium or Max pass, for a day, a month or a year, with generous AI usage that renews every 6 hours.`,
+        ? 'Every tool is open to use right now. The file tools (compress, merge, split, clean, extract, PDF to PPT, quality scan) will always be free; the fix and AI tools will need a Premium or Max pass.'
+        : `The file tools are free: compress, merge, split, clean, extract, PDF to PPT, and quality scan. The fix and AI tools need a Premium or Max pass, for a day, a month or a year, with generous AI usage that renews every 6 hours.`,
   },
 ] as const;

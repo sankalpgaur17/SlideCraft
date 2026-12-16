@@ -7,6 +7,12 @@ const FREE = (name: string) => ({
   a: `Yes. ${name} is free with no sign-up and no watermark.`,
 });
 
+/** The FAQ of a tool that needs a pass (Premium or Max); its file never needs an account. */
+const PAID = (name: string, plan: 'Premium' | 'Max') => ({
+  q: 'Is it free?',
+  a: `No. ${name} comes with a ${plan} pass, for a day, a month or a year, with no sign-up and no watermark. The file tools and the Quality scan are free.`,
+});
+
 /** Copy for the file-tool pages (H1, description, how-to, FAQs), keyed by catalogue slug. */
 export const TOOL_PAGES = {
   'clean-file': {
@@ -250,7 +256,7 @@ export const FIX_PAGES = {
         q: 'What is “Left for review”?',
         a: 'Things the rules can’t decide safely - for example a colour that may be a deliberate accent, or two text boxes that overlap. They are left unchanged and listed so you can check them. A change that would make text overflow its box, wrap a one-line heading or cover other text is never made: that text keeps its look and is listed here too.',
       },
-      FREE('Make it professional'),
+      PAID('Make it professional', 'Premium'),
     ],
   },
   'font-sizes': {
@@ -279,7 +285,7 @@ export const FIX_PAGES = {
         q: 'What about big numbers and tables?',
         a: 'Large display text, such as a big “42%”, is kept. Tables keep their sizes and only get the smallest size.',
       },
-      FREE('Font sizes'),
+      PAID('Font sizes', 'Premium'),
     ],
   },
   'colours-and-theme': {
@@ -308,7 +314,7 @@ export const FIX_PAGES = {
         q: 'What does a palette swap do?',
         a: 'It replaces the six accent colours of your theme, so every shape, chart and text that uses them changes together.',
       },
-      FREE('Colours & theme'),
+      PAID('Colours & theme', 'Premium'),
     ],
   },
   'alignment-and-spacing': {
@@ -334,7 +340,7 @@ export const FIX_PAGES = {
         a: 'Straight connectors attached to a moved box follow it. Bent connectors are listed for review.',
       },
       SAFE,
-      FREE('Alignment & spacing'),
+      PAID('Alignment & spacing', 'Premium'),
     ],
   },
   'stretched-images': {
@@ -363,7 +369,7 @@ export const FIX_PAGES = {
         q: 'What does “blurry” mean here?',
         a: 'Fewer than 96 pixels per inch at the size the picture is shown. Nothing is changed; the picture is listed so you can replace it.',
       },
-      FREE('Stretched images'),
+      PAID('Stretched images', 'Premium'),
     ],
   },
   'slide-numbers-and-footer': {
@@ -389,7 +395,7 @@ export const FIX_PAGES = {
         a: 'Not by default: “Skip title slides” is ticked. Untick it to number them too.',
       },
       SAFE,
-      FREE('Slide numbers & footer'),
+      PAID('Slide numbers & footer', 'Premium'),
     ],
   },
   '4-3-to-16-9': {
@@ -418,7 +424,7 @@ export const FIX_PAGES = {
         q: 'What if something ends up off the slide?',
         a: 'Going from 16:9 to 4:3 can push wide content past the edges. Those shapes are listed under “Left for review” so you can move them; a background picture that comes from the theme (and so cannot be trimmed) is listed as well.',
       },
-      FREE('4:3 → 16:9'),
+      PAID('4:3 → 16:9', 'Premium'),
     ],
   },
   'fix-canva-google-exports': {
@@ -447,7 +453,7 @@ export const FIX_PAGES = {
         q: 'Will my slides look different?',
         a: 'No. Each repair is kept only when the text looks exactly as before; anything else is listed for you. Pictures split into tiles are listed too - they are never cut or joined.',
       },
-      FREE('Fix Canva/Google exports'),
+      PAID('Fix Canva/Google exports', 'Premium'),
     ],
   },
 } as const satisfies Record<string, ToolPageContent>;
@@ -480,7 +486,7 @@ export const CHECK_PAGES = {
         q: 'Does it change my deck?',
         a: 'No. It only reports. Each finding links to Fix fonts, Colours & theme, Font sizes or 4:3 → 16:9 so you can fix it there.',
       },
-      FREE('Brand compliance'),
+      PAID('Brand compliance', 'Max'),
     ],
   },
   'spelling-and-consistency': {
@@ -509,7 +515,7 @@ export const CHECK_PAGES = {
         q: 'Does it change my text by itself?',
         a: 'No. Nothing changes until you press a suggestion. Each change keeps the formatting and is checked before it is kept; numbers, dates and formats are only listed, never changed.',
       },
-      FREE('Spelling & consistency'),
+      PAID('Spelling & consistency', 'Premium'),
     ],
   },
 } as const satisfies Record<string, ToolPageContent>;

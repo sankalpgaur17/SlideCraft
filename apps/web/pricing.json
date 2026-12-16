@@ -1,7 +1,7 @@
 {
-  "paywall": "off",
-  "paymentsEnabled": false,
-  "earlyBirdEndsAt": null,
+  "paywall": "on",
+  "paymentsEnabled": true,
+  "earlyBirdEndsAt": "2027-01-31T18:29:59Z",
   "defaultCurrency": "INR",
   "devices": 3,
   "aiWindowHours": 6,

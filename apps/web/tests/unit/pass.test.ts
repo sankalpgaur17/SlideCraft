@@ -82,10 +82,10 @@ const mem = () => {
 beforeEach(() => writePassToken(null));
 
 describe('pricing.json', () => {
-  it('ships safe defaults (payments and paywall off)', () => {
-    expect(PRICING.paywall).toBe('off');
-    expect(PRICING.paymentsEnabled).toBe(false);
-    expect(PRICING.earlyBirdEndsAt).toBeNull();
+  it('ships the launch settings (paywall and payments on, early bird to 31 January 2027)', () => {
+    expect(PRICING.paywall).toBe('on');
+    expect(PRICING.paymentsEnabled).toBe(true);
+    expect(PRICING.earlyBirdEndsAt).toBe('2027-01-31T18:29:59Z');
     expect(PRICING.devices).toBe(3);
   });
 
