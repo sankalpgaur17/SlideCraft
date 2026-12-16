@@ -7,11 +7,10 @@ this). Each entry has the chip `label`, a one-sentence `caption` shown under the
 `kind` (`fix` for a rules tool, `ai` for an AI tool).
 
 All slides are original: built with pptxgenjs from invented content (an invented studio,
-"Larkmoor", whose mark is drawn in SVG; no real companies, logos, stock pictures or copied
+no brand name or mark on the slides; no real companies, logos, stock pictures or copied
 templates). They share one look: white page, the brand palette (terracotta `#D96846`, lavender
 grey `#CDCBD6`, tints derived from both, dark ink text), Inter only (no serif heading font is
-installed for LibreOffice, so Inter is used for headings too), 0.7 in margins, the mark top left
-and a thin lavender rule at the bottom. The pictures (a landscape and a round emblem) are SVGs
+installed for LibreOffice, so Inter is used for headings too), 0.7 in margins, no brand mark, and a thin lavender rule at the bottom. The pictures (a landscape and a round emblem) are SVGs
 drawn in the palette.
 
 Every "after" is our own tool's output on the "before" deck, run by the generator (it stops if

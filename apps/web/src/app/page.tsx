@@ -64,13 +64,13 @@ export default function HomePage() {
           <p className="lead mx-auto mt-5 max-w-[42ch] text-center">
             Drop a messy deck, get it back clean and still editable.
           </p>
-          <div className="mt-8">
+          <div className="mx-auto mt-8 w-full max-w-[640px]">
             <BeforeAfter />
           </div>
-          <div className="mt-6">
+          <div className="mx-auto mt-6 w-full max-w-[640px]">
             <SlideyBar />
           </div>
-          <div className="mt-4">
+          <div className="mx-auto mt-4 w-full max-w-[640px]">
             <HomeDropZone />
           </div>
         </div>
