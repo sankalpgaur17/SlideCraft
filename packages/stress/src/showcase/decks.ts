@@ -98,7 +98,6 @@ const yOf = (s: Size) => (s.h > 6 ? Y43 : Y);
 
 /** The bottom rule (master shape of the 16:9 decks); the slides carry no brand mark or name. */
 function markObjects(s: Size) {
-  const Y = yOf(s);
   return [
     {
       line: {
