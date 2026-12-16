@@ -138,7 +138,7 @@ test.describe('hero before/after', () => {
     await expect(page.locator('.hero-card')).toHaveCount(0);
   });
 
-  test('phones: the slide stacks under the drop zone, full width', async ({ browser }) => {
+  test('phones: the slide sits above the drop zone, full width', async ({ browser }) => {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
       hasTouch: true,
@@ -148,7 +148,7 @@ test.describe('hero before/after', () => {
     await page.goto('/');
     const drop = (await page.getByTestId('dropzone').boundingBox())!;
     const frame = (await page.getByTestId('ba-frame').boundingBox())!;
-    expect(frame.y).toBeGreaterThan(drop.y + drop.height);
+    expect(frame.y + frame.height).toBeLessThan(drop.y);
     expect(frame.width).toBeGreaterThan(340);
     await context.close();
   });

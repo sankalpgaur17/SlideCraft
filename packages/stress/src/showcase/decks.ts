@@ -1,7 +1,7 @@
 // Original showcase decks for the website hero: one "before" deck per scenario, built with
 // pptxgenjs from invented content (no real companies, logos or copied templates). Every deck
 // shares one look: the site's brand palette (terracotta and lavender grey, with derived tints),
-// dark ink text, Inter, generous margins and a small invented "Larkmoor" mark drawn with shapes.
+// dark ink text, Inter, generous margins.
 import sharp from 'sharp';
 import { finish, newPres } from '../corpus/support/pkg.js';
 import type { Pkg, Pres, Slide } from '../corpus/support/pkg.js';
@@ -96,37 +96,9 @@ const Y = { logo: 0.36, eyebrow: 0.8, title: 1.05, titleH: 0.7, body: 2.0 } as c
 const Y43 = { logo: 0.5, eyebrow: 1.0, title: 1.3, titleH: 0.9, body: 2.5 } as const;
 const yOf = (s: Size) => (s.h > 6 ? Y43 : Y);
 
-/** The invented Larkmoor mark: a terracotta tile and a lavender disc (square, clear corners). */
-export async function logoMark(): Promise<Buffer> {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
-  <rect x="0" y="0" width="68" height="68" rx="14" fill="#${C.terracotta}"/>
-  <circle cx="62" cy="62" r="30" fill="#${C.lavender}" fill-opacity="0.92"/>
-</svg>`;
-  return sharp(Buffer.from(svg)).png().toBuffer();
-}
-
-/** The mark, the name and the bottom rule (master shapes of the 16:9 decks). */
-function markObjects(s: Size, logo: Buffer) {
-  const Y = yOf(s);
+/** The bottom rule (master shape of the 16:9 decks); the slides carry no brand mark or name. */
+function markObjects(s: Size) {
   return [
-    { image: { data: image(logo), x: M, y: Y.logo, w: 0.26, h: 0.26 } },
-    {
-      text: {
-        text: 'Larkmoor',
-        options: {
-          x: M + 0.36,
-          y: Y.logo - 0.03,
-          w: 2,
-          h: 0.32,
-          fontFace: FONT,
-          fontSize: 12,
-          bold: true,
-          color: C.ink,
-          margin: 0,
-          valign: 'middle' as const,
-        },
-      },
-    },
     {
       line: {
         x: M,
@@ -139,7 +111,7 @@ function markObjects(s: Size, logo: Buffer) {
   ];
 }
 
-function master(pres: Pres, s: Size, body: Body, logo: Buffer): string {
+function master(pres: Pres, s: Size, body: Body): string {
   const Y = yOf(s);
   const colW = (s.w - 2 * M - 0.5) / 2;
   // a full-width bullet body runs down to just above the bottom rule
@@ -172,7 +144,7 @@ function master(pres: Pres, s: Size, body: Body, logo: Buffer): string {
     title: 'LARKMOOR',
     background: { color: C.white },
     objects: [
-      ...(brand ? markObjects(s, logo) : []),
+      ...(brand ? markObjects(s) : []),
       {
         placeholder: {
           options: {
@@ -207,7 +179,7 @@ export const FOUR3: Size = { w: 10, h: 7.5 };
 
 async function deck(body: Body, size: Size = WIDE): Promise<{ pres: Pres; slide: Slide }> {
   const pres = newPres(size === FOUR3 ? 'LAYOUT_4x3' : 'LAYOUT_16x9');
-  const name = master(pres, size, body, await logoMark());
+  const name = master(pres, size, body);
   return { pres, slide: pres.addSlide({ masterName: name }) };
 }
 
