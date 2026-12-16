@@ -19,6 +19,16 @@ for (const scheme of ['light', 'dark'] as const)
         colorScheme: scheme,
         reducedMotion: 'reduce',
       });
+      await context.addInitScript(() => {
+        try {
+          localStorage.setItem(
+            'slidedeck.pricingTest',
+            JSON.stringify({ paywall: 'off', paymentsEnabled: false, earlyBirdEndsAt: null }),
+          );
+        } catch {
+          // no storage: the shipped settings apply
+        }
+      });
       const page = await context.newPage();
       await page.goto('/');
       await page.evaluate(() => document.fonts.ready);

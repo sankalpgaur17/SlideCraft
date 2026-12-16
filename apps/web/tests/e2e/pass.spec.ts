@@ -320,7 +320,7 @@ test.describe('paywall', () => {
   test('on, no pass: the report is shown and the download is locked behind the upgrade dialog', async ({
     page,
   }) => {
-    await mockPass(page, { pricing: { paywall: 'on' } });
+    await mockPass(page, { pricing: { paywall: 'on', paymentsEnabled: false } });
     await fixFonts(page);
     await expect(page.getByTestId('group-fixed')).toBeVisible();
     await expect(page.getByTestId('download')).toHaveCount(0);
