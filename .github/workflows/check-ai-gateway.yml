@@ -31,11 +31,11 @@ jobs:
           # each gateway has its own dev token (docs/ai-gateway.md)
           case "$URL" in
             *payments-test*) DEV_TOKEN="$TEST_TOKEN" ;;
-            *production*) DEV_TOKEN="$PROD_TOKEN" ;;
+            *production*|https://ai.slidedeck.in*) DEV_TOKEN="$PROD_TOKEN" ;;
             *) DEV_TOKEN="$STAGING_TOKEN" ;;
           esac
           DEV_TOKEN=$(printf %s "$DEV_TOKEN" | tr -d "\r\n ")
-          case "$URL" in https://*.workers.dev) ;; *) echo "::error::url must be an https workers.dev address"; exit 1;; esac
+          case "$URL" in https://*.workers.dev|https://ai.slidedeck.in) ;; *) echo "::error::url must be an https workers.dev address or https://ai.slidedeck.in"; exit 1;; esac
           echo "--- health without token"
           curl -s -m 30 "$URL/v1/health"; echo
           echo "--- health with token"
