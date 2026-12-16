@@ -1,6 +1,5 @@
 'use client';
 
-import { useId } from 'react';
 import type { AiReport, ProAiReport } from '@slidecraft/tools';
 import { Card, Group, Lines } from '../file-tools/ui';
 import type { AiCheckOutcome } from './engine';
@@ -19,12 +18,12 @@ import type { AiCheckState } from './state';
 const MAX_DECISIONS = 100;
 
 /**
- * The "AI check" switch of a fix or check page, with the consent line while it is on. Renders
- * nothing when no gateway is configured (the page is rules-only and calls nothing), and a calm
- * line instead of the switch when the gateway is not open for this browser.
+ * The AI check section of a fix or check page: always on with Premium and Max, so there is no
+ * switch, just the line saying so and the consent line. Renders nothing when no gateway is
+ * configured (the page is rules-only and calls nothing), and a calm line instead when the
+ * gateway is not open for this browser.
  */
 export function AiCheckSwitch({ ai }: { ai: AiCheckState | null | undefined }) {
-  const id = useId();
   if (!ai?.available) return null;
   if (ai.status === 'off')
     return (
@@ -35,33 +34,16 @@ export function AiCheckSwitch({ ai }: { ai: AiCheckState | null | undefined }) {
       </div>
     );
   return (
-    <div className="flex flex-col gap-2 border-t border-line pt-4" data-testid="ai-check">
-      <div className="flex items-start gap-3">
-        <input
-          id={id}
-          type="checkbox"
-          role="switch"
-          checked={ai.on}
-          aria-checked={ai.on}
-          onChange={(e) => ai.setOn(e.target.checked)}
-          className="mt-1 h-4 w-4 shrink-0 accent-brand"
-          aria-describedby={`${id}-hint`}
-        />
-        <div>
-          <label htmlFor={id} className="font-medium text-ink">
-            AI check
-          </label>
-          <p id={`${id}-hint`} className="text-sm text-muted">
-            Let our AI decide the unclear items. It only chooses between the changes our rules can
-            check.
-          </p>
-        </div>
-      </div>
-      {ai.on && (
-        <p className="text-sm text-muted" data-testid="ai-consent">
-          {AI_CHECK_CONSENT}
-        </p>
-      )}
+    <div className="flex flex-col gap-1 border-t border-line pt-4" data-testid="ai-check">
+      <p className="font-medium text-ink" data-testid="ai-check-on">
+        AI check included
+      </p>
+      <p className="text-sm text-muted">
+        Our AI decides the unclear items. It only chooses between the changes our rules can check.
+      </p>
+      <p className="text-sm text-muted" data-testid="ai-consent">
+        {AI_CHECK_CONSENT}
+      </p>
     </div>
   );
 }

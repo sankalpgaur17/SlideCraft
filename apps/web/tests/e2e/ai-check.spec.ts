@@ -53,7 +53,7 @@ async function toOptions(page: Page, c: PageCase) {
   await c.prepare?.(page);
 }
 
-const aiSwitch = (page: Page) => page.getByRole('switch', { name: 'AI check' });
+const aiNote = (page: Page) => page.getByTestId('ai-check-on');
 
 async function runPage(page: Page, c: PageCase) {
   await page.getByRole('button', { name: c.run, exact: true }).click();
@@ -62,11 +62,11 @@ async function runPage(page: Page, c: PageCase) {
 
 test.describe('AI check on the fix and check pages', () => {
   for (const c of PAGES) {
-    test(`${c.slug}: on by default with the consent line; the AI decides`, async ({ page }) => {
+    test(`${c.slug}: always on with the consent line; the AI decides`, async ({ page }) => {
       const seen = await mockGateway(page);
       const offending = watchRequests(page, { ai: true });
       await toOptions(page, c);
-      await expect(aiSwitch(page)).toBeChecked();
+      await expect(aiNote(page)).toHaveText('AI check included');
       await expect(page.getByTestId('ai-consent')).toHaveText(CONSENT);
       await runPage(page, c);
       const result = page.getByTestId('ai-check-result');
@@ -84,31 +84,12 @@ test.describe('AI check on the fix and check pages', () => {
     });
   }
 
-  test('switched off: no consent, nothing sent, rules only; the choice is remembered', async ({
-    page,
-  }) => {
-    const seen = await mockGateway(page);
-    const c = bySlug('font-sizes');
-    await toOptions(page, c);
-    await aiSwitch(page).uncheck();
-    await expect(page.getByTestId('ai-consent')).toHaveCount(0);
-    await runPage(page, c);
-    await expect(page.getByTestId('ai-check-result')).toHaveCount(0);
-    expect(seen).toEqual([]);
-    // another page remembers the choice
-    const other = bySlug('fix-fonts');
-    await toOptions(page, other);
-    await expect(aiSwitch(page)).not.toBeChecked();
-    await aiSwitch(page).check();
-    await expect(page.getByTestId('ai-consent')).toHaveText(CONSENT);
-  });
-
   test('no gateway configured: no switch, no AI result, nothing sent', async ({ page }) => {
     const offending = watchRequests(page);
     for (const slug of ['font-sizes', 'fix-fonts', 'spelling-and-consistency']) {
       const c = bySlug(slug);
       await toOptions(page, c);
-      await expect(aiSwitch(page)).toHaveCount(0);
+      await expect(aiNote(page)).toHaveCount(0);
       await expect(page.getByTestId('ai-consent')).toHaveCount(0);
       await runPage(page, c);
       await expect(page.getByTestId('ai-check-result')).toHaveCount(0);
@@ -128,7 +109,7 @@ test.describe('AI check on the fix and check pages', () => {
     const offending = watchRequests(page, { ai: true });
     await toOptions(page, c);
     await expect(page.getByTestId('ai-check-off')).toContainText('not switched on yet');
-    await expect(aiSwitch(page)).toHaveCount(0);
+    await expect(aiNote(page)).toHaveCount(0);
     await expect(page.getByTestId('ai-consent')).toHaveCount(0);
     await runPage(page, c);
     await expect(page.getByTestId('result-title')).toHaveText(rules!);
