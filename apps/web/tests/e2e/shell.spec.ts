@@ -4,10 +4,10 @@ import { setTheme, theme } from './helpers';
 
 const CATEGORIES: [string, number][] = [
   ['Fix & polish', 10],
+  ['AI writing', 7],
   ['Check', 3],
   ['File toolsFree', 4],
   ['Convert & extractFree', 3],
-  ['AI writing', 7],
 ];
 
 // paid tools carry a plan marker in the nav (free groups say so in the heading)
@@ -21,6 +21,12 @@ const LIVE = [
   'Slide numbers & footerPremium',
   '4:3 → 16:9Premium',
   'Fix Canva/Google exportsPremium',
+  'TranslateMax',
+  'Tighten textPremium',
+  'InfographicsMax',
+  'Make chartsMax',
+  'TonePremium',
+  'Speaker notesMax',
   'Quality scan',
   'Spelling & consistencyPremium',
   'Brand complianceMax',
@@ -30,12 +36,6 @@ const LIVE = [
   'Clean file',
   'PDF → PPT',
   'Extract text, images & notes',
-  'TranslateMax',
-  'Tighten textPremium',
-  'TonePremium',
-  'Speaker notesMax',
-  'Make chartsMax',
-  'InfographicsMax',
 ];
 
 const categoryCounts = (page: Page, scope: string) =>

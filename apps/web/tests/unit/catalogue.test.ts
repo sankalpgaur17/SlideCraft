@@ -29,21 +29,21 @@ describe('tool catalogue', () => {
           'Fix Canva/Google exports',
         ],
       ],
-      ['Check', ['Quality scan', 'Spelling & consistency', 'Brand compliance']],
-      ['File tools', ['Compress', 'Merge', 'Split', 'Clean file']],
-      ['Convert & extract', ['PDF → PPT', 'PPT → PDF/images', 'Extract text, images & notes']],
       [
         'AI writing',
         [
           'Translate',
           'Tighten text',
+          'Infographics',
+          'Make charts',
           'Tone',
           'Speaker notes',
-          'Make charts',
-          'Infographics',
           'Add images',
         ],
       ],
+      ['Check', ['Quality scan', 'Spelling & consistency', 'Brand compliance']],
+      ['File tools', ['Compress', 'Merge', 'Split', 'Clean file']],
+      ['Convert & extract', ['PDF → PPT', 'PPT → PDF/images', 'Extract text, images & notes']],
     ]);
     expect(CATEGORIES.map((c) => c.label)).toEqual(TOOLS_BY_CATEGORY.map((c) => c.label));
   });
@@ -78,10 +78,10 @@ describe('tool catalogue', () => {
       'extract',
       'translate',
       'tighten-text',
+      'infographics',
+      'data-to-chart',
       'tone',
       'speaker-notes',
-      'data-to-chart',
-      'infographics',
     ]);
     expect(toolHref(LIVE_TOOLS[1]!)).toBe('/tools/fix-fonts');
   });
