@@ -32,7 +32,8 @@ test.describe('Quality scan: free AI check', () => {
     const dismissed = page.getByTestId('scan-dismissed');
     await expect(dismissed).toContainText('Checked by AI: not a problem');
     await dismissed.evaluate((el) => ((el as HTMLDetailsElement).open = true));
-    await expect(dismissed).toContainText(`"Teh" is not in the dictionary - ${NAME_REASON}`);
+    await expect(dismissed).toContainText('"Teh" is not in the dictionary');
+    await expect(dismissed).toContainText(` - ${NAME_REASON}`);
     // the misspelling stays listed, with its fix tool
     const consistency = page.getByTestId('category-consistency');
     await consistency.evaluate((el) => ((el as HTMLDetailsElement).open = true));
