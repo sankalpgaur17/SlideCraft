@@ -7,10 +7,10 @@ import type { Tier } from './pricing';
  */
 export const CATEGORIES = [
   { id: 'fix', label: 'Fix & polish' },
+  { id: 'ai', label: 'AI studio' },
   { id: 'check', label: 'Check' },
   { id: 'file', label: 'File tools' },
   { id: 'convert', label: 'Convert & extract' },
-  { id: 'ai', label: 'AI writing' },
 ] as const;
 
 export type CategoryId = (typeof CATEGORIES)[number]['id'];
@@ -130,10 +130,10 @@ export const TOOLS: readonly ToolInfo[] = [
   t('convert', 'extract', 'Extract text, images & notes', 'Pull out text, images and notes.', true),
   t('ai', 'translate', 'Translate', 'Ten languages, layout kept.', true),
   t('ai', 'tighten-text', 'Tighten text', 'Shorter, clearer bullets.', true),
+  t('ai', 'infographics', 'Infographics', 'Turn a slide into an editable infographic.', true),
+  t('ai', 'data-to-chart', 'Make charts', 'Turn tables into clean charts.', true),
   t('ai', 'tone', 'Tone', 'Make the wording formal, friendly or persuasive.', true),
   t('ai', 'speaker-notes', 'Speaker notes', 'Draft notes for every slide.', true),
-  t('ai', 'data-to-chart', 'Make charts', 'Turn tables into clean charts.', true),
-  t('ai', 'infographics', 'Infographics', 'Turn a slide into an editable infographic.', true),
   t('ai', 'add-images', 'Add images', 'Add fitting photos to your slides.'),
 ];
 

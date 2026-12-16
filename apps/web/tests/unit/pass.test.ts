@@ -218,9 +218,9 @@ describe('tool tiers', () => {
     expect(by('max')).toEqual([
       'brand-compliance',
       'translate',
-      'speaker-notes',
-      'data-to-chart',
       'infographics',
+      'data-to-chart',
+      'speaker-notes',
     ]);
     expect(by('premium')).toHaveLength(12);
     expect(TOOLS.every((t) => ['free', 'premium', 'max'].includes(t.plan))).toBe(true);
