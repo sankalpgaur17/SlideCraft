@@ -30,6 +30,8 @@ describe('savings', () => {
 
 describe('optional early-bird end', () => {
   const base = JSON.parse(JSON.stringify(PRICING)) as Record<string, unknown>;
+  // the shipped file has the launch end date; these tests start from none
+  delete base.earlyBirdEndsAt;
 
   it('absent: no end date, no countdown', () => {
     const rest = { ...base };
@@ -59,8 +61,8 @@ describe('optional early-bird end', () => {
     ).toThrow('disagree');
   });
 
-  it('the shipped config invents no deadline', () => {
-    expect(PRICING.earlyBirdEndsAt).toBeNull();
+  it('the shipped config ends the early bird at the end of 31 January 2027 (India time)', () => {
+    expect(PRICING.earlyBirdEndsAt).toBe('2027-01-31T18:29:59Z');
   });
 });
 

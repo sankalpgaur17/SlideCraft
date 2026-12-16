@@ -46,7 +46,7 @@ export function ToolPage({
           name: c.title,
           description: c.description,
           path: c.path,
-          free: !c.ai,
+          free: tool?.plan === 'free',
         })}
       />
       <JsonLd data={faqJsonLd(c.faq)} />
