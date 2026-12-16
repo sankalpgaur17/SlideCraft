@@ -7,7 +7,7 @@ import type { Tier } from './pricing';
  */
 export const CATEGORIES = [
   { id: 'fix', label: 'Fix & polish' },
-  { id: 'ai', label: 'AI writing' },
+  { id: 'ai', label: 'AI studio' },
   { id: 'check', label: 'Check' },
   { id: 'file', label: 'File tools' },
   { id: 'convert', label: 'Convert & extract' },
