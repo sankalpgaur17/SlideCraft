@@ -47,8 +47,8 @@ export const PRICING_FAQ = [
     a: 'No. A pass is a one-time payment for 24 hours, 30 days or 365 days, taxes included, and nothing is charged again unless you buy again. A purchase from a browser that does not hold your pass creates a separate pass; to extend a pass, buy from a browser that holds it.',
   },
   {
-    q: 'What about refunds?',
-    a: 'Our refund policy will be published here before payments open. If anything goes wrong with a payment, write to us and we will help. Payments are handled by Dodo Payments, our merchant of record, who sends your receipt.',
+    q: 'What if there is a payment problem?',
+    a: 'If you were charged twice, charged without getting a pass, or something went wrong with your payment, write to us at the support email on the Help page and we will sort it out. Passes are digital and start working at once. Payments are handled by Dodo Payments, our merchant of record, who sends your receipt.',
   },
   {
     q: 'Can I use my pass on other devices?',
