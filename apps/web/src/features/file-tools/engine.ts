@@ -19,12 +19,15 @@ import {
   makeProfessional,
   mergeDecks,
   PRO_STEP_LABELS,
+  judgeScan,
   scanDeck,
+  scanDictionaryFor,
   scanReportMarkdown,
   splitDeck,
 } from '@slidecraft/tools';
 import type { AiProvider, FixResult, FooterOptions, ImageCodec, Speller } from '@slidecraft/tools';
 import { AiCheckProvider, withAiCheck } from '../ai-check/engine';
+import type { AiCheckOutcome } from '../ai-check/engine';
 import { runDeadline } from '../ai-tools/gateway';
 import { runAiJob } from '../ai-tools/engine';
 import { runInfoJob } from '../infographics/engine';
@@ -500,10 +503,43 @@ async function runTool(
       };
     }
     case 'scan': {
-      const result = scanDeck(job.file.bytes);
+      const bytes = job.file.bytes;
+      const dictionary = scanDictionaryFor(bytes);
+      let speller: Speller | null = null;
+      if (deps.speller) {
+        progress(0, 3, 'Loading the dictionary…');
+        try {
+          speller = await deps.speller(dictionary);
+        } catch {
+          // offline: the scan runs without its spelling rule
+        }
+      }
+      progress(1, 3, 'Scanning your deck…');
+      let result = scanDeck(bytes, { speller, variant: dictionary });
+      let aiCheck: AiCheckOutcome | undefined;
+      if (job.gateway) {
+        // the free AI check: free models, no pass; any problem keeps the rules' report
+        progress(2, 3, 'Checking the findings with AI…');
+        const provider = new AiCheckProvider(job.gateway, deps.fetch, runDeadline(deps.now), {
+          publicTask: true,
+        });
+        // never fails the scan: an unexpected error keeps the rules' report too
+        const judged = await judgeScan(bytes, result, { provider, sensitive: false }).catch(
+          () => null,
+        );
+        if (judged?.ai && !judged.ai.failed) {
+          result = judged;
+          aiCheck = { status: 'used', code: null };
+        } else aiCheck = { status: 'fallback', code: provider.lastError?.code ?? null };
+      }
       const md = new TextEncoder().encode(scanReportMarkdown(result, job.file.name));
       return {
-        summary: { tool: 'scan', result },
+        summary: {
+          tool: 'scan',
+          result,
+          dictionary: speller ? dictionary : null,
+          ...(aiCheck ? { aiCheck } : {}),
+        },
         ...single({
           name: `${stem(job.file.name)}-quality-scan.md`,
           mime: 'text/markdown',

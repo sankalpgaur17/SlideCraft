@@ -134,6 +134,11 @@ export function passDetails(message: string): {
   };
 }
 
+export interface ReadyOptions {
+  /** A public task (no pass, free models): ready whenever the gateway is open for it. */
+  publicTask?: boolean;
+}
+
 /**
  * Asks `GET <url>/v1/health` whether this browser may use AI right now (`ready`: the gateway is
  * open for it, with the dev token in `dev` mode). Returns null when ready, else why not
@@ -143,6 +148,7 @@ export function passDetails(message: string): {
 export async function gatewayReady(
   config: GatewayConfig,
   fetchFn: Fetch = (input, init) => fetch(input, init),
+  options: ReadyOptions = {},
 ): Promise<GatewayError | null> {
   let res: Response;
   try {
@@ -179,6 +185,9 @@ export async function gatewayReady(
   const obj = body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
   const ready = res.ok && obj?.ready === true;
   if (ready) return null;
+  // the public tasks (the Quality scan's AI check) need no pass and no dev token: the gateway
+  // says `scan: true` when they are open; a pass-mode gateway without a pass is open for them too
+  if (options.publicTask && res.ok && (obj?.scan === true || obj?.mode === 'pass')) return null;
   // pass mode: open, but not for this browser (no pass, or one that ended)
   if (obj?.mode === 'pass') {
     const error = typeof obj.error === 'string' ? obj.error : null;
@@ -217,6 +226,7 @@ export class GatewayProvider implements AiProvider {
     private readonly config: GatewayConfig,
     fetchFn?: Fetch,
     readonly deadline?: AiDeadline,
+    private readonly readyOptions: ReadyOptions = {},
   ) {
     this.fetchFn = fetchFn ?? ((input, init) => fetch(input, init));
   }
@@ -227,7 +237,7 @@ export class GatewayProvider implements AiProvider {
   }
 
   async complete(req: AiRequest): Promise<AiResponse> {
-    this.ready ??= gatewayReady(this.config, this.fetchFn);
+    this.ready ??= gatewayReady(this.config, this.fetchFn, this.readyOptions);
     const notReady = await this.ready;
     if (notReady) {
       // a busy or failing health answer may clear: ask again next time

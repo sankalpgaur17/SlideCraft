@@ -1,5 +1,8 @@
 import { imageUsage, loadDeck, openPackage } from '@slidecraft/pptx-core';
 import type { Deck, Paragraph, PptxPackage, Shape, Slide } from '@slidecraft/pptx-core';
+import { checkSpelling, spellingVariants } from '../checks/spelling.js';
+import type { EnglishVariant, Speller } from '../checks/spelling.js';
+import type { AiReport } from '../ai/judged.js';
 import { imageSize } from '../file-tools/image-info.js';
 import { backdropOf } from './backdrop.js';
 import { blend, contrastRatio } from './contrast.js';
@@ -31,7 +34,8 @@ export type ScanRule =
   | 'oversized-image'
   | 'hidden-slide'
   | 'notes-todo'
-  | 'macros';
+  | 'macros'
+  | 'spelling';
 
 export interface ScanRuleInfo {
   category: ScanCategory;
@@ -168,6 +172,12 @@ export const SCAN_RULES: Readonly<Record<ScanRule, ScanRuleInfo>> = {
     title: 'Macros in the file',
     fixTool: 'clean-file',
   },
+  spelling: {
+    category: 'consistency',
+    severity: 'low',
+    title: 'Possible misspellings',
+    fixTool: 'spelling-and-consistency',
+  },
 };
 
 export const SEVERITY_WEIGHT: Readonly<Record<ScanSeverity, number>> = {
@@ -187,6 +197,27 @@ export interface ScanIssue {
   shapeId?: string;
   message: string;
   fixTool?: string;
+  /** Spelling: the flagged word. */
+  text?: string;
+  /** Spelling: every slide the word is on. */
+  slides?: number[];
+  /** Spelling: corrections to choose from, closest first (the AI's pick first once checked). */
+  suggestions?: string[];
+}
+
+/** A finding the AI judged not to be a problem (removed from the issues and the score). */
+export interface ScanDismissal {
+  issue: ScanIssue;
+  /** The AI's one-line reason. */
+  reason: string;
+}
+
+/** What the AI check of a scan did (`ScanResult.ai`). */
+export interface ScanAiReport extends AiReport {
+  /** Findings the AI gave an answer for. */
+  looked: number;
+  /** Findings it dismissed (listed in `ScanResult.dismissed`). */
+  dismissed: number;
 }
 
 export interface ScanCounts {
@@ -206,7 +237,21 @@ export interface ScanResult {
   summary: string;
   slides: number;
   fileSize: number;
+  /** Findings the AI dismissed (only after `judgeScan`). */
+  dismissed?: ScanDismissal[];
+  /** What the AI check did (only after `judgeScan`). */
+  ai?: ScanAiReport;
 }
+
+export interface ScanOptions {
+  /** Dictionary for the spelling rule; without one the scan has no spelling findings. */
+  speller?: Speller | null;
+  /** English variant of the dictionary (default en-US). */
+  variant?: EnglishVariant;
+}
+
+/** Most flagged words the scan lists (one finding per word, with every slide it is on). */
+export const MAX_SCAN_SPELLING = 40;
 
 // thresholds (§3)
 const MAX_FONTS = 3;
@@ -538,16 +583,13 @@ export function scoreOf(issues: readonly ScanIssue[]): number {
   return Math.max(0, 100 - penalty);
 }
 
-/**
- * Checks a deck against the quality rules (Quality scan tool). Read-only: the file is opened,
- * never changed.
- */
-export function scanDeck(bytes: Uint8Array): ScanResult {
-  const pkg = openPackage(bytes);
-  const deck = loadDeck(pkg);
-  const scanner = new Scanner(pkg, deck, bytes);
-  scanner.run();
-  const issues = scanner.issues.sort(
+/** Issues sorted, counted and scored: the result of a scan (also after the AI check). */
+export function scanResultOf(
+  found: readonly ScanIssue[],
+  slides: number,
+  fileSize: number,
+): ScanResult {
+  const issues = [...found].sort(
     (a, b) =>
       (a.slide ?? 0) - (b.slide ?? 0) || SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity],
   );
@@ -570,5 +612,75 @@ export function scanDeck(bytes: Uint8Array): ScanResult {
     issues.length === 0
       ? `Score ${score}/100 - no issues found.`
       : `Score ${score}/100 - ${issues.length} issue${issues.length === 1 ? '' : 's'} (${counts.high} high, ${counts.medium} medium, ${counts.low} low).`;
-  return { score, issues, counts, summary, slides: deck.slides.length, fileSize: bytes.length };
+  return { score, issues, counts, summary, slides, fileSize };
+}
+
+const quoteList = (xs: readonly string[]): string => xs.map((x) => `"${x}"`).join(' or ');
+
+/** One finding per word the dictionary does not know (at most `MAX_SCAN_SPELLING`). */
+function spellingIssues(bytes: Uint8Array, options: ScanOptions): ScanIssue[] {
+  if (!options.speller) return [];
+  const found = checkSpelling(bytes, {
+    speller: options.speller,
+    variant: options.variant ?? 'en-US',
+  });
+  const info = SCAN_RULES.spelling;
+  const speller = options.speller;
+  // British or American spelling of a known word ("colours" with an American dictionary) is
+  // not a misspelling (mixing them is the Spelling & consistency tool's business)
+  const otherVariant = (w: string): boolean => spellingVariants(w).some((v) => speller.correct(v));
+  return found.items
+    .filter((i) => i.rule === 'spelling' && !otherVariant(i.text))
+    .slice(0, MAX_SCAN_SPELLING)
+    .map((i) => {
+      const slides = [...new Set(i.slides)].sort((a, b) => a - b);
+      const suggestions = i.suggestions.map((s) => s.label);
+      const where = slides.length > 1 ? ` (slides ${slides.join(', ')})` : '';
+      const hint = suggestions.length ? `; did you mean ${quoteList(suggestions)}?` : '';
+      return {
+        rule: 'spelling',
+        category: info.category,
+        severity: info.severity,
+        slide: slides[0] ?? i.slide,
+        message: `"${i.text}" is not in the dictionary${where}${hint}`,
+        fixTool: info.fixTool!,
+        text: i.text,
+        slides,
+        suggestions,
+      } satisfies ScanIssue;
+    });
+}
+
+/** British-style English when most text that has a language says so; else American (en-US). */
+export function scanDictionaryFor(bytes: Uint8Array): 'en-US' | 'en-GB' {
+  const deck = loadDeck(openPackage(bytes));
+  let gb = 0;
+  let us = 0;
+  for (const slide of deck.slides)
+    for (const shape of flatten(slide.shapes))
+      for (const { para } of paragraphsOf(shape))
+        for (const r of para.runs) {
+          if (r.kind === 'break' || r.text.trim() === '') continue;
+          const lang = deck.resolveRun(r.id).lang.value?.toLowerCase();
+          if (!lang?.startsWith('en')) continue;
+          if (/^en-(gb|in|au|nz|ie|za)\b/.test(lang)) gb++;
+          else us++;
+        }
+  return gb > us ? 'en-GB' : 'en-US';
+}
+
+/**
+ * Checks a deck against the quality rules (Quality scan tool), plus spelling when a dictionary
+ * is given. Read-only: the file is opened, never changed. `judgeScan` adds the AI check.
+ */
+export function scanDeck(bytes: Uint8Array, options: ScanOptions = {}): ScanResult {
+  const pkg = openPackage(bytes);
+  const deck = loadDeck(pkg);
+  const scanner = new Scanner(pkg, deck, bytes);
+  scanner.run();
+  return scanResultOf(
+    [...scanner.issues, ...spellingIssues(bytes, options)],
+    deck.slides.length,
+    bytes.length,
+  );
 }

@@ -75,6 +75,7 @@ describe('adapter helpers', () => {
     expect(tierOf({ task: 'translate', tier: 'fast' })).toBe('fast');
     expect(tierOf({ task: 'slidey' })).toBe('fast');
     expect(tierOf({ task: 'infographic' })).toBe('fast');
-    expect(Object.keys(TASK_TIERS)).toHaveLength(13);
+    expect(tierOf({ task: 'scanJudge' })).toBe('fast');
+    expect(Object.keys(TASK_TIERS)).toHaveLength(14);
   });
 });

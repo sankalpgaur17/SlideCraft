@@ -121,6 +121,25 @@ function judge(items: JudgedItem[]) {
   });
 }
 
+/**
+ * `scanJudge` (the Quality scan's AI check): flagged words with a capital first ("Teh", "OLX")
+ * are kept as names, other words are misspellings (first choice); rule findings alternate apply
+ * / keep in the order sent (the second, fourth … are dismissed).
+ */
+function scanJudge(items: JudgedItem[]) {
+  return items.map((it, n) => {
+    const word = typeof it.facts?.word === 'string' ? it.facts.word : '';
+    if (it.kind === 'spelling') {
+      if (/^[A-Z]/.test(word)) return { id: it.id, decision: 'keep', reason: NAME_REASON };
+      const choice = it.choices?.[0];
+      return { id: it.id, decision: 'apply', reason: APPLY_REASON, ...(choice ? { choice } : {}) };
+    }
+    return n % 2 === 1
+      ? { id: it.id, decision: 'keep', reason: KEEP_REASON }
+      : { id: it.id, decision: 'apply', reason: APPLY_REASON };
+  });
+}
+
 /** Answers of the AI check's tasks (judgements, Fix fonts' roles and review, the final review). */
 function checkOutput(req: AiRequest): unknown {
   const input = req.input as {
@@ -130,6 +149,8 @@ function checkOutput(req: AiRequest): unknown {
   switch (req.task) {
     case 'judgeItems':
       return { items: judge((input.items ?? []) as JudgedItem[]) };
+    case 'scanJudge':
+      return { items: scanJudge((input.items ?? []) as JudgedItem[]) };
     case 'classifyFontRoles':
       return {
         items: (input.items ?? []).map((it) => ({ id: it.id, role: 'keep', reason: KEEP_REASON })),

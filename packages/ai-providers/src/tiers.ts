@@ -15,6 +15,7 @@ export const TASK_TIERS: Record<AiTask, AiTier> = {
   reviewFix: 'strong',
   judgeItems: 'strong',
   slidey: 'fast',
+  scanJudge: 'fast',
 };
 
 /** Tasks that look at pictures: only providers that can see images take them. */

@@ -237,7 +237,7 @@ export const SLIDEY_TOOLS: readonly SlideyTool[] = [
     'quality-scan',
     'Quality scan',
     'free',
-    'A free slide-by-slide report of what needs fixing.',
+    'A free slide-by-slide report of what needs fixing, checked by AI.',
     [
       'scan',
       '~check',

@@ -57,10 +57,29 @@ export type {
   SkippedMedia,
   SkipReason,
 } from './file-tools/compress.js';
-export { MAX_COUNTED, SCAN_RULES, scanDeck, scoreOf, SEVERITY_WEIGHT } from './scan/scan.js';
+export {
+  MAX_COUNTED,
+  MAX_SCAN_SPELLING,
+  SCAN_RULES,
+  scanDeck,
+  scanDictionaryFor,
+  scanResultOf,
+  scoreOf,
+  SEVERITY_WEIGHT,
+} from './scan/scan.js';
+export {
+  judgeScan,
+  MAX_SCAN_JUDGE_ITEMS,
+  SCAN_JUDGE_KINDS,
+  SCAN_JUDGE_SYSTEM,
+  SCAN_JUDGED_RULES,
+} from './scan/judge-scan.js';
 export type {
+  ScanAiReport,
   ScanCategory,
   ScanCounts,
+  ScanDismissal,
+  ScanOptions,
   ScanIssue,
   ScanResult,
   ScanRule,

@@ -8,6 +8,7 @@ import { useWindowFileDrop } from '@/lib/use-window-file-drop';
 import { AiCheckResult } from '../ai-check/AiCheck';
 import { useAiCheck } from '../ai-check/state';
 import type { AiCheckState } from '../ai-check/state';
+import type { GatewayConfig } from '../ai-tools/gateway';
 import { createToolClient, EngineError } from './client';
 import type { Progress, ToolClient } from './client';
 import { aiReportOf } from './ai-report';
@@ -109,6 +110,11 @@ interface Props<O> {
   autoStart?: boolean;
   /** The page offers the AI check (shown only when a gateway is configured). */
   aiCheck?: boolean;
+  /**
+   * The page's own AI gateway for every run (the Quality scan's free check); null: none. When
+   * set (even null) it replaces the AI check switch's gateway.
+   */
+  gateway?: GatewayConfig | null;
   initialOptions: O;
   toJob: (file: InFile, options: O) => ToolJob;
   renderOptions?: (p: OptionsProps<O>) => ReactNode;
@@ -128,10 +134,12 @@ export function SingleFileTool<O>(props: Props<O>) {
   const aiState = useAiCheck();
   const ai = props.aiCheck ? aiState : null;
   const latest = useRef(props);
-  const gateway = useRef(ai?.gateway ?? null);
+  const pageGateway = (): GatewayConfig | null =>
+    props.gateway !== undefined ? props.gateway : (ai?.gateway ?? null);
+  const gateway = useRef(pageGateway());
   useEffect(() => {
     latest.current = props;
-    gateway.current = ai?.gateway ?? null;
+    gateway.current = pageGateway();
   });
 
   const execute = useCallback(

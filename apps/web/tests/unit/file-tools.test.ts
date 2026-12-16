@@ -306,8 +306,11 @@ describe('file-tools engine', () => {
       deps(),
       (msg, transfer) => posts.push({ msg, transfer }),
     );
-    expect(posts[0]!.msg.type).toBe('done');
-    expect(posts[0]!.transfer).toHaveLength(1);
+    // progress first (dictionary, scan), then the result with its download transferred
+    const done = posts.filter((p) => p.msg.type === 'done');
+    expect(done).toHaveLength(1);
+    expect(posts.at(-1)!.msg.type).toBe('done');
+    expect(done[0]!.transfer).toHaveLength(1);
   });
 });
 

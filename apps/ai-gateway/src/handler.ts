@@ -37,6 +37,7 @@ import {
   slideyLimits,
   slideyShape,
 } from './slidey.js';
+import { isScanJudge, SCAN_JUDGE, scanJudgeLimits, scanJudgeShape } from './scan-judge.js';
 import { sha256Hex } from './pass/crypto.js';
 import { parseAiRequest } from './validate-request.js';
 
@@ -124,6 +125,8 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
   // Slidey's limits without the durable store (no D1 configured, tests)
   const slideyMemory = new MemoryWindowLimiter(now);
   const slideyMemoryCache = new MemorySlideyCache(now);
+  // the scan AI check's limits without the durable store
+  const scanMemory = new MemoryWindowLimiter(now);
 
   const chainFor = (env: Env): ChainLike => {
     if (deps.chain) return deps.chain(env);
@@ -304,7 +307,9 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
             : { ready: false };
       if (mode === 'pass' && passNeedsDevToken(env) && !tokenOk) state.ready = false;
       const ready = state.ready;
-      if (!tokenOk) return json(200, { ok: true, mode, ...state });
+      // the free Quality scan's AI check (task scanJudge) needs no pass and no dev token
+      const open = mode === 'closed' ? {} : { scan: true };
+      if (!tokenOk) return json(200, { ok: true, mode, ...state, ...open });
       const states = new Map(
         (mode === 'closed' ? [] : (chainFor(env).status?.() ?? [])).map((s) => [s.name, s.state]),
       );
@@ -312,6 +317,7 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
         ok: true,
         mode,
         ready,
+        ...open,
         allowMayLog: allowMayLog(env),
         origins: allowedOrigins(env.ALLOWED_ORIGINS),
         providers: configured(env).map((p) => ({
@@ -328,19 +334,64 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     // before the dev token check, so token guesses are rate limited too
     const busy = limited();
     if (busy) return busy;
-    if (mode === 'dev' && !tokenOk) return json(401, { error: 'DEV_TOKEN_REQUIRED' });
+    // dev mode without the token: only the public scan task may go on (read the body to see)
+    const devLocked = mode === 'dev' && !tokenOk;
+    const locked = () => json(401, { error: 'DEV_TOKEN_REQUIRED' });
 
     const max = intVar(env.MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES);
     const text = await readCapped(request, max);
-    if (text === null) return json(413, { error: 'TOO_LARGE', maxBytes: max });
+    if (text === null)
+      return devLocked ? locked() : json(413, { error: 'TOO_LARGE', maxBytes: max });
     let body: unknown;
     try {
       body = JSON.parse(text);
     } catch {
-      return json(400, { error: 'BAD_JSON' });
+      return devLocked ? locked() : json(400, { error: 'BAD_JSON' });
     }
     const parsed = parseAiRequest(body);
-    if ('errors' in parsed) return json(400, { error: 'BAD_REQUEST', details: parsed.errors });
+    if ('errors' in parsed)
+      return devLocked ? locked() : json(400, { error: 'BAD_REQUEST', details: parsed.errors });
+
+    // the free Quality scan's AI check: public in every open mode (no pass, no dev token), its
+    // own prompt only (checked in every mode, as anyone may call it), small budgets, an
+    // allowed origin, per-IP limits and a global daily fuse, the free models only and never
+    // a pass budget. Free models may log prompts, so the request is never sent as sensitive;
+    // the browser sends only short snippets of slide text. Any failure is 429 AI_BUSY and
+    // the page shows the rules' report.
+    if (isScanJudge(parsed.request)) {
+      if (!originOk) return json(403, { error: 'ORIGIN_NOT_ALLOWED' });
+      const shape = scanJudgeShape(parsed.request);
+      if (shape) return json(shape.status, shape.body);
+      if (!(await allowedPrompt(parsed.request))) return json(400, { error: 'PROMPT_NOT_ALLOWED' });
+      const service = passesFor(env);
+      const refused = await scanJudgeLimits(service ?? scanMemory, ip, env);
+      if (refused) return json(refused.status, refused.body, refused.headers);
+      const { images: _images, ...rest } = parsed.request;
+      void _images;
+      try {
+        const res = await chainFor(slideyChainEnv(env)).complete({
+          ...rest,
+          tier: 'fast',
+          sensitive: false,
+        });
+        return json(200, {
+          output: res.output,
+          usage: res.usage,
+          model: res.model,
+          provider: res.provider ?? null,
+        });
+      } catch (e) {
+        log(
+          `ai-gateway: scan check failed (${e instanceof ProviderError ? e.kind : e instanceof AllProvidersFailed ? 'all_failed' : 'error'})`,
+        );
+        return json(
+          429,
+          { error: 'AI_BUSY' },
+          { 'retry-after': String(SCAN_JUDGE.busyRetryAfterS) },
+        );
+      }
+    }
+    if (devLocked) return locked();
 
     /** Calls the chain and turns its failures into answers; `record` settles pass usage. */
     const complete = async (

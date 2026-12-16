@@ -115,6 +115,8 @@ export interface Env {
   QUOTA_RESET_UTC_HOUR?: string;
   /** Slidey (the public assistant): all requests per UTC day before it answers 429 SLIDEY_BUSY (default 2000). */
   SLIDEY_DAILY_CAP?: string;
+  /** Quality scan AI check (public, free models): all requests per UTC day before 429 AI_BUSY (default 3000). */
+  SCAN_AI_DAILY_CAP?: string;
 
   /**
    * Which deployment this is (`staging`, `payments-test`, `production`; set per environment in

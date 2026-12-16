@@ -1,7 +1,7 @@
 import { askItems, newRunInfo, ProviderFailed, TIME_UP } from '../ai-tools/run.js';
 import type { AiRunInfo, AskItem, AskResult } from '../ai-tools/run.js';
 import { AI_CALL_TIMEOUT_MS } from './provider.js';
-import type { AiProvider, JsonSchema } from './provider.js';
+import type { AiProvider, AiTask, AiTier, JsonSchema } from './provider.js';
 
 /**
  * What the AI may be asked to judge, with what `apply` and `keep` mean for it. The rules have
@@ -36,6 +36,8 @@ export const JUDGE_KINDS = {
     'Spelling: a word not in the dictionary. apply = it is a misspelling: pick the right word as "choice" (one of the item\'s choices); keep = it is a name, brand, acronym or term to keep.',
   brandDeviation:
     'Brand compliance: something that differs from the brand kit. apply = it is an error that should be fixed; keep = it looks like a deliberate exception. The answer is only shown to the user.',
+  scanFinding:
+    'Quality scan: a finding of the scan rules (facts.rule, facts.title, facts.message, facts.text). apply = it is a real problem worth showing; keep = a false alarm or a deliberate design choice.',
 } as const;
 
 export type JudgeKind = keyof typeof JUDGE_KINDS;
@@ -69,6 +71,19 @@ export interface JudgeOptions {
   sensitive?: boolean;
   /** Longest wait for one call (ms); default `AI_CALL_TIMEOUT_MS` (65 000). */
   timeoutMs?: number;
+  /**
+   * Another caller of the same machinery (the Quality scan): its own task, tier and system
+   * prompt (each must be in the prompt catalogue), and its own meaning of the kinds.
+   */
+  task?: AiTask;
+  tier?: AiTier;
+  system?: string;
+  /** What apply and keep mean per kind (absent kinds: `JUDGE_KINDS`). */
+  kinds?: Partial<Record<JudgeKind, string>>;
+  /** Most characters of item JSON per call (default `JUDGE_BATCH_CHARS`). */
+  maxChars?: number;
+  /** Most items per run (default `MAX_JUDGE_ITEMS`, never more). */
+  maxItems?: number;
 }
 
 export interface JudgeResult {
@@ -133,7 +148,8 @@ const fallback = (reason = NO_ANSWER): JudgeDecision => ({
 });
 
 /**
- * Asks the AI to judge items the rules left open (task `judgeItems`, strong tier) in batches of
+ * Asks the AI to judge items the rules left open (task `judgeItems`, strong tier, unless
+ * `options` name another task) in batches of
  * at most 40 items / 12 000 characters, at most 200 items per run. Every answer is checked
  * (schema, known id, choice from the item's list); a bad answer is asked again once, then falls
  * back to keep. A provider error or timeout makes every item not yet answered keep (the
@@ -150,16 +166,17 @@ export async function judgeItems(
   const decisions = new Map<string, JudgeDecision>();
   const ids = new Set<string>();
   const sent: JudgeItem[] = [];
+  const limit = Math.min(MAX_JUDGE_ITEMS, options.maxItems ?? MAX_JUDGE_ITEMS);
   for (const it of items) {
     if (ids.has(it.id)) throw new Error(`judgeItems: duplicate id ${it.id}`);
     ids.add(it.id);
-    if (sent.length < MAX_JUDGE_ITEMS) sent.push(it);
+    if (sent.length < limit) sent.push(it);
     else
       decisions.set(it.id, fallback('Over the AI limit for one run, so the rules’ choice stands'));
   }
   if (items.length > sent.length)
     info.notes.push(
-      `${items.length - sent.length} items over the AI limit of ${MAX_JUDGE_ITEMS} kept the rules’ result`,
+      `${items.length - sent.length} items over the AI limit of ${limit} kept the rules’ result`,
     );
   if (!sent.length) return { decisions, info };
   const byId = new Map(sent.map((i) => [i.id, i]));
@@ -183,13 +200,15 @@ export async function judgeItems(
       provider,
       ask,
       {
-        task: 'judgeItems',
-        tier: 'strong',
-        system: JUDGE_SYSTEM,
+        task: options.task ?? 'judgeItems',
+        tier: options.tier ?? 'strong',
+        system: options.system ?? JUDGE_SYSTEM,
         itemSchema: JUDGE_ITEM_SCHEMA,
-        settings: { kinds: Object.fromEntries(kinds.map((k) => [k, JUDGE_KINDS[k]])) },
+        settings: {
+          kinds: Object.fromEntries(kinds.map((k) => [k, options.kinds?.[k] ?? JUDGE_KINDS[k]])),
+        },
         maxItems: JUDGE_BATCH_ITEMS,
-        maxChars: JUDGE_BATCH_CHARS,
+        maxChars: options.maxChars ?? JUDGE_BATCH_CHARS,
         outputTokens: (b) => 200 + b.length * 90,
         check: (item, a) => {
           const choices = byId.get(item.id)!.choices;

@@ -3,6 +3,7 @@ import { JUDGE_BATCH_ITEMS, JUDGE_ITEM_SCHEMA, JUDGE_SYSTEM } from '../ai/judge.
 import type { AiTask, AiTier, JsonSchema } from '../ai/provider.js';
 import { REVIEW_OUTPUT_SCHEMA, REVIEW_SYSTEM } from '../ai/review.js';
 import { SLIDEY_OUTPUT_SCHEMA, slideySystemPrompt } from '../slidey/slidey.js';
+import { SCAN_JUDGE_SYSTEM } from '../scan/judge-scan.js';
 import { PRO_REVIEW_SCHEMA, PRO_REVIEW_SYSTEM } from '../fixers/make-professional.js';
 import { CHART_ANSWER_SCHEMA, CHART_BATCH_ITEMS, DATA_TO_CHART_SYSTEM } from './data-to-chart.js';
 import {
@@ -50,6 +51,7 @@ export const TASK_SHAPE: Record<AiTask, { tier?: AiTier; images: boolean }> = {
   classifyFontRoles: { images: false },
   reviewFontFix: { images: false },
   slidey: { tier: 'fast', images: false },
+  scanJudge: { tier: 'fast', images: false },
 };
 
 const STRENGTHS: readonly TightenStrength[] = ['light', 'medium', 'strong'];
@@ -94,6 +96,7 @@ export function promptCatalogue(): PromptEntry[] {
   add('judgeItems', JUDGE_SYSTEM, itemsOutputSchema(JUDGE_ITEM_SCHEMA, JUDGE_BATCH_ITEMS));
   add('reviewFix', PRO_REVIEW_SYSTEM, PRO_REVIEW_SCHEMA);
   add('slidey', slideySystemPrompt, SLIDEY_OUTPUT_SCHEMA);
+  add('scanJudge', SCAN_JUDGE_SYSTEM, itemsOutputSchema(JUDGE_ITEM_SCHEMA, JUDGE_BATCH_ITEMS));
   // the same prompt reached by two option values (keepLength ignores the strength) counts once
   const seen = new Set<string>();
   return out.filter((e) => {

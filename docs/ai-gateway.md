@@ -52,6 +52,7 @@ groups of paragraphs and joined back).
 | 403    | `ORIGIN_NOT_ALLOWED`      | an `Origin` not on the list (or no origin in `pass` mode)                                                        |
 | 429    | `RATE_LIMITED`            | over the per-IP limit (`Retry-After` header)                                                                     |
 | 429    | `SLIDEY_BUSY`             | task `slidey`: the daily fuse `SLIDEY_DAILY_CAP` is reached, or the free models failed (`Retry-After`)           |
+| 429    | `AI_BUSY`                 | task `scanJudge`: the daily fuse `SCAN_AI_DAILY_CAP` is reached, or the free models failed (`Retry-After`)       |
 | 413    | `TOO_LARGE`               | body over the cap (pictures count)                                                                               |
 | 400    | `BAD_JSON`, `BAD_REQUEST` | not JSON, or not a valid `AiRequest` (`details` lists the problems)                                              |
 | 503    | `AI_UNAVAILABLE`          | every provider failed or was skipped (`providers` lists the reasons)                                             |
@@ -108,6 +109,28 @@ Slidey.
   in memory per isolate (`MemoryWindowLimiter`, soft). Requests refused for their shape use no
   limit.
 - Exact-origin CORS as for every route (a browser origin is required in `pass` mode).
+
+## Quality scan AI check (public task `scanJudge`)
+
+The free Quality scan's AI check (`judgeScan` in `@slidecraft/tools`): the page sends short facts
+and snippets of slide text about each finding that needs judgement, and the AI says which are
+false alarms (a name such as OLX, a deliberate design choice). Code: `src/scan-judge.ts`, sharing
+`publicShape` / `publicLimits` / `freeOnlyEnv` with Slidey in `src/slidey.ts`.
+
+- **Public in every open mode**: no pass, and no dev token even in `dev` mode (closed still
+  answers 402). It never counts against a pass budget and the pass service refuses it.
+- **Its own prompt only, in every mode**: the allow-list is checked even in `dev` mode, because
+  anyone may call this task. No pictures; `maxOutputTokens` at most 4,000, `input` at most
+  14,000 characters of JSON, system prompt at most 4,000 characters.
+- **Free models only** (`freeOnlyEnv`, whatever `BETA_FREE_ONLY` or `AI_CHAIN` say), tier `fast`,
+  always sent with `sensitive: false` (free models may log prompts; nothing else changes).
+- **Limits** (`SCAN_JUDGE`): an allowed origin, per IP 12 a minute and 40 a UTC day (429
+  `RATE_LIMITED`), then the global daily fuse `SCAN_AI_DAILY_CAP` (default 3000, 429 `AI_BUSY`).
+  Counted in D1 through the pass service when passes are set up, else in memory per isolate.
+- **Failures** of the free models answer 429 `AI_BUSY` with `Retry-After: 60`; the page then
+  shows the rules-only report with a calm note.
+- `GET /v1/health` answers `scan: true` in `dev` and `pass` mode, so the page knows the check is
+  open without a pass or dev token.
 
 ## Before `pass` mode (done)
 
@@ -217,6 +240,7 @@ Plain variables go in `wrangler.jsonc` (`vars`, per environment: environments do
 | `RATE_LIMIT_PER_MINUTE`                                                                            | var    | `30` per IP                                                                                                                                                                                                                                      |
 | `QUOTA_RESET_UTC_HOUR`                                                                             | var    | `0`                                                                                                                                                                                                                                              |
 | `SLIDEY_DAILY_CAP`                                                                                 | var    | `2000`: Slidey requests per UTC day for everyone, then 429 `SLIDEY_BUSY` (the website answers from its rules)                                                                                                                                    |
+| `SCAN_AI_DAILY_CAP`                                                                                | var    | `3000`: Quality scan AI check requests per UTC day for everyone, then 429 `AI_BUSY` (the page shows the rules' report)                                                                                                                           |
 | `OPENROUTER_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                     | var    | override the paid OpenRouter models                                                                                                                                                                                                              |
 | `OPENROUTER_FREE_MODEL_FAST` / `_STRONG` / `_VISION` / `_TRANSLATE`                                | var    | override the free models                                                                                                                                                                                                                         |
 | `GROQ_MODEL_FAST` / `_STRONG`, `GEMINI_MODEL_FAST` / `_STRONG`, `ANTHROPIC_MODEL_FAST` / `_STRONG` | var    | optional adapters' models                                                                                                                                                                                                                        |

@@ -29,44 +29,87 @@ export const SLIDEY = {
 
 export const isSlidey = (r: Pick<AiRequest, 'task'>): boolean => r.task === 'slidey';
 
-type Refusal = { status: number; body: Record<string, unknown>; headers?: Record<string, string> };
+export type Refusal = {
+  status: number;
+  body: Record<string, unknown>;
+  headers?: Record<string, string>;
+};
 
-/** Problems with a Slidey request's shape (no pictures, small budgets), or null. */
-export function slideyShape(r: AiRequest): Refusal | null {
+/** Size limits of a public task (no pass): output budget, input and system prompt length. */
+export interface PublicShape {
+  maxOutputTokens: number;
+  maxInputChars: number;
+  maxSystemChars: number;
+}
+
+/** Problems with a public task request's shape (no pictures, small budgets), or null. */
+export function publicShape(r: AiRequest, limits: PublicShape): Refusal | null {
   const details: string[] = [];
-  if (r.images?.length) details.push('images: not allowed for slidey');
-  if (r.maxOutputTokens > SLIDEY.maxOutputTokens)
-    details.push(`maxOutputTokens: at most ${SLIDEY.maxOutputTokens} for slidey`);
-  if (r.system.length > SLIDEY.maxSystemChars)
-    details.push(`system: longer than ${SLIDEY.maxSystemChars} characters`);
+  if (r.images?.length) details.push(`images: not allowed for ${r.task}`);
+  if (r.maxOutputTokens > limits.maxOutputTokens)
+    details.push(`maxOutputTokens: at most ${limits.maxOutputTokens} for ${r.task}`);
+  if (r.system.length > limits.maxSystemChars)
+    details.push(`system: longer than ${limits.maxSystemChars} characters`);
   if (details.length) return { status: 400, body: { error: 'BAD_REQUEST', details } };
-  if (JSON.stringify(r.input ?? null).length > SLIDEY.maxInputChars)
-    return { status: 413, body: { error: 'TOO_LARGE', maxChars: SLIDEY.maxInputChars } };
+  if (JSON.stringify(r.input ?? null).length > limits.maxInputChars)
+    return { status: 413, body: { error: 'TOO_LARGE', maxChars: limits.maxInputChars } };
   return null;
+}
+
+/** Rate limits of a public task: per IP a minute and a UTC day, then a global daily fuse. */
+export interface PublicLimits {
+  /** Limiter key prefix (keeps each task's counts apart). */
+  key: string;
+  perMinute: number;
+  perDay: number;
+  /** All requests per UTC day for everyone. */
+  dailyCap: number;
+  /** The error over the fuse (the website then shows its rules-only answer). */
+  busyError: string;
 }
 
 /**
  * Per-IP limits (a minute, a UTC day), then the global daily fuse; null when the request may go
- * on. Over the fuse the answer is 429 `SLIDEY_BUSY`, so the website answers from its rules.
+ * on. Over the per-IP limits the answer is 429 `RATE_LIMITED`, over the fuse 429 `busyError`.
  */
-export async function slideyLimits(
+export async function publicLimits(
   limiter: WindowLimiter,
   ip: string,
-  env: Env,
+  limits: PublicLimits,
 ): Promise<Refusal | null> {
   const tooMany = (error: string, retryAfterS: number): Refusal => ({
     status: 429,
     body: { error },
     headers: { 'retry-after': String(retryAfterS) },
   });
-  const minute = await limiter.allow(`slidey-minute:${ip}`, SLIDEY.perMinute, MINUTE);
+  const minute = await limiter.allow(`${limits.key}-minute:${ip}`, limits.perMinute, MINUTE);
   if (!minute.ok) return tooMany('RATE_LIMITED', minute.retryAfterS);
-  const day = await limiter.allow(`slidey-day:${ip}`, SLIDEY.perDay, DAY);
+  const day = await limiter.allow(`${limits.key}-day:${ip}`, limits.perDay, DAY);
   if (!day.ok) return tooMany('RATE_LIMITED', day.retryAfterS);
-  const cap = intVar(env.SLIDEY_DAILY_CAP, SLIDEY.defaultDailyCap);
-  const all = await limiter.allow('slidey-all', cap, DAY);
-  if (!all.ok) return tooMany('SLIDEY_BUSY', all.retryAfterS);
+  const all = await limiter.allow(`${limits.key}-all`, limits.dailyCap, DAY);
+  if (!all.ok) return tooMany(limits.busyError, all.retryAfterS);
   return null;
+}
+
+/** Problems with a Slidey request's shape (no pictures, small budgets), or null. */
+export const slideyShape = (r: AiRequest): Refusal | null => publicShape(r, SLIDEY);
+
+/**
+ * Per-IP limits (a minute, a UTC day), then the global daily fuse; null when the request may go
+ * on. Over the fuse the answer is 429 `SLIDEY_BUSY`, so the website answers from its rules.
+ */
+export function slideyLimits(
+  limiter: WindowLimiter,
+  ip: string,
+  env: Env,
+): Promise<Refusal | null> {
+  return publicLimits(limiter, ip, {
+    key: 'slidey',
+    perMinute: SLIDEY.perMinute,
+    perDay: SLIDEY.perDay,
+    dailyCap: intVar(env.SLIDEY_DAILY_CAP, SLIDEY.defaultDailyCap),
+    busyError: 'SLIDEY_BUSY',
+  });
 }
 
 /**
@@ -75,6 +118,11 @@ export async function slideyLimits(
  * fail or are out of quota, Slidey answers 429 `SLIDEY_BUSY` and the website uses its rules.
  */
 export function slideyChainEnv(env: Env): Env {
+  return freeOnlyEnv(env);
+}
+
+/** The environment of every public task: the free models only (they may log prompts). */
+export function freeOnlyEnv(env: Env): Env {
   return { ...env, BETA_FREE_ONLY: 'true' };
 }
 

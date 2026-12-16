@@ -214,6 +214,7 @@ test.describe('file tools', () => {
         '/tools/stretched-images',
         '/tools/slide-numbers-and-footer',
         '/tools/fix-canva-google-exports',
+        '/tools/spelling-and-consistency',
       ]).toContain(href);
     await expect(page.getByRole('link', { name: 'Fix with Clean file' }).first()).toBeVisible();
     const out = await download(page);
