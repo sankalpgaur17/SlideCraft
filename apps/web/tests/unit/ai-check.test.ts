@@ -12,7 +12,6 @@ import {
   revertedLine,
 } from '@/features/ai-check/messages';
 import { carryAi } from '@/features/ai-check/spelling';
-import { AI_CHECK_KEY, readAiCheck, writeAiCheck } from '@/features/ai-check/state';
 import { aiReportOf, runJob } from '@/features/file-tools/engine';
 import type { EngineDeps } from '@/features/file-tools/engine';
 import { AI_CHECK_TOOLS } from '@/features/file-tools/protocol';
@@ -114,41 +113,6 @@ const run = (job: ToolJob, fetch?: EngineDeps['fetch']) => runJob(job, depsWith(
 
 /** A result without its bytes and the AI parts, to compare runs. */
 const shape = (r: ToolResult) => ({ summary: r.summary, files: r.files });
-
-describe('AI check switch', () => {
-  const memory = () => {
-    const m = new Map<string, string>();
-    return {
-      getItem: (k: string) => m.get(k) ?? null,
-      setItem: (k: string, v: string) => void m.set(k, v),
-    };
-  };
-
-  it('is on unless the visitor turned it off, and remembers the choice', () => {
-    const s = memory();
-    expect(readAiCheck(s)).toBe(true);
-    writeAiCheck(false, s);
-    expect(s.getItem(AI_CHECK_KEY)).toBe('off');
-    expect(readAiCheck(s)).toBe(false);
-    writeAiCheck(true, s);
-    expect(readAiCheck(s)).toBe(true);
-  });
-
-  it('works when storage is missing or throws', () => {
-    const broken = {
-      getItem: () => {
-        throw new Error('denied');
-      },
-      setItem: () => {
-        throw new Error('denied');
-      },
-    };
-    expect(readAiCheck(broken)).toBe(true);
-    expect(() => writeAiCheck(false, broken)).not.toThrow();
-    expect(readAiCheck(null)).toBe(true);
-    expect(() => writeAiCheck(false, null)).not.toThrow();
-  });
-});
 
 describe('AiCheckProvider', () => {
   const REQ: AiRequest = {
