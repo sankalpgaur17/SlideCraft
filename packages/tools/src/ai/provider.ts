@@ -22,6 +22,7 @@ export const AI_TASKS = [
   'reviewFix',
   'judgeItems',
   'slidey',
+  'scanJudge',
 ] as const;
 
 export type AiTask = (typeof AI_TASKS)[number];

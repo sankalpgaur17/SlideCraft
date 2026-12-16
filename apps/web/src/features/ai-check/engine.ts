@@ -26,23 +26,41 @@ const STICKY: ReadonlySet<GatewayErrorCode> = new Set([
   'LIMIT_REACHED',
 ]);
 
+export interface AiCheckProviderOptions {
+  /**
+   * The Quality scan's free AI check (task `scanJudge`): no pass is sent, the gateway counts as
+   * ready whenever it is open for public tasks, and requests are not marked sensitive (the
+   * gateway sends them to the free models, which may log; only short snippets are sent).
+   */
+  publicTask?: boolean;
+}
+
 /**
  * The gateway provider for the AI check: every request is marked sensitive (only no-log
- * providers); nothing is sent unless `/v1/health` says the gateway is ready for this browser;
- * once the gateway is closed (402) or unreachable, the remaining calls of the run fail at once
- * instead of asking again.
+ * providers), except for the public scan check; nothing is sent unless `/v1/health` says the
+ * gateway is ready for this browser; once the gateway is closed (402) or unreachable, the
+ * remaining calls of the run fail at once instead of asking again.
  */
 export class AiCheckProvider implements AiProvider {
   private readonly inner: GatewayProvider;
   /** Busy answers in a row: the second one ends the asking for this run. */
   private busy = 0;
+  private readonly sensitive: boolean;
 
   constructor(
     config: GatewayConfig,
     fetchFn?: (input: string, init: RequestInit) => Promise<Response>,
     deadline?: AiDeadline,
+    options: AiCheckProviderOptions = {},
   ) {
-    this.inner = new GatewayProvider(config, fetchFn, deadline);
+    const publicTask = options.publicTask === true;
+    // the public check never sends this browser's pass
+    const { passToken: _pass, ...withoutPass } = config;
+    void _pass;
+    this.inner = new GatewayProvider(publicTask ? withoutPass : config, fetchFn, deadline, {
+      publicTask,
+    });
+    this.sensitive = !publicTask;
   }
 
   /** The run's soft deadline: the tools ask nothing more after it. */
@@ -58,7 +76,7 @@ export class AiCheckProvider implements AiProvider {
     const last = this.inner.lastError;
     if (last && (STICKY.has(last.code) || (last.code === 'AI_BUSY' && this.busy >= 2))) throw last;
     try {
-      const res = await this.inner.complete({ ...req, sensitive: true });
+      const res = await this.inner.complete({ ...req, sensitive: this.sensitive });
       this.busy = 0;
       return res;
     } catch (e) {

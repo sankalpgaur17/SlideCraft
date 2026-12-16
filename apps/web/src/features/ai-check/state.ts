@@ -112,3 +112,50 @@ export const aiCheckOffLine = (code: GatewayErrorCode | null): string =>
         : code === 'LIMIT_REACHED'
           ? 'AI check: your AI usage is used up for now (it renews every 6 hours), so this page uses our rules only.'
           : 'AI check is not available right now, so this page uses our rules only.';
+
+/** The Quality scan's free AI check on its page (no switch: it runs on every scan). */
+export interface ScanAiState {
+  /** A gateway is configured: snippets may be sent, so the page says so. */
+  available: boolean;
+  status: AiCheckStatus;
+  offCode: GatewayErrorCode | null;
+  /** Where the scan's AI calls go (no pass token), or null (none configured, or not open). */
+  gateway: GatewayConfig | null;
+}
+
+/**
+ * Readiness of the scan's AI check: like `useAiCheck`, but the scan needs no pass, so a gateway
+ * that is open for public tasks counts as ready (only a closed or unreachable gateway is off).
+ * While the answer is pending the gateway is passed on: the worker asks health again before it
+ * sends anything.
+ */
+export function useScanAi(): ScanAiState {
+  const [config, setConfig] = useState<GatewayConfig | null>(null);
+  const [status, setStatus] = useState<AiCheckStatus>('checking');
+  const [offCode, setOffCode] = useState<GatewayErrorCode | null>(null);
+  useEffect(() => {
+    const c = gatewayConfig();
+    if (!c) return;
+    const { passToken: _pass, ...withoutPass } = c;
+    void _pass;
+    setConfig(withoutPass);
+    let live = true;
+    void gatewayReady(withoutPass, undefined, { publicTask: true }).then(
+      (err) => {
+        if (!live) return;
+        setStatus(err ? 'off' : 'ready');
+        setOffCode(err?.code ?? null);
+      },
+      () => live && setStatus('off'),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return {
+    available: config !== null,
+    status,
+    offCode,
+    gateway: config && status !== 'off' ? config : null,
+  };
+}

@@ -176,7 +176,8 @@ type BaseJob =
 
 /**
  * One job for the worker. `gateway` switches the AI check on for the tools in `AI_CHECK_TOOLS`
- * (ignored by the others; required by the AI tools' own `ai` job).
+ * and the Quality scan's free AI check (`scan`); ignored by the others; required by the AI
+ * tools' own `ai` job.
  */
 export type ToolJob = BaseJob & { gateway?: GatewayConfig };
 
@@ -238,7 +239,14 @@ export type Summary =
   | { tool: 'extract'; report: ExtractReport }
   | { tool: 'compress'; report: CompressReport }
   | { tool: 'merge'; report: MergeDecksReport }
-  | { tool: 'scan'; result: ScanResult }
+  | {
+      tool: 'scan';
+      result: ScanResult;
+      /** Spelling dictionary used (null: none could be loaded, so no spelling findings). */
+      dictionary?: 'en-US' | 'en-GB' | null;
+      /** With a gateway: whether the AI checked the findings, or the rules-only report. */
+      aiCheck?: AiCheckOutcome;
+    }
   | { tool: 'pdf'; summary: PdfSummary }
   | AiSummary
   | InfoSummary;

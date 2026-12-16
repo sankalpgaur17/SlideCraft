@@ -38,8 +38,11 @@ export const MIN_PRICE: Record<Currency, Record<Plan, Record<Period, number>>> =
 /** Higher wins; Max includes Premium. */
 export const PLAN_RANK: Record<Plan, number> = { premium: 1, max: 2 };
 
-/** The plan an AI task needs (`slidey`, the website's assistant, is public: no pass). */
-export const TASK_PLAN: Record<Exclude<AiTask, 'slidey'>, Plan> = {
+/**
+ * The plan an AI task needs (`slidey`, the website's assistant, and `scanJudge`, the free
+ * Quality scan's AI check, are public: no pass).
+ */
+export const TASK_PLAN: Record<Exclude<AiTask, 'slidey' | 'scanJudge'>, Plan> = {
   tightenText: 'premium',
   changeTone: 'premium',
   betterTitles: 'premium',

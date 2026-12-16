@@ -686,7 +686,7 @@ async function judgeSpelling(
 }
 
 /** About 60 characters either side of the word's first use on the slide (or in its notes). */
-function contextOf(deck: Deck, slide: number, word: string): string {
+export function contextOf(deck: Deck, slide: number, word: string): string {
   const s = deck.slides[slide - 1];
   if (!s) return '';
   const texts = flatShapes(s.shapes).flatMap((sh) =>

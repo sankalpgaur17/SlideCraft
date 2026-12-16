@@ -157,9 +157,9 @@ export const TOOL_PAGES = {
   'quality-scan': {
     title: 'PowerPoint quality check',
     description:
-      'Scan a PowerPoint for fonts, small text, low contrast, crowded slides, missing titles and alt text, and file problems - with a score and fixes. Free, no sign-up, and your file never leaves your device.',
+      'Scan a PowerPoint for fonts, small text, low contrast, crowded slides, spelling and file problems, with a score and fixes. AI checked, free, no sign-up, and your file never leaves your device.',
     path: '/tools/quality-scan',
-    lead: 'A score out of 100 and a list of what to fix, slide by slide.',
+    lead: 'A score out of 100 and a list of what to fix, slide by slide, checked by AI.',
     howTitle: 'How to check a PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
@@ -167,20 +167,26 @@ export const TOOL_PAGES = {
       'Use the “Fix with” links to fix issues, or download the report.',
     ],
     faq: [
-      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
       {
-        q: 'Does the scan change my file?',
-        a: 'No. The scan only reads your deck. Fixing happens in the other tools, on a copy.',
+        q: 'Is my PowerPoint file uploaded anywhere?',
+        a: 'No. The scan runs in your browser and only reads your deck, so your file never leaves your device and is never changed. Only short snippets of slide text, such as flagged words, are sent to our AI to check the findings; it does not store them.',
+      },
+      {
+        q: 'What does the AI check do?',
+        a: 'Our rules find the issues, then our AI checks them the way a careful reviewer would. It knows that OLX or Zomato are company names, not spelling mistakes, and that a small source line is meant to be small. Findings it dismisses are listed separately with its reason, so nothing is hidden.',
       },
       {
         q: 'How is the score worked out?',
-        a: 'Every deck starts at 100. Each issue takes off points by severity - high 6, medium 3, low 1 - and each kind of issue counts at most three times.',
+        a: 'Every deck starts at 100. Each issue takes off points by severity - high 6, medium 3, low 1 - and each kind of issue counts at most three times. Findings the AI dismisses do not count.',
       },
       {
         q: 'What does it check?',
-        a: 'Fonts and text sizes, shapes off the slide and overlapping text, crowded slides, text contrast and colours, slide titles, alt text and language, file size, oversized pictures, hidden slides, TODO notes and macros.',
+        a: 'Fonts and text sizes, shapes off the slide and overlapping text, crowded slides, text contrast and colours, spelling, slide titles, alt text and language, file size, oversized pictures, hidden slides, TODO notes and macros.',
       },
-      FREE('Quality scan'),
+      {
+        q: 'Is it free?',
+        a: 'Yes. Quality scan is free, AI check included, with no sign-up and no watermark.',
+      },
     ],
   },
   'pdf-to-ppt': {

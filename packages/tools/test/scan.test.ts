@@ -254,7 +254,10 @@ function withImage(w: number, h: number): Uint8Array {
 describe('scan rules', () => {
   it('covers every rule', () => {
     expect(CASES.map((c) => c[0]).sort()).toEqual(
-      (Object.keys(SCAN_RULES) as ScanRule[]).filter((r) => r !== 'large-file').sort(),
+      // spelling needs a dictionary: tested in scan-ai.test.ts
+      (Object.keys(SCAN_RULES) as ScanRule[])
+        .filter((r) => r !== 'large-file' && r !== 'spelling')
+        .sort(),
     );
   });
 

@@ -33,5 +33,23 @@ export function scanReportMarkdown(result: ScanResult, fileName = 'presentation'
       );
     }
   }
+  const ai = result.ai;
+  if (ai) {
+    lines.push('', '## Checked by AI', '');
+    if (ai.failed) lines.push('AI check was not available, rules only.');
+    else {
+      lines.push(
+        `AI checked ${ai.looked} finding${ai.looked === 1 ? '' : 's'} and dismissed ${ai.dismissed}.`,
+      );
+      const dismissed = result.dismissed ?? [];
+      if (dismissed.length) {
+        lines.push('', 'Not a problem:', '');
+        for (const { issue: i, reason } of dismissed) {
+          const where = i.slide === null ? 'Whole deck' : `Slide ${i.slide}`;
+          lines.push(`- **${where}** · ${escapeMd(i.message)} - AI: ${escapeMd(reason)}`);
+        }
+      }
+    }
+  }
   return `${lines.join('\n')}\n`;
 }
