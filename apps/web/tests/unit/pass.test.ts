@@ -266,7 +266,7 @@ describe('tool tiers', () => {
     ]);
     expect(PRICING_FAQ.map((f) => f.q)).toEqual([
       'Does it renew on its own?',
-      'What about refunds?',
+      'What if there is a payment problem?',
       'Can I use my pass on other devices?',
       'How do I upgrade from Premium to Max?',
     ]);
