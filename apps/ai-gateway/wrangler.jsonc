@@ -1,6 +1,7 @@
 // AI gateway Worker: proxies AI calls from the website to the vendor chain (docs/ai-gateway.md).
 // No secrets here: keys are Worker secrets (`wrangler secret put OPENROUTER_API_KEY --env staging`).
-// Not deployed by CI. No routes yet: only `<name>.<subdomain>.workers.dev`.
+// Not deployed by CI. Only production has a custom domain (ai.slidedeck.in); the others use
+// `<name>.<subdomain>.workers.dev`.
 // Passes (docs/payments.md): the D1 binding `DB` is added by the deploy workflow
 // (scripts/with-d1.mjs writes wrangler.deploy.json), so this file deploys without a database.
 {
@@ -53,6 +54,10 @@
     },
     "production": {
       "name": "slidedeck-ai-production",
+      // the simple public address (webhook: https://ai.slidedeck.in/v1/webhooks/dodo); the zone
+      // slidedeck.in must be on this Cloudflare account, and the deploy token needs Workers
+      // Routes / DNS edit on it
+      "routes": [{ "pattern": "ai.slidedeck.in", "custom_domain": true }],
       "triggers": { "crons": ["17 3 * * *"] },
       "vars": {
         "GATEWAY_ENV": "production",
