@@ -166,25 +166,24 @@ false alarms (a name such as OLX, a deliberate design choice). Code: `src/scan-j
   `DEV_TOKEN`; works without an `Origin` (curl) and from allowed origins.
 - `pass`: for launch. A browser origin and an `X-Pass-Token` of an active pass are required, the
   prompt must be on the allow-list, the plan must cover the task, and the day's limits apply
-  (see "Passes"). Requests are always `sensitive` (never the free models; the deploy workflow
-  also sets `BETA_FREE_ONLY=false`). While passes are not set up (no `DB` or no
+  (see "Passes"). Every mode answers with the free models only (user decision, 2026-12-17:
+  no paid models; pass decks may be logged by the free models, the website says so). While passes are not set up (no `DB` or no
   `PASS_SIGNING_SECRET`) it denies everyone, as the old stub did.
 
 ## Provider chain
 
-Default `AI_CHAIN=openrouter-free,openrouter`: one key, `OPENROUTER_API_KEY`, covers both steps.
+Default `AI_CHAIN=openrouter-free`: one key, `OPENROUTER_API_KEY`. **The gateway always uses the free
+models only** (user decision, 2026-12-17), whatever `AI_CHAIN`, `BETA_FREE_ONLY` or `sensitive` say; the
+paid `openrouter` adapter and the optional Groq, Gemini and Anthropic adapters stay in the code but
+no handler path reaches them.
 
-1. `openrouter-free`: OpenRouter's free (`:free`) models. **Privacy `may_log`**: free models may keep
-   or train on prompts, so this step is skipped unless the gateway has `ALLOW_MAY_LOG=true` **and**
-   the request says `sensitive: false`. Requests are sensitive unless they say otherwise (paid users'
-   decks always are). A 429, a daily limit or a removed model (404) counts as quota: the step cools
-   down until the daily reset and the chain falls through.
-2. `openrouter`: paid OpenRouter. Privacy `no_retention`, enforced per request: every paid call
-   sends `provider: { data_collection: 'deny', zdr: true, require_parameters: true }`, so OpenRouter
-   only routes to endpoints that neither train on nor retain prompts (zero data retention) and that
-   honour the JSON schema. If no endpoint of a model meets that, OpenRouter answers 404 "No endpoints
-   found"; the adapter reports `unavailable` and the chain moves on to the next step (no cooldown,
-   the provider stays on for other models). Free (`:free`) models do not send these fields.
+`openrouter-free`: OpenRouter's free (`:free`) models. **Privacy `may_log`**: free models may keep or
+train on prompts. Each primary model has **three free fallbacks** that OpenRouter tries in order
+(`OPENROUTER_FREE_FALLBACKS` in `config.ts`, sent as the request's `models`): text
+`nemotron-3-ultra` then `glm-5.3`, `gemma-4-31b-it`, `nemotron-3.5-lightning`; pictures `nemotron-3.5-super-vl`
+then `gemma-4-31b-it`, `gemma-4-26b-a4b-it`, `nemotron-3-nano-omni-30b-a3b-reasoning`. A 429, a daily
+limit or a removed model (404) on all of them counts as quota: the step cools down until the daily
+reset and the caller gets the usual "AI is not available" answer.
 
 **OpenRouter account settings (do this once, before switching AI on):** in OpenRouter → Settings →
 Privacy, turn off "Enable training and logging" for paid and free models (or leave free models on

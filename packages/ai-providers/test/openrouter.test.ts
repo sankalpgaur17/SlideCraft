@@ -120,6 +120,27 @@ describe('OpenRouterProvider', () => {
     expect(system(1)).toBe(req().system);
   });
 
+  it('fallback models are sent as OpenRouter `models`, only for a model that has them', async () => {
+    const m = mockFetch([ok(JSON.stringify(VALID)), ok(JSON.stringify(VALID))]);
+    const fallbackModels = { [MODELS.fast]: ['b/one:free', 'c/two:free', 'd/three:free'] };
+    const p = new OpenRouterProvider({
+      apiKey: 'k',
+      models: MODELS,
+      fetch: m.fetch,
+      free: true,
+      fallbackModels,
+    });
+    await p.complete(req());
+    await p.complete({ ...req(), tier: 'strong' });
+    expect(m.calls[0]!.body.models).toEqual([
+      MODELS.fast,
+      'b/one:free',
+      'c/two:free',
+      'd/three:free',
+    ]);
+    expect(m.calls[1]!.body.models).toBeUndefined();
+  });
+
   it('no endpoint for the model under the privacy policy: unavailable (the chain moves on)', async () => {
     const m = mockFetch([
       {

@@ -8,7 +8,13 @@ import {
   OpenRouterProvider,
 } from '@slidecraft/ai-providers';
 import { GATEWAY_DEADLINE_MS } from '@slidecraft/tools/ai';
-import { DEFAULT_CHAIN, DEFAULT_MODELS, type Env, intVar } from './config.js';
+import {
+  DEFAULT_CHAIN,
+  DEFAULT_MODELS,
+  type Env,
+  intVar,
+  OPENROUTER_FREE_FALLBACKS,
+} from './config.js';
 
 export const KNOWN_PROVIDERS = [
   'openrouter-free',
@@ -146,6 +152,7 @@ export function buildChain(env: Env, deps: ChainDeps = {}): ChainProvider {
         provider: new OpenRouterProvider({
           ...common,
           free: true,
+          fallbackModels: OPENROUTER_FREE_FALLBACKS,
           reasoningReserveTokens: FREE_REASONING_TOKENS,
           models: {
             fast: env.OPENROUTER_FREE_MODEL_FAST || d.fast,

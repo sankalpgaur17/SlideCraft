@@ -7,7 +7,7 @@ import { MOCK_GATEWAY_PATH, upload, watchRequests } from './helpers';
 import { NAME_REASON } from '../unit/ai-mock';
 
 const AI_PRIVACY =
-  'Your file stays on your device. Short snippets of slide text, such as flagged words, are sent to our AI to check the findings; it does not store them.';
+  'Your file stays on your device. Short snippets of slide text, such as flagged words, are sent to our AI to check the findings. We do not store them, but the free AI models we use may keep what they receive.';
 const FALLBACK = 'AI check was not available, rules only.';
 
 const decoder = new TextDecoder();

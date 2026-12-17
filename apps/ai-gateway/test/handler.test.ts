@@ -102,7 +102,7 @@ describe('modes', () => {
       model: 'm',
       provider: 'groq',
     });
-    expect(fake.requests[0]).toEqual(aiReq());
+    expect(fake.requests[0]).toEqual({ ...aiReq(), sensitive: false });
     // without an Origin (curl) dev mode works with the token
     const noOrigin = new Request(URL_COMPLETE, {
       method: 'POST',

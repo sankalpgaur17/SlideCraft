@@ -175,7 +175,7 @@ export const TOOL_PAGES = {
     faq: [
       {
         q: 'Is my PowerPoint file uploaded anywhere?',
-        a: 'No. The scan runs in your browser and only reads your deck, so your file never leaves your device and is never changed. Only short snippets of slide text, such as flagged words, are sent to our AI to check the findings; it does not store them.',
+        a: 'No. The scan runs in your browser and only reads your deck, so your file never leaves your device and is never changed. Only short snippets of slide text, such as flagged words, are sent to our AI to check the findings. We do not store them, but the free AI models we use may keep what they receive.',
       },
       {
         q: 'What does the AI check do?',

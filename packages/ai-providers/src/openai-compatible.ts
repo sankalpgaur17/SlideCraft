@@ -218,6 +218,12 @@ export interface OpenRouterOptions extends Omit<OpenAiCompatibleOptions, 'baseUr
    * collection allowed. Cannot be switched off through `extraBody`.
    */
   noRetention?: boolean;
+  /**
+   * Fallback models by primary model: when the primary fails (rate limit, outage, removed),
+   * OpenRouter itself tries these in order (`models` in the request). A model with no entry
+   * is sent alone.
+   */
+  fallbackModels?: Record<string, readonly string[]>;
 }
 
 /** OpenRouter's answer when no endpoint of the model meets the routing or privacy settings. */
@@ -234,7 +240,7 @@ const NO_ENDPOINT_RE = /no (?:allowed )?endpoints? (?:found|available)/i;
  */
 export class OpenRouterProvider extends OpenAiCompatibleProvider {
   constructor(opts: OpenRouterOptions) {
-    const { referer, title, free, noRetention, ...rest } = opts;
+    const { referer, title, free, noRetention, fallbackModels, ...rest } = opts;
     const extra = opts.extraBody ?? {};
     const asked = isRecord(extra.provider) ? extra.provider : {};
     const privacy = (noRetention ?? free !== true) ? { data_collection: 'deny', zdr: true } : {};
@@ -256,9 +262,11 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
       },
     });
     this.free = free === true;
+    this.fallbackModels = fallbackModels ?? {};
   }
 
   private readonly free: boolean;
+  private readonly fallbackModels: Record<string, readonly string[]>;
 
   /**
    * Free endpoints are called without `require_parameters`, so a backend may ignore
@@ -270,6 +278,8 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
     repair?: Repair,
   ): Record<string, unknown> {
     const body = super.bodyFor(req, model, repair);
+    const fallbacks = this.fallbackModels[model];
+    if (fallbacks?.length) body.models = [model, ...fallbacks];
     if (this.free) {
       const messages = body.messages as { role: string; content: Content }[];
       messages[0] = { role: 'system', content: systemWithSchema(req) };

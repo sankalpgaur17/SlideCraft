@@ -23,6 +23,24 @@ export const OPENROUTER_FREE_MODELS = {
   vision: 'nvidia/nemotron-3.5-super-vl:free',
 } as const;
 
+/**
+ * Three free fallbacks for each primary free model (OpenRouter tries them in order when the
+ * primary is rate limited, down or removed). Text models fall back to text models, the picture
+ * model to models that also see pictures. Checked against OpenRouter's list on 2026-12-17.
+ */
+export const OPENROUTER_FREE_FALLBACKS: Record<string, readonly string[]> = {
+  'nvidia/nemotron-3-ultra-550b-a55b:free': [
+    'z-ai/glm-5.3:free',
+    'google/gemma-4-31b-it:free',
+    'nvidia/nemotron-3.5-lightning:free',
+  ],
+  'nvidia/nemotron-3.5-super-vl:free': [
+    'google/gemma-4-31b-it:free',
+    'google/gemma-4-26b-a4b-it:free',
+    'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+  ],
+};
+
 /** OpenRouter's Claude Haiku slug: every paid text task, both tiers (no Sonnet, user decision). */
 export const OPENROUTER_HAIKU = 'anthropic/claude-haiku-5.5';
 
@@ -48,7 +66,7 @@ export const DEFAULT_MODELS = {
   anthropic: { fast: 'claude-haiku-5-5', strong: 'claude-haiku-5-5' },
 } as const;
 
-export const DEFAULT_CHAIN = 'openrouter-free,openrouter';
+export const DEFAULT_CHAIN = 'openrouter-free';
 
 /**
  * The production site, always allowed. Other origins (a staging site) are added one by one, as
