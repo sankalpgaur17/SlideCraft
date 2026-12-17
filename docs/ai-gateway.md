@@ -216,10 +216,10 @@ schema, and makes one repair call with the errors if it is invalid.
 
 ### Models (one file: `apps/ai-gateway/src/config.ts`)
 
-| Step              | fast (rewrites, notes)       | strong (judgement, charts)     | Translate                    | Pictures / Alt text                 |
-| ----------------- | ---------------------------- | ------------------------------ | ---------------------------- | ----------------------------------- |
-| `openrouter`      | `anthropic/claude-haiku-5.5` | `anthropic/claude-haiku-5.5`   | `google/gemini-2.5-flash`    | `google/gemini-2.5-flash`           |
-| `openrouter-free` | `google/gemma-4-31b-it:free` | `nvidia/nemotron-3-ultra:free` | `google/gemma-4-31b-it:free` | `nvidia/nemotron-3.5-super-vl:free` |
+| Step              | fast (rewrites, notes)       | strong (judgement, charts)     | Translate                      | Pictures / Alt text                 |
+| ----------------- | ---------------------------- | ------------------------------ | ------------------------------ | ----------------------------------- |
+| `openrouter`      | `anthropic/claude-haiku-5.5` | `anthropic/claude-haiku-5.5`   | `google/gemini-3.5-flash-lite` | `google/gemini-3.8-flash`           |
+| `openrouter-free` | `google/gemma-4-31b-it:free` | `nvidia/nemotron-3-ultra:free` | `google/gemma-4-31b-it:free`   | `nvidia/nemotron-3.5-super-vl:free` |
 
 **The OpenRouter slugs are not verified.** Check each one on https://openrouter.ai/models before
 switching AI on (free models in particular come and go). Change them in `config.ts`, or per

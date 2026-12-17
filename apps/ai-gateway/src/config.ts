@@ -7,7 +7,7 @@ import type { D1Database } from './pass/d1-store.js';
  * OpenRouter's Gemini Flash slug, used for Translate and for every picture task. VERIFY it on
  * https://openrouter.ai/models before going live (slugs change when Google ships a new Flash).
  */
-export const OPENROUTER_GEMINI_FLASH = 'google/gemini-2.5-flash';
+export const OPENROUTER_GEMINI_FLASH = 'google/gemini-3.5-flash-lite';
 
 /**
  * OpenRouter free (`:free`) models. UNVERIFIED slugs: check each on https://openrouter.ai/models
