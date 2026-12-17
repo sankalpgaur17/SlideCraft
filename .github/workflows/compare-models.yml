@@ -1,0 +1,31 @@
+name: Compare AI models
+
+# Manual: sends the same short sample texts (written for this test, no customer content)
+# through the chosen OpenRouter models and prints the translations, the tokens and the cost,
+# so the models can be read side by side. Uses the OPENROUTER_API_KEY secret (never printed).
+# A run costs a few paise. Nothing is stored or changed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: Models, comma separated
+        default: anthropic/claude-haiku-5.5,google/gemini-3.5-flash-lite
+      languages:
+        description: Target languages, comma separated
+        default: Hindi,Arabic,Japanese
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Translate the samples
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          MODELS: ${{ inputs.models }}
+          LANGUAGES: ${{ inputs.languages }}
+        run: node .github/scripts/compare-models.mjs
