@@ -17,7 +17,7 @@ import { PASS_ROUTES, passRoute, WEBHOOK_ROUTE, webhookRoute } from './pass/rout
 import { RATE } from './pass/plans.js';
 import type { CallOutcome, PassService } from './pass/service.js';
 import { allowedOrigins, originMatcher } from './origins.js';
-import { allowMayLog, betaFreeOnly, buildChain, chainSignature, configured } from './providers.js';
+import { allowMayLog, buildChain, chainSignature, configured } from './providers.js';
 import { MemoryWindowLimiter, TokenBucketLimiter } from './rate-limit.js';
 import {
   buildSlideyInput,
@@ -537,15 +537,10 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
       if (!decision.allowed) return json(402, { error: 'PASS_REQUIRED', reason: decision.reason });
     }
 
-    // beta: free models answer everything (they may log prompts), so nothing is "sensitive";
-    // never in pass mode: paying users' decks always stay with no-retention providers
-    const aiRequest =
-      mode === 'pass'
-        ? { ...request1, sensitive: true }
-        : betaFreeOnly(env)
-          ? { ...parsed.request, sensitive: false }
-          : parsed.request;
-    const chainEnv = mode === 'pass' ? { ...env, BETA_FREE_ONLY: 'false' } : env;
+    // free models answer everything (user decision: no paid models), they may log prompts, so
+    // nothing is "sensitive" and the chain is always the free models with their fallbacks
+    const aiRequest = { ...request1, sensitive: false };
+    const chainEnv = slideyChainEnv(env);
     // recording usage must never cost the caller the answer (or hide the real error)
     return complete(aiRequest, chainEnv, async (outcome) => {
       try {

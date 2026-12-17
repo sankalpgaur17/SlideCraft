@@ -73,9 +73,10 @@ export default function AboutPage() {
           <div>
             <p className="text-muted">
               The fix, check and file tools run inside your browser: your file is not uploaded. The
-              AI tools send only the text they work on to our AI, and nothing is stored by us, and
-              the AI providers we use are asked not to keep it or train on it. There is no sign-up
-              and no tracking of your slides.
+              AI tools send only the text they work on to our AI, and we do not store it. The AI
+              runs on free models, which may keep what they receive, so leave out secrets and
+              personal details when you use an AI tool. There is no sign-up and no tracking of your
+              slides.
             </p>
           </div>
         </section>

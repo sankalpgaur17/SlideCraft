@@ -229,8 +229,6 @@ jobs:
             # checked in the first step; links and the checkout return go to the preview
             EXTRA+=(--var "ALLOWED_ORIGINS:$TEST_ORIGIN" --var "SITE_URL:$TEST_ORIGIN")
           fi
-          # paying users' decks never go to the free models (they may keep prompts)
-          if [ "$MODE" = pass ]; then EXTRA+=(--var "BETA_FREE_ONLY:false"); fi
           if [ -f wrangler.deploy.json ]; then EXTRA+=(--config wrangler.deploy.json); fi
           # the secrets go up with this version (added to the earlier ones, none deleted), so the
           # new code never runs without them

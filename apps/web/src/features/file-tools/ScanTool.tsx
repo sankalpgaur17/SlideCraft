@@ -22,7 +22,7 @@ export const SCAN_PRIVACY =
   'Your file never leaves your device - it is scanned right here in your browser and never changed.';
 /** Privacy line when the free AI check is on (a gateway is configured). */
 export const SCAN_AI_PRIVACY =
-  'Your file stays on your device. Short snippets of slide text, such as flagged words, are sent to our AI to check the findings; it does not store them.';
+  'Your file stays on your device. Short snippets of slide text, such as flagged words, are sent to our AI to check the findings. We do not store them, but the free AI models we use may keep what they receive.';
 
 /** "AI checked 12 findings, dismissed 3." (or that nothing needed a second look). */
 export function scanAiLine(result: ScanResult): string {

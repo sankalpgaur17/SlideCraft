@@ -994,9 +994,9 @@ describe('AI requests in pass mode', () => {
     });
     const ok = await complete(aiReq(), token);
     expect(ok.status).toBe(200);
-    // always sensitive, also in the free-models beta
+    // free models only (user decision), so nothing is sent as sensitive
     await complete(aiReq(), token, { ...PASS, BETA_FREE_ONLY: 'true' });
-    expect(w.fake.requests.map((r) => r.sensitive)).toEqual([true, true]);
+    expect(w.fake.requests.map((r) => r.sensitive)).toEqual([false, false]);
     // usage settled to the real count; users see a percentage of the window's allowance
     expect(await w.used()).toEqual({ runs: 1, tokens: 140 });
     expect((await body(await w.call('/v1/pass/status', { token }))).usage).toEqual({
