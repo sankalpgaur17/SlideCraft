@@ -218,7 +218,7 @@ schema, and makes one repair call with the errors if it is invalid.
 
 | Step              | fast (rewrites, notes)       | strong (judgement, charts)     | Translate                    | Pictures / Alt text                 |
 | ----------------- | ---------------------------- | ------------------------------ | ---------------------------- | ----------------------------------- |
-| `openrouter`      | `anthropic/claude-haiku-5.5` | `anthropic/claude-haiku-5.5`   | `google/gemini-2.5-flash`    | `google/gemini-2.5-flash`           |
+| `openrouter`      | `anthropic/claude-haiku-5.5` | `anthropic/claude-haiku-5.5`   | `google/gemini-3.8-flash`    | `google/gemini-3.8-flash`           |
 | `openrouter-free` | `google/gemma-4-31b-it:free` | `nvidia/nemotron-3-ultra:free` | `google/gemma-4-31b-it:free` | `nvidia/nemotron-3.5-super-vl:free` |
 
 **The OpenRouter slugs are not verified.** Check each one on https://openrouter.ai/models before
