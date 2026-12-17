@@ -1,3 +1,4 @@
+/* global process, console, fetch */
 // Used by .github/workflows/compare-models.yml: same sample texts through several models.
 const key = (process.env.OPENROUTER_API_KEY ?? '').replace(/\s/g, '');
 if (!key) {
