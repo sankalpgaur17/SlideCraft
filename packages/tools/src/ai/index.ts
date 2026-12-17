@@ -13,6 +13,7 @@ export type {
   AiProvider,
   AiRequest,
   AiResponse,
+  AiSpend,
   AiTask,
   AiTier,
   JsonSchema,

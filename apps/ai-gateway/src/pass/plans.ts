@@ -55,6 +55,7 @@ export const TASK_PLAN: Record<Exclude<AiTask, 'slidey' | 'scanJudge'>, Plan> = 
   speakerNotes: 'max',
   dataToChart: 'max',
   infographic: 'max',
+  slideEdit: 'premium',
 };
 
 /** AI use is counted in a usage window per pass: it starts at the pass's first AI use after the

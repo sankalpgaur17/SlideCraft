@@ -147,9 +147,17 @@ export class OpenAiCompatibleProvider extends JsonProvider {
     }
     const message = isRecord(choice) && isRecord(choice.message) ? choice.message : {};
     const usage = isRecord(json.usage) ? json.usage : {};
+    // OpenRouter reports what the call cost (in US dollars) as `usage.cost`
+    const cost = usage.cost;
     return {
       text: typeof message.content === 'string' ? message.content : '',
-      usage: { inputTokens: num(usage.prompt_tokens), outputTokens: num(usage.completion_tokens) },
+      usage: {
+        inputTokens: num(usage.prompt_tokens),
+        outputTokens: num(usage.completion_tokens),
+        ...(typeof cost === 'number' && Number.isFinite(cost) && cost >= 0
+          ? { costUsd: cost }
+          : {}),
+      },
       model: typeof json.model === 'string' ? json.model : model,
     };
   }

@@ -1,4 +1,4 @@
-export { AllProvidersFailed, ProviderError, usageOfError } from './errors.js';
+export { addUsage, AllProvidersFailed, ProviderError, usageOfError } from './errors.js';
 export type { ProviderErrorKind, ProviderFailure } from './errors.js';
 export { IMAGE_TASKS, needsImages, TASK_TIERS, tierOf } from './tiers.js';
 export {
@@ -32,4 +32,4 @@ export { GEMINI_BASE_URL, GeminiProvider } from './gemini.js';
 export { ANTHROPIC_BASE_URL, ANTHROPIC_VERSION, AnthropicProvider } from './anthropic.js';
 export type { AnthropicOptions } from './anthropic.js';
 export { ChainProvider, nextUtcHour } from './chain.js';
-export type { ChainEntry, ChainOptions, ProviderState } from './chain.js';
+export type { ChainCallOptions, ChainEntry, ChainOptions, ProviderState } from './chain.js';

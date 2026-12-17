@@ -24,6 +24,7 @@ import {
 import { TRANSLATE_BATCH_ITEMS, TRANSLATE_ITEM_SCHEMA, TRANSLATE_SYSTEM } from './translate.js';
 import { AI_LANGUAGES } from './validate.js';
 import { INFOGRAPHIC_ANSWER_SCHEMA, INFOGRAPHIC_SYSTEM } from '../infographics/ai.js';
+import { SLIDE_EDIT_SCHEMA, SLIDE_EDIT_SYSTEM } from './slide-edit.js';
 
 /** One prompt the tools can send: the task, its fixed system prompt and its output schema. */
 export interface PromptEntry {
@@ -32,7 +33,7 @@ export interface PromptEntry {
   outputSchema: JsonSchema;
   /** The model tier the tool asks for (absent: the provider's default for the task). */
   tier?: AiTier;
-  /** Whether the tool may attach pictures (none on the site now; Alt text did). */
+  /** Whether the tool may attach pictures (slide pictures for `slideEdit`). */
   images: boolean;
 }
 
@@ -52,6 +53,7 @@ export const TASK_SHAPE: Record<AiTask, { tier?: AiTier; images: boolean }> = {
   reviewFontFix: { images: false },
   slidey: { tier: 'fast', images: false },
   scanJudge: { tier: 'fast', images: false },
+  slideEdit: { tier: 'strong', images: true },
 };
 
 const STRENGTHS: readonly TightenStrength[] = ['light', 'medium', 'strong'];
@@ -97,6 +99,7 @@ export function promptCatalogue(): PromptEntry[] {
   add('reviewFix', PRO_REVIEW_SYSTEM, PRO_REVIEW_SCHEMA);
   add('slidey', slideySystemPrompt, SLIDEY_OUTPUT_SCHEMA);
   add('scanJudge', SCAN_JUDGE_SYSTEM, itemsOutputSchema(JUDGE_ITEM_SCHEMA, JUDGE_BATCH_ITEMS));
+  add('slideEdit', SLIDE_EDIT_SYSTEM, SLIDE_EDIT_SCHEMA);
   // the same prompt reached by two option values (keepLength ignores the strength) counts once
   const seen = new Set<string>();
   return out.filter((e) => {

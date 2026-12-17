@@ -21,10 +21,12 @@
   // request bodies are never logged; logs only name a provider and why it failed
   "observability": { "enabled": false },
   // `vars` are not inherited by environments, so each one lists its own
+  // ALLOW_MAY_LOG true: requests marked sensitive: false try the free models first (then Haiku);
+  // BETA_FREE_ONLY true: free models only (the deploy workflow sets it false in pass mode)
   "vars": {
     "AI_MODE": "closed",
     "AI_CHAIN": "openrouter-free,openrouter",
-    "ALLOW_MAY_LOG": "false",
+    "ALLOW_MAY_LOG": "true",
     "BETA_FREE_ONLY": "true",
   },
   "env": {
@@ -35,7 +37,7 @@
         "GATEWAY_ENV": "staging",
         "AI_MODE": "closed",
         "AI_CHAIN": "openrouter-free,openrouter",
-        "ALLOW_MAY_LOG": "false",
+        "ALLOW_MAY_LOG": "true",
         "BETA_FREE_ONLY": "true",
       },
     },
@@ -48,8 +50,10 @@
         "GATEWAY_ENV": "payments-test",
         "AI_MODE": "closed",
         "AI_CHAIN": "openrouter-free,openrouter",
-        "ALLOW_MAY_LOG": "false",
+        "ALLOW_MAY_LOG": "true",
         "BETA_FREE_ONLY": "true",
+        "PAID_DAILY_CAP_USD": "1",
+        "PAID_MONTHLY_CAP_USD": "10",
       },
     },
     "production": {
@@ -63,8 +67,10 @@
         "GATEWAY_ENV": "production",
         "AI_MODE": "closed",
         "AI_CHAIN": "openrouter-free,openrouter",
-        "ALLOW_MAY_LOG": "false",
+        "ALLOW_MAY_LOG": "true",
         "BETA_FREE_ONLY": "true",
+        "PAID_DAILY_CAP_USD": "1",
+        "PAID_MONTHLY_CAP_USD": "10",
       },
     },
   },

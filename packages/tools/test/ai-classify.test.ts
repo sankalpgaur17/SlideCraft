@@ -87,6 +87,8 @@ describe('classifyUnsure', () => {
     expect(out.calls).toBe(2);
     expect(out.notes.join(' ')).toMatch(/invalid/i);
     expect(ai.requests[1]!.input).toMatchObject({ previousErrors: ['$: expected object'] });
+    // the second ask goes to the paid model (the free answer failed the checks)
+    expect(ai.requests.map((r) => r.escalate)).toEqual([undefined, true]);
   });
 
   it('Review Focus 4: an unknown or duplicate id → retry, then fallback', async () => {

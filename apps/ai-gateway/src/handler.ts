@@ -1,5 +1,12 @@
-import { AllProvidersFailed, type FetchLike, ProviderError } from '@slidecraft/ai-providers';
-import type { AiProvider, AiResponse } from '@slidecraft/tools/ai';
+import {
+  addUsage,
+  AllProvidersFailed,
+  type ChainCallOptions,
+  type FetchLike,
+  ProviderError,
+} from '@slidecraft/ai-providers';
+import type { AiRequest, AiResponse, AiSpend, Usage } from '@slidecraft/tools/ai';
+import { answerProblems } from './answer-check.js';
 import { allowedPrompt, promptHash } from './allowlist.js';
 import {
   DEFAULT_MAX_BODY_BYTES,
@@ -17,7 +24,16 @@ import { PASS_ROUTES, passRoute, WEBHOOK_ROUTE, webhookRoute } from './pass/rout
 import { RATE } from './pass/plans.js';
 import type { CallOutcome, PassService } from './pass/service.js';
 import { allowedOrigins, originMatcher } from './origins.js';
-import { allowMayLog, buildChain, chainSignature, configured } from './providers.js';
+import {
+  allowMayLog,
+  betaFreeOnly,
+  buildChain,
+  chainOrder,
+  chainSignature,
+  configured,
+  isPaidProvider,
+} from './providers.js';
+import { D1SpendStore, MemorySpendStore, SpendFuse } from './spend.js';
 import { MemoryWindowLimiter, TokenBucketLimiter } from './rate-limit.js';
 import {
   buildSlideyInput,
@@ -41,7 +57,26 @@ import { isScanJudge, SCAN_JUDGE, scanJudgeLimits, scanJudgeShape } from './scan
 import { sha256Hex } from './pass/crypto.js';
 import { parseAiRequest } from './validate-request.js';
 
-type ChainLike = AiProvider & { status?(): { name: string; state: string }[] };
+type ChainLike = {
+  complete(req: AiRequest, opts?: ChainCallOptions): Promise<AiResponse>;
+  status?(): { name: string; state: string }[];
+};
+
+/** Every billed call of a failed chain request (the failures that carry usage). */
+const spendOfError = (e: unknown): AiSpend[] =>
+  e instanceof AllProvidersFailed
+    ? e.failures.flatMap((f) => (f.usage ? [{ provider: f.provider, usage: f.usage }] : []))
+    : [];
+
+/** The usage the browser sees: tokens only (never what a call cost us). */
+const tokensOnly = (u: Usage): Usage => ({
+  inputTokens: u.inputTokens,
+  outputTokens: u.outputTokens,
+});
+
+/** Tokens of all billed calls (free and paid: both count against a pass's usage window). */
+const totalUsage = (spend: readonly AiSpend[]): Usage =>
+  spend.reduce<Usage>((sum, s) => addUsage(sum, s.usage), { inputTokens: 0, outputTokens: 0 });
 
 export interface HandlerDeps {
   now?: () => number;
@@ -127,6 +162,10 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
   const slideyMemoryCache = new MemorySlideyCache(now);
   // the scan AI check's limits without the durable store
   const scanMemory = new MemoryWindowLimiter(now);
+  // the paid spend fuse without D1 (per isolate)
+  const spendMemory = new MemorySpendStore();
+  const fuseFor = (env: Env): SpendFuse =>
+    new SpendFuse(env.DB ? new D1SpendStore(env.DB) : spendMemory, env, now);
 
   const chainFor = (env: Env): ChainLike => {
     if (deps.chain) return deps.chain(env);
@@ -319,6 +358,11 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
         ready,
         ...open,
         allowMayLog: allowMayLog(env),
+        // the paid spend fuse (no amounts): true while paid escalation is off
+        paidCapReached:
+          mode !== 'closed' && chainOrder(env).some(isPaidProvider)
+            ? await fuseFor(env).reached()
+            : false,
         origins: allowedOrigins(env.ALLOWED_ORIGINS),
         providers: configured(env).map((p) => ({
           ...p,
@@ -366,8 +410,10 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
       const service = passesFor(env);
       const refused = await scanJudgeLimits(service ?? scanMemory, ip, env);
       if (refused) return json(refused.status, refused.body, refused.headers);
-      const { images: _images, ...rest } = parsed.request;
+      // free models only: nothing to escalate to
+      const { images: _images, escalate: _escalate, ...rest } = parsed.request;
       void _images;
+      void _escalate;
       try {
         const res = await chainFor(slideyChainEnv(env)).complete({
           ...rest,
@@ -376,7 +422,7 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
         });
         return json(200, {
           output: res.output,
-          usage: res.usage,
+          usage: tokensOnly(res.usage),
           model: res.model,
           provider: res.provider ?? null,
         });
@@ -393,24 +439,46 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
     }
     if (devLocked) return locked();
 
-    /** Calls the chain and turns its failures into answers; `record` settles pass usage. */
+    /**
+     * Calls the chain (free step first, the paid step only when needed and under the spend caps)
+     * and turns its failures into answers; `record` settles pass usage with the tokens of every
+     * billed call, and the paid calls' cost goes to the spend fuse.
+     */
     const complete = async (
       aiRequest: typeof parsed.request,
       chainEnv: Env,
       record: (outcome: CallOutcome) => Promise<void> = async () => {},
     ): Promise<Response> => {
+      const fuse = fuseFor(chainEnv);
+      const paidPossible = chainOrder(chainEnv).some(isPaidProvider);
+      const capReached = paidPossible && (await fuse.reached());
+      const opts: ChainCallOptions = {
+        check: answerProblems,
+        ...(capReached ? { skip: isPaidProvider } : {}),
+      };
+      const charge = async (spend: readonly AiSpend[]) => {
+        if (!paidPossible) return;
+        try {
+          await fuse.record(spend);
+        } catch {
+          log('ai-gateway: paid spend not recorded');
+        }
+      };
       try {
         let res: AiResponse;
         try {
-          res = await chainFor(chainEnv).complete(aiRequest);
+          res = await chainFor(chainEnv).complete(aiRequest, opts);
         } catch (e) {
+          await charge(spendOfError(e));
           await record({ error: e });
           throw e;
         }
-        await record({ usage: res.usage });
+        const spend = res.spend ?? [{ provider: res.provider ?? 'unknown', usage: res.usage }];
+        await charge(spend);
+        await record({ usage: totalUsage(spend) });
         return json(200, {
           output: res.output,
-          usage: res.usage,
+          usage: tokensOnly(res.usage),
           model: res.model,
           provider: res.provider ?? null,
         });
@@ -471,8 +539,10 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
       }
       const refused = await slideyLimits(service ?? slideyMemory, ip, env);
       if (refused) return json(refused.status, refused.body, refused.headers);
-      const { images: _images, ...rest } = parsed.request;
+      // free models only: nothing to escalate to
+      const { images: _images, escalate: _escalate, ...rest } = parsed.request;
       void _images;
+      void _escalate;
       let res: AiResponse;
       try {
         res = await chainFor(slideyChainEnv(env)).complete({
@@ -502,7 +572,7 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
       }
       return json(200, {
         output,
-        usage: res.usage,
+        usage: tokensOnly(res.usage),
         model: res.model,
         provider: res.provider ?? null,
       });
@@ -537,10 +607,17 @@ export function createHandler(deps: HandlerDeps = {}): Handler {
       if (!decision.allowed) return json(402, { error: 'PASS_REQUIRED', reason: decision.reason });
     }
 
-    // free models answer everything (user decision: no paid models), they may log prompts, so
-    // nothing is "sensitive" and the chain is always the free models with their fallbacks
-    const aiRequest = { ...request1, sensitive: false };
-    const chainEnv = slideyChainEnv(env);
+    // Free models first, then Haiku only when needed (user decision 2026-12-17). Requests are
+    // sensitive unless they say `sensitive: false`: sensitive ones skip the free models (they may
+    // keep prompts) and go to Haiku with no retention. In pass mode BETA_FREE_ONLY is ignored, so
+    // paying users' sensitive decks are never answered by a free model. Elsewhere BETA_FREE_ONLY
+    // (staging) answers everything with the free models.
+    const freeOnly = mode !== 'pass' && betaFreeOnly(env);
+    const { escalate: _escalate, ...noEscalate } = request1;
+    void _escalate;
+    // free only: nothing to escalate to, so `escalate` is dropped
+    const aiRequest = freeOnly ? { ...noEscalate, sensitive: false } : request1;
+    const chainEnv = mode === 'pass' ? { ...env, BETA_FREE_ONLY: 'false' } : env;
     // recording usage must never cost the caller the answer (or hide the real error)
     return complete(aiRequest, chainEnv, async (outcome) => {
       try {

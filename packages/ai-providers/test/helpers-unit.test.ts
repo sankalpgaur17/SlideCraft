@@ -4,6 +4,7 @@ import {
   parseJsonText,
   retryAfterFromHeaders,
   retryAfterFromText,
+  needsImages,
   TASK_TIERS,
   tierOf,
   vendorSchema,
@@ -76,6 +77,9 @@ describe('adapter helpers', () => {
     expect(tierOf({ task: 'slidey' })).toBe('fast');
     expect(tierOf({ task: 'infographic' })).toBe('fast');
     expect(tierOf({ task: 'scanJudge' })).toBe('fast');
-    expect(Object.keys(TASK_TIERS)).toHaveLength(14);
+    // slide pictures: the strong tier, a picture task (only providers that see images)
+    expect(tierOf({ task: 'slideEdit' })).toBe('strong');
+    expect(needsImages({ task: 'slideEdit' })).toBe(true);
+    expect(Object.keys(TASK_TIERS)).toHaveLength(15);
   });
 });
