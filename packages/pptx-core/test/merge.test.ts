@@ -288,6 +288,59 @@ describe('appendDeck', () => {
   });
 });
 
+describe('appendDeck shareDesigns', () => {
+  const masterCount = (bytes: Uint8Array): number =>
+    openPackage(bytes)
+      .listParts()
+      .filter((p) => /slideMasters\/slideMaster\d+\.xml$/.test(p)).length;
+  const layoutCount = (bytes: Uint8Array): number =>
+    openPackage(bytes)
+      .listParts()
+      .filter((p) => /slideLayouts\/slideLayout\d+\.xml$/.test(p)).length;
+
+  it('uses the first deck master and layouts when a deck shares the template', () => {
+    const rich = buildRichDeck();
+    const target = openPackage(rich);
+    const r1 = appendDeck(target, openPackage(rich), { shareDesigns: true });
+    const r2 = appendDeck(target, openPackage(rich), { shareDesigns: true });
+    const out = writePackage(target);
+    expect(r1.sharedMasters).toBe(1);
+    expect(r2.sharedMasters).toBe(1);
+    expect(r1.masters).toBe(0);
+    expect(masterCount(out)).toBe(masterCount(rich));
+    expect(layoutCount(out)).toBe(layoutCount(rich));
+    expect(verifyMerge([rich, rich, rich], out).differences).toEqual([]);
+    expect(verifyPackage(out).problems).toEqual(verifyPackage(rich).problems);
+    expect(loadDeck(openPackage(out)).slides).toHaveLength(12);
+  });
+
+  it('copies a master that differs, even slightly', () => {
+    const rich = buildRichDeck();
+    const other = patch(rich)
+      .replace('ppt/slideMasters/slideMaster1.xml', '</p:cSld>', '<!-- x --></p:cSld>')
+      .bytes();
+    const target = openPackage(rich);
+    const r = appendDeck(target, openPackage(other), { shareDesigns: true });
+    expect(r.sharedMasters).toBe(0);
+    expect(r.masters).toBe(1);
+    expect(verifyMerge([rich, other], writePackage(target)).differences).toEqual([]);
+  });
+
+  it('keeps every corpus deck verified when designs are shared', async () => {
+    const corpus = await generateCorpus();
+    for (const a of corpus.slice(0, 6)) {
+      const target = openPackage(a.bytes);
+      for (const b of corpus.slice(0, 6))
+        appendDeck(target, openPackage(b.bytes), { shareDesigns: true });
+      const out = writePackage(target);
+      expect(
+        verifyMerge([a.bytes, ...corpus.slice(0, 6).map((c) => c.bytes)], out).differences,
+        a.name,
+      ).toEqual([]);
+    }
+  }, 60000);
+});
+
 describe('setSections', () => {
   it('replaces the sections and can remove them', () => {
     const pkg = openPackage(buildNumberedDeck(4, [['Old', [256, 257, 258, 259]]]));

@@ -141,3 +141,23 @@ describe('mergeDecks', () => {
     expect(() => mergeDecks(undefined as never)).toThrow(ToolError);
   });
 });
+
+describe('mergeDecks with a shared template', () => {
+  it('stores a design shared by several decks once', () => {
+    const a = buildNumberedDeck(3);
+    const masters = (b: Uint8Array) =>
+      openPackage(b)
+        .listParts()
+        .filter((p) => /slideMaster\d+\.xml$/.test(p)).length;
+    const r = mergeDecks([
+      { name: 'One.pptx', bytes: a },
+      { name: 'Two.pptx', bytes: a },
+      { name: 'Three.pptx', bytes: a },
+    ]);
+    expect(r.verify.ok).toBe(true);
+    expect(r.report.sharedDesigns).toBe(2);
+    expect(masters(r.bytes)).toBe(masters(a));
+    expect(r.report.slideCount).toBe(9);
+    expect(verifyPackage(r.bytes).ok).toBe(true);
+  });
+});
