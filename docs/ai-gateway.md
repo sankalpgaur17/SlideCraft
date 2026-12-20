@@ -132,6 +132,16 @@ false alarms (a name such as OLX, a deliberate design choice). Code: `src/scan-j
 - `GET /v1/health` answers `scan: true` in `dev` and `pass` mode, so the page knows the check is
   open without a pass or dev token.
 
+## Slide pictures (task `slideEdit`)
+
+For the tools that look at whole slides: the request may carry up to 6 slide pictures (PNG, JPEG,
+GIF or WebP, at most 1 MB each before base64; the 4 MB body limit still holds, so send small JPEGs),
+runs on the `strong` tier, asks for at most 4000 output tokens and needs Premium in pass mode. Its
+prompt is a placeholder (`packages/tools/src/ai-tools/slide-edit.ts`), registered in the allow-list
+like every other prompt; the tool that uses the task replaces it, then runs
+`pnpm --filter @slidecraft/ai-gateway gen:allowlist` and the gateway is redeployed. Free vision
+models answer it first when the request is `sensitive: false`, else Haiku.
+
 ## Before `pass` mode (done)
 
 - **No general LLM proxy.** In `pass` mode the gateway accepts only the tools' own prompts: the
@@ -166,31 +176,72 @@ false alarms (a name such as OLX, a deliberate design choice). Code: `src/scan-j
   `DEV_TOKEN`; works without an `Origin` (curl) and from allowed origins.
 - `pass`: for launch. A browser origin and an `X-Pass-Token` of an active pass are required, the
   prompt must be on the allow-list, the plan must cover the task, and the day's limits apply
-  (see "Passes"). Every mode answers with the free models only (user decision, 2026-12-17:
-  no paid models; pass decks may be logged by the free models, the website says so). While passes are not set up (no `DB` or no
-  `PASS_SIGNING_SECRET`) it denies everyone, as the old stub did.
+  (see "Passes"). The browser's `sensitive` flag is kept (absent means sensitive) and
+  `BETA_FREE_ONLY` is ignored (the deploy workflow also sets it to false), so a paying user's
+  sensitive deck only ever reaches Haiku with no retention. While passes are not set up (no `DB`
+  or no `PASS_SIGNING_SECRET`) it denies everyone, as the old stub did.
 
 ## Provider chain
 
-Default `AI_CHAIN=openrouter-free`: one key, `OPENROUTER_API_KEY`. **The gateway always uses the free
-models only** (user decision, 2026-12-17), whatever `AI_CHAIN`, `BETA_FREE_ONLY` or `sensitive` say; the
-paid `openrouter` adapter and the optional Groq, Gemini and Anthropic adapters stay in the code but
-no handler path reaches them.
+User decision 2026-12-17, later the same day (supersedes the free-only rule of PR #60): **free models first, then
+`anthropic/claude-haiku-5.5` only when needed; never Sonnet or any other paid model.** Default
+`AI_CHAIN=openrouter-free,openrouter`; one key, `OPENROUTER_API_KEY`, covers both steps.
 
-`openrouter-free`: OpenRouter's free (`:free`) models. **Privacy `may_log`**: free models may keep or
-train on prompts. Each primary model has **three free fallbacks** that OpenRouter tries in order
-(`OPENROUTER_FREE_FALLBACKS` in `config.ts`, sent as the request's `models`): text
-`nemotron-3-ultra` then `glm-5.3`, `gemma-4-31b-it`, `nemotron-3.5-lightning`; pictures `nemotron-3.5-super-vl`
-then `gemma-4-31b-it`, `gemma-4-26b-a4b-it`, `nemotron-3-nano-omni-30b-a3b-reasoning`. A 429, a daily
-limit or a removed model (404) on all of them counts as quota: the step cools down until the daily
-reset and the caller gets the usual "AI is not available" answer.
+1. `openrouter-free`: OpenRouter's free (`:free`) models. **Privacy `may_log`**: free models may keep
+   or train on prompts, so this step only answers requests marked `sensitive: false`, and only with
+   `ALLOW_MAY_LOG=true` (set in `wrangler.jsonc`). Each primary model has **three free fallbacks**
+   that OpenRouter tries in order (`OPENROUTER_FREE_FALLBACKS` in `config.ts`, sent as `models`):
+   text `nemotron-3-ultra` then `glm-5.3`, `gemma-4-31b-it`, `nemotron-3.5-lightning`; pictures
+   `nemotron-3.5-super-vl` then `gemma-4-31b-it`, `gemma-4-26b-a4b-it`,
+   `nemotron-3-nano-omni-30b-a3b-reasoning`. A 429, a daily limit or a removed model (404) counts as
+   quota: the step cools down until the daily reset.
+2. `openrouter`: the one paid step, **Haiku 5.5 for every tier, Translate and pictures** (it sees
+   images). Privacy `no_retention`, enforced per request with
+   `provider: { data_collection: 'deny', zdr: true, require_parameters: true }`. If no endpoint meets
+   that, OpenRouter answers 404 "No endpoints found" and the adapter reports `unavailable`.
+
+### Escalation (one call at a time, never in parallel)
+
+Haiku is called only when:
+
+- the request is **sensitive** (absent or `true`): the free step is skipped, Haiku answers directly;
+- the free step **failed** (error, quota, all fallbacks down) or **timed out**: when Haiku follows,
+  one free attempt (repair call included) gets at most `FREE_STEP_TIMEOUT_MS` = 15 s;
+- the free answer **failed a check**: the adapter validates it against the task's `outputSchema`
+  and makes one repair call; still invalid, it escalates. Then the gateway's own check
+  (`src/answer-check.ts`): when the request sends `items` with ids, the answer may only use those
+  ids, each once. A free answer that fails it escalates; Haiku's answer is returned as it is (the
+  tools check every answer themselves);
+- the tools say an earlier answer **failed their own checks**: they re-ask with `escalate: true`
+  (`askItems` and `callValidated` in `packages/tools` do this on their second ask), and the
+  gateway skips the free step.
+
+Public free-only tasks (`slidey`, `scanJudge`) and `BETA_FREE_ONLY=true` (staging, outside pass
+mode) never reach Haiku; there `escalate` is dropped and the free step keeps the request's whole time.
+
+### Paid spend caps (`src/spend.ts`, D1 table `paid_spend`, migration 0006)
+
+What Haiku cost is summed for all requests per UTC day and UTC month: OpenRouter's `usage.cost`
+when the answer has it, else tokens times Haiku's price ($0.10 input / $0.50 output per million
+tokens, `HAIKU_PRICE_PER_MTOK`). Free calls cost 0 here (they still count against a pass's usage
+window, like every billed call). Over `PAID_DAILY_CAP_USD` (default 1) or `PAID_MONTHLY_CAP_USD`
+(default 10) the paid step is skipped: `sensitive: false` requests are answered by the free models,
+the others get the usual 503 `AI_UNAVAILABLE` (reason `skipped`, no pass usage kept). A failed D1
+read counts as over the cap. Without D1 (dev mode on staging) the fuse lives in the isolate's
+memory. `GET /v1/health` with the dev token shows `paidCapReached` (no amounts). Requests in flight
+can overshoot a cap a little, so **also set a monthly credit limit on the OpenRouter key**.
+
+Cost estimates at Haiku's price (Rs 85 a dollar): a Tighten text batch (about 3k in, 1k out) is
+about Rs 0.07; a heavy Make it professional run with every AI step (about 50k in, 5k out, or 30k
+in, 10k out) is about Rs 0.6 to 0.7. The default caps allow about Rs 85 a day and Rs 850 a month.
 
 **OpenRouter account settings (do this once, before switching AI on):** in OpenRouter → Settings →
 Privacy, turn off "Enable training and logging" for paid and free models (or leave free models on
 only if `ALLOW_MAY_LOG=true` is wanted), turn on "Zero Data Retention endpoints only", and keep
 "Input/output logging" (prompt logging in your account) off. The per-request fields above enforce
 the same thing for paid calls even if the account setting is changed later; the account setting is
-a second guard and also covers the free models' logging.
+a second guard and also covers the free models' logging. Free models usually need training and
+logging allowed for free endpoints; keep it off for paid models.
 
 Optional adapters, used only when listed in `AI_CHAIN` and given their own key: `groq`
 (`GROQ_API_KEY`, text only, never sent pictures), `gemini` (`GEMINI_API_KEY`, direct Google API),
@@ -207,7 +258,10 @@ How the chain behaves (`packages/ai-providers/src/chain.ts`):
   rate limit for the vendor's retry-after or 60 s, overload 30 s (or a longer retry-after).
 - `auth` (bad key, unknown model) skips that provider until the Worker restarts.
 - `bad_request` stops at once (another vendor would refuse the same request).
-- Picture requests (pictures sent, or the Alt text task) only go to providers that support images.
+- Picture requests (pictures sent, or the `altText` and `slideEdit` tasks) only go to providers that support images.
+- `escalate: true` skips `may_log` steps; the caller's `skip` leaves steps out (the spend cap);
+  steps with `timeoutMs` get at most that long; `checked` steps' answers go through the caller's
+  `check`. The answer lists every billed call (`spend`).
 - Cooldowns live in the Worker isolate's memory, so each Cloudflare location keeps its own.
 
 Every adapter asks for JSON with the output schema, validates the answer locally against the full
@@ -215,10 +269,10 @@ schema, and makes one repair call with the errors if it is invalid.
 
 ### Models (one file: `apps/ai-gateway/src/config.ts`)
 
-| Step              | fast (rewrites, notes)       | strong (judgement, charts)     | Translate                      | Pictures / Alt text                 |
-| ----------------- | ---------------------------- | ------------------------------ | ------------------------------ | ----------------------------------- |
-| `openrouter`      | `anthropic/claude-haiku-5.5` | `anthropic/claude-haiku-5.5`   | `google/gemini-3.5-flash-lite` | `google/gemini-3.8-flash`           |
-| `openrouter-free` | `google/gemma-4-31b-it:free` | `nvidia/nemotron-3-ultra:free` | `google/gemma-4-31b-it:free`   | `nvidia/nemotron-3.5-super-vl:free` |
+| Step              | fast (rewrites, notes)                   | strong (judgement, charts)               | Translate                                | Pictures / Alt text                 |
+| ----------------- | ---------------------------------------- | ---------------------------------------- | ---------------------------------------- | ----------------------------------- |
+| `openrouter`      | `anthropic/claude-haiku-5.5`             | `anthropic/claude-haiku-5.5`             | `anthropic/claude-haiku-5.5`             | `anthropic/claude-haiku-5.5`        |
+| `openrouter-free` | `nvidia/nemotron-3-ultra-550b-a55b:free` | `nvidia/nemotron-3-ultra-550b-a55b:free` | `nvidia/nemotron-3-ultra-550b-a55b:free` | `nvidia/nemotron-3.5-super-vl:free` |
 
 **The OpenRouter slugs are not verified.** Check each one on https://openrouter.ai/models before
 switching AI on (free models in particular come and go). Change them in `config.ts`, or per
@@ -233,7 +287,9 @@ Plain variables go in `wrangler.jsonc` (`vars`, per environment: environments do
 | -------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `AI_MODE`                                                                                          | var    | `closed`                                                                                                                                                                                                                                         |
 | `AI_CHAIN`                                                                                         | var    | `openrouter-free,openrouter`                                                                                                                                                                                                                     |
-| `ALLOW_MAY_LOG`                                                                                    | var    | `false`; `true` lets `may_log` steps answer `sensitive: false` requests                                                                                                                                                                          |
+| `ALLOW_MAY_LOG`                                                                                    | var    | code default `false`; `wrangler.jsonc` sets `true`: `may_log` steps (free models) answer `sensitive: false` requests first                                                                                                                       |
+| `PAID_DAILY_CAP_USD` / `PAID_MONTHLY_CAP_USD`                                                      | var    | `1` / `10`: paid (Haiku) spend per UTC day / month for all requests, then the paid step is skipped                                                                                                                                               |
+| `BETA_FREE_ONLY`                                                                                   | var    | `true` (staging): free models only outside pass mode; pass mode ignores it                                                                                                                                                                       |
 | `ALLOWED_ORIGINS`                                                                                  | var    | extra **exact** origins, added to `https://slidedeck.in,https://www.slidedeck.in` (no wildcards)                                                                                                                                                 |
 | `MAX_BODY_BYTES`                                                                                   | var    | `4194304` (4 MB)                                                                                                                                                                                                                                 |
 | `RATE_LIMIT_PER_MINUTE`                                                                            | var    | `30` per IP                                                                                                                                                                                                                                      |
@@ -455,3 +511,7 @@ settings) before relying on them, and again before switching `pass` mode on.
   professional the AI's summary and the steps it undid, and next to each Spelling item and Brand
   deviation the AI's view (Spelling lists its pick first; the re-check after a change is
   rules-only and keeps the AI's views). The consent line shows only while the switch is on.
+
+Free first needs the browser to mark a request `sensitive: false` (for decks the user has not marked
+private); requests without the flag are sensitive and go straight to Haiku. The fix tools send
+`sensitive: true` today.

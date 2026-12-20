@@ -289,6 +289,7 @@ export type {
 } from './checks/spelling.js';
 export { promptCatalogue, TASK_SHAPE } from './ai-tools/prompt-catalogue.js';
 export type { PromptEntry } from './ai-tools/prompt-catalogue.js';
+export { SLIDE_EDIT_LIMITS, SLIDE_EDIT_SCHEMA, SLIDE_EDIT_SYSTEM } from './ai-tools/slide-edit.js';
 // AI writing tools (each takes an injected AiProvider; the deck bytes are never modified)
 export { tightenText, changeTone, betterTitles } from './ai-tools/rewrite.js';
 export type {

@@ -262,4 +262,24 @@ describe('OpenRouterProvider', () => {
     expect((await fail(p.complete(req()))).kind).toBe('overloaded');
     expect(m.calls[0]!.url).toBe('https://or.test/api/v1/chat/completions');
   });
+
+  it("reads OpenRouter's usage cost (US dollars) and adds it over the repair call", async () => {
+    const withCost = (content: string, cost: unknown) => ({
+      json: {
+        model: 'anthropic/claude-haiku-5.5',
+        choices: [{ message: { content } }],
+        usage: { prompt_tokens: 3, completion_tokens: 4, cost },
+      },
+    });
+    const m = mockFetch([withCost('nope', 0.0002), withCost(JSON.stringify(VALID), 0.0003)]);
+    const p = new OpenRouterProvider({ apiKey: 'k', models: MODELS, fetch: m.fetch });
+    const res = await p.complete(req());
+    expect(res.usage.inputTokens).toBe(6);
+    expect(res.usage.costUsd).toBeCloseTo(0.0005, 10);
+    // no cost, or a nonsense one: none reported
+    const m2 = mockFetch([withCost(JSON.stringify(VALID), 'x'), ok(JSON.stringify(VALID))]);
+    const p2 = new OpenRouterProvider({ apiKey: 'k', models: MODELS, fetch: m2.fetch });
+    expect((await p2.complete(req())).usage).toEqual({ inputTokens: 3, outputTokens: 4 });
+    expect((await p2.complete(req())).usage).toEqual({ inputTokens: 3, outputTokens: 4 });
+  });
 });

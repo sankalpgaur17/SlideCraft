@@ -87,7 +87,14 @@ const PASS_ID_RE = /^pass_[\w-]{1,64}$/;
  * Every other failure (an error answer, a refused or failed repair call, bad output, a network
  * cut, an unknown error) is billed: the vendor may have charged for it.
  */
-const FREE_FAILURES = new Set(['privacy', 'disabled', 'cooldown', 'unsupported', 'deadline']);
+const FREE_FAILURES = new Set([
+  'privacy',
+  'disabled',
+  'cooldown',
+  'unsupported',
+  'deadline',
+  'skipped',
+]);
 export const isFreeFailure = (e: unknown): boolean =>
   e instanceof AllProvidersFailed && e.failures.every((f) => FREE_FAILURES.has(f.reason));
 

@@ -16,10 +16,11 @@ export const TASK_TIERS: Record<AiTask, AiTier> = {
   judgeItems: 'strong',
   slidey: 'fast',
   scanJudge: 'fast',
+  slideEdit: 'strong',
 };
 
 /** Tasks that look at pictures: only providers that can see images take them. */
-export const IMAGE_TASKS: readonly AiTask[] = ['altText'];
+export const IMAGE_TASKS: readonly AiTask[] = ['altText', 'slideEdit'];
 
 /** True when the request sends pictures or is a picture task (never sent to text-only models). */
 export function needsImages(req: Pick<AiRequest, 'task' | 'images'>): boolean {

@@ -5,6 +5,8 @@ export type JsonSchema = { [key: string]: unknown };
 export interface Usage {
   inputTokens: number;
   outputTokens: number;
+  /** What the vendor charged in US dollars, when it said so (OpenRouter's `usage.cost`). */
+  costUsd?: number;
 }
 
 /** Every AI task the tools send (font fixer steps, the writing tools and the review layer). */
@@ -23,6 +25,7 @@ export const AI_TASKS = [
   'judgeItems',
   'slidey',
   'scanJudge',
+  'slideEdit',
 ] as const;
 
 export type AiTask = (typeof AI_TASKS)[number];
@@ -69,6 +72,17 @@ export interface AiRequest {
    * true (paid users' decks); only `false` lets a chain use providers marked `may_log`.
    */
   sensitive?: boolean;
+  /**
+   * `true`: an earlier answer to this request failed the tool's own checks, so the gateway skips
+   * the free models and asks the paid model straight away (when its spend caps allow).
+   */
+  escalate?: boolean;
+}
+
+/** One vendor call made while answering a request (a provider chain lists them all). */
+export interface AiSpend {
+  provider: string;
+  usage: Usage;
 }
 
 export interface AiResponse {
@@ -78,6 +92,11 @@ export interface AiResponse {
   model: string;
   /** Name of the provider that answered (set by a provider chain). */
   provider?: string;
+  /**
+   * Every provider that was billed on the way (set by a provider chain): earlier attempts that
+   * failed after a vendor answered, then the one that answered.
+   */
+  spend?: AiSpend[];
 }
 
 /**

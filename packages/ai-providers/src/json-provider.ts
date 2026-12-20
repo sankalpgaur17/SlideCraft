@@ -239,6 +239,8 @@ export abstract class JsonProvider implements AiProvider {
       }
       usage.inputTokens += answer.usage.inputTokens;
       usage.outputTokens += answer.usage.outputTokens;
+      if (answer.usage.costUsd !== undefined)
+        usage.costUsd = (usage.costUsd ?? 0) + answer.usage.costUsd;
       const parsed = parseJsonText(answer.text);
       const errors = parsed.error ? [parsed.error] : validateJson(parsed.value, req.outputSchema);
       if (!errors.length) return { output: parsed.value, usage, model: answer.model || model };

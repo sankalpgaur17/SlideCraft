@@ -11,6 +11,8 @@ import { addRel, parseRels, removeRel, setRelTarget, type RelsPart } from './opc
 import type { PptxPackage } from './package.js';
 import { reachableParts } from './reachability.js';
 import type { XmlDocument } from './xml/tree.js';
+import type { Deck } from './model/deck.js';
+import type { Shape, Theme } from './model/types.js';
 
 export { reachableParts };
 export { elementOf } from './model/shapes.js';
@@ -225,4 +227,28 @@ export function ensureDefaultType(pkg: PptxPackage, ext: string, contentType: st
   if (pkg.contentTypes.defaults.has(ext.toLowerCase())) return;
   ensureDefault(pkg.contentTypes, ext, contentType);
   pkg.contentTypesDirty = true;
+}
+
+// Renderer support (@slidecraft/render): shapes of layouts and masters, and raw DrawingML colours
+// and fills, resolved with the same rules as slide shapes.
+export { resolveShapeFill, resolveShapeOutline } from './model/fill.js';
+export type { FillEnv, ShapeLevel } from './model/fill.js';
+export { resolveColour } from './model/colour.js';
+export { mapThroughGroup, readXfrm, xfrmElementOf } from './model/geometry.js';
+export type { XfrmInfo } from './model/geometry.js';
+export { fillEnv } from './model/shape-resolve.js';
+
+/** Shape tree of a layout or master part (parsed once, cached; ids are not slide-model ids). */
+export function partShapesOf(deck: Deck, part: string): readonly Shape[] {
+  return deck.partShapes(part);
+}
+
+/** Theme of a slide master, or null when it has no usable theme. */
+export function themeOfMaster(deck: Deck, masterPart: string): Theme | null {
+  return deck.themeFor(masterPart);
+}
+
+/** The package a deck was loaded from. */
+export function packageOf(deck: Deck): PptxPackage {
+  return deck.pkg;
 }

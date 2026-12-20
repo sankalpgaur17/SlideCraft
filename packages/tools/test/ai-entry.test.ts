@@ -19,6 +19,7 @@ describe('AI entry point (@slidecraft/tools/ai)', () => {
       'judgeItems',
       'slidey',
       'scanJudge',
+      'slideEdit',
     ]);
   });
 

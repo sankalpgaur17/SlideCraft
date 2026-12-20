@@ -295,5 +295,116 @@ describe('ChainProvider', () => {
     const e2 = await c2.complete(req()).catch((x: unknown) => x);
     expect(usageOfError(e2)).toEqual({ inputTokens: 7, outputTokens: 3 });
     expect(usageOfError(new Error('x'))).toEqual({ inputTokens: 0, outputTokens: 0 });
+    // a reported cost is summed too
+    const costly = (c: number) =>
+      new ProviderError('overloaded', 'x', {
+        usage: { inputTokens: 1, outputTokens: 1, costUsd: c },
+      });
+    const c3 = new ChainProvider([
+      { name: 'a', provider: new FakeProvider([costly(0.25)]) },
+      { name: 'b', provider: new FakeProvider([used(1, 1)]) },
+      { name: 'c', provider: new FakeProvider([costly(0.5)]) },
+    ]);
+    expect(usageOfError(await allFailed(c3.complete(req())))).toEqual({
+      inputTokens: 3,
+      outputTokens: 3,
+      costUsd: 0.75,
+    });
+  });
+
+  describe('escalation (free step, then the paid step only when needed)', () => {
+    const entries = (free: FakeProvider, paid: FakeProvider, extra: object = {}) => [
+      { name: 'free', provider: free, privacy: 'may_log' as const, checked: true, ...extra },
+      { name: 'paid', provider: paid, privacy: 'no_retention' as const },
+    ];
+
+    it('the free answer stands when it passes: the paid step is never called', async () => {
+      const free = new FakeProvider(() => answer('free'));
+      const paid = new FakeProvider(() => answer('paid'));
+      const chain = new ChainProvider(entries(free, paid), { allowMayLog: true });
+      const res = await chain.complete(req({ sensitive: false }));
+      expect(res.provider).toBe('free');
+      expect(res.spend).toEqual([{ provider: 'free', usage: { inputTokens: 1, outputTokens: 1 } }]);
+      expect(paid.requests).toHaveLength(0);
+    });
+
+    it('a free failure escalates to the paid step; spend lists both billed calls', async () => {
+      const free = new FakeProvider([
+        new ProviderError('invalid_output', 'twice', {
+          usage: { inputTokens: 9, outputTokens: 2 },
+        }),
+      ]);
+      const paid = new FakeProvider([
+        { ...answer('paid'), usage: { inputTokens: 5, outputTokens: 1, costUsd: 0.001 } },
+      ]);
+      const chain = new ChainProvider(entries(free, paid), { allowMayLog: true });
+      const res = await chain.complete(req({ sensitive: false }));
+      expect(res.provider).toBe('paid');
+      expect(res.spend).toEqual([
+        { provider: 'free', usage: { inputTokens: 9, outputTokens: 2 } },
+        { provider: 'paid', usage: { inputTokens: 5, outputTokens: 1, costUsd: 0.001 } },
+      ]);
+    });
+
+    it('a checked answer that fails the call check escalates; unchecked entries are not checked', async () => {
+      const free = new FakeProvider(() => answer('free'));
+      const paid = new FakeProvider(() => answer('paid'));
+      const failures: string[] = [];
+      const chain = new ChainProvider(entries(free, paid), {
+        allowMayLog: true,
+        onFailure: (n, e) => failures.push(`${n}:${(e as ProviderError).kind}`),
+      });
+      const check = () => ['$.items: missing id "a"'];
+      const res = await chain.complete(req({ sensitive: false }), { check });
+      // the paid answer is not checked (the tools check it), so it is returned
+      expect(res.provider).toBe('paid');
+      expect(failures).toEqual(['free:invalid_output']);
+      expect(res.spend?.map((s) => s.provider)).toEqual(['free', 'paid']);
+    });
+
+    it('the free step has its own time budget; a slow free model escalates', async () => {
+      const seen: (number | undefined)[] = [];
+      const slow = {
+        complete: (_r: AiRequest, o?: { timeoutMs?: number }) => {
+          seen.push(o?.timeoutMs);
+          return Promise.reject(err('network'));
+        },
+      };
+      const chain = new ChainProvider(
+        [
+          { name: 'free', provider: slow, privacy: 'may_log', timeoutMs: 15_000 },
+          { name: 'paid', provider: new FakeProvider(() => answer('paid')) },
+        ],
+        { allowMayLog: true, deadlineMs: 50_000 },
+      );
+      expect((await chain.complete(req({ sensitive: false }))).provider).toBe('paid');
+      expect(seen).toEqual([15_000]);
+      // without an overall deadline the entry budget alone applies
+      const plain = new ChainProvider(
+        [{ name: 'free', provider: slow, privacy: 'may_log', timeoutMs: 15_000 }],
+        { allowMayLog: true },
+      );
+      await allFailed(plain.complete(req({ sensitive: false })));
+      expect(seen[1]).toBe(15_000);
+    });
+
+    it('escalate: true and sensitive requests skip the free step; skip() leaves entries out', async () => {
+      const free = new FakeProvider(() => answer('free'));
+      const paid = new FakeProvider(() => answer('paid'));
+      const chain = new ChainProvider(entries(free, paid), { allowMayLog: true });
+      expect((await chain.complete(req({ sensitive: false, escalate: true }))).provider).toBe(
+        'paid',
+      );
+      expect((await chain.complete(req())).provider).toBe('paid');
+      expect(free.requests).toHaveLength(0);
+      // the paid step over its cap: the free answer only, or nothing for a sensitive request
+      const skip = (n: string) => n === 'paid';
+      expect((await chain.complete(req({ sensitive: false }), { skip })).provider).toBe('free');
+      const e = await allFailed(chain.complete(req(), { skip }));
+      expect(e.failures.map((f) => [f.provider, f.reason])).toEqual([
+        ['free', 'privacy'],
+        ['paid', 'skipped'],
+      ]);
+    });
   });
 });

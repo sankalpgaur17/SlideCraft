@@ -1,6 +1,13 @@
 import { AI_TASKS } from '@slidecraft/tools/ai';
-import type { AiRequest } from '@slidecraft/tools/ai';
-import { IMAGE_TYPES, MAX_IMAGES, MAX_OUTPUT_TOKENS, MAX_SYSTEM_CHARS } from './config.js';
+import type { AiRequest, AiTask } from '@slidecraft/tools/ai';
+import {
+  IMAGE_TYPES,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGES,
+  MAX_OUTPUT_TOKENS,
+  MAX_SYSTEM_CHARS,
+  TASK_MAX_OUTPUT_TOKENS,
+} from './config.js';
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -14,6 +21,7 @@ const KEYS = new Set([
   'images',
   'tier',
   'sensitive',
+  'escalate',
 ]);
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
@@ -32,10 +40,17 @@ export function parseAiRequest(body: unknown): { request: AiRequest } | { errors
   const max = body.maxOutputTokens;
   if (typeof max !== 'number' || !Number.isInteger(max) || max < 1 || max > MAX_OUTPUT_TOKENS)
     errors.push(`maxOutputTokens: expected an integer from 1 to ${MAX_OUTPUT_TOKENS}`);
+  else {
+    const taskMax = TASK_MAX_OUTPUT_TOKENS[body.task as AiTask];
+    if (taskMax !== undefined && max > taskMax)
+      errors.push(`maxOutputTokens: at most ${taskMax} for ${String(body.task)}`);
+  }
   if (body.tier !== undefined && body.tier !== 'fast' && body.tier !== 'strong')
     errors.push('tier: expected "fast" or "strong"');
   if (body.sensitive !== undefined && typeof body.sensitive !== 'boolean')
     errors.push('sensitive: expected true or false');
+  if (body.escalate !== undefined && typeof body.escalate !== 'boolean')
+    errors.push('escalate: expected true or false');
   if (body.images !== undefined) {
     if (!Array.isArray(body.images) || body.images.length > MAX_IMAGES)
       errors.push(`images: expected at most ${MAX_IMAGES} pictures`);
@@ -50,6 +65,8 @@ export function parseAiRequest(body: unknown): { request: AiRequest } | { errors
           !BASE64.test(img.dataBase64)
         )
           errors.push(`images[${i}]: expected { mediaType: ${IMAGE_TYPES.join('|')}, dataBase64 }`);
+        else if (Math.floor((img.dataBase64.length * 3) / 4) > MAX_IMAGE_BYTES)
+          errors.push(`images[${i}]: larger than ${MAX_IMAGE_BYTES} bytes`);
       });
   }
   return errors.length ? { errors } : { request: body as unknown as AiRequest };

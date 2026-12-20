@@ -1,13 +1,8 @@
+import type { AiTask } from '@slidecraft/tools/ai';
 import type { D1Database } from './pass/d1-store.js';
 
 // Every default of the gateway in one place. Vendor models, limits and prices change often:
 // check each vendor's console before relying on these (docs/ai-gateway.md).
-
-/**
- * OpenRouter's Gemini Flash slug, used for Translate and for every picture task. VERIFY it on
- * https://openrouter.ai/models before going live (slugs change when Google ships a new Flash).
- */
-export const OPENROUTER_GEMINI_FLASH = 'google/gemini-3.5-flash-lite';
 
 /**
  * OpenRouter free (`:free`) models. UNVERIFIED slugs: check each on https://openrouter.ai/models
@@ -41,17 +36,36 @@ export const OPENROUTER_FREE_FALLBACKS: Record<string, readonly string[]> = {
   ],
 };
 
-/** OpenRouter's Claude Haiku slug: every paid text task, both tiers (no Sonnet, user decision). */
+/**
+ * OpenRouter's Claude Haiku slug: the one paid model, for every tier, Translate and pictures
+ * (user decision 2026-12-17: free models first, then Haiku only when needed; never Sonnet or any
+ * other paid model). It sees pictures. Checked against OpenRouter's list on 2026-12-17.
+ */
 export const OPENROUTER_HAIKU = 'anthropic/claude-haiku-5.5';
 
+/**
+ * Haiku's OpenRouter price in US dollars per million tokens (2026-12-17). Used for the paid spend
+ * caps only when an answer does not say what it cost (`usage.cost`).
+ */
+export const HAIKU_PRICE_PER_MTOK = { input: 0.1, output: 0.5 } as const;
+
+/** The paid spend fuse (all requests together), unless `PAID_*_CAP_USD` say otherwise. */
+export const DEFAULT_PAID_DAILY_CAP_USD = 1;
+export const DEFAULT_PAID_MONTHLY_CAP_USD = 10;
+
+/**
+ * Longest one free attempt may take (repair call included) when a paid step follows: then the
+ * request escalates to Haiku. Without a paid step (free-only tasks) the request's own deadline applies.
+ */
+export const FREE_STEP_TIMEOUT_MS = 15_000;
+
 export const DEFAULT_MODELS = {
-  // OpenRouter (the default, one key): text tasks on Haiku for both tiers; Translate and
-  // pictures on Gemini Flash. Change `strong` here to move hard cases to another model.
+  // OpenRouter paid step: Haiku for everything. Change a tier here only after the user agrees.
   openrouter: {
     fast: OPENROUTER_HAIKU,
     strong: OPENROUTER_HAIKU,
-    vision: OPENROUTER_GEMINI_FLASH,
-    translate: OPENROUTER_GEMINI_FLASH,
+    vision: OPENROUTER_HAIKU,
+    translate: OPENROUTER_HAIKU,
   },
   'openrouter-free': {
     fast: OPENROUTER_FREE_MODELS.general,
@@ -66,7 +80,7 @@ export const DEFAULT_MODELS = {
   anthropic: { fast: 'claude-haiku-5-5', strong: 'claude-haiku-5-5' },
 } as const;
 
-export const DEFAULT_CHAIN = 'openrouter-free';
+export const DEFAULT_CHAIN = 'openrouter-free,openrouter';
 
 /**
  * The production site, always allowed. Other origins (a staging site) are added one by one, as
@@ -79,7 +93,12 @@ export const DEFAULT_RATE_LIMIT_PER_MINUTE = 30;
 /** Largest `maxOutputTokens` a request may ask for (shared with the tools, which clamp to it). */
 export { MAX_OUTPUT_TOKENS } from '@slidecraft/tools/ai';
 export const MAX_SYSTEM_CHARS = 20_000;
-export const MAX_IMAGES = 4;
+/** Pictures per request (`slideEdit` sends up to 6 slide pictures). */
+export const MAX_IMAGES = 6;
+/** Bytes of one picture before base64. */
+export const MAX_IMAGE_BYTES = 1_000_000;
+/** Output budget limits of single tasks, below `MAX_OUTPUT_TOKENS`. */
+export const TASK_MAX_OUTPUT_TOKENS: Partial<Record<AiTask, number>> = { slideEdit: 4000 };
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
 /** Worker environment: plain vars plus secrets (`*_API_KEY`, `DEV_TOKEN`). All optional. */
@@ -111,12 +130,17 @@ export interface Env {
   OPENROUTER_FREE_MODEL_TRANSLATE?: string;
   /**
    * `true` lets providers that may keep prompts (`openrouter-free`) answer requests marked
-   * `sensitive: false`. Default false: they are never used.
+   * `sensitive: false` first (free first, then Haiku). Default false: they are never used and
+   * every request goes to Haiku. wrangler.jsonc sets it to true.
    */
   ALLOW_MAY_LOG?: string;
+  /** Paid spend fuse in US dollars per UTC day and UTC month (defaults 1 and 10). */
+  PAID_DAILY_CAP_USD?: string;
+  PAID_MONTHLY_CAP_USD?: string;
   /**
-   * `true` (beta): only the free OpenRouter models answer, for every request (they may log prompts),
-   * and paid models are never called. Overrides `AI_CHAIN` and `ALLOW_MAY_LOG`.
+   * `true` (staging): only the free OpenRouter models answer, for every request (they may log
+   * prompts), and paid models are never called. Overrides `AI_CHAIN` and `ALLOW_MAY_LOG`. Never in
+   * `pass` mode (the deploy workflow sets it to false there, and the handler ignores it).
    */
   BETA_FREE_ONLY?: string;
   /** `true`: the Gemini key is on a paid (billed) account that does not use prompts; else `may_log`. */
@@ -193,6 +217,12 @@ export const passNeedsDevToken = (env: Env): boolean => {
 export function modeOf(env: Env): AiMode {
   const m = env.AI_MODE?.trim().toLowerCase();
   return m === 'dev' || m === 'pass' ? m : 'closed';
+}
+
+/** A non-negative number from a var (US dollars), else the fallback. */
+export function usdVar(value: string | undefined, fallback: number): number {
+  const n = Number(value);
+  return value !== undefined && value.trim() !== '' && Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
 /** A positive integer from a var, else the fallback. */

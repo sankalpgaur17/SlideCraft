@@ -3,6 +3,7 @@ import type {
   AiProvider,
   AiRequest,
   AiResponse,
+  AiSpend,
   AiTier,
 } from '@slidecraft/tools/ai';
 import { AllProvidersFailed, ProviderError, type ProviderFailure } from './errors.js';
@@ -27,6 +28,24 @@ export interface ChainEntry {
    * `sensitive: false`, and only when the chain has `allowMayLog`.
    */
   privacy?: 'no_retention' | 'may_log';
+  /**
+   * Longest one attempt of this entry may take (ms), repair call included; the chain then moves
+   * on. Default: whatever is left of the request's time.
+   */
+  timeoutMs?: number;
+  /**
+   * Its answers go through the call's `check` (`ChainCallOptions.check`): an answer that fails
+   * it counts as `invalid_output` and the chain moves on to the next entry.
+   */
+  checked?: boolean;
+}
+
+/** Per-request options of a chain call, on top of the timeout every provider honours. */
+export interface ChainCallOptions extends AiCallOptions {
+  /** Entries the caller leaves out of this request (reported as `skipped`). */
+  skip?: ((name: string) => boolean) | undefined;
+  /** Problems with an answer of a `checked` entry (empty: accepted). */
+  check?: ((output: unknown, req: AiRequest) => string[]) | undefined;
 }
 
 export interface ChainOptions {
@@ -65,8 +84,10 @@ export function nextUtcHour(now: number, hour: number): number {
 }
 
 /**
- * Tries providers in order. On `quota`, `rate_limit`, `overloaded`, `network`,
- * `invalid_output` or `unavailable` it moves to the next one; the first three also put the failed provider on a
+ * Tries providers in order, one at a time (never in parallel). On `quota`, `rate_limit`,
+ * `overloaded`, `network`, `invalid_output` (also an answer of a `checked` entry that fails the
+ * call's `check`) or `unavailable` it moves to the next one. A request with `escalate: true`
+ * leaves out the `may_log` entries (the free models), so the first no-retention entry answers; the first three also put the failed provider on a
  * cooldown (quota: until the daily reset; rate limit: retry-after or 60 s; overload: 30 s).
  * `auth` skips that provider for the rest of the process; `bad_request` is thrown at once (the
  * request is wrong, another vendor would refuse it too). Nobody answered → `AllProvidersFailed`.
@@ -101,14 +122,20 @@ export class ChainProvider implements AiProvider {
     });
   }
 
-  async complete(req: AiRequest, opts: AiCallOptions = {}): Promise<AiResponse> {
+  async complete(req: AiRequest, opts: ChainCallOptions = {}): Promise<AiResponse> {
     const failures: ProviderFailure[] = [];
+    const spend: AiSpend[] = [];
     const limits = [this.opts.deadlineMs, opts.timeoutMs].filter((x) => x !== undefined);
     const end = limits.length ? Date.now() + Math.min(...limits) : undefined;
     const tier = tierOf(req);
     const pictures = needsImages(req);
     const mayLogOk = this.opts.allowMayLog === true && req.sensitive === false;
-    for (const { name, provider, tiers, supportsImages, privacy } of this.entries) {
+    for (const entry of this.entries) {
+      const { name, provider, tiers, supportsImages, privacy } = entry;
+      if (opts.skip?.(name) || (privacy === 'may_log' && req.escalate === true)) {
+        failures.push({ provider: name, reason: 'skipped', message: 'left out of this request' });
+        continue;
+      }
       if (privacy === 'may_log' && !mayLogOk) {
         failures.push({
           provider: name,
@@ -147,9 +174,24 @@ export class ChainProvider implements AiProvider {
         failures.push({ provider: name, reason: 'deadline', message: 'no time left' });
         continue;
       }
+      const budget =
+        entry.timeoutMs === undefined
+          ? left
+          : left === undefined
+            ? entry.timeoutMs
+            : Math.min(left, entry.timeoutMs);
       try {
-        const res = await provider.complete(req, left === undefined ? {} : { timeoutMs: left });
-        return { ...res, provider: name };
+        const res = await provider.complete(req, budget === undefined ? {} : { timeoutMs: budget });
+        const problems = entry.checked && opts.check ? opts.check(res.output, req) : [];
+        if (problems.length) {
+          const message = `${name}: answer failed the checks (${problems.slice(0, 5).join('; ')})`;
+          this.opts.onFailure?.(name, new ProviderError('invalid_output', message));
+          failures.push({ provider: name, reason: 'invalid_output', message, usage: res.usage });
+          spend.push({ provider: name, usage: res.usage });
+          continue;
+        }
+        spend.push({ provider: name, usage: res.usage });
+        return { ...res, provider: name, spend };
       } catch (e) {
         this.opts.onFailure?.(name, e);
         if (!(e instanceof ProviderError)) {
@@ -161,6 +203,7 @@ export class ChainProvider implements AiProvider {
           continue;
         }
         if (e.kind === 'bad_request') throw e;
+        if (e.usage) spend.push({ provider: name, usage: e.usage });
         failures.push({
           provider: name,
           reason: e.kind,
