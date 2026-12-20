@@ -4,18 +4,7 @@ import { useId } from 'react';
 import type { SplitMode } from '@slidecraft/tools';
 import { formatSize, plural } from './messages';
 import { SingleFileTool } from './SingleFileTool';
-import {
-  Actions,
-  btnPrimary,
-  btnSecondary,
-  Card,
-  Choice,
-  DoneCard,
-  FileLine,
-  Group,
-  Lines,
-  StepHeading,
-} from './ui';
+import { Choice, DoneCard, Group, Lines, StartCard } from './ui';
 
 interface SplitChoices {
   by: SplitMode['by'];
@@ -81,13 +70,20 @@ export function SplitTool() {
                 ? sections.length
                 : null;
         return (
-          <Card>
-            <FileLine
-              name={file.name}
-              facts={`${plural(slides, 'slide')} · ${formatSize(file.size)}`}
-            />
-            <StepHeading className="mt-3 text-lg font-semibold text-ink">How to split</StepHeading>
-            <div className="mt-4">
+          <StartCard
+            file={file}
+            facts={`${plural(slides, 'slide')} · ${formatSize(file.size)}`}
+            heading="How should we split it?"
+            startLabel="Split deck"
+            start={start}
+            reset={reset}
+            testId="split-options"
+            disabled={
+              (options.by === 'sections' && sections.length === 0) ||
+              (options.by === 'ranges' && !options.ranges.trim())
+            }
+          >
+            <div>
               <Choice
                 legend="Split by"
                 value={options.by}
@@ -142,65 +138,49 @@ export function SplitTool() {
               )}
             </div>
             {files !== null && files > 0 && (
-              <p className="mt-4 text-sm text-muted" data-testid="split-preview">
+              <p className="text-sm text-muted" data-testid="split-preview">
                 You’ll get {plural(files, 'file')}
                 {files > 1 ? ' in one ZIP' : ''}.
               </p>
             )}
-            <Actions>
-              <button
-                type="button"
-                onClick={start}
-                className={btnPrimary}
-                disabled={
-                  (options.by === 'sections' && sections.length === 0) ||
-                  (options.by === 'ranges' && !options.ranges.trim())
-                }
-              >
-                Split deck
-              </button>
-              <button type="button" onClick={reset} className={btnSecondary}>
-                Choose another file
-              </button>
-            </Actions>
-          </Card>
+          </StartCard>
         );
       }}
       renderResult={({ result, download, reset }) => {
         if (result.summary.tool !== 'split') return null;
         const { parts } = result.summary;
         return (
-          <div className="flex flex-col gap-4">
-            <DoneCard
-              title={
-                parts.length === 1
-                  ? 'Your slides are in one file'
-                  : `Split into ${parts.length} files`
-              }
-              download={download}
-              label={parts.length === 1 ? 'Download deck' : 'Download ZIP'}
-              files={result.files}
-              onReset={reset}
-              resetLabel="Split another file"
-            >
-              Every file keeps its slides’ design and notes. Your original file is unchanged.
-            </DoneCard>
-            <Group title="Files" count={parts.length} open testId="group-parts">
-              <Lines
-                items={parts.map((p) => (
-                  <>
-                    <span className="font-medium">{p.name}</span>
-                    <span className="text-muted">
-                      {' '}
-                      · {span(p.slides)}
-                      {p.section !== undefined ? ` · section “${p.section}”` : ''}
-                    </span>
-                  </>
-                ))}
-                empty="No files."
-              />
-            </Group>
-          </div>
+          <DoneCard
+            title={
+              parts.length === 1
+                ? 'Your slides are in one file'
+                : `Split into ${parts.length} files`
+            }
+            download={download}
+            label={parts.length === 1 ? 'Download deck' : 'Download ZIP'}
+            files={result.files}
+            onReset={reset}
+            resetLabel="Split another file"
+            details={
+              <Group title="Files" count={parts.length} open testId="group-parts">
+                <Lines
+                  items={parts.map((p) => (
+                    <>
+                      <span className="font-medium">{p.name}</span>
+                      <span className="text-muted">
+                        {' '}
+                        · {span(p.slides)}
+                        {p.section !== undefined ? ` · section “${p.section}”` : ''}
+                      </span>
+                    </>
+                  ))}
+                  empty="No files."
+                />
+              </Group>
+            }
+          >
+            Every file keeps its slides’ design and notes. Your original file is unchanged.
+          </DoneCard>
         );
       }}
     />

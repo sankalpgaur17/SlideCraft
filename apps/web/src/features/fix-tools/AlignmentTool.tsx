@@ -27,7 +27,7 @@ export function AlignmentTool() {
         <OptionsCard
           file={file}
           info={info}
-          heading="Alignment"
+          heading="Line up boxes and even out gaps"
           startLabel="Fix alignment"
           start={start}
           reset={reset}

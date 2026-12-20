@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { drawInfographic, LAYOUTS } from '@slidecraft/tools';
 import type { FixReport, Frame, InfoItem, InfoPlan, LayoutId } from '@slidecraft/tools';
 import { DropZone } from '@/components/DropZone';
-import { Icon } from '@/components/Icon';
 import { useWindowFileDrop } from '@/lib/use-window-file-drop';
 import { ComingSoon, CONSENT, AI_GROUP_TITLES } from '../ai-tools/AiTool';
 import { gatewayConfig } from '../ai-tools/config';
@@ -26,6 +25,7 @@ import {
   DoneCard,
   ErrorView,
   FileLine,
+  StartCard,
   StepHeading,
 } from '../file-tools/ui';
 import { ReportGroups } from '../fix-tools/report';
@@ -83,10 +83,15 @@ type State =
       slide: number;
       mode: Mode;
       download: Download | null;
+      after: Uint8Array | null;
+      /** The plan that was built, to try another style or edit the text. */
+      from: ReviewState;
     }
   | { step: 'soon' }
   | { step: 'pass'; code: PassCode }
   | { step: 'error'; problem: Problem };
+
+type ReviewState = Extract<State, { step: 'review' }>;
 
 const frameOf = (d: InfoSlideDetail, mode: Mode): Frame | null =>
   (mode === 'replace' ? d.frames.replace : d.frames.add) ?? d.frames.add;
@@ -117,11 +122,29 @@ function shapesOf(
   );
 }
 
+/** The gallery cards of a slide: every style, with its shapes when it fits (ranked order). */
+function galleryCards(detail: InfoSlideDetail, settings: Settings) {
+  return detail.fits.map((f) => {
+    const m = detail.mappings[f.layout];
+    const items = capItems(m.items, f.layout, settings.maxItems);
+    const shapes = f.fits ? shapesOf(detail, { ...m, layout: f.layout, items }, settings) : null;
+    const why = f.fits && !shapes ? 'Too much text for this style on this slide' : f.why;
+    return { ...f, shapes, why, fits: f.fits && shapes !== null };
+  });
+}
+
+/** The styles that fit the slide, best first. */
+export const fittingLayouts = (detail: InfoSlideDetail, settings: Settings): LayoutId[] =>
+  galleryCards(detail, settings)
+    .filter((c) => c.fits)
+    .map((c) => c.layout);
+
 /**
- * Infographics: drop a deck, pick a slide, pick a style from a gallery drawn from the slide's own
- * text, check and edit the proposed mapping (the AI maps the text into the style's slots; the
- * rules do when the AI is not reachable), then build native shapes on a new slide after the
- * original (or in place of its text) and download a copy.
+ * Infographics: drop a deck, pick a slide (the best one is picked for you), press the button: the
+ * best fitting style is chosen, the AI maps the slide's text into it (the rules do when the AI is
+ * not reachable), native shapes are built on a new slide after the original (or in place of its
+ * text) and checked. The result offers another style; the gallery and the text editor stay
+ * under More options and Details.
  */
 export function InfographicTool() {
   const [state, setState] = useState<State>({ step: 'idle' });
@@ -211,7 +234,7 @@ export function InfographicTool() {
       });
       if (r.summary.tool !== 'infoPlan') throw new EngineError(null, 'Unexpected answer');
       const { plan, by, notes, left } = r.summary;
-      setState({
+      await build({
         step: 'review',
         file: s.file,
         size: s.size,
@@ -230,7 +253,28 @@ export function InfographicTool() {
     }
   };
 
-  const build = async (s: Extract<State, { step: 'review' }>) => {
+  /** The next style that fits after the one just built (wraps round). */
+  const anotherStyle = (r: Extract<State, { step: 'result' }>) => {
+    const from = r.from;
+    const order = fittingLayouts(from.detail, from.settings);
+    const next = order[(order.indexOf(from.plan.layout) + 1) % order.length];
+    if (!next) return;
+    void pickStyle(
+      {
+        step: 'ready',
+        file: from.file,
+        size: from.size,
+        slides: from.slides,
+        slide: from.detail.slide,
+        detail: from.detail,
+        settings: from.settings,
+      },
+      from.detail,
+      next,
+    );
+  };
+
+  const build = async (s: ReviewState) => {
     setState({ step: 'running', name: s.file.name, label: 'Building and checking…' });
     try {
       const r = await run({
@@ -248,6 +292,8 @@ export function InfographicTool() {
         slide: r.summary.slide,
         mode: s.settings.mode,
         download: urlFor(r.download),
+        after: r.download?.bytes ?? null,
+        from: { ...s, buildError: null },
       });
     } catch (e) {
       // a plan the checks refuse goes back to the review, with the reason
@@ -324,26 +370,12 @@ export function InfographicTool() {
         />
       )}
       {state.step === 'result' && (
-        <div className="flex flex-col gap-4">
-          <DoneCard
-            title={
-              state.mode === 'add'
-                ? `Infographic added as slide ${state.slide}`
-                : `Slide ${state.slide} rebuilt as an infographic`
-            }
-            download={state.download}
-            label="Download deck"
-            onReset={reset}
-            resetLabel="Start with another file"
-          >
-            {state.mode === 'add'
-              ? 'Your original slide is kept just before it. '
-              : 'Its speaker notes are kept. '}
-            Every shape is native and editable, in your theme colours and fonts, and the copy was
-            checked against your original, which is unchanged.
-          </DoneCard>
-          <ReportGroups report={state.report} titles={AI_GROUP_TITLES} />
-        </div>
+        <ResultView
+          state={state}
+          reset={reset}
+          another={() => anotherStyle(state)}
+          edit={() => setState({ ...state.from })}
+        />
       )}
       {state.step === 'soon' && <ComingSoon onReset={reset} />}
       {state.step === 'pass' && (
@@ -351,6 +383,87 @@ export function InfographicTool() {
       )}
       {state.step === 'error' && <ErrorView problem={state.problem} onReset={reset} />}
     </div>
+  );
+}
+
+function ResultView({
+  state,
+  reset,
+  another,
+  edit,
+}: {
+  state: Extract<State, { step: 'result' }>;
+  reset: () => void;
+  another: () => void;
+  edit: () => void;
+}) {
+  const { from } = state;
+  const def = LAYOUTS[from.plan.layout];
+  const shapes = useMemo(
+    () => shapesOf(from.detail, from.plan, from.settings),
+    [from.detail, from.plan, from.settings],
+  );
+  const others = fittingLayouts(from.detail, from.settings).length > 1;
+  return (
+    <DoneCard
+      title={
+        state.mode === 'add'
+          ? `Infographic added as slide ${state.slide}`
+          : `Slide ${state.slide} rebuilt as an infographic`
+      }
+      download={state.download}
+      label="Download deck"
+      onReset={reset}
+      resetLabel="Start with another file"
+      preview={{ before: from.file.bytes, after: state.after }}
+      details={
+        <>
+          <p className="text-sm text-muted" data-testid="review-by">
+            {from.by === 'ai'
+              ? 'Our AI placed your slide’s text into the style. '
+              : 'Your slide’s text was placed into the style by our rules. '}
+            Numbers and dates were checked against your slide.
+            {from.left > 0 &&
+              ` ${plural(from.left, 'point is', 'points are')} left out (the style holds ${def.max}).`}
+          </p>
+          <div>
+            <button type="button" className={btnSecondary} onClick={edit} data-testid="edit-text">
+              Edit the text
+            </button>
+          </div>
+          <ReportGroups report={state.report} titles={AI_GROUP_TITLES} />
+        </>
+      }
+    >
+      <span className="font-medium text-ink">{def.name}.</span>{' '}
+      {state.mode === 'add'
+        ? 'Your original slide is kept just before it. '
+        : 'Its speaker notes are kept. '}
+      Every shape is native and editable, in your theme colours and fonts.
+      {shapes && (
+        <span className="mt-4 block" data-testid="result-preview">
+          <InfographicPreview
+            shapes={shapes}
+            style={{ ...from.detail.style, palette: from.settings.palette }}
+            slideSize={from.detail.slideSize}
+            title={from.detail.title}
+            label={`${def.name} preview`}
+          />
+        </span>
+      )}
+      {others && (
+        <span className="mt-3 block">
+          <button
+            type="button"
+            className={btnSecondary}
+            onClick={another}
+            data-testid="another-style"
+          >
+            Try another style
+          </button>
+        </span>
+      )}
+    </DoneCard>
   );
 }
 
@@ -370,25 +483,102 @@ function PickView({
   const { detail, settings } = state;
   const usable = state.slides.filter((s) => s.paragraphs > 0);
   const set = (p: Partial<Settings>) => setState({ ...state, settings: { ...settings, ...p } });
+  const best = detail ? fittingLayouts(detail, settings)[0] : undefined;
   return (
-    <Card>
-      <FileLine
-        name={state.file.name}
-        facts={`${plural(state.slides.length, 'slide')} · ${formatSize(state.size)}`}
-      />
-      <StepHeading className="mt-3 text-lg font-semibold text-ink">1. Pick a slide</StepHeading>
+    <StartCard
+      file={state.file}
+      facts={`${plural(state.slides.length, 'slide')} · ${formatSize(state.size)}`}
+      heading="Turn a slide into an infographic"
+      startLabel={detail ? 'Make infographic' : 'Reading the slide…'}
+      start={() => best && pickStyle(best)}
+      reset={reset}
+      disabled={!best}
+      testId="info-options"
+      footer={
+        <p data-testid="ai-consent">
+          <span className="font-medium text-ink">AI included.</span> {CONSENT}
+        </p>
+      }
+      more={
+        state.slide !== null && (
+          <>
+            <div>
+              <p className="text-sm font-medium text-ink">Pick a style yourself</p>
+              <p className="text-sm text-muted">
+                Drawn with your slide’s own text. Styles that fit it come first.
+              </p>
+              {!detail ? (
+                <p className="mt-3 text-muted">Reading the slide…</p>
+              ) : (
+                <Gallery detail={detail} settings={settings} pick={pickStyle} />
+              )}
+            </div>
+            <label className="block">
+              <span className="text-sm font-medium text-ink">Most items to show</span>
+              <select
+                data-testid="max-items"
+                value={settings.maxItems}
+                onChange={(e) => set({ maxItems: Number(e.target.value) })}
+                className="mt-1 block rounded-md border border-line bg-surface px-3 py-1.5 text-ink"
+              >
+                <option value={0}>As many as the style holds</option>
+                {[3, 4, 5, 6].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Choice
+              legend="Colours"
+              value={settings.palette}
+              onChange={(palette) => set({ palette })}
+              options={[
+                {
+                  value: 'shades',
+                  label: 'One theme colour',
+                  hint: 'Shades of your first accent colour. Calm and clean.',
+                },
+                {
+                  value: 'accents',
+                  label: 'Theme accents',
+                  hint: 'Each item in the next accent colour of your theme.',
+                },
+              ]}
+            />
+            <Choice
+              legend="Where"
+              value={settings.mode}
+              onChange={(mode) => set({ mode })}
+              options={[
+                {
+                  value: 'add',
+                  label: 'Add as a new slide',
+                  hint: 'After the original slide, which is kept as it is.',
+                },
+                {
+                  value: 'replace',
+                  label: 'Replace the slide',
+                  hint: 'The slide’s text becomes the infographic. Title, notes and pictures stay.',
+                },
+              ]}
+            />
+          </>
+        )
+      }
+    >
       {usable.length === 0 ? (
-        <p className="mt-2 text-muted" data-testid="no-text">
+        <p className="text-muted" data-testid="no-text">
           No slide in this deck has text under its title to turn into an infographic.
         </p>
       ) : (
-        <label className="mt-2 block">
-          <span className="sr-only">Slide</span>
+        <label className="block">
+          <span className="text-sm font-medium text-ink">Slide</span>
           <select
             data-testid="slide-picker"
             value={state.slide ?? ''}
             onChange={(e) => pickSlide(Number(e.target.value))}
-            className="w-full rounded-md border border-line bg-surface px-3 py-2 text-ink"
+            className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-ink"
           >
             {usable.map((s) => (
               <option key={s.slide} value={s.slide}>
@@ -399,97 +589,7 @@ function PickView({
           </select>
         </label>
       )}
-      {state.slide !== null && (
-        <>
-          <StepHeading className="mt-6 text-lg font-semibold text-ink">2. Pick a style</StepHeading>
-          <p className="mt-1 text-sm text-muted">
-            Drawn with your slide’s own text. Styles that fit it come first.
-          </p>
-          {!detail ? (
-            <p className="mt-3 text-muted">Reading the slide…</p>
-          ) : (
-            <Gallery detail={detail} settings={settings} pick={pickStyle} />
-          )}
-          <details
-            className="group mt-5 rounded-xl border border-line bg-bg"
-            data-testid="customise"
-          >
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 [&::-webkit-details-marker]:hidden">
-              <span className="flex items-center gap-2.5">
-                <Icon name="sliders" className="h-5 w-5 text-brand-text" />
-                <span>
-                  <span className="block font-medium text-ink">Customise</span>
-                  <span className="block text-sm text-muted">
-                    Optional. The defaults work for most slides.
-                  </span>
-                </span>
-              </span>
-            </summary>
-            <div className="flex flex-col gap-4 border-t border-line px-4 py-4">
-              <label className="block">
-                <span className="text-sm font-medium text-ink">Most items to show</span>
-                <select
-                  data-testid="max-items"
-                  value={settings.maxItems}
-                  onChange={(e) => set({ maxItems: Number(e.target.value) })}
-                  className="mt-1 block rounded-md border border-line bg-surface px-3 py-1.5 text-ink"
-                >
-                  <option value={0}>As many as the style holds</option>
-                  {[3, 4, 5, 6].map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Choice
-                legend="Colours"
-                value={settings.palette}
-                onChange={(palette) => set({ palette })}
-                options={[
-                  {
-                    value: 'shades',
-                    label: 'One theme colour',
-                    hint: 'Shades of your first accent colour. Calm and clean.',
-                  },
-                  {
-                    value: 'accents',
-                    label: 'Theme accents',
-                    hint: 'Each item in the next accent colour of your theme.',
-                  },
-                ]}
-              />
-              <Choice
-                legend="Where"
-                value={settings.mode}
-                onChange={(mode) => set({ mode })}
-                options={[
-                  {
-                    value: 'add',
-                    label: 'Add as a new slide',
-                    hint: 'After the original slide, which is kept as it is.',
-                  },
-                  {
-                    value: 'replace',
-                    label: 'Replace the slide',
-                    hint: 'The slide’s text becomes the infographic. Title, notes and pictures stay.',
-                  },
-                ]}
-              />
-            </div>
-          </details>
-        </>
-      )}
-      <p className="mt-4 text-sm text-muted" data-testid="ai-consent">
-        {CONSENT} You check every item before anything is built, and you get a copy: your original
-        file is never changed.
-      </p>
-      <Actions>
-        <button type="button" onClick={reset} className={btnSecondary}>
-          Choose another file
-        </button>
-      </Actions>
-    </Card>
+    </StartCard>
   );
 }
 
@@ -502,19 +602,7 @@ function Gallery({
   settings: Settings;
   pick: (layout: LayoutId) => void;
 }) {
-  const cards = useMemo(
-    () =>
-      detail.fits.map((f) => {
-        const m = detail.mappings[f.layout];
-        const items = capItems(m.items, f.layout, settings.maxItems);
-        const shapes = f.fits
-          ? shapesOf(detail, { ...m, layout: f.layout, items }, settings)
-          : null;
-        const why = f.fits && !shapes ? 'Too much text for this style on this slide' : f.why;
-        return { ...f, shapes, why, fits: f.fits && shapes !== null };
-      }),
-    [detail, settings],
-  );
+  const cards = useMemo(() => galleryCards(detail, settings), [detail, settings]);
   return (
     <ul className="mt-3 grid gap-3 sm:grid-cols-2" data-testid="gallery">
       {cards.map((c) => {

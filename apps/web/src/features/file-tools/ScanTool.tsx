@@ -15,7 +15,7 @@ import { useScanAi } from '../ai-check/state';
 import type { GatewayErrorCode } from '../ai-tools/gateway';
 import { plural } from './messages';
 import { SingleFileTool } from './SingleFileTool';
-import { Actions, btnPrimary, btnSecondary, Card, Group, StepHeading } from './ui';
+import { btnPrimary, btnQuiet, btnSmall, Card, Details, Group, StepHeading } from './ui';
 
 /** Privacy line without AI: nothing leaves the device. */
 export const SCAN_PRIVACY =
@@ -114,6 +114,22 @@ const SEVERITY: Record<ScanSeverity, { label: string; cls: string }> = {
 
 const live = new Map(LIVE_TOOLS.map((t) => [t.slug, t]));
 
+const RANK: Record<ScanSeverity, number> = { high: 0, medium: 1, low: 2 };
+
+/** The live tools that fix the most serious findings first, at most three. */
+export function fixToolsFor(issues: readonly ScanIssue[]) {
+  const seen = new Set<string>();
+  const out: (typeof LIVE_TOOLS)[number][] = [];
+  for (const i of [...issues].sort((a, b) => RANK[a.severity] - RANK[b.severity])) {
+    const t = i.fixTool ? live.get(i.fixTool) : undefined;
+    if (!t || seen.has(t.slug)) continue;
+    seen.add(t.slug);
+    out.push(t);
+    if (out.length === 3) break;
+  }
+  return out;
+}
+
 function scoreTone(score: number): string {
   if (score >= 85) return 'text-fixed';
   if (score >= 60) return 'text-warn';
@@ -170,6 +186,7 @@ export function ScanTool() {
         const byCat = new Map<ScanCategory, ScanIssue[]>();
         for (const i of r.issues) byCat.set(i.category, [...(byCat.get(i.category) ?? []), i]);
         const cats = (Object.keys(CATEGORY_LABELS) as ScanCategory[]).filter((c) => byCat.has(c));
+        const fixes = fixToolsFor(r.issues);
         return (
           <div className="flex flex-col gap-4">
             <Card>
@@ -197,39 +214,55 @@ export function ScanTool() {
                   </p>
                 </div>
               </div>
-              <Actions>
+              {fixes.length > 0 && (
+                <div className="mt-4" data-testid="scan-fixes">
+                  <p className="text-sm font-medium text-ink">Fix it in one click</p>
+                  <ul className="mt-1.5 flex flex-wrap gap-2">
+                    {fixes.map((t) => (
+                      <li key={t.slug}>
+                        <Link href={toolHref(t)} className={btnSmall}>
+                          {t.name}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
                 {download && (
                   <a
                     href={download.url}
                     download={download.name}
-                    className={btnPrimary}
+                    className={`${btnPrimary} btn-lg w-full sm:w-auto`}
                     data-testid="download"
                     data-cta
                   >
                     Download report
                   </a>
                 )}
-                <button type="button" onClick={reset} className={btnSecondary}>
+                <button type="button" onClick={reset} className={btnQuiet}>
                   Scan another file
                 </button>
-              </Actions>
+              </div>
+              <Details>
+                <ScanAiResult result={r} outcome={aiCheck} offCode={offCode} />
+                {cats.map((c, i) => (
+                  <Group
+                    key={c}
+                    title={CATEGORY_LABELS[c]}
+                    count={byCat.get(c)!.length}
+                    open={i === 0}
+                    testId={`category-${c}`}
+                  >
+                    <ul className="divide-y divide-line">
+                      {byCat.get(c)!.map((issue, j) => (
+                        <Issue key={j} issue={issue} />
+                      ))}
+                    </ul>
+                  </Group>
+                ))}
+              </Details>
             </Card>
-            <ScanAiResult result={r} outcome={aiCheck} offCode={offCode} />
-            {cats.map((c, i) => (
-              <Group
-                key={c}
-                title={CATEGORY_LABELS[c]}
-                count={byCat.get(c)!.length}
-                open={i === 0}
-                testId={`category-${c}`}
-              >
-                <ul className="divide-y divide-line">
-                  {byCat.get(c)!.map((issue, j) => (
-                    <Issue key={j} issue={issue} />
-                  ))}
-                </ul>
-              </Group>
-            ))}
           </div>
         );
       }}

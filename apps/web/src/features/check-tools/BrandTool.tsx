@@ -252,69 +252,72 @@ function kitLines(kit: BrandKit): string[] {
   return out;
 }
 
-function BrandResult({ result, download, reset }: ResultProps) {
+function BrandResult({ result, download, reset, aiDetails }: ResultProps) {
   const [saved, setSaved] = useState<null | boolean>(null);
   if (result.summary.tool !== 'brand') return null;
   const { result: r, kit, from } = result.summary;
   const groups = bySlide(r.deviations);
   return (
-    <div className="flex flex-col gap-4">
-      <DoneCard
-        title={
-          r.deviations.length === 0
-            ? 'On brand - no deviations found'
-            : `${plural(r.deviations.length, 'deviation')} found`
-        }
-        download={download}
-        label="Download report"
-        onReset={reset}
-        resetLabel="Check another file"
-      >
-        {r.slidesOnBrand} of {plural(r.slides, 'slide')} on brand. Nothing in your file was changed.
-      </DoneCard>
-      {groups.map(([slide, list], i) => (
-        <Group
-          key={slide}
-          title={slide === 0 ? 'Whole deck' : `Slide ${slide}`}
-          count={list.length}
-          open={i < 3}
-          testId={`brand-slide-${slide}`}
-        >
-          <ul className="divide-y divide-line">
-            {list.map((d, j) => (
-              <IssueLine
-                key={j}
-                slide={d.slide}
-                text=""
-                detail={`${d.detail}${aiItemNote(d.ai)}`}
-                fix={<FixLink slug={d.fixTool} />}
-              />
-            ))}
-          </ul>
-        </Group>
-      ))}
-      <Group title="Brand rules used" count={kitLines(kit).length} testId="brand-rules">
-        <Lines items={kitLines(kit)} empty="No rules." />
-        {from === 'reference' && (
-          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-            <button
-              type="button"
-              className={btnSecondary}
-              onClick={() => setSaved(saveBrandKit(kit))}
+    <DoneCard
+      title={
+        r.deviations.length === 0
+          ? 'On brand - no deviations found'
+          : `${plural(r.deviations.length, 'deviation')} found`
+      }
+      download={download}
+      label="Download report"
+      onReset={reset}
+      resetLabel="Check another file"
+      details={
+        <>
+          {groups.map(([slide, list], i) => (
+            <Group
+              key={slide}
+              title={slide === 0 ? 'Whole deck' : `Slide ${slide}`}
+              count={list.length}
+              open={i < 3}
+              testId={`brand-slide-${slide}`}
             >
-              Save these rules as my brand kit
-            </button>
-            {saved !== null && (
-              <p className="text-sm text-muted" role="status">
-                {saved
-                  ? 'Saved in this browser only.'
-                  : 'This browser does not allow saving; nothing was stored.'}
-              </p>
+              <ul className="divide-y divide-line">
+                {list.map((d, j) => (
+                  <IssueLine
+                    key={j}
+                    slide={d.slide}
+                    text=""
+                    detail={`${d.detail}${aiItemNote(d.ai)}`}
+                    fix={<FixLink slug={d.fixTool} />}
+                  />
+                ))}
+              </ul>
+            </Group>
+          ))}
+          <Group title="Brand rules used" count={kitLines(kit).length} testId="brand-rules">
+            <Lines items={kitLines(kit)} empty="No rules." />
+            {from === 'reference' && (
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <button
+                  type="button"
+                  className={btnSecondary}
+                  onClick={() => setSaved(saveBrandKit(kit))}
+                >
+                  Save these rules as my brand kit
+                </button>
+                {saved !== null && (
+                  <p className="text-sm text-muted" role="status">
+                    {saved
+                      ? 'Saved in this browser only.'
+                      : 'This browser does not allow saving; nothing was stored.'}
+                  </p>
+                )}
+              </div>
             )}
-          </div>
-        )}
-      </Group>
-    </div>
+          </Group>
+          {aiDetails}
+        </>
+      }
+    >
+      {r.slidesOnBrand} of {plural(r.slides, 'slide')} on brand. Nothing in your file was changed.
+    </DoneCard>
   );
 }
 
@@ -336,10 +339,9 @@ export function BrandTool() {
       privacy="Your files never leave your device - they are checked right here in your browser. A brand kit is kept in this browser only."
       renderOptions={({ file, info, options, setOptions, start, reset, ai }) => (
         <OptionsCard
-          customise={false}
           file={file}
           info={info}
-          heading="Your brand"
+          heading="Check it against your brand"
           startLabel="Check brand"
           start={() => {
             if (options.mode === 'kit' && options.remember) {
@@ -353,42 +355,46 @@ export function BrandTool() {
           ai={ai}
           testId="brand-options"
           disabled={!brandReady(options)}
-        >
-          <Choice
-            legend="Rules from"
-            value={options.mode}
-            onChange={(mode) => setOptions({ ...options, mode })}
-            options={[
-              {
-                value: 'reference',
-                label: 'A reference deck',
-                hint: 'Use a deck that is already on brand.',
-              },
-              {
-                value: 'kit',
-                label: 'A brand kit',
-                hint: saved
-                  ? 'Your saved brand kit is filled in.'
-                  : 'Fonts, colours, logo and sizes.',
-              },
-            ]}
-          />
-          {options.mode === 'reference' ? (
-            <ReferencePicker
-              reference={options.reference}
-              onPick={(reference) => setOptions({ ...options, reference })}
-            />
-          ) : (
+          inputs={
             <>
-              <KitFields form={options.form} set={(form) => setOptions({ ...options, form })} />
-              <Checkbox
-                label="Remember this brand kit in this browser"
-                hint="Kept on this device only; never uploaded."
-                checked={options.remember}
-                onChange={(remember) => setOptions({ ...options, remember })}
+              <Choice
+                legend="Rules from"
+                value={options.mode}
+                onChange={(mode) => setOptions({ ...options, mode })}
+                options={[
+                  {
+                    value: 'reference',
+                    label: 'A reference deck',
+                    hint: 'Use a deck that is already on brand.',
+                  },
+                  {
+                    value: 'kit',
+                    label: 'A brand kit',
+                    hint: saved
+                      ? 'Your saved brand kit is filled in.'
+                      : 'Fonts, colours, logo and sizes.',
+                  },
+                ]}
               />
+              {options.mode === 'reference' ? (
+                <ReferencePicker
+                  reference={options.reference}
+                  onPick={(reference) => setOptions({ ...options, reference })}
+                />
+              ) : (
+                <KitFields form={options.form} set={(form) => setOptions({ ...options, form })} />
+              )}
             </>
-          )}
+          }
+        >
+          {options.mode === 'kit' ? (
+            <Checkbox
+              label="Remember this brand kit in this browser"
+              hint="Kept on this device only; never uploaded."
+              checked={options.remember}
+              onChange={(remember) => setOptions({ ...options, remember })}
+            />
+          ) : null}
         </OptionsCard>
       )}
       renderResult={(p) => <BrandResult {...p} />}

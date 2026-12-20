@@ -4,18 +4,7 @@ import type { ReactNode } from 'react';
 import { formatSize, plural } from './messages';
 import type { CleanChoices } from './protocol';
 import { SingleFileTool } from './SingleFileTool';
-import {
-  Actions,
-  btnPrimary,
-  btnSecondary,
-  Card,
-  Checkbox,
-  DoneCard,
-  FileLine,
-  Group,
-  Lines,
-  StepHeading,
-} from './ui';
+import { Checkbox, DoneCard, Group, Lines, StartCard } from './ui';
 
 export const CLEAN_DEFAULTS: CleanChoices = {
   notes: false,
@@ -62,52 +51,47 @@ export function CleanTool() {
       doneStatus="Deck cleaned. Your file is ready to download."
       privacy="Your file never leaves your device - it is cleaned right here in your browser."
       renderOptions={({ file, info, options, setOptions, start, reset }) => (
-        <Card>
-          <FileLine
-            name={file.name}
-            facts={
-              info
-                ? `${plural(info.slides, 'slide')}${info.hidden ? ` (${info.hidden} hidden)` : ''} · ${formatSize(file.size)}`
-                : formatSize(file.size)
-            }
-          />
-          <StepHeading className="mt-3 text-lg font-semibold text-ink">What to remove</StepHeading>
-          <div className="mt-4 flex flex-col gap-3" data-testid="clean-options">
-            {ITEMS.map((it) => (
-              <div key={it.key}>
-                <Checkbox
-                  label={it.label}
-                  hint={it.hint}
-                  checked={options[it.key]}
-                  onChange={(v) => setOptions({ ...options, [it.key]: v })}
-                />
-                {it.key === 'hyperlinks' && options.hyperlinks && (
-                  <div className="mt-2 ml-7">
-                    <Checkbox
-                      label="Keep links that jump to another slide"
-                      checked={options.keepSlideJumps}
-                      onChange={(v) => setOptions({ ...options, keepSlideJumps: v })}
-                    />
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-          <p className="mt-4 text-sm text-muted">
-            Unused layouts, pictures and other leftovers are always removed. Your original file is
-            never changed.
-          </p>
-          <Actions>
-            <button type="button" onClick={start} className={btnPrimary}>
-              Clean file
-            </button>
-            <button type="button" onClick={reset} className={btnSecondary}>
-              Choose another file
-            </button>
-          </Actions>
-        </Card>
+        <StartCard
+          file={file}
+          facts={
+            info
+              ? `${plural(info.slides, 'slide')}${info.hidden ? ` (${info.hidden} hidden)` : ''} · ${formatSize(file.size)}`
+              : formatSize(file.size)
+          }
+          heading="Remove comments, author details and leftovers"
+          startLabel="Clean file"
+          start={start}
+          reset={reset}
+          testId="clean-start"
+          more={
+            <div className="flex flex-col gap-3" data-testid="clean-options">
+              {ITEMS.map((it) => (
+                <div key={it.key}>
+                  <Checkbox
+                    label={it.label}
+                    hint={it.hint}
+                    checked={options[it.key]}
+                    onChange={(v) => setOptions({ ...options, [it.key]: v })}
+                  />
+                  {it.key === 'hyperlinks' && options.hyperlinks && (
+                    <div className="mt-2 ml-7">
+                      <Checkbox
+                        label="Keep links that jump to another slide"
+                        checked={options.keepSlideJumps}
+                        onChange={(v) => setOptions({ ...options, keepSlideJumps: v })}
+                      />
+                    </div>
+                  )}
+                </div>
+              ))}
+              <p className="text-sm text-muted">
+                Unused layouts, pictures and other leftovers are always removed.
+              </p>
+            </div>
+          }
+        />
       )}
-      renderResult={({ result, download, reset }) => {
+      renderResult={({ result, download, reset, preview }) => {
         if (result.summary.tool !== 'clean') return null;
         const r = result.summary.report;
         const removed: ReactNode[] = [];
@@ -140,24 +124,30 @@ export function CleanTool() {
         if (r.keptSlideJumps) kept.push(`${plural(r.keptSlideJumps, 'link')} between slides`);
         if (r.convertedToPptx) kept.push('Saved as .pptx, because the macros are gone');
         return (
-          <div className="flex flex-col gap-4">
-            <DoneCard
-              title={r.changed ? 'Your deck is clean' : 'Nothing needed cleaning'}
-              download={download}
-              label="Download clean deck"
-              onReset={reset}
-              resetLabel="Clean another file"
-            >
-              {formatSize(r.sizeBefore)} → {formatSize(r.sizeAfter)}. Your original file is
-              unchanged.
-            </DoneCard>
-            <Group title="Removed" count={removed.length} open testId="group-removed">
-              <Lines items={removed} empty="Nothing was removed." />
-            </Group>
-            <Group title="Kept on purpose" count={kept.length} testId="group-kept">
-              <Lines items={kept} empty="Nothing to note." />
-            </Group>
-          </div>
+          <DoneCard
+            title={r.changed ? 'Your deck is clean' : 'Nothing needed cleaning'}
+            download={download}
+            label="Download clean deck"
+            onReset={reset}
+            resetLabel="Clean another file"
+            preview={preview}
+            details={
+              <>
+                <Group title="Removed" count={removed.length} open testId="group-removed">
+                  <Lines items={removed} empty="Nothing was removed." />
+                </Group>
+                <Group title="Kept on purpose" count={kept.length} testId="group-kept">
+                  <Lines items={kept} empty="Nothing to note." />
+                </Group>
+              </>
+            }
+          >
+            {formatSize(r.sizeBefore)} → {formatSize(r.sizeAfter)}.
+            {r.externalLinks.length > 0
+              ? ` ${plural(r.externalLinks.length, 'linked file')} kept: check before sharing (see Details).`
+              : ''}{' '}
+            Your original file is unchanged.
+          </DoneCard>
         );
       }}
     />

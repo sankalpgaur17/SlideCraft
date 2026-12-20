@@ -37,13 +37,13 @@ export type FeatureId = (typeof FEATURES)[number]['id'];
 /** How it works, three steps. */
 export const STEPS = [
   { title: 'Drop your deck', line: 'Any .pptx up to 150 MB. No sign-up.' },
-  { title: 'Fix or ask AI', line: 'One click to clean it up, or pick an AI tool.' },
-  { title: 'Review and download', line: 'See every change, keep what you like.' },
+  { title: 'One click', line: 'Press the one button. Good defaults, no long forms.' },
+  { title: 'Download', line: 'A short summary, and every change in Details if you want it.' },
 ] as const;
 
 /** The plain line on what rules do and what AI does. */
 export const RULES_AND_AI =
-  'Fixes are made by rules you can check; AI writes, rewrites and translates, and can double-check a fix when you switch on the AI check.';
+  'Fixes are made by rules you can check; AI writes, rewrites and translates, and with a pass it double-checks every fix.';
 
 /** The privacy line under the steps. */
 export const PRIVACY_LINE =

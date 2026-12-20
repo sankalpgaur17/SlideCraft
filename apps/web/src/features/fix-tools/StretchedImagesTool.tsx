@@ -21,7 +21,7 @@ export function StretchedImagesTool() {
         <OptionsCard
           file={file}
           info={info}
-          heading="Pictures"
+          heading="Give stretched pictures their shape back"
           startLabel="Fix stretched images"
           start={start}
           reset={reset}
