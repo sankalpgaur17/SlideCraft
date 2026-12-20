@@ -130,6 +130,13 @@ export interface FitEstimate {
    * alignment (a short left-aligned line covers only the left of the box).
    */
   rects: FitArea[];
+  /**
+   * Where the text may be drawn on the slide, whichever way a renderer places it (pt): the
+   * paragraphs placed by their alignment, and for boxes that do not wrap also centred on the box
+   * (LibreOffice grows such a box about its centre); for boxes that grow with their text also
+   * grown from their anchor. Used to keep text inside the slide.
+   */
+  ink: FitArea;
 }
 
 interface Glyph {
@@ -221,9 +228,12 @@ export function estimateFit(
   const paragraphLines: number[] = [];
   // per paragraph: top offset (pt from the first line), height, left offset and width
   const spans: Array<{ top: number; h: number; left: number; w: number }> = [];
+  // per paragraph: widest line, indent and alignment (for the no-wrap placement)
+  const lineFacts: Array<{ wd: number; indent: number; align: string }> = [];
   shape.paragraphs.forEach((p, i) => {
     const pr = deck.resolveParagraph(p.id);
     const align = pr.alignment.value ?? 'l';
+    // alignment is visual (right is right, also in right-to-left text, as renderers draw it)
     if (align !== 'l' || pr.rtl.value) allLeft = false;
     const { glyphs, size } = glyphsOf(deck, p, overrides.runs, scale, lastSize);
     lastSize = size;
@@ -235,6 +245,7 @@ export function estimateFit(
     const { lines, widest: wd } = wrap(glyphs, w);
     widest = Math.max(widest, wd + indent);
     paragraphLines.push(lines);
+    lineFacts.push({ wd, indent, align });
     const ls = pr.lineSpacing.value;
     const lineH =
       ls?.unit === 'pt'
@@ -245,11 +256,7 @@ export function estimateFit(
     const room = Math.max(0, innerW - indent);
     const inkW = body.wrap === 'none' ? wd : Math.min(room, wd / (1 - margin));
     const left =
-      align === 'ctr'
-        ? indent + (room - inkW) / 2
-        : (align === 'r') !== !!pr.rtl.value
-          ? indent + room - inkW
-          : indent;
+      align === 'ctr' ? indent + (room - inkW) / 2 : align === 'r' ? indent + room - inkW : indent;
     spans.push({
       top: need,
       h: lines * lineH,
@@ -272,15 +279,48 @@ export function estimateFit(
       : body.anchor === 'b'
         ? top + innerH - need
         : top + (innerH - need) / 2;
+  const rects = spans.map((sp) => ({ x: x + sp.left, y: y + sp.top, w: sp.w, h: sp.h }));
+  let left = Math.min(...rects.map((q) => q.x));
+  let right = Math.max(...rects.map((q) => q.x + q.w));
+  if (body.wrap === 'none') {
+    // the box grown about its centre to the widest line, each paragraph placed by its alignment
+    const room = Math.max(innerW, widest);
+    const from = x + innerW / 2 - room / 2;
+    for (const f of lineFacts) {
+      const r0 = Math.max(0, room - f.indent);
+      const l =
+        f.align === 'ctr'
+          ? f.indent + (r0 - f.wd) / 2
+          : f.align === 'r'
+            ? f.indent + r0 - f.wd
+            : f.indent;
+      left = Math.min(left, from + l);
+      right = Math.max(right, from + l + f.wd);
+    }
+  }
+  let low = y;
+  let high = y + need;
+  if (grows) {
+    // a box that grows may grow from its anchor (centre or bottom) instead of its top
+    const at =
+      body.anchor === 'b'
+        ? top + innerH - need
+        : body.anchor === 't'
+          ? top
+          : top + (innerH - need) / 2;
+    low = Math.min(low, at);
+    high = Math.max(high, at + need);
+  }
   return {
     shapeId,
+    ink: { x: left, y: low, w: Math.max(0, right - left), h: Math.max(0, high - low) },
     needPt: need,
     availablePt: available,
     widthPt: width,
     fits,
     lines: paragraphLines.reduce((n, l) => n + l, 0),
     paragraphLines,
-    rects: spans.map((sp) => ({ x: x + sp.left, y: y + sp.top, w: sp.w, h: sp.h })),
+    rects,
     area: {
       x,
       y,

@@ -30,6 +30,8 @@ export interface RunFontInfo {
     score: number;
   };
   keep: null | 'monospace' | 'symbol' | 'wordart' | 'field';
+  /** Body text of a list (an item, or a lead-in drawn no bigger than its items). */
+  list?: true;
   unsureReason: null | 'role' | 'rareShortFont';
 }
 
@@ -119,6 +121,36 @@ function keepOf(deck: Deck, run: Run, r: ResolvedRun): RunFontInfo['keep'] {
   return null;
 }
 
+/** Least paragraphs with text that make a list, and least items among them. */
+const LIST_PARAGRAPHS = 3;
+const LIST_ITEMS = 2;
+
+/**
+ * Paragraphs of a list (indexes into `facts`): a text body of at least three paragraphs with
+ * text where short bold (or all caps) lead-ins are each followed by plain items. The items, and
+ * the lead-ins drawn no bigger than the items, are body text of the list (a box near the top of
+ * the slide would otherwise make every short line look like a heading). Empty set otherwise.
+ */
+function listParagraphs(facts: readonly ParaFacts[]): Set<number> {
+  const text = facts.map((f, i) => ({ f, i })).filter(({ f }) => f.size !== undefined);
+  if (text.length < LIST_PARAGRAPHS) return new Set();
+  const items = text.filter(({ f }) => !f.boldOrCaps);
+  if (items.length < LIST_ITEMS) return new Set();
+  const itemSize = Math.max(...items.map(({ f }) => f.size!));
+  const leads = text.filter(
+    ({ f }, k) =>
+      f.boldOrCaps &&
+      f.words <= SHORT_WORDS &&
+      text[k + 1] !== undefined &&
+      !text[k + 1]!.f.boldOrCaps,
+  );
+  if (!leads.length) return new Set();
+  return new Set([
+    ...items.map(({ i }) => i),
+    ...leads.filter(({ f }) => f.size! <= itemSize + 0.005).map(({ i }) => i),
+  ]);
+}
+
 /** Role, script and keep/unsure analysis of every text and field run (spec §5.2). */
 export function analyseFonts(deck: Deck): FontAnalysis {
   const runs: RunFontInfo[] = [];
@@ -146,6 +178,7 @@ export function analyseFonts(deck: Deck): FontAnalysis {
       const bounds = deck.resolveShape(c.shape.id).bounds.value;
       const shapeTop = bounds !== undefined && bounds.y <= TOP_FRACTION * slideHeight;
       const facts = c.paragraphs.map((p) => paraFacts(deck, p));
+      const listBody = titlePlaceholder ? new Set<number>() : listParagraphs(facts);
       c.paragraphs.forEach((p, i) => {
         const f = facts[i]!;
         const next = facts.slice(i + 1).find((x) => x.size !== undefined);
@@ -167,11 +200,13 @@ export function analyseFonts(deck: Deck): FontAnalysis {
         ].filter(Boolean).length;
         const role: FontRole = titlePlaceholder
           ? 'heading'
-          : signals.score >= HEADING_SCORE
-            ? 'heading'
-            : signals.score <= BODY_SCORE
-              ? 'body'
-              : 'unsure';
+          : listBody.has(i)
+            ? 'body'
+            : signals.score >= HEADING_SCORE
+              ? 'heading'
+              : signals.score <= BODY_SCORE
+                ? 'body'
+                : 'unsure';
         for (const run of p.runs) {
           if (run.kind === 'break') continue;
           const r = deck.resolveRun(run.id);
@@ -187,6 +222,7 @@ export function analyseFonts(deck: Deck): FontAnalysis {
             signals: { ...signals },
             keep,
             unsureReason: keep === null && role === 'unsure' ? 'role' : null,
+            ...(listBody.has(i) ? { list: true as const } : {}),
           };
           runs.push(info);
           if (run.kind === 'text') shortOutside.set(info, !ph && f.words <= RARE_WORDS);

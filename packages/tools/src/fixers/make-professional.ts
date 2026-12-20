@@ -6,6 +6,7 @@ import { analyseFonts } from '../font-fixer/analyse.js';
 import { fixFonts } from '../font-fixer/fix.js';
 import type { FontChoice } from '../font-fixer/suggest.js';
 import { fixAlignment } from './alignment.js';
+import { fixConsistency } from './consistency.js';
 import { fixColours } from './colours.js';
 import { clip, emptyReport } from './common.js';
 import type { FixItem, FixReport, UnsureFixItem } from './common.js';
@@ -14,6 +15,8 @@ import { fixFontSizes } from './font-sizes.js';
 import { analyseFooter, fixFooter } from './footer.js';
 import { fixOffSlide } from './off-slide.js';
 import { fixStretchedImages } from './stretched-images.js';
+import { fixTypos } from './spelling-step.js';
+import type { EnglishVariant, Speller } from '../checks/spelling.js';
 import { addAiReport, emptyAiReport } from '../ai/judged.js';
 import type { AiOptions, AiReport, MaybeProvider } from '../ai/judged.js';
 import { AI_CALL_TIMEOUT_MS, pastDeadline } from '../ai/provider.js';
@@ -27,9 +30,11 @@ import type { FitRegression } from '../fit/report.js';
 /** The steps of Make it professional, in the order they run. */
 export const PRO_STEPS = [
   'fonts',
+  'spelling',
   'fontSizes',
   'colours',
   'alignment',
+  'consistency',
   'stretchedImages',
   'emptyPlaceholders',
   'offSlide',
@@ -40,9 +45,11 @@ export type ProStep = (typeof PRO_STEPS)[number];
 
 export const PRO_STEP_LABELS: Record<ProStep, string> = {
   fonts: 'Fonts',
+  spelling: 'Spelling',
   fontSizes: 'Font sizes',
   colours: 'Colours',
   alignment: 'Alignment & spacing',
+  consistency: 'Consistency',
   stretchedImages: 'Stretched images',
   emptyPlaceholders: 'Empty placeholders',
   offSlide: 'Shapes off the slide',
@@ -54,6 +61,13 @@ export interface MakeProfessionalOptions extends AiOptions {
   steps?: Partial<Record<ProStep, boolean>>;
   /** Heading/body (and script) fonts for the Fonts step; suggested from the deck otherwise. */
   fonts?: Partial<FontChoice>;
+  /**
+   * Dictionary of the deck's language for the Spelling step (only clear typos are fixed);
+   * without one the step changes nothing and says so.
+   */
+  speller?: Speller | null;
+  /** British or American spelling (default en-GB). */
+  variant?: EnglishVariant;
   /** Called before each step and once at the end (`done === total`). */
   onProgress?: (done: number, total: number, step: ProStep | null) => void;
 }
@@ -220,7 +234,7 @@ const errorText = (e: unknown): string => {
 };
 
 /** Steps that can leave chosen shapes unchanged (the fit gate re-runs them without those). */
-const EXCLUDABLE = new Set<ProStep>(['fonts', 'fontSizes', 'alignment']);
+const EXCLUDABLE = new Set<ProStep>(['fonts', 'spelling', 'fontSizes', 'alignment', 'consistency']);
 
 interface Pass {
   bytes: Uint8Array;
@@ -253,9 +267,19 @@ async function runSteps(
     (b: Uint8Array, ex: ReadonlySet<string>, ai: MaybeProvider) => Promise<StepOutput>
   > = {
     fonts: (b, ex, ai) => fontsStep(b, options.fonts, ai, ex),
+    spelling: (b, ex, ai) =>
+      sync((x) =>
+        fixTypos(x, {
+          ...ai,
+          speller: options.speller ?? null,
+          ...(options.variant ? { variant: options.variant } : {}),
+          exclude: ex,
+        }),
+      )(b),
     fontSizes: (b, ex, ai) => sync((x) => fixFontSizes(x, { ...ai, exclude: ex }))(b),
     colours: (b, _ex, ai) => sync((x) => fixColours(x, { map: true, ...ai }))(b),
     alignment: (b, ex, ai) => sync((x) => fixAlignment(x, { ...ai, exclude: ex }))(b),
+    consistency: (b, ex) => sync((x) => fixConsistency(x, { exclude: ex }))(b),
     stretchedImages: (b, _ex, ai) => sync((x) => fixStretchedImages(x, ai))(b),
     emptyPlaceholders: (b) => sync((x) => fixEmptyPlaceholders(x))(b),
     offSlide: (b) => sync((x) => fixOffSlide(x))(b),
@@ -324,7 +348,13 @@ async function runSteps(
  * set the sizes; Font sizes classes text again once captions shrank; Colours and Alignment
  * see a slide number added at the end). They run again on the result until nothing changes.
  */
-const SETTLE_STEPS = new Set<ProStep>(['fonts', 'fontSizes', 'colours', 'alignment']);
+const SETTLE_STEPS = new Set<ProStep>([
+  'fonts',
+  'fontSizes',
+  'colours',
+  'alignment',
+  'consistency',
+]);
 function mergedAi(a: AiReport, b: AiReport): AiReport {
   const out: AiReport = {
     ...a,
@@ -495,7 +525,7 @@ export const PRO_REVIEW_SCHEMA: JsonSchema = {
 };
 
 /** Compact facts of the run for the final review (counts and a few samples per group). */
-function reviewBrief(steps: readonly ProStepReport[]) {
+function reviewBrief(steps: readonly ProStepReport[], excluded: readonly FitRegression[] = []) {
   const sample = (items: readonly FixItem[]) =>
     items
       .slice(0, REVIEW_SAMPLES)
@@ -513,6 +543,14 @@ function reviewBrief(steps: readonly ProStepReport[]) {
         leftForUser: { count: s.unsure.length, samples: sample(s.unsure) },
         aiDecisions: s.ai?.decisions.filter((d) => d.source === 'ai').length ?? 0,
       })),
+    // what the fit guard refused: text that would have overflowed, wrapped, overlapped or left
+    // the slide, left as it was
+    fitGuardLeft: {
+      count: excluded.length,
+      samples: excluded
+        .slice(0, REVIEW_SAMPLES)
+        .map((r) => `slide ${r.slide}: ${clip(r.text, 40)} - ${r.kind}`),
+    },
   };
 }
 
@@ -521,6 +559,7 @@ async function finalReview(
   provider: AiProvider,
   steps: readonly ProStepReport[],
   ai: AiOptions,
+  excluded: readonly FitRegression[] = [],
 ): Promise<{ summary: string; revert: Array<{ step: ProStep; reason: string }>; note?: string }> {
   if (pastDeadline(provider))
     return { summary: '', revert: [], note: 'review: skipped, the run ran out of time' };
@@ -537,7 +576,7 @@ async function finalReview(
           task: 'reviewFix',
           tier: 'strong',
           system: PRO_REVIEW_SYSTEM,
-          input: reviewBrief(steps),
+          input: reviewBrief(steps, excluded),
           outputSchema: PRO_REVIEW_SCHEMA,
           maxOutputTokens: 800,
           ...(ai.sensitive !== undefined ? { sensitive: ai.sensitive } : {}),
@@ -630,7 +669,7 @@ export async function makeProfessional(
 
   let ai: ProAiReport | undefined;
   if (recorder) {
-    const review = await finalReview(recorder, steps, aiOf(recorder));
+    const review = await finalReview(recorder, steps, aiOf(recorder), pass.excluded);
     const notes = review.note ? [review.note] : [];
     if (review.revert.length) {
       const skip = new Set(review.revert.map((r) => r.step));

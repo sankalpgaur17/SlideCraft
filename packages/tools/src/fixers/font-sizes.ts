@@ -6,6 +6,7 @@ import { ToolError, ToolErrorCode } from '../errors.js';
 import {
   checkNumber,
   clip,
+  EMU_PER_PT,
   emptyReport,
   finish,
   flatShapes,
@@ -14,7 +15,8 @@ import {
 } from './common.js';
 import type { FixItem, FixReport, FixResult, UnsureFixItem } from './common.js';
 import { estimateFit } from '../fit/estimate.js';
-import type { RunOverride } from '../fit/estimate.js';
+import type { FitEstimate, RunOverride } from '../fit/estimate.js';
+import { leavesSlide } from '../fit/report.js';
 import { FitGate, unchangedResult } from '../fit/guard.js';
 import type { ExcludeOptions } from '../fit/guard.js';
 import { runJudged } from '../ai/judged.js';
@@ -93,6 +95,13 @@ export interface ParagraphSizeInfo {
   reason: string | null;
   /** The type-scale size when the text could only grow part of the way (or not at all). */
   wanted?: number;
+  /**
+   * The list it belongs to (`shape|level`): paragraphs of one level in one text body end at one
+   * size, and lead-ins drawn bigger than the items one step above (see `unifyLists`).
+   */
+  list?: string;
+  /** A lead-in (heading of a group of items) of its list. */
+  lead?: boolean;
   signals: RunFontInfo['signals'] | null;
 }
 
@@ -146,7 +155,22 @@ export function analyseFontSizes(
         (s.placeholder?.type === 'title' || s.placeholder?.type === 'ctrTitle') &&
         s.paragraphs.some((p) => visible(p).length > 0),
     );
-    let titleTaken = hasTitle;
+    // text already drawn at the title size or bigger is the slide's title (a later short bold
+    // line must not become a second one)
+    let titleTaken =
+      hasTitle ||
+      shapes.some(
+        (s) =>
+          s.placeholder?.type !== 'subTitle' &&
+          s.paragraphs.some((p) => {
+            const ids = visible(p);
+            const f = ids.length ? fonts.get(ids[0]!) : undefined;
+            return (
+              f?.role === 'heading' &&
+              ids.every((id) => (deck.resolveRun(id).size.value ?? 0) >= scale.title - 0.005)
+            );
+          }),
+      );
     for (const shape of shapes) {
       for (const { para, cellId } of shapeParagraphs(shape)) {
         const runIds = visible(para);
@@ -171,7 +195,108 @@ export function analyseFontSizes(
       }
     }
   }
+  unifyLists(deck, paragraphs, scale, floor);
   return { paragraphs, scale, floor };
+}
+
+/** Sizes text steps through (pt); a lead-in bigger than its items ends one step above them. */
+const LADDER = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 72, 80, 96];
+export const stepAbove = (size: number): number =>
+  LADDER.find((v) => v > size + 0.005) ?? Math.round(size * 1.2);
+
+/** Least items of a list whose size can set the deck's list size. */
+const DECK_LIST_ITEMS = 3;
+const BODY_ROLES = new Set<SizeRole>(['body1', 'body2', 'body3']);
+const HEAD_ROLES = new Set<SizeRole>(['title', 'subtitle']);
+
+/**
+ * One size per list: paragraphs of one level in one text body (not a title, footer or table)
+ * that are body text, or whose role the rules could not tell, end at one size; lead-ins (short
+ * headings among them) at the size of the items when they were drawn alike, else one step
+ * above. Lists of text boxes (not placeholders) with at least three items take the deck's own
+ * list size (the size most of those lists already use) when it is at least the body size of the
+ * scale, so a deck of 28 pt bullet lists keeps 28 pt lists and the odd 32 pt one comes in line,
+ * instead of every list shrinking to the scale. Mutates `paragraphs` (targets and statuses).
+ */
+function unifyLists(
+  deck: Deck,
+  paragraphs: ParagraphSizeInfo[],
+  scale: TypeScale,
+  floor: number,
+): void {
+  const groups = new Map<string, ParagraphSizeInfo[]>();
+  for (const p of paragraphs) {
+    if (p.status === 'skip' || (p.status === 'kept' && p.reason !== null)) continue;
+    if (p.status === 'unsure' && p.reason !== 'role') continue;
+    const shape = deck.getShape(p.shapeId);
+    const ph = shape.placeholder?.type;
+    if (ph === 'title' || ph === 'ctrTitle' || ph === 'subTitle') continue;
+    const para = shape.paragraphs.find((x) => x.id === p.paragraphId);
+    if (!para || p.sizes.length !== 1) continue;
+    const k = `${p.shapeId}|${para.level}`;
+    groups.set(k, [...(groups.get(k) ?? []), p]);
+  }
+  const lists: Array<{ key: string; items: ParagraphSizeInfo[]; leads: ParagraphSizeInfo[] }> = [];
+  for (const [key, list] of groups) {
+    const items = list.filter((p) => p.role !== null && BODY_ROLES.has(p.role));
+    if (!items.length) continue;
+    const itemSizes = new Set(items.map((p) => p.sizes[0]!));
+    const bulleted = (p: ParagraphSizeInfo) =>
+      (deck.resolveParagraph(p.paragraphId).bullet.value?.type ?? 'none') !== 'none';
+    const leads: ParagraphSizeInfo[] = [];
+    for (const p of list) {
+      if (items.includes(p)) continue;
+      const bold = p.runIds.every((id) => deck.resolveRun(id).bold.value);
+      if (p.role !== null && HEAD_ROLES.has(p.role) && bold) leads.push(p);
+      // text the rules could not place, at the items' size: an item of the list
+      // (a first line without a bullet may be the box's heading: left to the rules and the AI)
+      else if (p.role === null && itemSizes.has(p.sizes[0]!) && (p !== list[0] || bulleted(p)))
+        items.push(p);
+      else if (p.role === 'caption' && itemSizes.has(p.sizes[0]!)) items.push(p);
+    }
+    if (items.length + leads.length < 2) continue;
+    lists.push({ key, items, leads });
+  }
+  // the deck's list size: the most common item size of the text-box lists with enough items
+  const level0 = lists.filter(
+    ({ key, items }) =>
+      key.endsWith('|0') &&
+      !deck.getShape(items[0]!.shapeId).placeholder &&
+      items.length >= DECK_LIST_ITEMS,
+  );
+  const votes = new Map<number, number>();
+  for (const { items } of level0) {
+    const s = Math.max(...items.map((p) => p.sizes[0]!));
+    votes.set(s, (votes.get(s) ?? 0) + 1);
+  }
+  const ranked = [...votes].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  const deckSize =
+    ranked[0] && ranked[0][1] >= 2 && ranked[0][0] >= Math.max(scale.body1, floor) - 0.005
+      ? Math.min(ranked[0][0], scale.title)
+      : undefined;
+  for (const { key, items, leads } of lists) {
+    const roleTarget = Math.max(scale[items.find((p) => p.role)?.role ?? 'body1'], floor);
+    const useDeck = deckSize !== undefined && level0.some((l) => l.key === key);
+    const target = useDeck ? deckSize : roleTarget;
+    const itemMax = Math.max(...items.map((p) => p.sizes[0]!));
+    const set = (p: ParagraphSizeInfo, t: number, role: SizeRole, lead: boolean) => {
+      p.list = key;
+      p.lead = lead;
+      p.role = role;
+      p.target = t;
+      p.reason = null;
+      p.status = Math.abs(p.sizes[0]! - t) < 0.005 ? 'ok' : 'fix';
+    };
+    const level = items.find((p) => p.role && BODY_ROLES.has(p.role))?.role ?? 'body1';
+    for (const p of items) set(p, target, level, false);
+    for (const p of leads)
+      set(
+        p,
+        p.sizes[0]! <= itemMax + 0.005 ? target : Math.max(stepAbove(target), floor),
+        p.role!,
+        true,
+      );
+  }
 }
 
 function decide(
@@ -235,7 +360,7 @@ function decide(
   if (ph === 'title' || ph === 'ctrTitle') role = 'title';
   else if (ph === 'subTitle') role = 'subtitle';
   else if (ph) role = level;
-  else if (headingAt && words <= SHORT) role = headingAt;
+  else if (headingAt && words <= SHORT && !font?.list) role = headingAt;
   else if (caption) role = 'caption';
   else if (font?.role === 'unsure') {
     // the AI may pick the role the rules could not tell
@@ -286,10 +411,13 @@ export function limitSizesToFit(
   const best = new Map<string, number>();
   const byShape = new Map<string, ParagraphSizeInfo[]>();
   for (const p of growing) byShape.set(p.shapeId, [...(byShape.get(p.shapeId) ?? []), p]);
+  const slide = { w: deck.slideSize.cx / EMU_PER_PT, h: deck.slideSize.cy / EMU_PER_PT };
   for (const [shapeId, list] of byShape) {
     const base = estimateFit(deck, shapeId);
     if (!base) {
-      for (const p of list) best.set(p.paragraphId, p.target!);
+      // text the estimate cannot place (rotated, vertical) never grows; table cells (rows are
+      // sized to their text) still reach the floor
+      for (const p of list) best.set(p.paragraphId, p.role === null ? p.target! : cur(p));
       continue;
     }
     const here = fixes.filter((q) => q.shapeId === shapeId);
@@ -299,7 +427,13 @@ export function limitSizesToFit(
       for (const q of here)
         for (const id of q.runIds) runs.set(id, { size: try_.get(q.paragraphId)! });
       const e = estimateFit(deck, shapeId, { runs });
-      return !!e && e.fits && !(base.lines === 1 && Math.max(...e.paragraphLines) > 1);
+      return (
+        !!e &&
+        e.fits &&
+        !(base.lines === 1 && Math.max(...e.paragraphLines) > 1) &&
+        // inside the slide (boxes that grow with their text, or do not wrap, spread past it)
+        !leavesSlide(base.ink, e.ink, slide)
+      );
     };
     for (const p of list) {
       const pick = candidates(p.target!, cur(p)).find((v) =>
@@ -335,6 +469,150 @@ export function limitSizesToFit(
     } else p.target = size;
   }
   sameSizeForAlikeBoxes(deck, analysis);
+  sameSizeInLists(analysis);
+  shrinkOverflowing(deck, analysis, exclude, slide);
+}
+
+/**
+ * A list ends at one size: its items at the smallest size any item ends at (so when the list
+ * cannot grow together, none grows, and larger items come down to it), its lead-ins likewise
+ * (one step above the items when they were drawn bigger, never above where they would end).
+ */
+function sameSizeInLists(analysis: FontSizeAnalysis): void {
+  const cur = (p: ParagraphSizeInfo) => Math.max(...p.sizes);
+  const endOf = (p: ParagraphSizeInfo) =>
+    p.status === 'fix' ? p.target! : p.status === 'ok' ? p.target! : cur(p);
+  const lists = new Map<string, ParagraphSizeInfo[]>();
+  for (const p of analysis.paragraphs)
+    if (p.list && p.status !== 'skip') lists.set(p.list, [...(lists.get(p.list) ?? []), p]);
+  for (const list of lists.values()) {
+    const items = list.filter((p) => !p.lead);
+    if (!items.length) continue;
+    const size = Math.min(...items.map(endOf));
+    const itemMax = Math.max(...items.map(cur));
+    const leads = list.filter((p) => p.lead);
+    const leadSize = leads.length
+      ? Math.min(
+          ...leads.map((p) =>
+            cur(p) <= itemMax + 0.005 ? size : Math.min(endOf(p), stepAbove(size)),
+          ),
+        )
+      : size;
+    for (const p of list) settleAt(p, p.lead && cur(p) > itemMax + 0.005 ? leadSize : size);
+  }
+}
+
+/** Ends `p` at `size`: unchanged, a change, or left (it wanted more than it can have). */
+function settleAt(p: ParagraphSizeInfo, size: number): void {
+  const cur = Math.max(...p.sizes);
+  const end = p.status === 'fix' || p.status === 'ok' ? p.target! : cur;
+  if (Math.abs(end - size) < 0.005 && p.status !== 'unsure') return;
+  if (p.status === 'fix' || p.status === 'ok') p.wanted ??= p.target!;
+  if (Math.abs(size - cur) < 0.005 && p.sizes.length === 1) {
+    if (p.status === 'fix' && p.target! > cur) {
+      p.status = 'unsure';
+      p.reason = 'wouldNotFit';
+      p.target = null;
+    } else if (p.status === 'fix' || p.status === 'ok') {
+      p.status = 'ok';
+      p.target = size;
+      delete p.wanted;
+    }
+    return;
+  }
+  if (size > cur + 0.005 && p.status === 'unsure') return;
+  p.status = 'fix';
+  p.reason = null;
+  p.target = size;
+  if (p.wanted !== undefined && Math.abs(p.wanted - size) < 0.005) delete p.wanted;
+}
+
+/** Words a text body needs before it counts as long text that may shrink to fit its slide. */
+const LONG_TEXT_WORDS = 40;
+/** Body text never shrinks below this to fit its slide (tables and footnotes: the floor). */
+export const SHRINK_FLOOR = 14;
+
+/**
+ * Text that already ran out of its box or past the slide edge in the original (long paragraphs
+ * on one slide) shrinks, all its paragraphs by the same factor, to the largest size that fits,
+ * but its body text never below `SHRINK_FLOOR` (captions and footnotes never below the floor);
+ * when even that does not fit it is left as it was and listed (`tooMuchText`).
+ */
+function shrinkOverflowing(
+  deck: Deck,
+  analysis: FontSizeAnalysis,
+  exclude: ReadonlySet<string>,
+  slide: { w: number; h: number },
+): void {
+  const byShape = new Map<string, ParagraphSizeInfo[]>();
+  for (const p of analysis.paragraphs)
+    if (p.status !== 'skip' && p.status !== 'kept' && p.role !== 'title' && p.sizes.length)
+      byShape.set(p.shapeId, [...(byShape.get(p.shapeId) ?? []), p]);
+  const inside = (e: FitEstimate) =>
+    e.ink.x >= -0.5 &&
+    e.ink.y >= -0.5 &&
+    e.ink.x + e.ink.w <= slide.w + 0.5 &&
+    e.ink.y + e.ink.h <= slide.h + 0.5;
+  for (const [shapeId, list] of byShape) {
+    if (exclude.has(shapeId)) continue;
+    // a paragraph the rules could not judge leaves the shape as it is; only long text
+    if (list.some((p) => p.status === 'unsure' && p.reason !== 'wouldNotFit')) continue;
+    const words = list.reduce((n, p) => n + p.text.split(/\s+/).filter(Boolean).length, 0);
+    if (words < LONG_TEXT_WORDS) continue;
+    const shape = deck.getShape(shapeId);
+    if (
+      shape.table ||
+      shape.placeholder?.type === 'title' ||
+      shape.placeholder?.type === 'ctrTitle'
+    )
+      continue;
+    // clearly too much text in the original (no safety margin)
+    const was = estimateFit(deck, shapeId, { margin: 0 });
+    if (!was || (was.fits && inside(was))) continue;
+    const endOf = (p: ParagraphSizeInfo) =>
+      p.status === 'fix' || p.status === 'ok' ? p.target! : Math.max(...p.sizes);
+    const main = Math.max(...list.filter((p) => p.role !== 'caption').map(endOf), 0);
+    if (!main) continue;
+    const sized = (v: number) => {
+      const runs = new Map<string, RunOverride>();
+      const out = new Map<string, number>();
+      for (const p of list) {
+        const t = Math.max(analysis.floor, Math.round((endOf(p) * v * 2) / main) / 2);
+        out.set(p.paragraphId, t);
+        for (const id of p.runIds) runs.set(id, { size: t });
+      }
+      return { runs, out };
+    };
+    let pick: Map<string, number> | null = null;
+    for (let v = Math.floor(main); v >= Math.min(main, SHRINK_FLOOR); v -= 1) {
+      const { runs, out } = sized(v);
+      const e = estimateFit(deck, shapeId, { runs });
+      if (e && e.fits && inside(e)) {
+        pick = out;
+        break;
+      }
+    }
+    for (const p of list) {
+      if (!pick) {
+        if (p.status === 'unsure') continue;
+        p.status = 'unsure';
+        p.reason = 'tooMuchText';
+        p.target = null;
+        delete p.wanted;
+        continue;
+      }
+      const t = pick.get(p.paragraphId)!;
+      if (p.sizes.length === 1 && Math.abs(p.sizes[0]! - t) < 0.005) {
+        p.status = 'ok';
+        p.target = t;
+      } else {
+        p.status = 'fix';
+        p.reason = 'tooMuchText';
+        p.target = t;
+      }
+      delete p.wanted;
+    }
+  }
 }
 
 /**
@@ -476,6 +754,7 @@ function reportOf(deck: Deck, analysis: FontSizeAnalysis): FixReport {
     alike: 'Kept at the size of the text boxes drawn like it, so they stay alike',
   };
   const UNSURE: Record<string, string> = {
+    tooMuchText: `Too much text for this slide: it would not fit even at ${SHRINK_FLOOR} pt, so it is left as it is`,
     role: 'Could not tell whether this is a heading or body text',
     mixedSizes: 'Runs in this paragraph have different sizes; it may be deliberate emphasis',
   };
@@ -485,7 +764,7 @@ function reportOf(deck: Deck, analysis: FontSizeAnalysis): FixReport {
       report.fixed.push({
         ...base,
         reason: p.role ?? 'floor',
-        detail: `${p.role ? ROLE_LABEL[p.role] : 'Table text'}: ${p.sizes.map(fmt).join(', ')} → ${fmt(p.target!)}${p.wanted !== undefined ? ` (the largest that fits; ${fmt(p.wanted)} would not)` : ''}`,
+        detail: `${p.role ? ROLE_LABEL[p.role] : 'Table text'}: ${p.sizes.map(fmt).join(', ')} → ${fmt(p.target!)}${p.reason === 'tooMuchText' ? ' (smaller, so the text fits its slide)' : p.wanted !== undefined ? ` (the largest that fits; ${fmt(p.wanted)} would not)` : ''}`,
       });
     else if (p.status === 'kept')
       report.kept.push({ ...base, reason: p.reason!, detail: KEPT[p.reason!]! });

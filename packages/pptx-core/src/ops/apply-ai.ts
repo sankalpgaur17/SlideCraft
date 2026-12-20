@@ -1,3 +1,4 @@
+import { PPR_ORDER } from './apply-layout.js';
 import { ErrorCode } from '../errors.js';
 import type { Deck } from '../model/deck.js';
 import { NS } from '../model/ns.js';
@@ -247,6 +248,53 @@ export function applyParagraphRtl(
     before: before ?? pPr,
     ...(created ? { beforeXml: '' } : {}),
     summary: `Slide ${slideIndex} paragraph ${op.paragraphId}: right-to-left ${op.rtl ? 'on' : 'off'}`,
+    undo: rec.done(),
+    local: p,
+  };
+}
+
+/** `setParagraphProps`: alignment, margin, indent and spacing on the paragraph's own `a:pPr`. */
+export function applyParagraphProps(
+  deck: Deck,
+  op: Extract<Operation, { op: 'setParagraphProps' }>,
+): Applied {
+  const { part, doc, ns, p, slideIndex } = paragraphAt(deck, op.paragraphId);
+  const rec = new Rec();
+  let pPr = ns.child(p, NS.A, 'pPr');
+  const created = !pPr;
+  const before = pPr ? cloneElement(pPr) : undefined;
+  if (!pPr) {
+    pPr = aEl(ns, p, 'pPr');
+    rec.insert(p, pPr, 0);
+  }
+  const at = pPr;
+  if (op.alignment !== undefined) rec.attr(at, 'algn', op.alignment);
+  if (op.marginLeft !== undefined) rec.attr(at, 'marL', String(Math.round(op.marginLeft)));
+  if (op.indent !== undefined) rec.attr(at, 'indent', String(Math.round(op.indent)));
+  for (const [local, pt] of [
+    ['spcBef', op.spaceBeforePt],
+    ['spcAft', op.spaceAfterPt],
+  ] as const) {
+    if (pt === undefined) continue;
+    const old = ns.child(at, NS.A, local);
+    if (old) rec.remove(at, old);
+    const inner = aEl(ns, at, 'spcPts', [['val', String(Math.round(pt * 100))]]);
+    rec.insertOrdered(ns, at, aEl(ns, at, local, [], [inner]), PPR_ORDER);
+  }
+  const what = [
+    op.alignment !== undefined ? `alignment ${op.alignment}` : '',
+    op.marginLeft !== undefined ? `margin ${op.marginLeft}` : '',
+    op.indent !== undefined ? `indent ${op.indent}` : '',
+    op.spaceBeforePt !== undefined ? `space before ${op.spaceBeforePt} pt` : '',
+    op.spaceAfterPt !== undefined ? `space after ${op.spaceAfterPt} pt` : '',
+  ].filter(Boolean);
+  return {
+    part,
+    doc,
+    el: pPr,
+    before: before ?? pPr,
+    ...(created ? { beforeXml: '' } : {}),
+    summary: `Slide ${slideIndex} paragraph ${op.paragraphId}: ${what.join(', ')}`,
     undo: rec.done(),
     local: p,
   };

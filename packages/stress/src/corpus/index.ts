@@ -25,6 +25,7 @@ import { family as tinyHuge } from './families/tiny-huge.js';
 import { family as hostile } from './families/hostile.js';
 import { family as realWorldPatterns } from './families/real-world-patterns.js';
 import { family as languageMix } from './families/language-mix.js';
+import { family as studentLookalike } from './families/student-lookalike.js';
 
 const EXTRA: Family[] = [
   canvaExport,
@@ -39,6 +40,7 @@ const EXTRA: Family[] = [
   hostile,
   realWorldPatterns,
   languageMix,
+  studentLookalike,
 ];
 
 const HARNESS: Family[] = [

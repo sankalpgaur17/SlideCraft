@@ -126,8 +126,8 @@ describe('fix-tool jobs', () => {
     );
     if (r.summary.tool !== 'pro') throw new Error('wrong summary');
     expect(r.download?.name).toBe('Pitch-professional.pptx');
-    expect(r.summary.report.steps).toHaveLength(8);
-    expect(labels[0]).toBe('Step 1 of 8: Fonts…');
+    expect(r.summary.report.steps).toHaveLength(10);
+    expect(labels[0]).toBe('Step 1 of 10: Fonts…');
     expect(labels.at(-1)).toBe('Checking the result…');
     const deck = ok(r.download!.bytes);
     expect(deck.resolveRun('s1-2/p0/r0').effectiveFont.value).toBe('Georgia');

@@ -988,3 +988,60 @@ describe('setParagraphRtl', () => {
     );
   });
 });
+
+describe('setParagraphProps', () => {
+  it('validates its fields', () => {
+    expect(
+      validateOperation({ op: 'setParagraphProps', paragraphId: 's1-3/p0', alignment: 'l' }).ok,
+    ).toBe(true);
+    expect(
+      validateOperation({ op: 'setParagraphProps', paragraphId: 's1-3/p0', alignment: 'left' }).ok,
+    ).toBe(false);
+    expect(
+      validateOperation({ op: 'setParagraphProps', paragraphId: 's1-3/p0', spaceAfterPt: -1 }).ok,
+    ).toBe(false);
+  });
+
+  it('sets alignment, margin, indent and spacing, verified and undoable', () => {
+    const { out, records, deck } = roundTrip(NO_NOTES, [
+      {
+        op: 'setParagraphProps',
+        paragraphId: 's1-3/p0',
+        alignment: 'just',
+        marginLeft: 285750,
+        indent: -285750,
+        spaceBeforePt: 6,
+        spaceAfterPt: 3,
+      },
+      { op: 'setParagraphProps', paragraphId: 's1-3/p1', spaceAfterPt: 4 },
+      { op: 'setParagraphProps', paragraphId: 's1-3/p1', spaceAfterPt: 5 },
+    ]);
+    expect(records[0]!.summary).toMatch(/alignment just, margin 285750, indent -285750/);
+    const p0 = deck.resolveParagraph('s1-3/p0');
+    expect([p0.alignment.value, p0.marginLeft.value, p0.indent.value]).toEqual([
+      'just',
+      285750,
+      -285750,
+    ]);
+    expect(p0.spaceBefore.value).toEqual({ unit: 'pt', value: 6 });
+    expect(deck.resolveParagraph('s1-3/p1').spaceAfter.value).toEqual({ unit: 'pt', value: 5 });
+    const want = new Map<string, Record<string, unknown>>([
+      [
+        's1-3/p0',
+        {
+          alignment: 'just',
+          marginLeft: 285750,
+          indent: -285750,
+          spaceBefore: { unit: 'pt', value: 6 },
+          spaceAfter: { unit: 'pt', value: 3 },
+        },
+      ],
+      ['s1-3/p1', { spaceAfter: { unit: 'pt', value: 5 } }],
+    ]);
+    expect(verify(NO_NOTES, out, { expectedParagraphProps: want }).differences).toEqual([]);
+    expect(verify(NO_NOTES, out, {}).differences.length).toBe(6);
+    const wrong = new Map(want);
+    wrong.set('s1-3/p1', { spaceAfter: { unit: 'pt', value: 9 } });
+    expect(verify(NO_NOTES, out, { expectedParagraphProps: wrong }).differences.length).toBe(1);
+  });
+});

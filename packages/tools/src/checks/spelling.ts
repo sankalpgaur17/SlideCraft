@@ -147,7 +147,7 @@ export const spellingVariants = (word: string): string[] =>
   variantsOf(word.toLowerCase()).map((v) => v.word);
 
 /** Optimal string alignment distance (Damerau-Levenshtein with adjacent transpositions). */
-function distance(a: string, b: string): number {
+export function distance(a: string, b: string): number {
   const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) =>
     Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)),
   );

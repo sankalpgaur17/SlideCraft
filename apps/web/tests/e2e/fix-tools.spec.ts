@@ -20,9 +20,11 @@ test.describe('fix & polish tools', () => {
     await expect(page.getByRole('heading', { name: 'What to fix' })).toBeFocused();
     for (const label of [
       'Fonts',
+      'Spelling',
       'Font sizes',
       'Colours',
       'Alignment & spacing',
+      'Consistency',
       'Stretched images',
       'Empty placeholders',
       'Shapes off the slide',
@@ -33,9 +35,9 @@ test.describe('fix & polish tools', () => {
     await page.getByRole('button', { name: 'Make it professional' }).click();
     await expect(page.getByTestId('result-title')).toHaveText('Your deck looks more professional');
     const steps = page.getByTestId('pro-steps').getByRole('listitem');
-    await expect(steps).toHaveCount(8);
-    await expect(steps.nth(5)).toHaveText('Empty placeholders: 1 fixed');
-    await expect(steps.nth(7)).toHaveText('Slide numbers: 2 fixed');
+    await expect(steps).toHaveCount(10);
+    await expect(steps.nth(7)).toHaveText('Empty placeholders: 1 fixed');
+    await expect(steps.nth(9)).toHaveText('Slide numbers: 2 fixed');
     await expect(page.getByTestId('fixed-stretchedImages')).toContainText(
       'original proportions restored',
     );

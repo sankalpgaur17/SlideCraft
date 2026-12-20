@@ -446,7 +446,7 @@ describe('Make it professional with AI', { timeout: 60_000 }, () => {
     expect(ai.providers).toEqual(['fake']);
     expect(ai.decisions.length).toBeGreaterThan(0);
     const brief = p.requests.find((q) => q.task === 'reviewFix')!.input as { steps: unknown[] };
-    expect(brief.steps.length).toBe(8);
+    expect(brief.steps.length).toBe(10);
     expect((await makeProfessional(input)).report.ai).toBeUndefined();
   });
 

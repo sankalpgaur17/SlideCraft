@@ -23,6 +23,8 @@ export interface ShapeFit {
   box?: FitArea | undefined;
   /** Lines of each paragraph, matching `rects`. */
   paragraphLines?: number[];
+  /** Where the text may be drawn on the slide, however a renderer places it (`FitEstimate.ink`). */
+  ink?: FitArea;
 }
 
 /** Fit facts of a deck: every text shape, and the pairs of text shapes whose text overlaps. */
@@ -41,10 +43,12 @@ export interface FitSnapshot {
    * box, so that text moving onto them still counts as an overlap.
    */
   obstacles?: Map<string, ShapeFit>;
+  /** The slide size (pt). */
+  slide?: { w: number; h: number };
 }
 
 /** Why a shape counts as worse than in the original. */
-export type FitRegressionKind = 'overflow' | 'moreLines' | 'overlap';
+export type FitRegressionKind = 'overflow' | 'moreLines' | 'overlap' | 'offSlide';
 
 export interface FitRegression {
   shapeId: string;
@@ -160,6 +164,7 @@ function shapeFit(deck: Deck, e: FitEstimate, slide: number): ShapeFit {
     rects: e.rects,
     box: boxOf(deck, s),
     paragraphLines: e.paragraphLines,
+    ink: e.ink,
     chars: s.paragraphs.map(
       (p) =>
         p.runs
@@ -238,7 +243,44 @@ export function fitSnapshot(deck: Deck): FitSnapshot {
         covered.set(`${b.id}>${a.id}`, under(b, a));
       }
   }
-  return { shapes, overlaps, covered, obstacles };
+  return {
+    shapes,
+    overlaps,
+    covered,
+    obstacles,
+    slide: { w: deck.slideSize.cx / EMU_PER_PT, h: deck.slideSize.cy / EMU_PER_PT },
+  };
+}
+
+/** Text keeps at least this share of the slide's width or height free at each edge... */
+export const EDGE_MARGIN = 0.02;
+/** ... unless it was closer before; it only counts as worse beyond this (pt). */
+const EDGE_SLACK = 0.5;
+
+/**
+ * Text drawn at `after` (on a slide of `slideAfter`) is closer to an edge of the slide than it
+ * may be: at each edge the text keeps the edge margin (`EDGE_MARGIN` of the slide's width or
+ * height), or, when it was closer than that at `before`, at least the distance it had (text
+ * already past an edge may not go further). Distances are compared as shares of the slide, so a
+ * new slide size that scales the content is no change.
+ */
+export function leavesSlide(
+  before: FitArea,
+  after: FitArea,
+  slideBefore: { w: number; h: number },
+  slideAfter: { w: number; h: number } = slideBefore,
+): boolean {
+  const gaps = (a: FitArea, s: { w: number; h: number }) => [
+    a.x / s.w,
+    (s.w - a.x - a.w) / s.w,
+    a.y / s.h,
+    (s.h - a.y - a.h) / s.h,
+  ];
+  const [g0, g1] = [gaps(before, slideBefore), gaps(after, slideAfter)];
+  return g1.some((g, i) => {
+    const dim = i < 2 ? slideAfter.w : slideAfter.h;
+    return g < Math.min(EDGE_MARGIN, g0[i]!) - EDGE_SLACK / dim;
+  });
 }
 
 /** `fitSnapshot` of deck bytes. */
@@ -264,6 +306,14 @@ export function fitRegressions(
     if (!a.fits && (b.fits || a.overflowPt > b.overflowPt + OVERFLOW_SLACK))
       out.push({ ...base, kind: 'overflow' });
     else if (b.lines === 1 && a.maxParagraphLines > 1) out.push({ ...base, kind: 'moreLines' });
+    if (
+      a.ink &&
+      b.ink &&
+      after.slide &&
+      before.slide &&
+      leavesSlide(b.ink, a.ink, before.slide, after.slide)
+    )
+      out.push({ ...base, kind: 'offSlide' });
   }
   for (const [key, area] of after.overlaps) {
     const was = before.overlaps.get(key);
@@ -310,10 +360,12 @@ export const FIT_REASON: Record<FitRegressionKind, string> = {
   overflow: 'wouldNotFit',
   moreLines: 'wouldWrap',
   overlap: 'wouldOverlap',
+  offSlide: 'wouldLeaveSlide',
 };
 
 export const FIT_DETAIL: Record<FitRegressionKind, string> = {
   overflow: 'Left as it was: the change would make its text no longer fit the box',
   moreLines: 'Left as it was: the change would make this one-line text wrap onto another line',
   overlap: 'Left as it was: the change would make its text overlap other text on the slide',
+  offSlide: 'Left as it was: the change would push its text past the edge of the slide',
 };

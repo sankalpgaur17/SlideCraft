@@ -35,7 +35,12 @@ import {
   applyReplaceText,
 } from './apply-text.js';
 import { applyThemeColours } from './apply-theme.js';
-import { applyParagraphRtl, applyReplaceParagraphText, applyTextFit } from './apply-ai.js';
+import {
+  applyParagraphRtl,
+  applyParagraphProps,
+  applyReplaceParagraphText,
+  applyTextFit,
+} from './apply-ai.js';
 import { applyNotes } from './apply-notes.js';
 import { applyCreateChart } from './apply-chart.js';
 import { applyAddShapes } from './apply-draw.js';
@@ -278,6 +283,8 @@ function dispatch(deck: Deck, op: Operation): Applied[] {
       return [applyTextFit(deck, op)];
     case 'setParagraphRtl':
       return [applyParagraphRtl(deck, op)];
+    case 'setParagraphProps':
+      return [applyParagraphProps(deck, op)];
     case 'createChart':
       return [applyCreateChart(deck, op)];
     case 'addShapes':
