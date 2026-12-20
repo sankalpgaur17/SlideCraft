@@ -563,3 +563,18 @@ describe('scanDeck on generated decks', () => {
     expect(scanDeck(zipSync(files)).score).toBe(100);
   });
 });
+
+describe('scanDeck on slides with thousands of shapes', () => {
+  it('reports overlaps briefly and stays fast (4,000 stacked text boxes)', () => {
+    const many = Array.from({ length: 4000 }, (_, k) => box(`Label ${k}`, 0.1, 4.5, 0.2, 0.2)).join(
+      '',
+    );
+    const t = Date.now();
+    const r = scanDeck(deck({ 2: many }));
+    expect(Date.now() - t).toBeLessThan(8000);
+    const overlaps = issuesOf(r, 'overlapping-text');
+    expect(overlaps.length).toBeGreaterThan(0);
+    expect(overlaps.length).toBeLessThanOrEqual(11);
+    expect(overlaps.at(-1)!.message).toMatch(/more/);
+  }, 30000);
+});
