@@ -6,7 +6,7 @@ import { analyseFonts } from '../font-fixer/analyse.js';
 import { fixFonts } from '../font-fixer/fix.js';
 import type { FontChoice } from '../font-fixer/suggest.js';
 import { fixAlignment } from './alignment.js';
-import { fixConsistency } from './consistency.js';
+import { consistencyOwned, fixConsistency } from './consistency.js';
 import { fixColours } from './colours.js';
 import { clip, emptyReport } from './common.js';
 import type { FixItem, FixReport, UnsureFixItem } from './common.js';
@@ -33,8 +33,8 @@ export const PRO_STEPS = [
   'spelling',
   'fontSizes',
   'colours',
-  'alignment',
   'consistency',
+  'alignment',
   'stretchedImages',
   'emptyPlaceholders',
   'offSlide',
@@ -48,8 +48,8 @@ export const PRO_STEP_LABELS: Record<ProStep, string> = {
   spelling: 'Spelling',
   fontSizes: 'Font sizes',
   colours: 'Colours',
-  alignment: 'Alignment & spacing',
   consistency: 'Consistency',
+  alignment: 'Alignment & spacing',
   stretchedImages: 'Stretched images',
   emptyPlaceholders: 'Empty placeholders',
   offSlide: 'Shapes off the slide',
@@ -278,7 +278,15 @@ async function runSteps(
       )(b),
     fontSizes: (b, ex, ai) => sync((x) => fixFontSizes(x, { ...ai, exclude: ex }))(b),
     colours: (b, _ex, ai) => sync((x) => fixColours(x, { map: true, ...ai }))(b),
-    alignment: (b, ex, ai) => sync((x) => fixAlignment(x, { ...ai, exclude: ex }))(b),
+    // titles and body boxes that Consistency lines up across slides stay where it put them
+    // (they still anchor the other shapes of their slide)
+    alignment: (b, ex, ai) =>
+      sync((x) =>
+        fixAlignment(x, {
+          ...ai,
+          exclude: on('consistency') ? new Set([...ex, ...consistencyOwned(x)]) : ex,
+        }),
+      )(b),
     consistency: (b, ex) => sync((x) => fixConsistency(x, { exclude: ex }))(b),
     stretchedImages: (b, _ex, ai) => sync((x) => fixStretchedImages(x, ai))(b),
     emptyPlaceholders: (b) => sync((x) => fixEmptyPlaceholders(x))(b),

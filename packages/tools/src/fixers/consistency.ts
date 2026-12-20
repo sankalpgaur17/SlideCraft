@@ -98,6 +98,8 @@ interface Plan {
   sizes: Map<string, number>;
   props: Map<string, Record<string, unknown>>;
   report: FixReport;
+  /** Shapes whose position this step sets (moved or already in place): titles, body boxes. */
+  owned: Set<string>;
 }
 
 /**
@@ -118,6 +120,7 @@ export function planConsistency(
     sizes: new Map(),
     props: new Map(),
     report: emptyReport(),
+    owned: new Set(),
   };
   const T = SNAP_MAX_PT * EMU_PER_PT;
   const fixed = (shape: Shape, slide: number, reason: string, detail: string) =>
@@ -147,6 +150,7 @@ export function planConsistency(
     const size = [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]![0];
     for (const t of ts) {
       if (Math.abs(t.b.x - x) > T || Math.abs(t.b.y - y) > T) continue;
+      plan.owned.add(t.shape.id);
       const moved =
         Math.abs(t.b.x - x) > MOVE_MIN_PT * EMU_PER_PT ||
         Math.abs(t.b.y - y) > MOVE_MIN_PT * EMU_PER_PT;
@@ -196,7 +200,9 @@ export function planConsistency(
     const w = deck.slideSize.cx;
     for (const t of bodies) {
       const d = Math.abs(t.b.x - x);
-      if (d > T || d <= MOVE_MIN_PT * EMU_PER_PT || x + t.b.cx > w) continue;
+      if (d > T || x + t.b.cx > w) continue;
+      plan.owned.add(t.shape.id);
+      if (d <= MOVE_MIN_PT * EMU_PER_PT) continue;
       plan.ops.push({ op: 'setShapeBounds', id: t.shape.id, x });
       plan.bounds.set(t.shape.id, { x });
       fixed(t.shape, t.slide, 'leftEdge', "Left edge lined up with the other slides' text");
@@ -270,6 +276,17 @@ export function planConsistency(
  * the slide or overlap other text is left as it is and listed) and verified (only the planned
  * positions, title sizes and paragraph properties change). Never mutates `input`.
  */
+/**
+ * Shapes whose position the Consistency step sets across slides (titles in the majority place,
+ * body boxes on the shared left edge). Make it professional keeps Alignment from moving them,
+ * so a box is not lined up across slides and then pulled back to its own slide's edges (the two
+ * steps would undo each other on every run).
+ */
+export function consistencyOwned(input: Uint8Array, options: ConsistencyOptions = {}): Set<string> {
+  return planConsistency(loadDeck(openPackage(input)), options, new Set(options.exclude ?? []))
+    .owned;
+}
+
 export function fixConsistency(input: Uint8Array, options: ConsistencyOptions = {}): FixResult {
   const gate = new FitGate(input);
   const guarded = gate.guard(
