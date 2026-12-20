@@ -552,5 +552,43 @@ export const family: Family = {
           );
         }),
     ),
+    make('template-potx', 'A PowerPoint template (.potx main content type)', ['hostile', 'potx'], () =>
+      edited((pk) =>
+        pk.override(
+          'ppt/presentation.xml',
+          'application/vnd.openxmlformats-officedocument.presentationml.template.main+xml',
+        ),
+      ),
+    ),
+    make('slideshow-ppsx', 'A PowerPoint show (.ppsx main content type)', ['hostile', 'ppsx'], () =>
+      edited((pk) =>
+        pk.override(
+          'ppt/presentation.xml',
+          'application/vnd.openxmlformats-officedocument.presentationml.slideshow.main+xml',
+        ),
+      ),
+    ),
+    make(
+      'word-document',
+      'A Word document (.docx) handed in as a deck',
+      refuse('UNSUPPORTED_FORMAT'),
+      () =>
+        rawZip([
+          {
+            name: '[Content_Types].xml',
+            data: strToU8(
+              '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+            ),
+          },
+          {
+            name: '_rels/.rels',
+            data: strToU8(
+              '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+            ),
+          },
+          { name: 'word/document.xml', data: strToU8('<?xml version="1.0"?><w:document xmlns:w="urn:w"/>') },
+        ]),
+      true,
+    ),
   ],
 };
