@@ -117,7 +117,7 @@ describe('Translate: numbered headings', () => {
     // one item per batch here would need tiny batches: the deck fits one batch, so the drift
     // shows inside it and is repaired on the second call
     expect(res.report.unsure).toEqual([]);
-    expect(res.edits.every((e) => e.after.includes('एकीकृत रिकॉर्ड'))).toBe(true);
+    expect(res.edits.every((e) => e.after?.includes('एकीकृत रिकॉर्ड'))).toBe(true);
   });
 
   it('says plainly when the AI could not be reached', async () => {
