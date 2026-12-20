@@ -522,7 +522,7 @@ export const CHECK_PAGES = {
 
 const AI_PRIVATE = {
   q: 'Is my PowerPoint file uploaded?',
-  a: 'No. Your file stays on your device and is read in your browser. Only the slide text the tool works on is sent to our AI to write the suggestions, and it is not stored.',
+  a: 'No. Your file stays on your device and is read in your browser. Only the slide text the tool works on is sent to our AI to write the suggestions. We do not store it, but the free AI models we use first may keep what they receive.',
 };
 const AI_REVIEW = {
   q: 'Can I check the changes first?',
@@ -597,7 +597,7 @@ export const AI_PAGES = {
     faq: [
       {
         q: 'Is my PowerPoint file uploaded?',
-        a: 'No. Your file stays on your device and is read in your browser. Only the text to translate (slide text, notes and alt text) is sent to our AI, and it is not stored.',
+        a: 'No. Your file stays on your device and is read in your browser. Only the text to translate (slide text, notes and alt text) is sent to our AI. We do not store it, but the free AI models we use first may keep what they receive.',
       },
       {
         q: 'Which languages are supported?',
@@ -652,7 +652,7 @@ export const AI_PAGES = {
     faq: [
       {
         q: 'Is my PowerPoint file uploaded?',
-        a: 'No. Your file stays on your device. Only each table’s labels and numbers are sent to our AI to choose a chart, and they are not stored.',
+        a: 'No. Your file stays on your device. Only each table’s labels and numbers are sent to our AI to choose a chart. We do not store them, but the free AI models we use first may keep what they receive.',
       },
       {
         q: 'Can the AI change my numbers?',
@@ -684,7 +684,7 @@ export const AI_PAGES = {
     faq: [
       {
         q: 'Is my PowerPoint file uploaded?',
-        a: 'No. Your file stays on your device. Only the text of the slide you pick is sent to our AI to place it into the style, and it is not stored.',
+        a: 'No. Your file stays on your device. Only the text of the slide you pick is sent to our AI to place it into the style. We do not store it, but the free AI models we use first may keep what they receive.',
       },
       {
         q: 'Can I edit the infographic in PowerPoint?',

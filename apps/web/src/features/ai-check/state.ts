@@ -9,7 +9,7 @@ import type { GatewayConfig, GatewayErrorCode } from '../ai-tools/gateway';
 
 /** Same wording as the AI tool pages, for the text the AI check sends. */
 export const AI_CHECK_CONSENT =
-  'Your slide text is sent to our AI to do this. It is not stored. Your file stays on your device.';
+  'Your slide text is sent to our AI to do this. We do not store it, but the free AI models we use first may keep what they receive. Your file stays on your device.';
 
 /** `checking`: asking the gateway; `ready`: it is open for this browser; `off`: it is not. */
 export type AiCheckStatus = 'checking' | 'ready' | 'off';

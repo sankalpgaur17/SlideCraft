@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { loadDeck } from '@slidecraft/pptx-core';
 import { checkDeck, checkZip, DECKS, download } from './files';
 import { AI_FLOWS, FLOWS } from './flows';
-import { upload, watchRequests } from './helpers';
+import { customise, details, upload, watchRequests } from './helpers';
 import { makeLockedPdf, PAGE_TEXT } from './pdf';
 
 const decoder = new TextDecoder();
@@ -15,8 +15,11 @@ test.describe('file tools', () => {
     ).toBeVisible();
     const offending = watchRequests(page);
     await upload(page, DECKS.rich());
-    await expect(page.getByRole('heading', { name: 'What to remove' })).toBeFocused();
+    await expect(
+      page.getByRole('heading', { name: 'Remove comments, author details and leftovers' }),
+    ).toBeFocused();
     await expect(page.getByText('Board pack.pptx')).toBeVisible();
+    await customise(page);
     await expect(page.getByLabel('Comments')).toBeChecked();
     await expect(page.getByLabel('Speaker notes')).not.toBeChecked();
     await expect(page.getByLabel('Hidden slides')).not.toBeChecked();
@@ -129,7 +132,7 @@ test.describe('file tools', () => {
       .setInputFiles([DECKS.mixed(), await DECKS.pptxgen(), DECKS.small()]);
     const names = page.getByTestId('merge-name');
     await expect(names).toHaveText(['Alpha.pptx', 'Beta.pptx', 'Gamma.pptx']);
-    await expect(page.getByRole('heading', { name: 'Files to merge (3)' })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Put them in order' })).toBeFocused();
 
     // keyboard: move Gamma up, focus follows the moved file
     await page.getByRole('button', { name: 'Move Gamma.pptx up' }).focus();
@@ -191,6 +194,8 @@ test.describe('file tools', () => {
     const score = Number(await page.getByTestId('score').textContent());
     expect(score).toBeGreaterThanOrEqual(0);
     expect(score).toBeLessThan(100);
+    await expect(page.getByTestId('scan-fixes').getByRole('link').first()).toBeVisible();
+    await details(page);
     const hygiene = page.getByTestId('category-hygiene');
     await hygiene.locator('summary').click();
     await expect(hygiene).toContainText('Slide 2');
@@ -254,6 +259,7 @@ test.describe('file tools', () => {
   test('PDF → PPT: 16:9 without notes', async ({ page }) => {
     await page.goto('/tools/pdf-to-ppt');
     await upload(page, DECKS.pdf());
+    await customise(page);
     await page.getByLabel('Widescreen 16:9').check();
     await page.getByLabel('High').check();
     await page.getByLabel('Put each page’s text in the speaker notes').uncheck();

@@ -45,7 +45,7 @@ import {
 
 /** Shown on every AI page (plain; never "files never leave your device"). */
 export const CONSENT =
-  'Your slide text is sent to our AI to do this. It is not stored. Your file stays on your device.';
+  'Your slide text is sent to our AI to do this. We do not store it, but the free AI models we use first may keep what they receive. Your file stays on your device.';
 
 export const AI_GROUP_TITLES = {
   fixed: 'Fixed',

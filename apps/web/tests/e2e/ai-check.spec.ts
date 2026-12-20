@@ -7,7 +7,7 @@ import { upload, watchRequests } from './helpers';
 import { APPLY_REASON, KEEP_REASON, REVERT_REASON, REVIEW_SUMMARY } from '../unit/ai-mock';
 
 const CONSENT =
-  'Your slide text is sent to our AI to do this. It is not stored. Your file stays on your device.';
+  'Your slide text is sent to our AI to do this. We do not store it, but the free AI models we use first may keep what they receive. Your file stays on your device.';
 const FALLBACK = 'AI check was not available, rules only.';
 
 interface PageCase {

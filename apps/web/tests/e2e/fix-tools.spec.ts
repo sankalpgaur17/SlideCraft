@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { loadDeck } from '@slidecraft/pptx-core';
 import { checkDeck, DECKS, download } from './files';
 import { FLOWS } from './flows';
-import { customise, dropFile, upload, watchRequests } from './helpers';
+import { customise, details, dropFile, upload, watchRequests } from './helpers';
 
 const decoder = new TextDecoder();
 const slideXml = (bytes: Uint8Array, n: number): string => {
@@ -17,7 +17,10 @@ test.describe('fix & polish tools', () => {
     const offending = watchRequests(page);
     await page.goto('/tools/make-it-professional');
     await upload(page, DECKS.messy());
-    await expect(page.getByRole('heading', { name: 'What to fix' })).toBeFocused();
+    await expect(
+      page.getByRole('heading', { name: 'Fonts, sizes, colours and layout in one go' }),
+    ).toBeFocused();
+    await customise(page);
     for (const label of [
       'Fonts',
       'Font sizes',
@@ -31,7 +34,8 @@ test.describe('fix & polish tools', () => {
       await expect(page.getByLabel(label, { exact: true })).toBeChecked();
     await expect(page.getByTestId('heading-font')).toContainText('Suggested:');
     await page.getByRole('button', { name: 'Make it professional' }).click();
-    await expect(page.getByTestId('result-title')).toHaveText('Your deck looks more professional');
+    await expect(page.getByTestId('result-title')).toHaveText(/^Fixed \d+ things$/);
+    await details(page);
     const steps = page.getByTestId('pro-steps').getByRole('listitem');
     await expect(steps).toHaveCount(8);
     await expect(steps.nth(5)).toHaveText('Empty placeholders: 1 fixed');
@@ -206,6 +210,7 @@ test.describe('fix & polish tools', () => {
     await expect(fixed).toContainText('Montserrat Bold → Montserrat, bold');
     await expect(fixed).toContainText('3 text boxes (one per line) merged into one');
     await expect(fixed).toContainText('Now the slide title');
+    await details(page);
     await page.getByTestId('group-unsure').locator('summary').click();
     await expect(page.getByTestId('group-unsure')).toContainText('split into tiles');
     await expect(page.getByTestId('fonts-handoff')).toContainText('Poppins SemiBold');
@@ -216,7 +221,7 @@ test.describe('fix & polish tools', () => {
     expect(deck.getShape('s1-3').paragraphs).toHaveLength(3);
     expect(deck.resolveRun('s1-2/p0/r0').fonts.latin.value).toBe('Montserrat');
     expect(offending()).toEqual([]);
-    await page.getByRole('link', { name: 'Open Fix fonts' }).click();
+    await page.getByTestId('fonts-handoff').getByRole('link', { name: 'Fix fonts' }).click();
     await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
   });
 

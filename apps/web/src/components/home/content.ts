@@ -56,7 +56,7 @@ export const PRIVACY_LINE =
 export const HOME_FAQ = [
   {
     q: 'Is my deck uploaded?',
-    a: 'No. The fix, check and file tools run in your browser and your file never leaves your device. AI tools send only the text they work on, and it is not stored.',
+    a: 'No. The fix, check and file tools run in your browser and your file never leaves your device. AI tools send only the text they work on. We do not store it, but the free AI models we use first may keep what they receive.',
   },
   {
     q: 'What does the AI do?',
