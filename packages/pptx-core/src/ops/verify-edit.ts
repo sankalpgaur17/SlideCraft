@@ -936,6 +936,7 @@ function compareTextParagraph(
   fitMayChange = false,
   expectedFonts?: ReadonlyMap<string, Partial<Record<FontSlot, string>>>,
   expectedSizes?: ReadonlyMap<string, number>,
+  props?: Partial<Record<ParagraphPropKey, unknown>>,
 ): void {
   const text = q.runs.map((r) => r.text).join('');
   if (text !== want)
@@ -947,7 +948,14 @@ function compareTextParagraph(
   const xa = a.resolveParagraph(p.id);
   const xb = b.resolveParagraph(q.id);
   for (const k of PARA_PROPS)
-    if (!same(norm(xa[k].value), norm(xb[k].value)))
+    if (props && k in props) {
+      if (!same(norm(props[k]), norm(xb[k].value)))
+        diffs.push({
+          kind: 'property',
+          where: p.id,
+          detail: `${k} ${show(xb[k].value)} (expected ${show(props[k])})`,
+        });
+    } else if (!same(norm(xa[k].value), norm(xb[k].value)))
       diffs.push({
         kind: 'property',
         where: p.id,
@@ -1178,6 +1186,7 @@ export function compareSlidePair(
           fitMayChange,
           opts.expectedFonts,
           opts.expectedSizes,
+          opts.expectedParagraphProps?.get(p.id),
         );
         return;
       }

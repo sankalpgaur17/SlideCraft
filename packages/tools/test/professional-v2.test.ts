@@ -6,6 +6,7 @@ import {
   estimateFit,
   fitRegressions,
   fitSnapshotOf,
+  fixConsistency,
   fixFontSizes,
   closeFixes,
   fixTypos,
@@ -305,5 +306,59 @@ describe('Spelling step with the other steps', () => {
     expect(spelling.fixed[0]!.detail).toMatch(/"definately" → "definitely" \(AI: A typo\)/);
     const sizes = r.report.steps.find((s) => s.tool === 'fontSizes')!;
     expect(sizes.changes).toBeGreaterThan(0);
+  }, 60_000);
+});
+
+describe('Consistency', () => {
+  const input = buildLookalikeDeck();
+  const titleBoxes = (bytes: Uint8Array) => {
+    const deck = reopen(bytes);
+    return LOOKALIKE_TITLES.map((t) => {
+      const b = deck.resolveShape(shapeOf(deck, t)).bounds.value!;
+      return `${Math.round(b.x / PT)},${Math.round(b.y / PT)}`;
+    });
+  };
+
+  it('lines up titles that nearly agree, and body boxes on one left edge', () => {
+    expect(new Set(titleBoxes(input)).size).toBeGreaterThan(1);
+    const r = fixConsistency(input);
+    expect(r.verify.ok).toBe(true);
+    expect(new Set(titleBoxes(r.bytes)).size).toBe(1);
+    const deck = reopen(r.bytes);
+    // the wide slide 4 box (far left) and the slide 7 box (far right) stay where they were
+    const lefts = deck.slides
+      .slice(1, 7)
+      .map((s) => Math.round(deck.resolveShape(s.shapes[1]!.id).bounds.value!.x / PT));
+    expect(lefts[2]).toBe(39);
+    expect(lefts[5]).toBe(100);
+    expect(new Set([lefts[0], lefts[1], lefts[3], lefts[4]]).size).toBe(1);
+    // the closing slide is not a title slide of the content: left alone
+    const thanks = deck.resolveShape(shapeOf(deck, 'Thank You')).bounds.value!;
+    expect(Math.round(thanks.x / PT)).toBe(486);
+    expect(r.fit?.regressions).toEqual([]);
+  });
+
+  it('left aligns justified text only when the deck justifies most of its body text', () => {
+    const r = fixConsistency(input);
+    const deck = reopen(r.bytes);
+    const aligns = deck.slides[2]!.shapes[1]!.paragraphs.map(
+      (p) => deck.resolveParagraph(p.id).alignment.value,
+    );
+    expect(aligns.every((a) => a === 'l')).toBe(true);
+    expect(r.report.fixed.some((f) => f.reason === 'justified')).toBe(true);
+    const off = fixConsistency(input, { justifiedToLeft: false });
+    const d2 = reopen(off.bytes);
+    expect(d2.resolveParagraph(d2.slides[2]!.shapes[1]!.paragraphs[0]!.id).alignment.value).toBe(
+      'just',
+    );
+  });
+
+  it('is idempotent and runs in Make it professional', async () => {
+    const once = fixConsistency(input);
+    expect(fixConsistency(once.bytes).changes).toEqual([]);
+    const r = await makeProfessional(input);
+    expect(r.report.steps.find((s) => s.tool === 'consistency')!.fixed.length).toBeGreaterThan(0);
+    expect(new Set(titleBoxes(r.bytes)).size).toBe(1);
+    expect(r.verify.ok).toBe(true);
   }, 60_000);
 });

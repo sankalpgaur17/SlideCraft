@@ -21,6 +21,8 @@ const HINTS: Record<ProStep, string> = {
   fontSizes: 'One size per list and role, text kept inside its box and slide.',
   colours: 'Off-theme colours moved to the nearest theme colour (the palette stays).',
   alignment: 'Nearly lined-up edges snapped; even gaps in rows and columns.',
+  consistency:
+    'Titles in one place, one left edge for text, bullets alike, no wide justified gaps.',
   stretchedImages: 'Squashed or stretched pictures get their proportions back.',
   emptyPlaceholders: 'Empty “Click to add text” boxes removed (titles kept).',
   offSlide: 'Shapes lying outside the slide and overlapping text listed for you to decide.',

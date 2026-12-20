@@ -127,6 +127,8 @@ export {
 export type { FitRegression, FitRegressionKind, FitSnapshot, ShapeFit } from './fit/report.js';
 export { FIT_ROUNDS, FitGate, fitItems, unchangedResult } from './fit/guard.js';
 export { closeFixes, fixTypos } from './fixers/spelling-step.js';
+export { fixConsistency, planConsistency, SNAP_MAX_PT } from './fixers/consistency.js';
+export type { ConsistencyOptions } from './fixers/consistency.js';
 export type { TypoOptions, TypoResult } from './fixers/spelling-step.js';
 export type { ExcludeOptions, FitCheck } from './fit/guard.js';
 export {
