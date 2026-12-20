@@ -286,6 +286,8 @@ export async function askItems<A extends { id: string }>(
         maxOutputTokens: outputCap(cfg.outputTokens(todo)),
         ...(images.length ? { images } : {}),
         ...(cfg.sensitive !== undefined ? { sensitive: cfg.sensitive } : {}),
+        // asked again because answers failed the checks: the gateway skips the free models
+        ...(hints.length ? { escalate: true } : {}),
       };
       let output: unknown = undefined;
       for (;;) {

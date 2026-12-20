@@ -66,7 +66,8 @@ const tokens = (n: unknown): number => (typeof n === 'number' && Number.isFinite
 
 /**
  * Calls the provider, validates the output against the schema plus `check` (extra rules such as
- * known ids), retries once with `previousErrors` added to the input, and never throws: a provider
+ * known ids), retries once with `previousErrors` added to the input (and `escalate: true`, so the
+ * gateway asks the paid model), and never throws: a provider
  * error or a second invalid answer gives `output: null` and a note.
  */
 export async function callValidated<T>(
@@ -82,7 +83,12 @@ export async function callValidated<T>(
     calls++;
     let output: unknown;
     try {
-      const res = await provider.complete({ ...req, input });
+      // the second ask follows an answer that failed the checks: the gateway skips the free models
+      const res = await provider.complete({
+        ...req,
+        input,
+        ...(attempt > 1 ? { escalate: true } : {}),
+      });
       usage.inputTokens += tokens(res?.usage?.inputTokens);
       usage.outputTokens += tokens(res?.usage?.outputTokens);
       output = res?.output;

@@ -90,8 +90,11 @@ describe('tightenText', () => {
       round++;
       if (round === 1) {
         expect(req.input).not.toHaveProperty('previousErrors');
+        expect(req.escalate).toBeUndefined();
         return { text: 'Revenue grew 13% in Q3' };
       }
+      // asked again after a failed check: the gateway skips the free models
+      expect(req.escalate).toBe(true);
       expect((req.input as { previousErrors: string[] }).previousErrors[0]).toContain(
         's1-3/p0: Numbers',
       );

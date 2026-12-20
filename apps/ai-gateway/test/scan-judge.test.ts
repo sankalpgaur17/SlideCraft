@@ -138,7 +138,7 @@ async function withPass(store: MemoryPassStore): Promise<string> {
 describe('Quality scan AI check on the gateway: public, free models only', () => {
   it('answers in pass mode without a pass, on the free models, fast tier, never sensitive', async () => {
     const w = world();
-    const res = await w.call(scan({ sensitive: true, tier: 'strong' }));
+    const res = await w.call(scan({ sensitive: true, tier: 'strong', escalate: true }));
     expect(res.status).toBe(200);
     expect(res.headers.get('access-control-allow-origin')).toBe(SITE);
     expect(await json(res)).toEqual({
@@ -148,6 +148,8 @@ describe('Quality scan AI check on the gateway: public, free models only', () =>
       provider: 'openrouter-free',
     });
     expect(w.fake.requests[0]).toMatchObject({ task: 'scanJudge', tier: 'fast', sensitive: false });
+    // free only: an `escalate` flag is dropped (it never reaches a paid model)
+    expect(w.fake.requests[0]!.escalate).toBeUndefined();
     expect(w.chainEnvs[0]!.BETA_FREE_ONLY).toBe('true');
     expect(w.authorizeCalls).toEqual([]);
   });
