@@ -121,6 +121,8 @@ export {
   fitRegressions,
   fitSnapshot,
   fitSnapshotOf,
+  EDGE_MARGIN,
+  leavesSlide,
 } from './fit/report.js';
 export type { FitRegression, FitRegressionKind, FitSnapshot, ShapeFit } from './fit/report.js';
 export { FIT_ROUNDS, FitGate, fitItems, unchangedResult } from './fit/guard.js';
@@ -132,6 +134,8 @@ export {
   fixFontSizes,
   limitSizesToFit,
   planFontSizes,
+  SHRINK_FLOOR,
+  stepAbove,
 } from './fixers/font-sizes.js';
 export type {
   FontSizeAnalysis,

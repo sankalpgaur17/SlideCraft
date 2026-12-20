@@ -1,0 +1,202 @@
+import { describe, expect, it } from 'vitest';
+import { beginEdit } from '@slidecraft/pptx-core';
+import type { Deck, Operation } from '@slidecraft/pptx-core';
+import {
+  analyseFontSizes,
+  estimateFit,
+  fitRegressions,
+  fitSnapshotOf,
+  fixFontSizes,
+  makeProfessional,
+  stepAbove,
+} from '../src/index.js';
+import { buildLookalikeDeck, LOOKALIKE_TITLES } from './helpers/lookalike-deck.js';
+import { bytesOf, para, reopen, run, runIdOf, tbox, words } from './helpers.js';
+
+const PT = 12700;
+const shapeOf = (deck: Deck, text: string): string => runIdOf(deck, text).split('/')[0]!;
+
+/** Every text run of a shape set to `size` (a hand-made "old tool" output). */
+function resized(input: Uint8Array, text: string, size: number): Uint8Array {
+  const deck = reopen(input);
+  const id = shapeOf(deck, text);
+  const ops: Operation[] = [];
+  for (const p of deck.getShape(id).paragraphs)
+    for (const r of p.runs)
+      if (r.kind !== 'break')
+        ops.push({ op: 'setFontSize', target: { kind: 'run', id: r.id }, size });
+  const edit = beginEdit(deck);
+  edit.apply(ops);
+  return edit.write();
+}
+
+/** Text shapes whose estimated ink leaves the slide. */
+function offSlide(bytes: Uint8Array): string[] {
+  const deck = reopen(bytes);
+  const w = deck.slideSize.cx / PT;
+  const h = deck.slideSize.cy / PT;
+  const out: string[] = [];
+  for (const slide of deck.slides)
+    for (const s of slide.shapes) {
+      const e = estimateFit(deck, s.id);
+      if (!e) continue;
+      const k = e.ink;
+      if (k.x < -0.5 || k.y < -0.5 || k.x + k.w > w + 0.5 || k.y + k.h > h + 0.5)
+        out.push(`${slide.index}:${s.id}`);
+    }
+  return out;
+}
+
+/** Sizes per kind (bold lead-in or item) and level of each list shape on content slides. */
+function listSizes(bytes: Uint8Array, slide: number): Map<string, Set<number>> {
+  const deck = reopen(bytes);
+  const out = new Map<string, Set<number>>();
+  for (const s of deck.slides[slide - 1]!.shapes)
+    for (const p of s.paragraphs) {
+      const runs = p.runs.filter((r) => r.kind !== 'break' && r.text.trim());
+      if (!runs.length || s.paragraphs.length < 4) continue;
+      const bold = runs.every((r) => deck.resolveRun(r.id).bold.value);
+      const k = `${s.id}|${p.level}|${bold ? 'lead' : 'item'}`;
+      const set = out.get(k) ?? new Set<number>();
+      for (const r of runs) set.add(deck.resolveRun(r.id).size.value!);
+      out.set(k, set);
+    }
+  return out;
+}
+
+describe('fit guard: the slide edges', () => {
+  const input = buildLookalikeDeck();
+
+  it('the look-alike deck itself has all its text inside the slides', () => {
+    expect(offSlide(input)).toEqual([]);
+  });
+
+  it('text of a box that does not wrap growing past the left edge is a regression', () => {
+    const out = resized(input, 'Club Name: Riverbend Makers Guild', 32);
+    const regs = fitRegressions(fitSnapshotOf(input), fitSnapshotOf(out));
+    const id = shapeOf(reopen(input), 'Club Name: Riverbend Makers Guild');
+    expect(regs).toContainEqual(expect.objectContaining({ shapeId: id, kind: 'offSlide' }));
+  });
+
+  it('a wide box that does not wrap growing past the right edge is a regression', () => {
+    const out = resized(input, 'Shared Tool Library Platform:', 32);
+    const id = shapeOf(reopen(input), 'Shared Tool Library Platform:');
+    expect(fitRegressions(fitSnapshotOf(input), fitSnapshotOf(out))).toContainEqual(
+      expect.objectContaining({ shapeId: id, kind: 'offSlide' }),
+    );
+  });
+
+  it('a box that grows with its text past the slide bottom is a regression', () => {
+    const deck = reopen(input);
+    const text = deck.slides[2]!.shapes[1]!.paragraphs[0]!.runs[0]!.text;
+    const out = resized(input, text, 22);
+    expect(fitRegressions(fitSnapshotOf(input), fitSnapshotOf(out))).toContainEqual(
+      expect.objectContaining({ slide: 3, kind: 'offSlide' }),
+    );
+  });
+
+  it('smaller text, or text that stays well inside, is not a regression', () => {
+    const out = resized(input, 'Club Name: Riverbend Makers Guild', 18);
+    expect(fitRegressions(fitSnapshotOf(input), fitSnapshotOf(out))).toEqual([]);
+  });
+});
+
+describe('Font sizes on the look-alike deck', () => {
+  const input = buildLookalikeDeck();
+
+  it('keeps every text inside its slide', () => {
+    const r = fixFontSizes(input);
+    expect(offSlide(r.bytes)).toEqual([]);
+    expect(r.verify.ok).toBe(true);
+  });
+
+  it('gives every list one size per level (lead-ins and items each alike)', () => {
+    const r = fixFontSizes(input);
+    for (const slide of [4, 5, 6, 7])
+      for (const [k, sizes] of listSizes(r.bytes, slide))
+        expect([k, [...sizes]]).toEqual([k, [[...sizes][0]]]);
+    // lead-ins drawn at the size of their items stay at the size of their items
+    for (const slide of [4, 5, 6, 7]) {
+      const m = listSizes(r.bytes, slide);
+      const shape = [...m.keys()][0]!.split('|')[0]!;
+      const lead = [...m.get(`${shape}|0|lead`)!][0];
+      const item = [...m.get(`${shape}|0|item`)!][0];
+      expect(lead).toBe(item);
+    }
+  });
+
+  it('does not class list items as headings or leave them unsure', () => {
+    const a = analyseFontSizes(reopen(input));
+    const slide5 = a.paragraphs.filter((p) => p.slide === 5 && !LOOKALIKE_TITLES.includes(p.text));
+    expect(slide5.every((p) => p.role === 'body1')).toBe(true);
+  });
+});
+
+describe('Make it professional on the look-alike deck (rules only)', () => {
+  it('leaves no text past a slide edge, and every list alike', async () => {
+    const input = buildLookalikeDeck();
+    const r = await makeProfessional(input);
+    expect(r.fit.regressions).toEqual([]);
+    expect(offSlide(r.bytes)).toEqual([]);
+    for (const slide of [4, 5, 6, 7])
+      for (const [k, sizes] of listSizes(r.bytes, slide)) expect([k, sizes.size]).toEqual([k, 1]);
+    expect(r.verify.ok).toBe(true);
+  }, 60_000);
+});
+
+describe('Font sizes: long text that runs past its slide', () => {
+  const long = (n: number, pt: number) =>
+    Array.from({ length: n }, (_, i) =>
+      para(run(`${words(40, i % 2 ? 'people' : 'records')}.`, ` sz="${pt * 100}"`)),
+    ).join('');
+  const deckWith = (n: number, pt: number) =>
+    bytesOf([
+      tbox(5, { x: 40, y: 80, w: 860, h: 300 }, long(n, pt), 'wrap="square"', '<a:spAutoFit/>'),
+    ]);
+
+  it('shrinks it to the largest size that fits, never below 14 pt', () => {
+    const input = deckWith(5, 22);
+    expect(offSlide(input).length).toBe(1);
+    const r = fixFontSizes(input);
+    expect(offSlide(r.bytes)).toEqual([]);
+    const deck = reopen(r.bytes);
+    const sizes = new Set(
+      deck.slides[0]!.shapes[0]!.paragraphs.map((p) => deck.resolveRun(p.runs[0]!.id).size.value),
+    );
+    expect(sizes.size).toBe(1);
+    const size = [...sizes][0]!;
+    expect(size).toBeGreaterThanOrEqual(14);
+    expect(size).toBeLessThan(22);
+    expect(r.report.fixed[0]!.detail).toMatch(/so the text fits its slide/);
+  });
+
+  it('leaves it and lists it when even 14 pt does not fit', () => {
+    const r = fixFontSizes(deckWith(14, 20));
+    expect(r.changes).toEqual([]);
+    expect(r.report.unsure.some((u) => u.reason === 'tooMuchText')).toBe(true);
+  });
+});
+
+describe('Font sizes: text it cannot place', () => {
+  it('never grows rotated text', () => {
+    const input = bytesOf([
+      tbox(
+        6,
+        { x: 300, y: 200, w: 200, h: 60 },
+        para(run(`Rotated ${words(14, 'note')}`, ' sz="1600"')),
+        'wrap="square"',
+        '',
+        ' rot="5400000"',
+      ),
+    ]);
+    const r = fixFontSizes(input);
+    const deck = reopen(r.bytes);
+    expect(deck.resolveRun(runIdOf(deck, `Rotated ${words(14, 'note')}`)).size.value).toBe(16);
+  });
+
+  it('steps a bigger lead-in one size above its items', () => {
+    expect(stepAbove(20)).toBe(24);
+    expect(stepAbove(28)).toBe(32);
+    expect(stepAbove(100)).toBe(120);
+  });
+});
