@@ -5,7 +5,7 @@ import type { ProStep, ProStepReport } from '@slidecraft/tools';
 import { plural } from '../file-tools/messages';
 import type { ProChoices } from '../file-tools/protocol';
 import { SingleFileTool } from '../file-tools/SingleFileTool';
-import { Card, Checkbox, DoneCard, Group, Lines } from '../file-tools/ui';
+import { Checkbox, DoneCard, Group, Lines, needLook } from '../file-tools/ui';
 import { OptionsCard, SelectField } from './common';
 import { GROUP_TITLES, itemLines } from './report';
 
@@ -107,7 +107,7 @@ export function ProfessionalTool() {
           <OptionsCard
             file={file}
             info={info}
-            heading="What to fix"
+            heading="Fonts, sizes, colours and layout in one go"
             startLabel="Make it professional"
             start={start}
             reset={reset}
@@ -147,44 +147,49 @@ export function ProfessionalTool() {
           </OptionsCard>
         );
       }}
-      renderResult={({ result, download, reset }) => {
+      renderResult={({ result, download, reset, preview, aiDetails }) => {
         if (result.summary.tool !== 'pro') return null;
         const { steps, totals } = result.summary.report;
         return (
-          <div className="flex flex-col gap-4">
-            <DoneCard
-              title={
-                totals.fixed
-                  ? 'Your deck looks more professional'
-                  : 'Your deck already looks professional'
-              }
-              download={download}
-              label="Download professional deck"
-              onReset={reset}
-              resetLabel="Fix another file"
-            >
-              {plural(totals.fixed, 'fix', 'fixes')}
-              {totals.unsure ? `, ${plural(totals.unsure, 'item')} left for your review` : ''}. Your
-              original file is unchanged.
-            </DoneCard>
-            <Card>
-              <h2 className="font-semibold text-ink">Steps</h2>
-              <ol className="mt-2 flex flex-col gap-1.5 text-sm text-ink" data-testid="pro-steps">
-                {steps.map((s) => (
-                  <li key={s.tool} data-status={s.status} className="flex items-start gap-2">
-                    <span
-                      aria-hidden="true"
-                      className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${s.status === 'done' ? 'bg-fixed' : s.status === 'failed' ? 'bg-danger' : 'bg-line'}`}
-                    />
-                    {stepLine(s)}
-                  </li>
-                ))}
-              </ol>
-            </Card>
-            <StepGroup kind="fixed" steps={steps} />
-            <StepGroup kind="kept" steps={steps} />
-            <StepGroup kind="unsure" steps={steps} />
-          </div>
+          <DoneCard
+            title={
+              totals.fixed
+                ? `Fixed ${plural(totals.fixed, 'thing')}`
+                : 'Your deck already looks professional'
+            }
+            download={download}
+            label="Download professional deck"
+            onReset={reset}
+            resetLabel="Fix another file"
+            preview={preview}
+            details={
+              <>
+                <div className="rounded-[14px] border border-line bg-surface px-5 py-4">
+                  <h3 className="font-semibold text-ink">Steps</h3>
+                  <ol
+                    className="mt-2 flex flex-col gap-1.5 text-sm text-ink"
+                    data-testid="pro-steps"
+                  >
+                    {steps.map((s) => (
+                      <li key={s.tool} data-status={s.status} className="flex items-start gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${s.status === 'done' ? 'bg-fixed' : s.status === 'failed' ? 'bg-danger' : 'bg-line'}`}
+                        />
+                        {stepLine(s)}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+                <StepGroup kind="fixed" steps={steps} />
+                <StepGroup kind="kept" steps={steps} />
+                <StepGroup kind="unsure" steps={steps} />
+                {aiDetails}
+              </>
+            }
+          >
+            {needLook(totals.unsure)}Your original file is unchanged.
+          </DoneCard>
         );
       }}
     />

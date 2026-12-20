@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { DECKS } from './files';
-import { deckFile, upload, watchRequests } from './helpers';
+import { deckFile, details, upload, watchRequests } from './helpers';
 import { MOCK_SESSION, MOCK_TOKEN, mockPass } from './pass';
 
 const LONG_DASH = /[–—]/;
@@ -322,6 +322,7 @@ test.describe('paywall', () => {
   }) => {
     await mockPass(page, { pricing: { paywall: 'on', paymentsEnabled: false } });
     await fixFonts(page);
+    await details(page);
     await expect(page.getByTestId('group-fixed')).toBeVisible();
     await expect(page.getByTestId('download')).toHaveCount(0);
     await page.getByTestId('unlock-download').click();

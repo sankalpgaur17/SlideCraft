@@ -75,7 +75,7 @@ export async function runFix(
   deps: FixDeps = {},
 ): Promise<{ summary: FixSummary; bytes: Uint8Array }> {
   const fix = (provider: AiProvider | undefined) =>
-    fixFonts(bytes, provider ? { choice, provider, sensitive: true } : { choice });
+    fixFonts(bytes, provider ? { choice, provider, sensitive: false } : { choice });
   let result: Awaited<ReturnType<typeof fix>>;
   let aiCheck: AiCheckOutcome | undefined;
   if (gateway) {

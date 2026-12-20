@@ -71,6 +71,12 @@ for (const scheme of ['light', 'dark'] as const)
       await upload(page, await deckFile());
       await page.getByRole('button', { name: 'Fix fonts' }).click();
       await expect(page.getByTestId('download')).toBeVisible();
+      await page.screenshot({
+        path: `${DIR}/fix-fonts-short-${scheme}-${device}.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+      await page.getByTestId('details').locator('summary').first().click();
       await page.getByTestId('group-kept').locator('summary').click();
       await expect(page.getByTestId('group-kept')).toHaveAttribute('open', '');
       // let the chevron transition settle before capturing

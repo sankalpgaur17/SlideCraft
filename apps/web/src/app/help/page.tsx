@@ -15,7 +15,7 @@ export const metadata: Metadata = pageMetadata({
 const FAQ = [
   {
     q: 'Is my file uploaded?',
-    a: 'No. Every tool runs inside your browser, so your presentation stays on your device. The AI tools (marked AI) send only the text they work on to our AI; it is not stored. The optional AI check on the fix and check tools works the same way: it sends short pieces of slide text and you can switch it off.',
+    a: 'No. Every tool runs inside your browser, so your presentation stays on your device. The AI tools (marked AI) send only the text they work on to our AI. We do not store it, but the free AI models we use first may keep what they receive. The optional AI check on the fix and check tools works the same way: it sends short pieces of slide text and you can switch it off.',
   },
   {
     q: 'How do passes work?',

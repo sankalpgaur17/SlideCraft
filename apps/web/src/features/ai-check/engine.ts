@@ -36,8 +36,8 @@ export interface AiCheckProviderOptions {
 }
 
 /**
- * The gateway provider for the AI check: every request is marked sensitive (only no-log
- * providers), except for the public scan check; nothing is sent unless `/v1/health` says the
+ * The gateway provider for the AI check: requests are not marked sensitive (no deck is marked
+ * private yet, so the free models go first, then paid ones on failure); nothing is sent unless `/v1/health` says the
  * gateway is ready for this browser; once the gateway is closed (402) or unreachable, the
  * remaining calls of the run fail at once instead of asking again.
  */
@@ -60,7 +60,7 @@ export class AiCheckProvider implements AiProvider {
     this.inner = new GatewayProvider(publicTask ? withoutPass : config, fetchFn, deadline, {
       publicTask,
     });
-    this.sensitive = !publicTask;
+    this.sensitive = false;
   }
 
   /** The run's soft deadline: the tools ask nothing more after it. */

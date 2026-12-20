@@ -80,61 +80,64 @@ export function FooterTool() {
           f && count !== undefined ? `Now on ${count} of ${n} slides.` : null;
         return (
           <OptionsCard
-            customise={false}
             file={file}
             info={info}
-            heading="Slide numbers & footer"
+            heading="What should every slide show?"
             startLabel="Update slides"
             start={start}
             reset={reset}
             ai={ai}
             testId="footer-options"
             disabled={!footerReady(options)}
-          >
-            <ActionRow
-              legend="Slide numbers"
-              value={options.slideNumber}
-              now={now(f?.slideNumber)}
-              onChange={(slideNumber) => setOptions({ ...options, slideNumber })}
-            />
-            <ActionRow
-              legend="Footer text"
-              value={options.footer}
-              addLabel="Set"
-              now={
-                f
-                  ? `Now on ${f.footer} of ${n} slides${f.footerText ? `: “${f.footerText}”` : ''}.`
-                  : null
-              }
-              onChange={(footer) =>
-                setOptions({
-                  ...options,
-                  footer,
-                  footerText: options.footerText || f?.footerText || '',
-                })
-              }
-            />
-            {options.footer === 'add' && (
-              <div className="ml-6 flex flex-col gap-1">
-                <label htmlFor={textId} className="text-sm font-medium text-ink">
-                  Footer text
-                </label>
-                <input
-                  id={textId}
-                  type="text"
-                  maxLength={500}
-                  value={options.footerText}
-                  onChange={(e) => setOptions({ ...options, footerText: e.target.value })}
-                  className="rounded-md border border-line bg-surface px-2 py-1.5 text-ink sm:w-96"
+            inputs={
+              <>
+                <ActionRow
+                  legend="Slide numbers"
+                  value={options.slideNumber}
+                  now={now(f?.slideNumber)}
+                  onChange={(slideNumber) => setOptions({ ...options, slideNumber })}
                 />
-              </div>
-            )}
-            <ActionRow
-              legend="Date"
-              value={options.date}
-              now={now(f?.date)}
-              onChange={(date) => setOptions({ ...options, date })}
-            />
+                <ActionRow
+                  legend="Footer text"
+                  value={options.footer}
+                  addLabel="Set"
+                  now={
+                    f
+                      ? `Now on ${f.footer} of ${n} slides${f.footerText ? `: “${f.footerText}”` : ''}.`
+                      : null
+                  }
+                  onChange={(footer) =>
+                    setOptions({
+                      ...options,
+                      footer,
+                      footerText: options.footerText || f?.footerText || '',
+                    })
+                  }
+                />
+                {options.footer === 'add' && (
+                  <div className="ml-6 flex flex-col gap-1">
+                    <label htmlFor={textId} className="text-sm font-medium text-ink">
+                      Footer text
+                    </label>
+                    <input
+                      id={textId}
+                      type="text"
+                      maxLength={500}
+                      value={options.footerText}
+                      onChange={(e) => setOptions({ ...options, footerText: e.target.value })}
+                      className="rounded-md border border-line bg-surface px-2 py-1.5 text-ink sm:w-96"
+                    />
+                  </div>
+                )}
+                <ActionRow
+                  legend="Date"
+                  value={options.date}
+                  now={now(f?.date)}
+                  onChange={(date) => setOptions({ ...options, date })}
+                />
+              </>
+            }
+          >
             <Checkbox
               label="Skip title slides"
               hint="Nothing is added to title slides; removals still apply."

@@ -140,7 +140,7 @@ describe('Quality scan with its free AI check', () => {
     expect(s.result.issues.some((i) => i.rule === 'spelling')).toBe(false);
   });
 
-  it('the scan provider never marks requests sensitive; the AI check one always does', async () => {
+  it('neither the scan provider nor the AI check one marks requests sensitive', async () => {
     const sent: AiRequest[] = [];
     const fetch = async (url: string, init: RequestInit) => {
       if (url.endsWith('/v1/health'))
@@ -153,7 +153,7 @@ describe('Quality scan with its free AI check', () => {
       req as AiRequest,
     );
     await new AiCheckProvider(GATEWAY, fetch).complete(req as AiRequest);
-    expect(sent.map((r) => r.sensitive)).toEqual([false, true]);
+    expect(sent.map((r) => r.sensitive)).toEqual([false, false]);
   });
 
   it('the page copy says it is free and AI checked', () => {

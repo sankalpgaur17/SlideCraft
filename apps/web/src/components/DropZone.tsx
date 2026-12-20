@@ -58,7 +58,7 @@ export function DropZone({
       onDragLeave={() => setOver(false)}
       onDrop={onDrop}
       data-testid="dropzone"
-      className={`flex flex-col items-center justify-center gap-3 rounded-[14px] border-[1.5px] border-dashed px-6 py-9 text-center transition-colors sm:py-10 ${
+      className={`flex flex-col items-center justify-center gap-3 rounded-[14px] border-[1.5px] border-dashed px-6 py-12 text-center transition-colors sm:py-16 ${
         over ? 'border-accent bg-brand-soft' : 'border-line-strong bg-surface hover:border-accent'
       }`}
     >

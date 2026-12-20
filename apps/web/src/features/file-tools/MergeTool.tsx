@@ -13,8 +13,8 @@ import { problemOf, useStepFocus, useToolClient } from './SingleFileTool';
 import type { Download } from './SingleFileTool';
 import type { Progress } from './client';
 import {
-  Actions,
   btnPrimary,
+  btnQuiet,
   btnSecondary,
   btnSmall,
   Busy,
@@ -178,12 +178,11 @@ export function MergeTool() {
       )}
       {state.step === 'pick' && items.length > 0 && (
         <Card>
-          <StepHeading className="text-lg font-semibold text-ink">
-            Files to merge ({items.length})
+          <StepHeading className="font-display text-2xl font-medium text-ink">
+            Put them in order
           </StepHeading>
           <p className="mt-1 text-sm text-muted">
-            Drag to change the order, or use the arrows. Each deck keeps its own design and becomes
-            one section.
+            Drag to change the order, or use the arrows. Each deck keeps its own design.
           </p>
           <ol
             ref={list}
@@ -273,12 +272,13 @@ export function MergeTool() {
           {items.length < MERGE_MIN_FILES && (
             <p className="mt-3 text-sm text-muted">Add at least one more file to merge.</p>
           )}
-          <Actions>
+          <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center">
             <button
               type="button"
-              className={btnPrimary}
+              className={`${btnPrimary} btn-lg w-full sm:w-auto`}
               disabled={items.length < MERGE_MIN_FILES}
               onClick={() => void merge()}
+              data-testid="start"
             >
               Merge {plural(items.length, 'file')}
             </button>
@@ -290,10 +290,13 @@ export function MergeTool() {
             >
               Add files
             </button>
-            <button type="button" className={btnSecondary} onClick={() => reset(false)}>
+            <button type="button" className={btnQuiet} onClick={() => reset(false)}>
               Clear
             </button>
-          </Actions>
+          </div>
+          <p className="mt-4 text-sm text-muted">
+            You get a new file; your original files are never changed.
+          </p>
           <input
             ref={more}
             type="file"
@@ -350,43 +353,45 @@ function MergeResult({
   if (r.duplicatesRemoved)
     notes.push(`${plural(r.duplicatesRemoved, 'identical picture')} stored once`);
   return (
-    <div className="flex flex-col gap-4">
-      <DoneCard
-        title={`Merged ${plural(r.files.length, 'file')} into ${plural(r.slideCount, 'slide')}`}
-        download={download}
-        label="Download merged deck"
-        onReset={onReset}
-        resetLabel="Merge other files"
-      >
-        Each deck keeps its own design and is one section. Your original files are unchanged.
-      </DoneCard>
-      <Group title="Sections" count={r.files.length} open testId="group-sections">
-        <Lines
-          items={r.files.map((f) => (
-            <>
-              <span className="font-medium">{f.section}</span>
-              <span className="text-muted">
-                {' '}
-                ·{' '}
-                {f.range
-                  ? f.range[0] === f.range[1]
-                    ? `slide ${f.range[0]}`
-                    : `slides ${f.range[0]}-${f.range[1]}`
-                  : 'no slides'}
-              </span>
-            </>
-          ))}
-          empty="No files."
-        />
-      </Group>
-      <Group title="Notes" count={notes.length} testId="group-notes">
-        <Lines items={notes} empty="Everything came across as it was." />
-      </Group>
-      <div>
-        <button type="button" className={btnSecondary} onClick={onAgain}>
-          Change the order and merge again
-        </button>
-      </div>
-    </div>
+    <DoneCard
+      title={`Merged ${plural(r.files.length, 'file')} into ${plural(r.slideCount, 'slide')}`}
+      download={download}
+      label="Download merged deck"
+      onReset={onReset}
+      resetLabel="Merge other files"
+      details={
+        <>
+          <Group title="Sections" count={r.files.length} open testId="group-sections">
+            <Lines
+              items={r.files.map((f) => (
+                <>
+                  <span className="font-medium">{f.section}</span>
+                  <span className="text-muted">
+                    {' '}
+                    ·{' '}
+                    {f.range
+                      ? f.range[0] === f.range[1]
+                        ? `slide ${f.range[0]}`
+                        : `slides ${f.range[0]}-${f.range[1]}`
+                      : 'no slides'}
+                  </span>
+                </>
+              ))}
+              empty="No files."
+            />
+          </Group>
+          <Group title="Notes" count={notes.length} testId="group-notes">
+            <Lines items={notes} empty="Everything came across as it was." />
+          </Group>
+          <div>
+            <button type="button" className={btnSecondary} onClick={onAgain}>
+              Change the order and merge again
+            </button>
+          </div>
+        </>
+      }
+    >
+      Each deck keeps its own design and is one section. Your original files are unchanged.
+    </DoneCard>
   );
 }

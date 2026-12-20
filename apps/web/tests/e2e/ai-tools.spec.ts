@@ -4,12 +4,12 @@ import { AI_GATEWAY_URL } from '../../scripts/ai-gateway-config.mjs';
 import { mockGateway } from './ai';
 import type { GatewayMode } from './ai';
 import { checkDeck, DECKS, download } from './files';
-import { AI_FLOWS, toReview } from './flows';
-import { upload, watchRequests } from './helpers';
+import { AI_FLOWS, runAi } from './flows';
+import { customise, details, upload, watchRequests } from './helpers';
 import { NOTE5, SALES, TEXT } from '../unit/ai-mock';
 
 const CONSENT =
-  'Your slide text is sent to our AI to do this. It is not stored. Your file stays on your device.';
+  'Your slide text is sent to our AI to do this. We do not store it, but the free AI models we use first may keep what they receive. Your file stays on your device.';
 
 const textOf = (bytes: Uint8Array, id: string) =>
   loadDeck(checkDeck(bytes))
@@ -23,28 +23,31 @@ const TOOLS = [
   ['tone', 'Change tone', DECKS.ai],
   ['translate', 'Translate', DECKS.ai],
   ['speaker-notes', 'Write speaker notes', DECKS.ai],
-  ['data-to-chart', 'Suggest charts', DECKS.tables],
+  ['data-to-chart', 'Make charts', DECKS.tables],
 ] as const;
 
 test.describe('AI tools', () => {
-  test('Tighten text: accept one, skip one, refused item listed, verified download', async ({
+  test('Tighten text: all applied, one left out in Details, refused item listed, verified', async ({
     page,
   }) => {
     const offending = watchRequests(page, { ai: true });
-    await toReview(page, 'tighten-text', DECKS.ai, 'Tighten text', '2 shorter versions to review');
+    await runAi(page, 'tighten-text', DECKS.ai, 'Tighten text');
+    await expect(page.getByTestId('result-title')).toHaveText('2 paragraphs tightened');
+    await expect(page.getByTestId('refused-note')).toContainText('1 item was refused');
+    await details(page);
     const items = page.getByTestId('review-item');
     await expect(items).toHaveCount(2);
     await expect(items.first().getByTestId('before')).toHaveText(TEXT.growth);
     await expect(items.first().getByTestId('after')).toHaveText(
       'Revenue grew 12% in Q3 on strong demand from new customers in India',
     );
-    await expect(page.getByText('1 suggestion was refused by our checks')).toBeVisible();
     await page.getByTestId('group-unsure').locator('summary').click();
     await expect(page.getByTestId('group-unsure')).toContainText(TEXT.injection.slice(0, 30));
+    await expect(page.getByTestId('update-download')).toBeDisabled();
     await items.nth(1).getByRole('checkbox').uncheck();
-    await page.getByRole('button', { name: 'Apply 1 change' }).click();
+    await page.getByRole('button', { name: 'Update the download (1 change)' }).click();
     await expect(page.getByTestId('result-title')).toHaveText('1 paragraph tightened');
-    await expect(page.getByTestId('refused-note')).toContainText('1 item was refused');
+    await details(page);
     await page.getByTestId('group-kept').locator('summary').click();
     await expect(page.getByTestId('group-kept')).toContainText('Skipped by you');
     const out = await download(page);
@@ -63,29 +66,30 @@ test.describe('AI tools', () => {
     await upload(page, DECKS.ai());
     await page.getByRole('radio', { name: /^Friendly/ }).check();
     await page.getByRole('button', { name: 'Change tone' }).click();
-    await expect(page.getByTestId('review-title')).toHaveText('1 rewrite to review');
+    await expect(page.getByTestId('result-title')).toHaveText('1 paragraph rewritten');
     expect(JSON.stringify(seen[0]!.input)).toContain('friendly');
-    await page.getByRole('button', { name: 'Apply 1 change' }).click();
     const out = await download(page);
     expect(out.name).toBe('Results-tone.pptx');
     expect(textOf(out.bytes, 's1-3/p0')).toMatch(/^Our revenue rose by 12% in Q3/);
   });
 
-  test('Translate: French on slides 1 to 2, skip one, verified', async ({ page }) => {
+  test('Translate: French on slides 1 to 2, leave one out, verified', async ({ page }) => {
     const seen = await mockGateway(page);
     await page.goto('/tools/translate');
     await upload(page, DECKS.ai());
     await page.getByTestId('translate-to').selectOption('fr');
+    await customise(page);
     await page.getByRole('radio', { name: 'Slides', exact: true }).check();
     await page.getByLabel('To slide').fill('2');
-    await page.getByRole('button', { name: 'Translate' }).click();
-    await expect(page.getByTestId('review-title')).toHaveText(/^\d+ translations to review$/);
+    await page.getByRole('button', { name: 'Translate', exact: true }).click();
+    await expect(page.getByTestId('result-title')).toHaveText(/^\d+ items translated$/);
     expect(seen.every((r) => r.task === 'translate')).toBe(true);
+    await details(page);
     const items = page.getByTestId('review-item');
     const n = await items.count();
     const title = items.filter({ hasText: 'Résultats trimestriels' });
     await title.getByRole('checkbox').uncheck();
-    await page.getByRole('button', { name: `Apply ${n - 1} changes` }).click();
+    await page.getByRole('button', { name: `Update the download (${n - 1} changes)` }).click();
     await expect(page.getByTestId('result-title')).toHaveText(`${n - 1} items translated`);
     const out = await download(page);
     expect(out.name).toBe('Results-translate.pptx');
@@ -103,23 +107,21 @@ test.describe('AI tools', () => {
     expect(deck.notesParagraphs(1).map((p) => p.text)).toEqual([TEXT.notes]);
   });
 
-  test('Make charts: previews, accept one chart, the other skipped, refused listed', async ({
+  test('Make charts: both added, previews in Details, one left out, refused listed', async ({
     page,
   }) => {
     const offending = watchRequests(page, { ai: true });
-    await toReview(
-      page,
-      'data-to-chart',
-      DECKS.tables,
-      'Suggest charts',
-      '2 charts to review',
-      (p) => p.getByLabel('Replace the table').check(),
-    );
+    await runAi(page, 'data-to-chart', DECKS.tables, 'Make charts', async (p) => {
+      await customise(p);
+      await p.getByLabel('Replace the table').check();
+    });
+    await expect(page.getByTestId('result-title')).toHaveText('2 charts added');
+    await expect(page.getByTestId('refused-note')).toContainText('1 item was refused');
+    await details(page);
     await expect(page.getByTestId('chart-preview')).toHaveCount(2);
     await expect(page.getByRole('img', { name: 'column chart: Sales by quarter' })).toBeVisible();
-    await expect(page.getByText('1 suggestion was refused by our checks')).toBeVisible();
     await page.getByTestId('review-item').nth(1).getByRole('checkbox').uncheck();
-    await page.getByRole('button', { name: 'Add 1 chart' }).click();
+    await page.getByRole('button', { name: 'Update the download (1 chart)' }).click();
     await expect(page.getByTestId('result-title')).toHaveText('1 chart added');
     const out = await download(page);
     expect(out.name).toBe('Figures-data-to-chart.pptx');
@@ -173,7 +175,7 @@ test.describe('AI tools', () => {
         const seen = await mockGateway(page, mode);
         await page.goto(`/tools/${slug}`);
         await upload(page, deck());
-        await page.getByRole('button', { name: run }).click();
+        await page.getByRole('button', { name: run, exact: true }).click();
         await expect(page.getByRole('heading', { name: heading })).toBeVisible();
         if (mode === 'closed') await expect(page.getByTestId('ai-coming-soon')).toBeVisible();
         else await expect(page.getByTestId('error')).toContainText(/(not|Nothing was) changed/);

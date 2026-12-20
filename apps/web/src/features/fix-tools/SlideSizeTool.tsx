@@ -44,7 +44,6 @@ function SizeOptions(p: OptionsProps<SlideSizeChoices>) {
   const same = info?.slideSize?.aspect === options.to;
   return (
     <OptionsCard
-      customise={false}
       file={file}
       info={info}
       heading="New slide size"
@@ -53,34 +52,37 @@ function SizeOptions(p: OptionsProps<SlideSizeChoices>) {
       reset={reset}
       ai={ai}
       testId="slide-size-options"
-    >
-      {currentShape(info) && <p className="text-sm text-muted">{currentShape(info)}</p>}
-      <fieldset>
-        <legend className="sr-only">New slide size</legend>
-        <div className="flex flex-col gap-2">
-          {CHOICES.map((c) => (
-            <label key={c.value} className="flex cursor-pointer items-start gap-3">
-              <input
-                type="radio"
-                name={name}
-                checked={options.to === c.value}
-                onChange={() => setOptions({ to: c.value })}
-                className="mt-1 h-4 w-4 accent-brand"
-              />
-              <span>
-                <span className="font-medium text-ink">{c.label}</span>
-                <span className="block text-sm text-muted">{c.hint}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <p className="text-sm text-muted" data-testid="slide-size-hint">
-        {same
-          ? 'Your slides already have this shape, so nothing will change.'
-          : 'Layouts and placeholders stretch to the new shape; pictures, charts and tables keep their proportions and are re-centred, and background pictures are trimmed, never stretched. Anything that would end up off the slide is listed for you.'}
-      </p>
-    </OptionsCard>
+      inputs={
+        <>
+          {currentShape(info) && <p className="text-sm text-muted">{currentShape(info)}</p>}
+          <fieldset>
+            <legend className="sr-only">New slide size</legend>
+            <div className="flex flex-col gap-2">
+              {CHOICES.map((c) => (
+                <label key={c.value} className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="radio"
+                    name={name}
+                    checked={options.to === c.value}
+                    onChange={() => setOptions({ to: c.value })}
+                    className="mt-1 h-4 w-4 accent-brand"
+                  />
+                  <span>
+                    <span className="font-medium text-ink">{c.label}</span>
+                    <span className="block text-sm text-muted">{c.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <p className="text-sm text-muted" data-testid="slide-size-hint">
+            {same
+              ? 'Your slides already have this shape, so nothing will change.'
+              : 'Pictures, charts and tables keep their proportions; nothing is stretched.'}
+          </p>
+        </>
+      }
+    />
   );
 }
 

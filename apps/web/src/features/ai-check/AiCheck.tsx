@@ -18,33 +18,37 @@ import type { AiCheckState } from './state';
 const MAX_DECISIONS = 100;
 
 /**
- * The AI check section of a fix or check page: always on with Premium and Max, so there is no
- * switch, just the line saying so and the consent line. Renders nothing when no gateway is
- * configured (the page is rules-only and calls nothing), and a calm line instead when the
- * gateway is not open for this browser.
+ * The AI line of a fix or check page: always on with Premium and Max, so there is no switch,
+ * just one quiet line saying so and what is sent. Renders nothing when no gateway is configured
+ * (the page is rules-only and calls nothing), and a calm line instead when the gateway is not
+ * open for this browser.
  */
 export function AiCheckSwitch({ ai }: { ai: AiCheckState | null | undefined }) {
   if (!ai?.available) return null;
   if (ai.status === 'off')
     return (
-      <div className="border-t border-line pt-4" data-testid="ai-check">
-        <p className="text-sm text-muted" data-testid="ai-check-off">
-          {aiCheckOffLine(ai.offCode)}
-        </p>
-      </div>
+      <p className="text-sm text-muted" data-testid="ai-check">
+        <span data-testid="ai-check-off">{aiCheckOffLine(ai.offCode)}</span>
+      </p>
     );
   return (
-    <div className="flex flex-col gap-1 border-t border-line pt-4" data-testid="ai-check">
-      <p className="font-medium text-ink" data-testid="ai-check-on">
-        AI check included
-      </p>
-      <p className="text-sm text-muted">
-        Our AI decides the unclear items. It only chooses between the changes our rules can check.
-      </p>
-      <p className="text-sm text-muted" data-testid="ai-consent">
-        {AI_CHECK_CONSENT}
-      </p>
-    </div>
+    <p className="text-sm text-muted" data-testid="ai-check">
+      <span
+        className="inline-flex items-center gap-1 font-medium text-ink"
+        data-testid="ai-check-on"
+      >
+        <svg
+          viewBox="0 0 16 16"
+          className="h-3 w-3 text-brand-text"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path d="M8 0l1.8 5.2L15 7l-5.2 1.8L8 14l-1.8-5.2L1 7l5.2-1.8z" />
+        </svg>
+        AI included.
+      </span>{' '}
+      <span data-testid="ai-consent">{AI_CHECK_CONSENT}</span>
+    </p>
   );
 }
 

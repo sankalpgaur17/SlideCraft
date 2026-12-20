@@ -37,13 +37,13 @@ export type FeatureId = (typeof FEATURES)[number]['id'];
 /** How it works, three steps. */
 export const STEPS = [
   { title: 'Drop your deck', line: 'Any .pptx up to 150 MB. No sign-up.' },
-  { title: 'Fix or ask AI', line: 'One click to clean it up, or pick an AI tool.' },
-  { title: 'Review and download', line: 'See every change, keep what you like.' },
+  { title: 'One click', line: 'Press the one button. Good defaults, no long forms.' },
+  { title: 'Download', line: 'A short summary, and every change in Details if you want it.' },
 ] as const;
 
 /** The plain line on what rules do and what AI does. */
 export const RULES_AND_AI =
-  'Fixes are made by rules you can check; AI writes, rewrites and translates, and can double-check a fix when you switch on the AI check.';
+  'Fixes are made by rules you can check; AI writes, rewrites and translates, and with a pass it double-checks every fix.';
 
 /** The privacy line under the steps. */
 export const PRIVACY_LINE =
@@ -56,7 +56,7 @@ export const PRIVACY_LINE =
 export const HOME_FAQ = [
   {
     q: 'Is my deck uploaded?',
-    a: 'No. The fix, check and file tools run in your browser and your file never leaves your device. AI tools send only the text they work on, and it is not stored.',
+    a: 'No. The fix, check and file tools run in your browser and your file never leaves your device. AI tools send only the text they work on. We do not store it, but the free AI models we use first may keep what they receive.',
   },
   {
     q: 'What does the AI do?',

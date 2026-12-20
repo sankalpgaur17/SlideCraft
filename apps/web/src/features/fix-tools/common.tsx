@@ -5,29 +5,24 @@ import type { ReactNode } from 'react';
 import { AiCheckSwitch } from '../ai-check/AiCheck';
 import type { AiCheckState } from '../ai-check/state';
 import { formatSize, plural } from '../file-tools/messages';
-import type { DeckInfo, ToolResult } from '../file-tools/protocol';
-import type { Download } from '../file-tools/SingleFileTool';
-import {
-  Actions,
-  btnPrimary,
-  btnSecondary,
-  Card,
-  DoneCard,
-  FileLine,
-  StepHeading,
-} from '../file-tools/ui';
-import { Icon } from '@/components/Icon';
+import type { DeckInfo } from '../file-tools/protocol';
+import type { ResultProps } from '../file-tools/SingleFileTool';
+import { DoneCard, needLook, StartCard } from '../file-tools/ui';
 import { ReportGroups } from './report';
 
 export const deckFacts = (file: { size: number }, info: DeckInfo | null): string =>
   info ? `${plural(info.slides, 'slide')} · ${formatSize(file.size)}` : formatSize(file.size);
 
-/** Options card shared by the fixers: file line, heading, options, start / choose another. */
+/**
+ * Start card shared by the fixers: the file, the inputs that change the result (`inputs`, none
+ * for most fixers), one big button, the optional settings under More options (`children`) and
+ * the quiet AI line.
+ */
 export function OptionsCard({
-  customise = true,
   file,
   info,
   heading,
+  inputs,
   children,
   startLabel,
   start,
@@ -37,107 +32,76 @@ export function OptionsCard({
   ai = null,
 }: {
   disabled?: boolean;
-  /**
-   * Options sit in a closed "Customise" disclosure (the defaults work, one click runs the tool).
-   * False when the options are the point of the step (a brand kit to check against).
-   */
-  customise?: boolean;
-  /** The page's AI check switch (shown only when a gateway is configured). */
+  /** The page's AI line (shown only when a gateway is configured). */
   ai?: AiCheckState | null;
   file: { name: string; size: number };
   info: DeckInfo | null;
   heading: string;
-  children: ReactNode;
+  /** Inputs shown on the card: only those that change the result. */
+  inputs?: ReactNode;
+  /** Optional settings, closed under More options. */
+  children?: ReactNode;
   startLabel: string;
   start: () => void;
   reset: () => void;
   testId: string;
 }) {
   return (
-    <Card>
-      <FileLine name={file.name} facts={deckFacts(file, info)} />
-      <StepHeading className="mt-3 text-lg font-semibold text-ink">{heading}</StepHeading>
-      <div className="mt-4 flex flex-col gap-4" data-testid={testId}>
-        {customise ? (
-          <details className="group rounded-xl border border-line bg-bg" data-testid="customise">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 [&::-webkit-details-marker]:hidden">
-              <span className="flex items-center gap-2.5">
-                <Icon name="sliders" className="h-5 w-5 text-brand-text" />
-                <span>
-                  <span className="block font-medium text-ink">Customise</span>
-                  <span className="block text-sm text-muted">
-                    Optional. The defaults work for most decks.
-                  </span>
-                </span>
-              </span>
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                className="shrink-0 text-muted transition-transform group-open:rotate-180"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </summary>
-            <div className="flex flex-col gap-4 border-t border-line px-4 py-4">{children}</div>
-          </details>
-        ) : (
-          children
-        )}
-        <AiCheckSwitch ai={ai} />
-      </div>
-      <p className="mt-4 text-sm text-muted">
-        You get a copy; your original file is never changed. Every change is checked before you can
-        download.
-      </p>
-      <Actions>
-        <button type="button" onClick={start} className={btnPrimary} disabled={disabled}>
-          {startLabel}
-        </button>
-        <button type="button" onClick={reset} className={btnSecondary}>
-          Choose another file
-        </button>
-      </Actions>
-    </Card>
+    <StartCard
+      file={file}
+      facts={deckFacts(file, info)}
+      heading={heading}
+      more={children}
+      startLabel={startLabel}
+      start={start}
+      reset={reset}
+      disabled={disabled}
+      testId={testId}
+      footer={<AiCheckSwitch ai={ai} />}
+    >
+      {inputs}
+    </StartCard>
   );
 }
 
-/** Result of a single fixer: done card and the three review groups. */
+/** Result of a single fixer: one line, before and after, download, and the lists in Details. */
 export function FixResultView({
   result,
   download,
   reset,
   title,
   none,
-}: {
-  result: ToolResult;
-  download: Download | null;
-  reset: () => void;
+  preview,
+  aiDetails,
+  extra,
+}: ResultProps & {
   /** Headline when something was fixed (`n` = fixed items). */
   title: (n: number) => string;
   /** Headline when nothing was fixed. */
   none: string;
+  /** More report sections for the Details (before the lists). */
+  extra?: ReactNode;
 }) {
   if (result.summary.tool !== 'fix') return null;
   const r = result.summary.report;
   return (
-    <div className="flex flex-col gap-4">
-      <DoneCard
-        title={r.fixed.length ? title(r.fixed.length) : none}
-        download={download}
-        label="Download fixed deck"
-        onReset={reset}
-        resetLabel="Fix another file"
-      >
-        {r.unsure.length > 0 ? `${plural(r.unsure.length, 'item')} left for your review. ` : ''}
-        Your original file is unchanged.
-      </DoneCard>
-      <ReportGroups report={r} />
-    </div>
+    <DoneCard
+      title={r.fixed.length ? title(r.fixed.length) : none}
+      download={download}
+      label="Download fixed deck"
+      onReset={reset}
+      resetLabel="Fix another file"
+      preview={preview}
+      details={
+        <>
+          {extra}
+          <ReportGroups report={r} />
+          {aiDetails}
+        </>
+      }
+    >
+      {needLook(r.unsure.length)}Your original file is unchanged.
+    </DoneCard>
   );
 }
 

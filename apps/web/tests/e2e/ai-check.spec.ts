@@ -3,11 +3,11 @@ import { expect, test } from './fixtures';
 import { mockGateway } from './ai';
 import { checkDeck, DECKS, download } from './files';
 import type { UploadFile } from './files';
-import { upload, watchRequests } from './helpers';
+import { details, upload, watchRequests } from './helpers';
 import { APPLY_REASON, KEEP_REASON, REVERT_REASON, REVIEW_SUMMARY } from '../unit/ai-mock';
 
 const CONSENT =
-  'Your slide text is sent to our AI to do this. It is not stored. Your file stays on your device.';
+  'Your slide text is sent to our AI to do this. We do not store it, but the free AI models we use first may keep what they receive. Your file stays on your device.';
 const FALLBACK = 'AI check was not available, rules only.';
 
 interface PageCase {
@@ -58,6 +58,7 @@ const aiNote = (page: Page) => page.getByTestId('ai-check-on');
 async function runPage(page: Page, c: PageCase) {
   await page.getByRole('button', { name: c.run, exact: true }).click();
   await expect(page.getByTestId('result-title')).toBeVisible({ timeout: 30_000 });
+  await details(page);
 }
 
 test.describe('AI check on the fix and check pages', () => {
@@ -66,7 +67,7 @@ test.describe('AI check on the fix and check pages', () => {
       const seen = await mockGateway(page);
       const offending = watchRequests(page, { ai: true });
       await toOptions(page, c);
-      await expect(aiNote(page)).toHaveText('AI check included');
+      await expect(aiNote(page)).toHaveText('AI included.');
       await expect(page.getByTestId('ai-consent')).toHaveText(CONSENT);
       await runPage(page, c);
       const result = page.getByTestId('ai-check-result');
@@ -79,7 +80,7 @@ test.describe('AI check on the fix and check pages', () => {
         );
         await expect(page.getByTestId('group-ai')).toBeVisible();
       }
-      expect(seen.every((r) => r.sensitive === true)).toBe(true);
+      expect(seen.every((r) => r.sensitive === false)).toBe(true);
       expect(offending()).toEqual([]);
     });
   }
@@ -125,7 +126,7 @@ test.describe('AI check on the fix and check pages', () => {
     const c = bySlug('make-it-professional');
     await toOptions(page, c);
     await runPage(page, c);
-    await expect(page.getByTestId('result-title')).toHaveText('Your deck looks more professional');
+    await expect(page.getByTestId('result-title')).toHaveText(/^Fixed \d+ things$/);
     const note = page.getByTestId('ai-check-result');
     await expect(note).toHaveAttribute('data-status', 'fallback');
     await expect(note).toContainText(FALLBACK);
