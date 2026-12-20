@@ -56,6 +56,8 @@ export interface MergeDecksReport {
   notes: MergeNote[];
   /** Identical images stored once. */
   duplicatesRemoved: number;
+  /** Designs (master, theme and layouts) identical to an earlier deck's, stored once. */
+  sharedDesigns: number;
   sizeAfter: number;
 }
 
@@ -122,6 +124,45 @@ export function mergeDecks(files: readonly MergeInput[], options: MergeOptions =
     return clean.bytes;
   });
 
+  let built = build(files, sources, kinds, true, options);
+  if (!built.verify.ok) built = build(files, sources, kinds, false, {}); // never trust sharing blindly
+  assertEditOk(built.verify);
+  const { bytes, verify, merged, slideCount, dedupe, shared } = built;
+  notes.push(...built.notes);
+  return {
+    bytes,
+    fileName: 'merged.pptx',
+    report: {
+      slideCount,
+      files: merged,
+      notes,
+      duplicatesRemoved: dedupe,
+      sharedDesigns: shared,
+      sizeAfter: bytes.length,
+    },
+    verify,
+  };
+}
+
+interface Built {
+  bytes: Uint8Array;
+  verify: MergeReport;
+  merged: MergedFile[];
+  notes: MergeNote[];
+  slideCount: number;
+  dedupe: number;
+  shared: number;
+}
+
+function build(
+  files: readonly MergeInput[],
+  sources: readonly Uint8Array[],
+  kinds: readonly PackageKind[],
+  shareDesigns: boolean,
+  options: MergeOptions,
+): Built {
+  const notes: MergeNote[] = [];
+  let shared = 0;
   const target = openPackage(sources[0]!);
   convertToPresentation(target);
   const sections: { name: string; slideIds: number[] }[] = [];
@@ -148,7 +189,9 @@ export function mergeDecks(files: readonly MergeInput[], options: MergeOptions =
   options.onProgress?.(1, sources.length);
   const partMaps: (Map<string, string> | undefined)[] = [undefined];
   for (let i = 1; i < sources.length; i++) {
-    const res = appendDeck(target, openPackage(sources[i]!));
+    const res = appendDeck(target, openPackage(sources[i]!), { shareDesigns });
+    shared += res.sharedMasters;
+    for (const [from, to] of res.shared) res.partMap.set(from, to);
     partMaps.push(res.partMap);
     options.onProgress?.(i + 1, sources.length);
     for (const n of res.notes) notes.push({ file: i, code: n.code, detail: n.detail });
@@ -164,17 +207,13 @@ export function mergeDecks(files: readonly MergeInput[], options: MergeOptions =
       if (kept) map!.set(from, kept);
     }
   const verify = verifyMerge(sources, bytes, partMaps);
-  assertEditOk(verify);
   return {
     bytes,
-    fileName: 'merged.pptx',
-    report: {
-      slideCount: next - 1,
-      files: merged,
-      notes,
-      duplicatesRemoved: dedupe.replaced.size,
-      sizeAfter: bytes.length,
-    },
     verify,
+    merged,
+    notes,
+    slideCount: next - 1,
+    dedupe: dedupe.replaced.size,
+    shared,
   };
 }

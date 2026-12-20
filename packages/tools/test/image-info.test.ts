@@ -3,6 +3,7 @@ import {
   hasTransparency,
   imageSize,
   jpegMetadata,
+  looksLikeText,
   looksLikePhoto,
 } from '../src/file-tools/image-info.js';
 import { blend } from '../src/scan/contrast.js';
@@ -78,5 +79,34 @@ describe('jpegMetadata', () => {
     expect(jpegMetadata(cut).orientation).toBeNull();
     const bad = withSegments(j, seg(0xe1, [...str('Exif\0\0'), 1, 2, 3, 4, 5, 6, 7, 8]));
     expect(jpegMetadata(bad).orientation).toBeNull();
+  });
+});
+
+describe('looksLikeText', () => {
+  const page = (w: number, h: number, ink: (x: number, y: number) => boolean): Uint8Array => {
+    const px = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const v = ink(x, y) ? 20 : 250;
+        px[i] = px[i + 1] = px[i + 2] = v;
+        px[i + 3] = 255;
+      }
+    return px;
+  };
+  it('spots a screenshot of text (light page, dark strokes)', () => {
+    const text = page(400, 300, (x, y) => y % 16 < 9 && y % 16 > 2 && x % 7 < 3 && x > 20);
+    expect(looksLikeText(text, 400, 300)).toBe(true);
+  });
+  it('does not take a noisy photo or a flat colour for text', () => {
+    const photo = new Uint8Array(200 * 200 * 4).map((_, i) => (i % 4 === 3 ? 255 : (i * 37) % 251));
+    expect(looksLikeText(photo, 200, 200)).toBe(false);
+    expect(
+      looksLikeText(
+        page(200, 200, () => false),
+        200,
+        200,
+      ),
+    ).toBe(false);
   });
 });

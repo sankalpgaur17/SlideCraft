@@ -189,8 +189,12 @@ export async function runJob(job: JobSpec): Promise<JobResult> {
     };
   if (inFacts) {
     for (const [k, o] of first.r.outputs.entries()) {
+      // a deck merged with itself carries its own problems twice
+      const base = spec.mergesSelf
+        ? { ...inFacts, integrity: [...inFacts.integrity, ...inFacts.integrity] }
+        : inFacts;
       const { facts, findings } = integrity(
-        inFacts,
+        base,
         o.bytes,
         first.r.outputs.length > 1 ? `output ${k + 1}` : 'output',
         slideMap(k),
@@ -225,7 +229,7 @@ export async function runJob(job: JobSpec): Promise<JobResult> {
             ),
           ]);
       } else if (spec.slides === 'merge' && outFacts[0]) {
-        const other = deckFacts(await ctx.other());
+        const other = spec.mergesSelf ? inFacts : deckFacts(await ctx.other());
         const want = inFacts.slideCount + other.slideCount;
         if (outFacts[0].slideCount !== want)
           fail([

@@ -47,7 +47,7 @@ export type {
   TextFormat,
 } from './file-tools/extract.js';
 export type { ImageCodec, MaybePromise, RgbaImage } from './file-tools/codec.js';
-export { compressDeck, COMPRESS_LEVELS } from './file-tools/compress.js';
+export { compressDeck, COMPRESS_LEVELS, formatBytes } from './file-tools/compress.js';
 export type {
   CompressedImage,
   CompressLevel,
@@ -380,3 +380,5 @@ export type { InfographicAnswer, Proposal, ProposeOptions } from './infographics
 
 // ── AI edit layer (slideEdit) ────────────────────────────────────────────────
 export * from './ai-edit/index.js';
+export { describeFileError, inspectFile, MAX_INPUT_BYTES } from './file-tools/inspect.js';
+export type { FileInfo, FileProblem, InspectResult } from './file-tools/inspect.js';
