@@ -20,10 +20,6 @@ export const PROMPT_ALLOWLIST: Readonly<
   '1802ac6e9bc54f4c2fa29a3ee595b13a1dfad71a771e9be69f986e403ba6830f': {},
   '19d258ed6e5b3b0aa9530e59fa67e49e2281cfc76e02d1c169f73a1a22c2821b': { tier: 'strong' },
   '1b53e8ddfe5227bb624e826a6279a6e2ceca02543e91a41bec110c08129d1fd9': { tier: 'strong' },
-  '1b8862b877a132a7d71403c6b491a86da1e4ad56dba34328a3e0a62ea79f5285': {
-    tier: 'strong',
-    images: true,
-  },
   '1c01896d5bf182880285f1eddd4ee6f21f5f520e232edfffd531572522145bab': { tier: 'strong' },
   '1c5158aec17cbe8427f587d4cd15ef424b40c6d7800ed151f8c4f733881b8f4c': { tier: 'fast' },
   '1ded69d8b26c6b75d0c541e9a449ce448305229ed4238c2505b894e66b38ad6a': { tier: 'strong' },
@@ -49,6 +45,10 @@ export const PROMPT_ALLOWLIST: Readonly<
   '60c73c0c075e22aff5cf0eae6daaa291c4e5b0fbc3dbf558916b04745313bf56': { tier: 'strong' },
   '6645dadc11ed34b188df1b3b4cff3a1746e77129b1627ba042287a277bf0d3c8': { tier: 'strong' },
   '664ff3590afe826cda5a7879b5e80f9ddb09d4d584459a9b86890af020d06075': { tier: 'strong' },
+  '689ad69dd6f3ba0c92dd4b80df406df966d51eaab64a563b7bcf6025445ed6e3': {
+    tier: 'strong',
+    images: true,
+  },
   '68aa90ff2cd19662766ca49aa7016076751f55881b72112377d48fd19a1efb6e': { tier: 'fast' },
   '69a10d51c68f1fe451b8c97d2b2c0bb6c06f4ccdee2fcd0333e229f8b7587036': { tier: 'strong' },
   '69f36929554085ee7333975c44c5487689d4e3429a22a28ffad01700030af948': { tier: 'fast' },

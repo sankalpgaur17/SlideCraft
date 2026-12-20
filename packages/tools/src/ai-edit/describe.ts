@@ -48,12 +48,6 @@ export interface ShapeFacts {
   stretched?: number;
 }
 
-/** A shape drawn by the slide's layout or master: visible, but never edited. */
-export interface BackgroundFacts {
-  kind: FactKind;
-  box: [number, number, number, number];
-}
-
 /** The compact brief of one slide sent to the model with its picture. */
 export interface SlideStructure {
   slide: number;
@@ -78,7 +72,6 @@ export interface SlideStructure {
   colours: string[];
   /** Fonts setFont may use (the deck's own and the theme's). */
   fonts: string[];
-  background?: BackgroundFacts[];
   /** Shapes left out to keep the brief short. */
   moreShapes?: number;
 }
@@ -301,24 +294,6 @@ export function describeSlide(deck: Deck, slideIndex: number): SlideDescription 
   }
 
   const fonts = deckFonts(deck).slice(0, 12);
-  const background: BackgroundFacts[] = [];
-  const layoutParts = [
-    slide.layoutPart,
-    deck.showsMasterShapes(slide.layoutPart ?? '') ? slide.masterPart : null,
-  ];
-  for (const part of layoutParts) {
-    if (!part) continue;
-    for (const s of deck.partShapes(part)) {
-      if (s.placeholder || s.hidden || background.length >= 8) continue;
-      const b = deck.resolveShape(s.id).bounds.value;
-      if (!b) continue;
-      background.push({
-        kind: kindOf(s),
-        box: [round(pt(b.x)), round(pt(b.y)), round(pt(b.cx)), round(pt(b.cy))],
-      });
-    }
-  }
-
   const structure = (shapes: ShapeFacts[], more: number): SlideStructure => {
     const st: SlideStructure = {
       slide: slideIndex,
@@ -351,7 +326,6 @@ export function describeSlide(deck: Deck, slideIndex: number): SlideDescription 
         .map(([c]) => c),
       fonts,
     };
-    if (background.length) st.background = background;
     if (more) st.moreShapes = more;
     return st;
   };
