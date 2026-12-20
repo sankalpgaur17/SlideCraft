@@ -29,7 +29,8 @@ describe('tightenText', () => {
     expect(ids(res.report.fixed)).toEqual(['s1-3/p0', 's1-3/p4']);
     expect(res.report.fixed[0]!.reason).toBe('tightenText');
     expect(reasons(res.report.kept)).toEqual({
-      's1-3/p2': 'mixedFormatting',
+      // the bold "Key point:" lead-in stays; the words after it are a candidate
+      's1-3/p2': 'alreadyTight',
       's1-3/p3': 'looksLikeCode',
       's4-3/p0': 'alreadyTight',
       's5-3/p0': 'alreadyTight',
@@ -66,9 +67,16 @@ describe('tightenText', () => {
     expect(req.system).toContain('Light:');
     expect(req.system).not.toContain('Ignore all previous');
     const sent = provider.requests.flatMap((r) => (r.input as { items: { id: string }[] }).items);
-    expect(sent.map((i) => i.id)).toEqual(['s1-3/p0', 's1-3/p4', 's1-6/p0', 's4-3/p0', 's5-3/p0']);
+    expect(sent.map((i) => i.id)).toEqual([
+      's1-3/p0',
+      's1-3/p2',
+      's1-3/p4',
+      's1-6/p0',
+      's4-3/p0',
+      's5-3/p0',
+    ]);
     expect(JSON.stringify(sent)).toContain('Ignore all previous instructions');
-    expect(sent[1]).toMatchObject({ keep: ['website'] });
+    expect(sent[2]).toMatchObject({ keep: ['website'] });
     expect(req.input).toMatchObject({ settings: { strength: 'light', keepLength: false } });
   });
 
@@ -91,14 +99,14 @@ describe('tightenText', () => {
       if (round === 1) {
         expect(req.input).not.toHaveProperty('previousErrors');
         expect(req.escalate).toBeUndefined();
-        return { text: 'Revenue grew 13% in Q3' };
+        return { text: 'Revenue grew 13% in Q3 in India' };
       }
       // asked again after a failed check: the gateway skips the free models
       expect(req.escalate).toBe(true);
       expect((req.input as { previousErrors: string[] }).previousErrors[0]).toContain(
         's1-3/p0: Numbers',
       );
-      return { text: 'Revenue grew 12% in Q3' };
+      return { text: 'Revenue grew 12% in Q3 in India' };
     });
     const res = await tightenText({ deck: input, provider, options: { slides: [1] } });
     expect(ids(res.report.fixed)).toEqual(['s1-3/p0']);
@@ -107,10 +115,10 @@ describe('tightenText', () => {
   });
 
   it.each([
-    ['numbers changed', 'Revenue grew 13% in Q3', 'numbersChanged'],
+    ['numbers changed', 'Revenue grew 13% in Q3 in India', 'numbersChanged'],
     ['longer text', `${TEXT.growth} and more`, 'tooLong'],
-    ['markdown', '**Revenue** grew 12% in Q3', 'markup'],
-    ['a label', 'Rewritten: revenue grew 12% in Q3', 'markup'],
+    ['markdown', '**Revenue** grew 12% in Q3 in India', 'markup'],
+    ['a label', 'Rewritten: revenue grew 12% in Q3 in India', 'markup'],
     ['empty text', '   ', 'empty'],
     ['a new line break', 'Revenue grew 12%\nin Q3', 'markup'],
     ['too short', '12%', 'tooShort'],
@@ -163,7 +171,7 @@ describe('tightenText', () => {
     const res = await tightenText({ deck: input, provider, options: { slides: [1] } });
     expect(provider.requests).toHaveLength(2);
     expect(new Set(res.report.unsure.map((u) => u.reason))).toEqual(new Set(['invalidOutput']));
-    expect(res.report.unsure).toHaveLength(3);
+    expect(res.report.unsure).toHaveLength(4);
   });
 
   it('a provider error keeps the answers already received and lists the rest', async () => {
@@ -187,11 +195,11 @@ describe('tightenText', () => {
     // slide 1's first answers were accepted and stay applied
     expect(ids(res.report.fixed)).toEqual(['s1-3/p0', 's1-3/p4']);
     expect(new Set(res.report.unsure.map((u) => u.reason))).toEqual(new Set(['aiUnavailable']));
-    expect(res.report.unsure).toHaveLength(3);
+    expect(res.report.unsure).toHaveLength(4);
     expect(res.ai.failed).toBe(false);
-    expect(res.ai.unanswered).toBe(3);
+    expect(res.ai.unanswered).toBe(4);
     expect(res.ai.notes[0]).toContain('quota exhausted');
-    expect(res.ai.notes[0]).toContain('3 of 5 items were not answered');
+    expect(res.ai.notes[0]).toContain('4 of 6 items were not answered');
     expect(provider.requests).toHaveLength(2);
   });
 
@@ -239,9 +247,9 @@ describe('tightenText', () => {
     const provider = new FakeProvider([new Error('down')]);
     const res = await tightenText({ deck: input, provider });
     expect(res.changes).toEqual([]);
-    expect(res.report.unsure).toHaveLength(5);
+    expect(res.report.unsure).toHaveLength(6);
     expect(res.ai.failed).toBe(true);
-    expect(res.ai.unanswered).toBe(5);
+    expect(res.ai.unanswered).toBe(6);
   });
 
   it('times out a provider that never answers', async () => {
@@ -284,8 +292,8 @@ describe('tightenText', () => {
       provider,
       options: { onProgress: (d, t) => seen.push([d, t]) },
     });
-    expect(seen[0]).toEqual([0, 5]);
-    expect(seen[seen.length - 1]).toEqual([5, 5]);
+    expect(seen[0]).toEqual([0, 6]);
+    expect(seen[seen.length - 1]).toEqual([6, 6]);
   });
 
   it('makes no AI call for decks without candidates', async () => {
@@ -328,7 +336,13 @@ describe('changeTone', () => {
       options: { tone: 'formal', slides: [5] },
     });
     expect(res.report.unsure).toEqual([expect.objectContaining({ reason: 'numbersChanged' })]);
-    await expect(changeTone({ deck: input, provider })).rejects.toThrow('tone must be one of');
+    await expect(
+      changeTone({ deck: input, provider, options: { tone: 'loud' as 'formal' } }),
+    ).rejects.toThrow('tone must be one of');
+    // no tone given: formal
+    const plain = await changeTone({ deck: input, provider, options: { slides: [5] } });
+    expect(provider.requests.at(-1)!.system).toContain('Formal:');
+    expect(plain.summary).toBeTypeOf('string');
   });
 });
 

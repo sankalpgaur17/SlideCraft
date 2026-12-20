@@ -16,7 +16,7 @@ describe('applyAiEdits', () => {
     const provider = answering((item) => ({
       text:
         item.id === 's1-3/p0'
-          ? 'Revenue grew 12% in Q3 on strong demand'
+          ? 'Revenue grew 12% in Q3 on strong demand in India'
           : item.id === 's5-3/p0'
             ? 'Two new offices and twenty hires before the end of March 2027'
             : item.text,

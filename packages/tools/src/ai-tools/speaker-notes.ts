@@ -15,7 +15,10 @@ import type { AiCommonOptions, AiToolInput, AiToolResult } from './common.js';
 import type { AskItem } from './run.js';
 import {
   checkMarkup,
+  checkNames,
   checkScript,
+  checkWellFormed,
+  guessLatinLanguage,
   checkShape,
   checkTokens,
   LANGUAGE_NAMES,
@@ -27,7 +30,7 @@ export type NotesLength = 'short' | 'medium' | 'detailed';
 
 export interface SpeakerNotesOptions extends AiCommonOptions {
   length?: NotesLength;
-  /** Language of the notes (default `en`). */
+  /** Language of the notes (default: the language the slides are written in, else `en`). */
   language?: AiLanguage;
   /** Replace existing notes (default false: slides with notes are kept). */
   overwrite?: boolean;
@@ -66,13 +69,29 @@ export const NOTES_SYSTEM = (length: NotesLength, language: AiLanguage): string 
     `You write speaker notes in ${LANGUAGE_NAMES[language]} for PowerPoint slides: what the presenter says while the slide is shown.`,
     SYSTEM_DATA_RULE,
     `Each item has the slide's title, its text and the neighbouring slides' titles for flow. Write ${LENGTH_HINT[length]}, in spoken, natural sentences.`,
-    'Use only facts from the slide: never invent numbers, dates, names or claims. Numbers, dates and amounts must be written exactly as on the slide.',
+    'Use only facts from the slide: never invent numbers, dates, names, examples or claims. Every number, date, amount and name you use must be written exactly as on the slide. Explain and connect the points instead of adding new ones.',
+    'Good: "Revenue grew 12% in Q3, mostly from new customers in India. Next, we look at what drove that demand." Bad: "Revenue grew 12% thanks to our partnership with Google" (a name and a cause that are not on the slide).',
     'Plain text only: no markdown, bullets, headings or labels; paragraphs separated by a line break.',
     'Reply with JSON only: {"items":[{"id":"<an id from the input>","notes":"<the notes>"}]}, one entry per input item.',
     'If previousErrors is present, fix those errors.',
   ].join(' ');
 
 const MAX_SLIDE_TEXT = 1500;
+
+/** The language most of the slide text is written in (by script, then common words), else English. */
+export function deckLanguage(deck: ReturnType<typeof openDeck>): AiLanguage {
+  const text = deck.slides
+    .slice(0, 30)
+    .map((s) => slideText(deck, s.index, 1500))
+    .join('\n');
+  const count = (re: RegExp) => (text.match(re) ?? []).length;
+  const letters = count(/\p{L}/gu) || 1;
+  if (count(/\p{Script=Devanagari}/gu) / letters > 0.3) return 'hi';
+  if (count(/\p{Script=Arabic}/gu) / letters > 0.3) return 'ar';
+  if (count(/\p{Script=Hiragana}|\p{Script=Katakana}/gu) / letters > 0.05) return 'ja';
+  if (count(/\p{Script=Han}/gu) / letters > 0.3) return 'zh-Hans';
+  return guessLatinLanguage(text) ?? 'en';
+}
 
 /** Normalises notes: trimmed lines, no blank lines. */
 const tidy = (s: string): string =>
@@ -94,8 +113,8 @@ export async function generateSpeakerNotes(
 ): Promise<AiToolResult> {
   const o = args.options ?? {};
   const length = checkEnum('length', o.length ?? 'medium', ['short', 'medium', 'detailed']);
-  const language = checkLanguage('language', o.language ?? 'en');
   const deck = openDeck(args.deck);
+  const language = checkLanguage('language', o.language ?? deckLanguage(deck));
   const want = slideFilter(deck, o.slides);
   const items: AskItem[] = [];
   const kept: FixItem[] = [];
@@ -145,7 +164,12 @@ export async function generateSpeakerNotes(
       checkShape('', notes, { max, min, maxBreaks: 6 }) ??
       checkMarkup('', notes) ??
       checkScript(notes, language) ??
-      checkTokens('', notes, context.get(item.id)!, false)
+      checkWellFormed(notes, language) ??
+      checkTokens('', notes, context.get(item.id)!, false) ??
+      // no invented names (German capitalises every noun, other scripts have no capitals)
+      (['en', 'fr', 'es', 'pt', 'it'].includes(language)
+        ? checkNames('', notes, context.get(item.id)!)
+        : null)
     );
   };
   return runTool<NotesAnswer>({
@@ -166,6 +190,10 @@ export async function generateSpeakerNotes(
       maxChars: 7000,
       outputTokens: (list) => 100 + list.length * Math.ceil(max / 2),
       check,
+    },
+    summary: {
+      done: (n) => `Wrote speaker notes for ${n} ${n === 1 ? 'slide' : 'slides'}.`,
+      none: 'No speaker notes were written.',
     },
     toEdit: (item, a) => ({
       kind: 'notes',
