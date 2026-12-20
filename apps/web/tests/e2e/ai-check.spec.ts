@@ -79,7 +79,7 @@ test.describe('AI check on the fix and check pages', () => {
         );
         await expect(page.getByTestId('group-ai')).toBeVisible();
       }
-      expect(seen.every((r) => r.sensitive === true)).toBe(true);
+      expect(seen.every((r) => r.sensitive === false)).toBe(true);
       expect(offending()).toEqual([]);
     });
   }

@@ -283,7 +283,7 @@ async function runTool(
   provider: AiProvider | undefined,
 ): Promise<ToolResult> {
   // without a provider every tool runs rules-only, exactly as before
-  const ai = { provider, ...(provider ? { sensitive: true } : {}) };
+  const ai = { provider, ...(provider ? { sensitive: false } : {}) };
   switch (job.tool) {
     case 'inspect': {
       const pkg = openPackage(job.file.bytes);

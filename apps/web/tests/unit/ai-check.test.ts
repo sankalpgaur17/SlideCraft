@@ -123,10 +123,10 @@ describe('AiCheckProvider', () => {
     maxOutputTokens: 100,
   };
 
-  it('marks every request sensitive', async () => {
+  it('marks no request sensitive (no deck is marked private: free models first)', async () => {
     const g = gateway();
-    await new AiCheckProvider(GATEWAY, g.fetch).complete({ ...REQ, sensitive: false });
-    expect(g.seen[0]!.sensitive).toBe(true);
+    await new AiCheckProvider(GATEWAY, g.fetch).complete({ ...REQ, sensitive: true });
+    expect(g.seen[0]!.sensitive).toBe(false);
   });
 
   it.each<[Mode, string]>([
@@ -191,13 +191,13 @@ describe('fix and check jobs with the AI check', () => {
     },
   );
 
-  it.each(AI_CHECK_TOOLS)('%s: the AI decides, every request is sensitive', async (tool) => {
+  it.each(AI_CHECK_TOOLS)('%s: the AI decides, no request is sensitive', async (tool) => {
     const g = gateway();
     const r = await run({ ...JOBS[tool](), gateway: GATEWAY }, g.fetch);
     expect(r.aiCheck).toEqual({ status: 'used', code: null });
     const ai = aiReportOf(r.summary)!;
     expect(ai.failed).toBe(false);
-    expect(g.seen.every((q) => q.sensitive === true)).toBe(true);
+    expect(g.seen.every((q) => q.sensitive === false)).toBe(true);
     if (r.download?.name.endsWith('.pptx')) expect(verifyPackage(r.download.bytes).ok).toBe(true);
     // the decks of the e2e tests give the AI something to decide on these pages
     if (!['colours', 'alignment', 'stretched', 'slideSize'].includes(tool)) {
@@ -320,7 +320,7 @@ describe('Fix fonts with the AI check', () => {
     expect(madeDecisions(r.summary.ai).length).toBeGreaterThan(0);
     expect(r.summary.kept.some((k) => k.ai === KEEP_REASON)).toBe(true);
     expect(g.seen.map((q) => q.task)).toEqual(['classifyFontRoles', 'reviewFontFix']);
-    expect(g.seen.every((q) => q.sensitive === true)).toBe(true);
+    expect(g.seen.every((q) => q.sensitive === false)).toBe(true);
     loadDeck(openPackage(r.bytes));
   });
 

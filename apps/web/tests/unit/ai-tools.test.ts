@@ -75,7 +75,7 @@ describe('GatewayProvider', () => {
     expect(url).toBe('https://ai.example/v1/complete');
     expect(init.method).toBe('POST');
     expect(init.credentials).toBe('omit');
-    expect(JSON.parse(init.body as string)).toEqual(REQ);
+    expect(JSON.parse(init.body as string)).toEqual({ ...REQ, sensitive: false });
     expect(init.headers).toEqual({ 'content-type': 'application/json' });
   });
 
