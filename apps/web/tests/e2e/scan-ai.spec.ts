@@ -3,7 +3,7 @@ import { AI_GATEWAY_ORIGIN } from '../../scripts/ai-gateway-config.mjs';
 import { expect, test } from './fixtures';
 import { mockGateway } from './ai';
 import { DECKS, download } from './files';
-import { MOCK_GATEWAY_PATH, upload, watchRequests } from './helpers';
+import { details, MOCK_GATEWAY_PATH, upload, watchRequests } from './helpers';
 import { NAME_REASON } from '../unit/ai-mock';
 
 const AI_PRIVACY =
@@ -57,6 +57,7 @@ test.describe('Quality scan: free AI check', () => {
     await page.goto('/tools/quality-scan');
     await upload(page, DECKS.spelling());
     await expect(page.getByTestId('score-card')).toBeVisible({ timeout: 30_000 });
+    await details(page);
     await expect(page.getByTestId('category-consistency')).toBeVisible();
     await expect(page.getByTestId('scan-dismissed')).toHaveCount(0);
     await expect(page.getByTestId('scan-ai-line')).toHaveCount(0);

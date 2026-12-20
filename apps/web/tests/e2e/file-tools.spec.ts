@@ -176,6 +176,7 @@ test.describe('file tools', () => {
     expect(offending()).toEqual([]);
 
     // merge again keeps the list
+    await details(page);
     await page.getByRole('button', { name: 'Change the order and merge again' }).click();
     await expect(names).toHaveCount(3);
   });

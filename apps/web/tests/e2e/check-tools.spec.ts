@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { loadDeck } from '@slidecraft/pptx-core';
 import { checkDeck, DECKS, download } from './files';
 import { FLOWS } from './flows';
-import { customise, upload, watchRequests } from './helpers';
+import { customise, details, upload, watchRequests } from './helpers';
 import { DICT_DIR } from '../../scripts/asset-paths.mjs';
 
 test.describe('check tools', () => {
@@ -11,6 +11,7 @@ test.describe('check tools', () => {
   }) => {
     const offending = watchRequests(page);
     await FLOWS['brand-compliance']!(page);
+    await details(page);
     await expect(page.getByTestId('brand-slide-0')).toContainText('Slides are 4:3');
     await expect(
       page.getByTestId('brand-slide-0').getByRole('link', { name: 'Fix with 4:3 → 16:9' }),
@@ -86,8 +87,8 @@ test.describe('check tools', () => {
     });
     await page.goto('/tools/spelling-and-consistency');
     await upload(page, DECKS.spelling());
+    await page.getByTestId('english-variant').selectOption('en-US');
     await customise(page);
-    await page.getByLabel('American English').check();
     await page.getByLabel('Check spelling with a dictionary').uncheck();
     await page.getByRole('button', { name: 'Check spelling' }).click();
     await expect(page.getByTestId('result-title')).toHaveText('8 things to check');

@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 import { loadDeck, openPackage, verifyPackage } from '@slidecraft/pptx-core';
 import { analyseFonts } from '@slidecraft/tools';
 import { BODY_A, CODE } from '../unit/decks';
-import { deckFile, dropFile, upload, watchRequests } from './helpers';
+import { customise, deckFile, details, dropFile, upload, watchRequests } from './helpers';
 
 test.describe('Fix fonts', () => {
   test('upload → report → fix → download a valid, fixed .pptx', async ({ page }) => {
@@ -16,8 +16,11 @@ test.describe('Fix fonts', () => {
     const offending = watchRequests(page);
     await upload(page, file);
 
+    const ready = page.getByRole('heading', { name: /^Headings in Arial, body text in / });
+    await expect(ready).toBeVisible();
+    await expect(ready).toBeFocused();
+    await customise(page);
     await expect(page.getByRole('heading', { name: 'Fonts in this deck' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Fonts in this deck' })).toBeFocused();
     const usage = page.getByTestId('font-usage');
     await expect(usage).toContainText('Arial');
     await expect(usage).toContainText('Times New Roman');
@@ -36,6 +39,7 @@ test.describe('Fix fonts', () => {
     await expect(
       page.getByTestId('fix-fonts-tool').locator('[aria-live], [role=alert], [role=status]'),
     ).toHaveCount(1);
+    await details(page);
     await expect(page.getByTestId('group-fixed')).toContainText('Times New Roman');
     await expect(page.getByTestId('group-fixed')).toContainText('Verdana');
     const kept = page.getByTestId('group-kept');
@@ -65,6 +69,7 @@ test.describe('Fix fonts', () => {
   test('a pptxgenjs deck with Hindi text gets a script font choice', async ({ page }) => {
     await page.goto('/tools/fix-fonts');
     await upload(page, await deckFile('pptxgen'));
+    await customise(page);
     await expect(page.getByText('Also contains: Devanagari (Hindi)')).toBeVisible();
     await expect(page.getByLabel('Devanagari (Hindi) font')).toBeVisible();
     await page.getByRole('button', { name: 'Fix fonts' }).click();
@@ -75,7 +80,9 @@ test.describe('Fix fonts', () => {
     await page.goto('/');
     await upload(page, await deckFile());
     await expect(page).toHaveURL(/\/tools\/make-it-professional$/);
-    await expect(page.getByRole('heading', { name: 'What to fix' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Fonts, sizes, colours and layout in one go' }),
+    ).toBeVisible();
   });
 
   test('a non-PowerPoint file gets a plain message', async ({ page }) => {
@@ -108,7 +115,7 @@ test.describe('Fix fonts', () => {
   }) => {
     await page.goto('/tools/fix-fonts');
     await dropFile(page, '[data-testid="sidebar"]', await deckFile());
-    await expect(page.getByRole('heading', { name: 'Fonts in this deck' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Headings in / })).toBeVisible();
     await expect(page).toHaveURL(/\/tools\/fix-fonts$/);
     // dropping on the report starts over with the new file
     await dropFile(page, 'footer', {
@@ -148,6 +155,8 @@ test.describe('Fix fonts', () => {
     await page.goto('/');
     await dropFile(page, 'h1', await deckFile());
     await expect(page).toHaveURL(/\/tools\/make-it-professional$/);
-    await expect(page.getByRole('heading', { name: 'What to fix' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Fonts, sizes, colours and layout in one go' }),
+    ).toBeVisible();
   });
 });
