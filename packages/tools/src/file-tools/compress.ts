@@ -354,6 +354,7 @@ export async function compressDeck(
     // never hand back a bigger file: the original is returned as it is
     const same = verifyStructure(bytes, bytes, {
       keptSlides: original.slides.map((s) => s.index),
+      mayChange: () => false,
     });
     assertEditOk(same);
     return {
