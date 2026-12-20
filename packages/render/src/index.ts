@@ -1,0 +1,16 @@
+export { buildScene, labelledBox } from './scene.js';
+export type { SceneOptions } from './scene.js';
+export { sceneToSvg, imageRect, gradientLine } from './svg.js';
+export type { SvgOptions } from './svg.js';
+export { drawScene, loadSceneImages } from './canvas.js';
+export type { Context2D, SceneBitmaps } from './canvas.js';
+export { renderSlideToBlob, renderSlideToCanvas, renderSlideToSvg } from './render.js';
+export type { BlobOptions, ImageOptions } from './render.js';
+export { approxMeasurer, canvasMeasurer, cssFont, defaultMeasurer } from './metrics.js';
+export type { TextMeasurer } from './metrics.js';
+export { fontStack } from './fonts.js';
+export { layoutText, LINE_HEIGHT } from './text.js';
+export type { LayoutBox, LayoutParagraph, LayoutResult, LayoutRun } from './text.js';
+export { presetGeometry } from './geometry.js';
+export { autoNumberLabel } from './shape-text.js';
+export type * from './types.js';
