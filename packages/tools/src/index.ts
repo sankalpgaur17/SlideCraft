@@ -368,3 +368,5 @@ export {
   proposeInfographic,
 } from './infographics/ai.js';
 export type { InfographicAnswer, Proposal, ProposeOptions } from './infographics/ai.js';
+export { describeFileError, inspectFile, MAX_INPUT_BYTES } from './file-tools/inspect.js';
+export type { FileInfo, FileProblem, InspectResult } from './file-tools/inspect.js';
