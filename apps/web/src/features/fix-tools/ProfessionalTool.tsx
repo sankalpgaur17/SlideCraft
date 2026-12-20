@@ -17,7 +17,8 @@ export const PRO_DEFAULTS: ProChoices = {
 
 const HINTS: Record<ProStep, string> = {
   fonts: 'One heading font and one body font; code and symbols kept.',
-  fontSizes: 'One size per role (titles 32 pt, body 20 pt), nothing under 12 pt.',
+  spelling: 'Clear typos fixed; names, terms and unsure words listed for you.',
+  fontSizes: 'One size per list and role, text kept inside its box and slide.',
   colours: 'Off-theme colours moved to the nearest theme colour (the palette stays).',
   alignment: 'Nearly lined-up edges snapped; even gaps in rows and columns.',
   stretchedImages: 'Squashed or stretched pictures get their proportions back.',

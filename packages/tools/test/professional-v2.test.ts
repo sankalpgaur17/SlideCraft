@@ -7,10 +7,17 @@ import {
   fitRegressions,
   fitSnapshotOf,
   fixFontSizes,
+  closeFixes,
+  fixTypos,
   makeProfessional,
+  PRO_STEPS,
   stepAbove,
 } from '../src/index.js';
-import { buildLookalikeDeck, LOOKALIKE_TITLES } from './helpers/lookalike-deck.js';
+import { enUS } from './helpers/speller.js';
+import { judgeProvider } from './helpers/judge.js';
+
+const keepAll = () => judgeProvider(() => ({ decision: 'keep', reason: 'A product term' }));
+import { buildLookalikeDeck, LOOKALIKE_TITLES, LOOKALIKE_TYPO } from './helpers/lookalike-deck.js';
 import { bytesOf, para, reopen, run, runIdOf, tbox, words } from './helpers.js';
 
 const PT = 12700;
@@ -199,4 +206,104 @@ describe('Font sizes: text it cannot place', () => {
     expect(stepAbove(28)).toBe(32);
     expect(stepAbove(100)).toBe(120);
   });
+});
+
+describe('Spelling step', () => {
+  it('finds close fixes, also for a letter typed in the wrong place across runs', () => {
+    expect(closeFixes('andistributedd', enUS)).toEqual(['and distributed']);
+    expect(closeFixes('definately', enUS)).toEqual(['definitely']);
+    expect(closeFixes('teh', enUS).length).not.toBe(1);
+  });
+
+  it('fixes only clear typos, keeps formatting, lists the rest, verified', async () => {
+    const input = bytesOf([
+      tbox(
+        5,
+        { x: 40, y: 80, w: 860, h: 200 },
+        para(
+          run('Lower cost ') +
+            run('an', ' b="1"') +
+            run('distributed') +
+            run('d') +
+            run(' storage'),
+        ) + para(run('We will definately ship the Zomtrix app.')),
+      ),
+    ]);
+    const r = await fixTypos(input, { speller: enUS });
+    expect(r.verify.ok).toBe(true);
+    const deck = reopen(r.bytes);
+    const text = deck.slides[0]!.shapes[0]!.paragraphs.map((p) =>
+      p.runs.map((x) => x.text).join(''),
+    );
+    expect(text).toEqual([
+      'Lower cost and distributed storage',
+      'We will definitely ship the Zomtrix app.',
+    ]);
+    expect(r.report.fixed.map((f) => f.detail)).toEqual([
+      '"andistributedd" → "and distributed"',
+      '"definately" → "definitely"',
+    ]);
+    // a capitalised word mid-sentence is a name: not even listed
+    expect(r.report.unsure.map((u) => u.text)).not.toContain('Zomtrix');
+  });
+
+  it('keeps a word the AI calls a term, and changes nothing without a dictionary', async () => {
+    const input = bytesOf([
+      tbox(5, { x: 40, y: 80, w: 860, h: 200 }, para(run('We will definately ship.'))),
+    ]);
+    const kept = await fixTypos(input, { speller: enUS, provider: keepAll() });
+    expect(kept.changes).toEqual([]);
+    expect(kept.report.kept[0]!.reason).toBe('aiKept');
+    const off = await fixTypos(input, {});
+    expect(off.changes).toEqual([]);
+    expect(off.report.notes[0]).toMatch(/No dictionary/);
+  });
+
+  it('runs inside Make it professional after Fonts and fixes the look-alike typo', async () => {
+    expect(PRO_STEPS.indexOf('spelling')).toBe(PRO_STEPS.indexOf('fonts') + 1);
+    const r = await makeProfessional(buildLookalikeDeck(), { speller: enUS, variant: 'en-US' });
+    const deck = reopen(r.bytes);
+    const all = deck.slides.flatMap((s) =>
+      s.shapes.flatMap((sh) => sh.paragraphs.map((p) => p.runs.map((x) => x.text).join(''))),
+    );
+    expect(all.join(' ')).not.toContain(LOOKALIKE_TYPO.wrong);
+    expect(all.join(' ')).toContain(LOOKALIKE_TYPO.right);
+    expect(r.verify.ok).toBe(true);
+    expect(r.fit.regressions).toEqual([]);
+  }, 60_000);
+});
+
+describe('Spelling step: cautious', () => {
+  it('does not split a compound the dictionary lacks', () => {
+    expect(closeFixes('rollout', enUS)).toEqual([]);
+  });
+});
+
+describe('Spelling step with the other steps', () => {
+  it('verifies a typo fix in text that Fonts and Font sizes also change', async () => {
+    const input = bytesOf([
+      tbox(
+        5,
+        { x: 40, y: 80, w: 860, h: 300 },
+        para(
+          run('We will ', ' sz="2800"') +
+            run('definately', ' sz="2800" b="1"') +
+            run(` ship ${words(12, 'value')}.`, ' sz="2800"'),
+        ),
+        'wrap="square"',
+        '<a:spAutoFit/>',
+      ),
+    ]);
+    const p = judgeProvider((it) => ({
+      decision: 'apply',
+      reason: 'A typo',
+      ...(it.choices ? { choice: it.choices[0]! } : {}),
+    }));
+    const r = await makeProfessional(input, { speller: enUS, provider: p });
+    expect(r.verify.ok).toBe(true);
+    const spelling = r.report.steps.find((s) => s.tool === 'spelling')!;
+    expect(spelling.fixed[0]!.detail).toMatch(/"definately" → "definitely" \(AI: A typo\)/);
+    const sizes = r.report.steps.find((s) => s.tool === 'fontSizes')!;
+    expect(sizes.changes).toBeGreaterThan(0);
+  }, 60_000);
 });

@@ -722,8 +722,17 @@ function formatKey(
   norm: (v: unknown) => unknown,
   fitMayChange = false,
   scriptNeutral = false,
+  noFontOrSize = false,
 ): string {
   const r = deck.resolveRun(id);
+  if (noFontOrSize)
+    return JSON.stringify(
+      norm({
+        symbol: r.fonts.symbol.value,
+        props: RUN_PROPS.map((k) => (k === 'lang' || k === 'size' ? null : r[k].value)),
+        link: r.hyperlink,
+      }),
+    );
   return JSON.stringify(
     norm({
       // a rewritten (e.g. translated) run may change script: compare the fonts it declares
@@ -917,6 +926,8 @@ function compareTextParagraph(
   want: string,
   norm: (v: unknown) => unknown,
   fitMayChange = false,
+  expectedFonts?: ReadonlyMap<string, Partial<Record<FontSlot, string>>>,
+  expectedSizes?: ReadonlyMap<string, number>,
 ): void {
   const text = q.runs.map((r) => r.text).join('');
   if (text !== want)
@@ -944,16 +955,30 @@ function compareTextParagraph(
       where: p.id,
       detail: `line breaks and fields [${fixed(p).join(', ')}] → [${fixed(q).join(', ')}]`,
     });
-  const allowed = new Set(
-    p.runs.filter((r) => r.kind === 'text').map((r) => formatKey(a, r.id, norm, fitMayChange)),
-  );
-  for (const r of q.runs)
-    if (r.kind === 'text' && !allowed.has(formatKey(b, r.id, norm, fitMayChange)))
+  const texts = p.runs.filter((r) => r.kind === 'text');
+  const allowed = new Set(texts.map((r) => formatKey(a, r.id, norm, fitMayChange)));
+  // in a pipeline another step may also set the paragraph's fonts or sizes: a run then keeps an
+  // original run's other formatting, with an original or an expected size and font
+  const loose = new Set(texts.map((r) => formatKey(a, r.id, norm, true, false, true)));
+  const sizes = new Set(texts.map((r) => a.resolveRun(r.id).size.value));
+  const fonts = new Set(texts.map((r) => JSON.stringify(norm(fontView(a.resolveRun(r.id))))));
+  for (const r of q.runs) {
+    if (r.kind !== 'text' || allowed.has(formatKey(b, r.id, norm, fitMayChange))) continue;
+    const x = b.resolveRun(r.id);
+    const sizeOk = sizes.has(x.size.value) || expectedSizes?.get(r.id) === x.size.value;
+    const want = expectedFonts?.get(r.id);
+    const view = fontView(x);
+    const fontOk =
+      fonts.has(JSON.stringify(norm(view))) ||
+      (want !== undefined &&
+        Object.entries(want).every(([slot, f]) => view[slot as FontSlot] === f));
+    if (!(loose.has(formatKey(b, r.id, norm, true, false, true)) && sizeOk && fontOk))
       diffs.push({
         kind: 'runs',
         where: r.id,
         detail: 'formatting of the text run is not one the paragraph had',
       });
+  }
 }
 
 /** Model id `s{ia}-…` of the original as it reads on output slide `ib`. */
@@ -1134,7 +1159,18 @@ export function compareSlidePair(
       }
       const wantText = opts.expectedText?.get(p.id);
       if (wantText !== undefined) {
-        compareTextParagraph(diffs, a, b, p, q, wantText, norm, fitMayChange);
+        compareTextParagraph(
+          diffs,
+          a,
+          b,
+          p,
+          q,
+          wantText,
+          norm,
+          fitMayChange,
+          opts.expectedFonts,
+          opts.expectedSizes,
+        );
         return;
       }
       const sig = (x: Paragraph) =>

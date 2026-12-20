@@ -229,10 +229,11 @@ export function estimateFit(
   // per paragraph: top offset (pt from the first line), height, left offset and width
   const spans: Array<{ top: number; h: number; left: number; w: number }> = [];
   // per paragraph: widest line, indent and alignment (for the no-wrap placement)
-  const lineFacts: Array<{ wd: number; indent: number; align: string; rtl: boolean }> = [];
+  const lineFacts: Array<{ wd: number; indent: number; align: string }> = [];
   shape.paragraphs.forEach((p, i) => {
     const pr = deck.resolveParagraph(p.id);
     const align = pr.alignment.value ?? 'l';
+    // alignment is visual (right is right, also in right-to-left text, as renderers draw it)
     if (align !== 'l' || pr.rtl.value) allLeft = false;
     const { glyphs, size } = glyphsOf(deck, p, overrides.runs, scale, lastSize);
     lastSize = size;
@@ -244,7 +245,7 @@ export function estimateFit(
     const { lines, widest: wd } = wrap(glyphs, w);
     widest = Math.max(widest, wd + indent);
     paragraphLines.push(lines);
-    lineFacts.push({ wd, indent, align, rtl: !!pr.rtl.value });
+    lineFacts.push({ wd, indent, align });
     const ls = pr.lineSpacing.value;
     const lineH =
       ls?.unit === 'pt'
@@ -255,11 +256,7 @@ export function estimateFit(
     const room = Math.max(0, innerW - indent);
     const inkW = body.wrap === 'none' ? wd : Math.min(room, wd / (1 - margin));
     const left =
-      align === 'ctr'
-        ? indent + (room - inkW) / 2
-        : (align === 'r') !== !!pr.rtl.value
-          ? indent + room - inkW
-          : indent;
+      align === 'ctr' ? indent + (room - inkW) / 2 : align === 'r' ? indent + room - inkW : indent;
     spans.push({
       top: need,
       h: lines * lineH,
@@ -294,7 +291,7 @@ export function estimateFit(
       const l =
         f.align === 'ctr'
           ? f.indent + (r0 - f.wd) / 2
-          : (f.align === 'r') !== f.rtl
+          : f.align === 'r'
             ? f.indent + r0 - f.wd
             : f.indent;
       left = Math.min(left, from + l);

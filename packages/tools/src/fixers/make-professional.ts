@@ -14,6 +14,8 @@ import { fixFontSizes } from './font-sizes.js';
 import { analyseFooter, fixFooter } from './footer.js';
 import { fixOffSlide } from './off-slide.js';
 import { fixStretchedImages } from './stretched-images.js';
+import { fixTypos } from './spelling-step.js';
+import type { EnglishVariant, Speller } from '../checks/spelling.js';
 import { addAiReport, emptyAiReport } from '../ai/judged.js';
 import type { AiOptions, AiReport, MaybeProvider } from '../ai/judged.js';
 import { AI_CALL_TIMEOUT_MS, pastDeadline } from '../ai/provider.js';
@@ -27,6 +29,7 @@ import type { FitRegression } from '../fit/report.js';
 /** The steps of Make it professional, in the order they run. */
 export const PRO_STEPS = [
   'fonts',
+  'spelling',
   'fontSizes',
   'colours',
   'alignment',
@@ -40,6 +43,7 @@ export type ProStep = (typeof PRO_STEPS)[number];
 
 export const PRO_STEP_LABELS: Record<ProStep, string> = {
   fonts: 'Fonts',
+  spelling: 'Spelling',
   fontSizes: 'Font sizes',
   colours: 'Colours',
   alignment: 'Alignment & spacing',
@@ -54,6 +58,13 @@ export interface MakeProfessionalOptions extends AiOptions {
   steps?: Partial<Record<ProStep, boolean>>;
   /** Heading/body (and script) fonts for the Fonts step; suggested from the deck otherwise. */
   fonts?: Partial<FontChoice>;
+  /**
+   * Dictionary of the deck's language for the Spelling step (only clear typos are fixed);
+   * without one the step changes nothing and says so.
+   */
+  speller?: Speller | null;
+  /** British or American spelling (default en-GB). */
+  variant?: EnglishVariant;
   /** Called before each step and once at the end (`done === total`). */
   onProgress?: (done: number, total: number, step: ProStep | null) => void;
 }
@@ -220,7 +231,7 @@ const errorText = (e: unknown): string => {
 };
 
 /** Steps that can leave chosen shapes unchanged (the fit gate re-runs them without those). */
-const EXCLUDABLE = new Set<ProStep>(['fonts', 'fontSizes', 'alignment']);
+const EXCLUDABLE = new Set<ProStep>(['fonts', 'spelling', 'fontSizes', 'alignment']);
 
 interface Pass {
   bytes: Uint8Array;
@@ -253,6 +264,15 @@ async function runSteps(
     (b: Uint8Array, ex: ReadonlySet<string>, ai: MaybeProvider) => Promise<StepOutput>
   > = {
     fonts: (b, ex, ai) => fontsStep(b, options.fonts, ai, ex),
+    spelling: (b, ex, ai) =>
+      sync((x) =>
+        fixTypos(x, {
+          ...ai,
+          speller: options.speller ?? null,
+          ...(options.variant ? { variant: options.variant } : {}),
+          exclude: ex,
+        }),
+      )(b),
     fontSizes: (b, ex, ai) => sync((x) => fixFontSizes(x, { ...ai, exclude: ex }))(b),
     colours: (b, _ex, ai) => sync((x) => fixColours(x, { map: true, ...ai }))(b),
     alignment: (b, ex, ai) => sync((x) => fixAlignment(x, { ...ai, exclude: ex }))(b),

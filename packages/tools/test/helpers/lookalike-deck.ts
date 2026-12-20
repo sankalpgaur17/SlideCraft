@@ -11,7 +11,7 @@ import { GP, NSDECL } from '../../../pptx-core/test/helpers/shape-deck.js';
  *    edge when the box grows about its centre (slides 1 and 4);
  * 2. lists of bold lead-ins and items at one size, which came out with mixed sizes (4, 5, 7, 8);
  * 3. long justified paragraphs that end just above the slide bottom (slide 3);
- * 4. a typo split across runs: "an" + "encrypted" + "d" reads "andencryptedd" (slide 5);
+ * 4. a typo split across runs: "an" + "distributed" + "d" reads "andistributedd" (slide 5);
  * 6. titles at slightly different heights and left edges, justified paragraphs, body boxes
  *    with nearly the same left edge (every content slide).
  */
@@ -65,7 +65,7 @@ export const LOOKALIKE_TITLES = [
 ];
 
 /** The split-run typo of slide 5 as the reader sees it, and what it should read. */
-export const LOOKALIKE_TYPO = { wrong: 'andencryptedd', right: 'and encrypted' };
+export const LOOKALIKE_TYPO = { wrong: 'andistributedd', right: 'and distributed' };
 
 const LONG = [
   'Neighbours who want to borrow a ladder, a drill or a sewing machine rarely know who nearby owns one, so they buy tools they use once a year and store them for a decade. Local surveys suggest that a typical household keeps more than thirty tools it uses less than twice a year, which wastes money and space.',
@@ -175,7 +175,7 @@ export function buildLookalikeDeck(only?: readonly number[]): Uint8Array {
       380,
       `<a:p>${pPr('l', true)}${r('Safe Lending:', 28, true)}</a:p>` +
         `<a:p>${pPr('l', true)}${r('Deposits held until the tool is back', 28)}</a:p>` +
-        `<a:p>${pPr('l', true)}${r('Lower cost ', 28)}${r('an', 28)}${r('encrypted', 28)}${r('d', 28)}${r(' storage', 28)}</a:p>` +
+        `<a:p>${pPr('l', true)}${r('Lower cost ', 28)}${r('an', 28)}${r('distributed', 28)}${r('d', 28)}${r(' storage', 28)}</a:p>` +
         `<a:p>${pPr('l')}<a:endParaRPr lang="en-US" sz="2800"/></a:p>` +
         list(
           [
