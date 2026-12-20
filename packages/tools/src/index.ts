@@ -47,7 +47,7 @@ export type {
   TextFormat,
 } from './file-tools/extract.js';
 export type { ImageCodec, MaybePromise, RgbaImage } from './file-tools/codec.js';
-export { compressDeck, COMPRESS_LEVELS } from './file-tools/compress.js';
+export { compressDeck, COMPRESS_LEVELS, formatBytes } from './file-tools/compress.js';
 export type {
   CompressedImage,
   CompressLevel,

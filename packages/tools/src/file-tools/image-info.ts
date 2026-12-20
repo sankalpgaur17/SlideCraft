@@ -57,6 +57,37 @@ export function looksLikePhoto(pixels: Uint8Array, width: number, height: number
   return false;
 }
 
+/**
+ * Pixels look like a screenshot of text or a diagram: most of the picture is one flat light or
+ * dark tone and a fair share of pixels contrast strongly with it (glyph strokes). Such pictures
+ * blur visibly when scaled down or saved as a low-quality JPEG, so Compress keeps them sharp.
+ */
+export function looksLikeText(pixels: Uint8Array, width: number, height: number): boolean {
+  const total = width * height;
+  if (total === 0) return false;
+  const step = Math.max(1, Math.floor(total / 8192));
+  const buckets = new Uint32Array(32);
+  const lums: number[] = [];
+  for (let p = 0; p < total; p += step) {
+    const i = p * 4;
+    const l = (pixels[i]! * 299 + pixels[i + 1]! * 587 + pixels[i + 2]! * 114) / 1000;
+    lums.push(l);
+    buckets[Math.min(31, Math.floor(l / 8))]!++;
+  }
+  let top = 0;
+  for (let b = 1; b < 32; b++) if (buckets[b]! > buckets[top]!) top = b;
+  const bg = top * 8 + 4;
+  let flat = 0;
+  let ink = 0;
+  for (const l of lums) {
+    const d = Math.abs(l - bg);
+    if (d <= 12) flat++;
+    else if (d >= 100) ink++;
+  }
+  const n = lums.length;
+  return flat / n >= 0.55 && ink / n >= 0.02 && ink / n <= 0.45;
+}
+
 export interface JpegMetadata {
   /** EXIF orientation (1 = upright), null when the file has none. */
   orientation: number | null;

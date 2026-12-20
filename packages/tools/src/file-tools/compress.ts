@@ -14,7 +14,13 @@ import {
 import type { PptxPackage, StructureReport } from '@slidecraft/pptx-core';
 import type { ImageCodec } from './codec.js';
 import { baseName, extOf, flag, invalid, isRels } from './common.js';
-import { hasTransparency, imageSize, jpegMetadata, looksLikePhoto } from './image-info.js';
+import {
+  hasTransparency,
+  imageSize,
+  jpegMetadata,
+  looksLikePhoto,
+  looksLikeText,
+} from './image-info.js';
 import { isSlideLike } from './rels.js';
 
 export type CompressLevel = 'balanced' | 'smaller' | 'best';
@@ -54,6 +60,8 @@ export interface CompressedImage {
   bytesAfter: number;
   /** Slides (1-based) that show the image directly. */
   slides: number[];
+  /** Looked like a screenshot of text: kept sharp (higher resolution and quality, no JPEG). */
+  sharp?: boolean;
 }
 
 export type SkipReason =
@@ -89,6 +97,13 @@ export interface CompressReport {
   layoutsRemoved: string[];
   /** Parts left unused and removed (layouts, masters, images, their dependants). */
   prunedParts: string[];
+  /**
+   * Nothing could make the file smaller: the original bytes are returned unchanged (a compressed
+   * file is never bigger than the original).
+   */
+  alreadySmall: boolean;
+  /** One plain sentence for the page, e.g. "12.4 MB to 3.1 MB (75% smaller)". */
+  summary: string;
 }
 
 export interface CompressResult {
@@ -102,6 +117,24 @@ const EMU_PER_INCH = 914400;
 const MAX_PIXELS = 100_000_000;
 /** A re-encoded image must be at least this much smaller to replace the original. */
 const MIN_SAVING = 0.1;
+/** Pictures of text keep at least this resolution and JPEG quality (no visible blur). */
+const TEXT_PPI = 220;
+const TEXT_QUALITY = 0.9;
+
+/** Size in plain words: 820 KB, 3.4 MB. */
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} bytes`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  const mb = n / (1024 * 1024);
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+}
+
+function summaryOf(before: number, after: number, alreadySmall: boolean): string {
+  if (alreadySmall)
+    return `This deck is already small (${formatBytes(before)}). Nothing was changed.`;
+  const pct = Math.max(1, Math.round((1 - after / before) * 100));
+  return `${formatBytes(before)} to ${formatBytes(after)} (${pct}% smaller)`;
+}
 
 const isAudioVideo = (ct: string): boolean => ct.startsWith('audio/') || ct.startsWith('video/');
 
@@ -175,6 +208,8 @@ export async function compressDeck(
     duplicatesRemoved: 0,
     layoutsRemoved: [],
     prunedParts: [],
+    alreadySmall: false,
+    summary: '',
   };
   const moved: PartMap = new Map();
   const added = new Set<string>();
@@ -261,21 +296,28 @@ export async function compressDeck(
     }
     const maxCx = Math.max(...uses.map((u) => u.cx));
     const maxCy = Math.max(...uses.map((u) => u.cy));
-    const needW = Math.ceil((maxCx / EMU_PER_INCH) * ppi);
-    const needH = Math.ceil((maxCy / EMU_PER_INCH) * ppi);
+    const sharp = looksLikeText(img.pixels, width, height);
+    const usePpi = sharp ? Math.max(ppi, TEXT_PPI) : ppi;
+    const needW = Math.ceil((maxCx / EMU_PER_INCH) * usePpi);
+    const needH = Math.ceil((maxCy / EMU_PER_INCH) * usePpi);
     const scale = Math.min(1, Math.max(needW / width, needH / height));
     const newWidth = Math.max(1, Math.round(width * scale));
     const newHeight = Math.max(1, Math.round(height * scale));
     const transparent = ct === 'image/png' && img.hasAlpha && hasTransparency(img.pixels);
     const toJpeg =
       ct === 'image/jpeg' ||
-      (pngToJpeg && !transparent && looksLikePhoto(img.pixels, width, height));
+      (pngToJpeg && !sharp && !transparent && looksLikePhoto(img.pixels, width, height));
     const pixels =
       newWidth < width || newHeight < height
         ? await codec.resize(img.pixels, width, height, newWidth, newHeight)
         : img.pixels;
     const encoded = toJpeg
-      ? await codec.encodeJpeg(pixels, newWidth, newHeight, quality)
+      ? await codec.encodeJpeg(
+          pixels,
+          newWidth,
+          newHeight,
+          sharp ? Math.max(quality, TEXT_QUALITY) : quality,
+        )
       : await codec.encodePng(pixels, newWidth, newHeight);
     if (encoded.length > size * (1 - MIN_SAVING)) {
       skip('small-saving');
@@ -300,13 +342,39 @@ export async function compressDeck(
       bytesBefore: size,
       bytesAfter: encoded.length,
       slides,
+      ...(sharp ? { sharp: true } : {}),
     });
   }
   options.onProgress?.(media.length, media.length);
   for (const x of pruneUnreachable(pkg)) report.prunedParts.push(x);
 
   const out = writePackage(pkg);
+  const fileName = `${baseName(options.fileName)}-compressed.${extOf(opkg.kind)}`;
+  if (out.length >= bytes.length) {
+    // never hand back a bigger file: the original is returned as it is
+    const same = verifyStructure(bytes, bytes, {
+      keptSlides: original.slides.map((s) => s.index),
+    });
+    assertEditOk(same);
+    return {
+      bytes,
+      fileName,
+      report: {
+        ...report,
+        after: bytes.length,
+        changed: false,
+        images: [],
+        duplicatesRemoved: 0,
+        layoutsRemoved: [],
+        prunedParts: [],
+        alreadySmall: true,
+        summary: summaryOf(bytes.length, bytes.length, true),
+      },
+      verify: same,
+    };
+  }
   report.after = out.length;
+  report.summary = summaryOf(bytes.length, out.length, false);
   report.changed =
     report.images.length > 0 || report.duplicatesRemoved > 0 || report.prunedParts.length > 0;
 
@@ -329,7 +397,7 @@ export async function compressDeck(
   assertEditOk(verify);
   return {
     bytes: out,
-    fileName: `${baseName(options.fileName)}-compressed.${extOf(opkg.kind)}`,
+    fileName,
     report,
     verify,
   };
