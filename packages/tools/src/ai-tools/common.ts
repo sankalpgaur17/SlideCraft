@@ -38,6 +38,42 @@ export interface AiToolInput<O> {
 export interface AiToolResult extends FixResult {
   edits: AiEdit[];
   ai: AiRunInfo;
+  /** One or two plain sentences for the result screen ("Tightened 14 paragraphs. 2 left as they were."). */
+  summary: string;
+}
+
+/** How a tool words its summary: `done(n)` for what changed, `none` when nothing did. */
+export interface SummaryWords {
+  done: (n: number) => string;
+  none: string;
+}
+
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+export { plural };
+
+/**
+ * The plain summary of an AI tool run: what changed, what was left as it was, what was not
+ * reached, and a clear sentence when the AI could not be reached at all.
+ */
+export function summaryOf(
+  words: SummaryWords,
+  fixed: number,
+  left: number,
+  info: Pick<AiRunInfo, 'failed' | 'unanswered' | 'timedOut'>,
+): string {
+  if (info.failed)
+    return 'The AI could not be reached, so nothing was changed. Please try again in a few minutes.';
+  const parts = [fixed ? words.done(fixed) : words.none];
+  if (left)
+    parts.push(
+      `${plural(left, 'item')} left as ${left === 1 ? 'it was' : 'they were'} (see details).`,
+    );
+  if (info.timedOut) parts.push(`${info.timedOut} not done in time: run it again for the rest.`);
+  else if (info.unanswered)
+    parts.push(
+      `The AI stopped answering part-way: ${info.unanswered} not done, run it again for the rest.`,
+    );
+  return parts.join(' ');
 }
 
 export const DEFAULT_AI_TIMEOUT_MS = AI_CALL_TIMEOUT_MS;
@@ -101,30 +137,39 @@ export function anchorTexts(deck: Deck, p: Paragraph): string[] {
 }
 
 /** The paragraph's plain text runs are formatted differently (bold lead-in, coloured word …). */
-export function mixedFormatting(deck: Deck, p: Paragraph): boolean {
+export function mixedFormatting(deck: Deck, p: Paragraph, from = 0, to = Infinity): boolean {
   const keys = new Set<string>();
+  const key = formatKey(deck);
+  let pos = 0;
   for (const r of p.runs) {
-    if (r.kind !== 'text' || r.text.trim() === '') continue;
-    const x = deck.resolveRun(r.id);
-    if (x.hyperlink !== null) continue;
-    keys.add(
-      JSON.stringify([
-        x.fonts.latin.value,
-        x.fonts.eastAsian.value,
-        x.fonts.complexScript.value,
-        x.size.value,
-        x.bold.value,
-        x.italic.value,
-        x.underline.value,
-        x.strike.value,
-        x.caps.value,
-        x.baseline.value,
-        x.colour.value?.rgb,
-        x.highlight.value?.rgb,
-      ]),
-    );
+    const [a, b] = [pos, pos + r.text.length];
+    pos = b;
+    if (r.kind !== 'text' || r.text.trim() === '' || b <= from || a >= to) continue;
+    if (deck.resolveRun(r.id).hyperlink !== null) continue;
+    keys.add(key(r.id));
   }
   return keys.size > 1;
+}
+
+/** A run's visible formatting as one comparable key. */
+export function formatKey(deck: Deck): (runId: string) => string {
+  return (id) => {
+    const x = deck.resolveRun(id);
+    return JSON.stringify([
+      x.fonts.latin.value,
+      x.fonts.eastAsian.value,
+      x.fonts.complexScript.value,
+      x.size.value,
+      x.bold.value,
+      x.italic.value,
+      x.underline.value,
+      x.strike.value,
+      x.caps.value,
+      x.baseline.value,
+      x.colour.value?.rgb,
+      x.highlight.value?.rgb,
+    ]);
+  };
 }
 
 /** Words of a text; CJK characters count half a word each. */
@@ -226,6 +271,7 @@ export interface RunToolConfig<A extends { id: string }> {
   reason: string;
   options: AiCommonOptions;
   minFontScale?: number;
+  summary: SummaryWords;
 }
 
 const UNREACHABLE = AI_UNREACHABLE;
@@ -267,12 +313,46 @@ export async function runTool<A extends { id: string }>(
       failed = true;
     }
     const groups = new Map<string, { item: AskItem; answer: A | undefined }[]>();
+    const left = new Map<string, number>();
+    for (const item of cfg.items) {
+      const g = cfg.parts?.groupOf(item) ?? null;
+      if (g !== null) left.set(g, (left.get(g) ?? 0) + 1);
+    }
     let unanswered = 0;
+    /** A group is settled at its last part, so the report keeps deck order. */
+    const settle = (group: string, list: { item: AskItem; answer: A | undefined }[]): void => {
+      if (list.every((x) => x.answer)) {
+        push(
+          cfg.parts!.join(
+            group,
+            list.map((x) => ({ item: x.item, answer: x.answer! })),
+          ),
+        );
+        return;
+      }
+      const first = list.find((x) => !x.answer)!.item;
+      const r =
+        list.map((x) => res.rejected.get(x.item.id)).find((x) => x !== undefined) ??
+        (failed
+          ? UNREACHABLE
+          : { reason: 'missing', detail: 'The AI gave no answer for this item' });
+      if (r === UNREACHABLE) unanswered++;
+      unsure.push({
+        id: group,
+        slide: first.slide,
+        text: clip(cfg.parts!.textOf(group)),
+        reason: r.reason,
+        detail: `Left unchanged: ${r.detail}`,
+      });
+    };
     for (const item of cfg.items) {
       const answer = res.answers.get(item.id);
       const group = cfg.parts?.groupOf(item) ?? null;
       if (group !== null) {
-        groups.set(group, [...(groups.get(group) ?? []), { item, answer }]);
+        const list = [...(groups.get(group) ?? []), { item, answer }];
+        groups.set(group, list);
+        left.set(group, left.get(group)! - 1);
+        if (left.get(group) === 0) settle(group, list);
         continue;
       }
       if (answer) {
@@ -288,31 +368,6 @@ export async function runTool<A extends { id: string }>(
         text: clip(cfg.textOf(item)),
         reason: why.reason,
         detail: `Left unchanged: ${why.detail}`,
-      });
-    }
-    for (const [group, list] of groups) {
-      if (list.every((x) => x.answer)) {
-        push(
-          cfg.parts!.join(
-            group,
-            list.map((x) => ({ item: x.item, answer: x.answer! })),
-          ),
-        );
-        continue;
-      }
-      const first = list.find((x) => !x.answer)!.item;
-      const r =
-        list.map((x) => res.rejected.get(x.item.id)).find((x) => x !== undefined) ??
-        (failed
-          ? UNREACHABLE
-          : { reason: 'missing', detail: 'The AI gave no answer for this item' });
-      if (r === UNREACHABLE) unanswered++;
-      unsure.push({
-        id: group,
-        slide: first.slide,
-        text: clip(cfg.parts!.textOf(group)),
-        reason: r.reason,
-        detail: `Left unchanged: ${r.detail}`,
       });
     }
     info.unanswered = unanswered;
@@ -336,5 +391,11 @@ export async function runTool<A extends { id: string }>(
     },
     edits: applied.applied,
     ai: info,
+    summary: summaryOf(
+      cfg.summary,
+      applied.report.fixed.length,
+      unsure.length + applied.report.unsure.length,
+      info,
+    ),
   };
 }

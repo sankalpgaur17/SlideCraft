@@ -29,6 +29,7 @@ import {
   SYSTEM_DATA_RULE,
   titleOf,
 } from './common.js';
+import { summaryOf } from './common.js';
 import type { AiCommonOptions, AiToolInput } from './common.js';
 import { askItems, newRunInfo, ProviderFailed } from './run.js';
 import type { AiRunInfo, AskItem } from './run.js';
@@ -290,7 +291,15 @@ export interface ChartPlan {
 export interface DataToChartResult extends FixResult {
   charts: ChartPlan[];
   ai: AiRunInfo;
+  /** One or two plain sentences for the result screen. */
+  summary: string;
 }
+
+const CHART_WORDS = {
+  done: (n: number) =>
+    `Added ${n} ${n === 1 ? 'chart' : 'charts'}, built from the numbers on the slides.`,
+  none: 'No chart was added.',
+};
 
 const MARGIN = Math.round(0.3 * EMU_PER_INCH);
 const GAP = Math.round(0.2 * EMU_PER_INCH);
@@ -616,6 +625,10 @@ export async function dataToChart(
       report: { fixed: [], kept, unsure, notes: [...ai.notes, ...notes] },
       charts: [],
       ai,
+      summary:
+        tables.length === 0 && !ai.failed
+          ? 'No table of numbers was found to chart.'
+          : summaryOf(CHART_WORDS, 0, unsure.length, ai),
     };
   const bytes = edit.write();
   const verify = verifyEdit(input.deck, bytes, expectations);
@@ -637,6 +650,10 @@ export async function dataToChart(
       report: { fixed: [], kept, unsure, notes: [...ai.notes, ...notes] },
       charts: [],
       ai,
+      summary:
+        tables.length === 0 && !ai.failed
+          ? 'No table of numbers was found to chart.'
+          : summaryOf(CHART_WORDS, 0, unsure.length, ai),
     };
   }
   return {
@@ -654,6 +671,7 @@ export async function dataToChart(
       reason: p.reason,
     })),
     ai,
+    summary: summaryOf(CHART_WORDS, done.length, unsure.length, ai),
   };
 }
 

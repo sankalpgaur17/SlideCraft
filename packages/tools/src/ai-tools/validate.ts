@@ -22,6 +22,11 @@ export type RejectReason =
   | 'keepLost'
   | 'notTranslated'
   | 'wrongScript'
+  | 'leftInSource'
+  | 'garbled'
+  | 'inconsistent'
+  | 'invented'
+  | 'meaningChanged'
   | 'genericAltText'
   | 'notAllowed'
   | 'invalidOutput'
@@ -279,10 +284,17 @@ export function checkTranslatedTokens(
 
 // ── shape of the text ────────────────────────────────────────────────────────
 
+const LIST_MARKER = /^\s*(?:[-*•▪◦]|\d+[.)])\s+/m;
+/**
+ * A source that starts with a typed enumerator, even without a space after it ("1.Unified ...").
+ * A translation that writes "1. ..." for it adds no list marker (this refused real headings).
+ */
+const LIST_START = /^\s*(?:[-*•▪◦]|\d+[.)])/;
+
 const MARKUP: Array<[RegExp, string]> = [
   [/\*\*|__|`/, 'markdown emphasis or code marks'],
   [/^\s{0,3}#{1,6}\s/m, 'a markdown heading'],
-  [/^\s*(?:[-*•▪◦]|\d+[.)])\s+/m, 'a list marker'],
+  [LIST_MARKER, 'a list marker'],
   [/\[[^\]]+\]\([^)]+\)/, 'a markdown link'],
   [
     /^\s*(?:title|text|answer|output|result|rewritten|rewrite|translation|translated|alt text|description|notes?|speaker notes|here is|here's|sure)\b[^:\n]{0,24}:/i,
@@ -309,7 +321,7 @@ const wrapped = (s: string): boolean => {
 /** Markdown, labels, tags or wrapping quotes that the source did not have. */
 export function checkMarkup(source: string, output: string): Rejection | null {
   for (const [re, what] of MARKUP)
-    if (re.test(output) && !re.test(source))
+    if (re.test(output) && !re.test(source) && !(re === LIST_MARKER && LIST_START.test(source)))
       return reject('markup', `Plain text only: the answer added ${what}`);
   if (wrapped(output) && !wrapped(source))
     return reject('markup', 'Plain text only: the answer is wrapped in quotes');
@@ -565,6 +577,213 @@ export function checkTranslated(
       );
   }
   return null;
+}
+
+/**
+ * A name or term the AI may keep untranslated: it has a capital letter or a digit somewhere
+ * ("Blockchain", "iPhone", "OLX", "4G"). An all-lower-case word ("using") is never a name, so
+ * listing it in "keep" does not excuse leaving it in the source language.
+ */
+export const isNameLike = (s: string): boolean => /\p{Lu}|\p{Nd}/u.test(s);
+
+/** Short all-capital acronyms (API, CRM, KPI, AI) stay in Latin letters in every language. */
+const ACRONYM = /^\p{Lu}{2,6}s?$/u;
+
+const latinWords = (text: string): string[] =>
+  text.match(/\p{Script=Latin}[\p{Script=Latin}\p{M}'’-]*/gu) ?? [];
+
+/**
+ * Translate: source-language words left in the answer. Into a non-Latin script: Latin words of
+ * the source (3 letters or more, acronyms and kept names aside) that are still in the answer.
+ * Into a Latin-script language: a run of 4 or more source words copied in order.
+ */
+export function checkLeftover(
+  source: string,
+  output: string,
+  to: AiLanguage,
+  keep: readonly string[],
+): Rejection | null {
+  const src = withoutKept(source, keep);
+  const out = withoutKept(output, keep);
+  if (!EXPECTED[to].includes('latin')) {
+    const inSource = new Set(latinWords(src).map((w) => w.toLowerCase()));
+    const left = [
+      ...new Set(
+        latinWords(out).filter(
+          (w) => [...w].length >= 3 && !ACRONYM.test(w) && inSource.has(w.toLowerCase()),
+        ),
+      ),
+    ];
+    if (left.length)
+      return reject(
+        'leftInSource',
+        `Words left untranslated: ${left
+          .slice(0, 8)
+          .map((w) => `"${w}"`)
+          .join(
+            ', ',
+          )}. Translate them; only a proper name or brand may stay, and it must then be listed in "keep"`,
+      );
+    return null;
+  }
+  const words = (t: string) => (t.toLowerCase().match(/[\p{L}\p{M}'’-]+/gu) ?? []) as string[];
+  const a = words(src);
+  const b = ` ${words(out).join(' ')} `;
+  for (let i = 0; i + 4 <= a.length; i++) {
+    const run = a.slice(i, i + 4);
+    if (run.join('').length < 12) continue;
+    if (b.includes(` ${run.join(' ')} `))
+      return reject(
+        'leftInSource',
+        `Part of the text was copied instead of translated: "${run.join(' ')}"`,
+      );
+  }
+  return null;
+}
+
+/** Devanagari dependent vowel signs (matras). */
+const MATRA = '\\u093E-\\u094C\\u0962\\u0963';
+const DEVANAGARI_BAD = new RegExp(
+  [
+    `(?:^|[^\\p{L}\\p{M}])[\\u0900-\\u0903\\u093C${MATRA}\\u094D]`, // a word starting with a sign
+    `[${MATRA}][${MATRA}]`, // two vowel signs in a row
+    `\\u094D[${MATRA}\\u094D]`, // virama followed by a vowel sign
+  ].join('|'),
+  'u',
+);
+
+/**
+ * Text that cannot be right in any language: the replacement character, a syllable or word
+ * repeated 4 times in a row, a Hindi or Arabic word mixing Latin and native letters
+ * ("यूनिfied"), or broken Devanagari (a word starting with a vowel sign, two vowel signs or a
+ * virama and a vowel sign together).
+ */
+export function checkWellFormed(output: string, lang: AiLanguage): Rejection | null {
+  if (output.includes('\uFFFD'))
+    return reject('garbled', 'The answer has a broken character (\uFFFD)');
+  if (/(\S{1,6}?)\1{3,}/u.test(output.replace(/[\p{N}\p{P}\p{S}\s]/gu, '')))
+    return reject('garbled', 'The answer repeats the same letters or word over and over');
+  if (lang === 'hi' || lang === 'ar') {
+    const native = lang === 'hi' ? /\p{Script=Devanagari}/u : /\p{Script=Arabic}/u;
+    const mixed = (output.match(/[\p{L}\p{M}]+/gu) ?? []).find(
+      (w) => native.test(w) && /\p{Script=Latin}/u.test(w),
+    );
+    if (mixed)
+      return reject(
+        'garbled',
+        `The word "${mixed}" mixes ${LANGUAGE_NAMES[lang]} and Latin letters`,
+      );
+  }
+  if (lang === 'hi' && DEVANAGARI_BAD.test(output.normalize('NFC')))
+    return reject('garbled', 'The Hindi text has broken letters (misplaced vowel signs)');
+  return null;
+}
+
+/**
+ * Translate: the answer may not be much shorter than the source (a dropped clause or half a
+ * sentence). Chinese and Japanese need far fewer characters.
+ */
+export function checkTranslationLength(
+  source: string,
+  output: string,
+  to: AiLanguage,
+): Rejection | null {
+  const len = [...source.trim()].length;
+  if (len < 16) return null;
+  const min = Math.floor(len * (to === 'zh-Hans' || to === 'ja' ? 0.15 : 0.35));
+  return [...output.trim()].length < min
+    ? reject('tooShort', 'The translation is much shorter than the text: translate all of it')
+    : null;
+}
+
+/**
+ * A term's translation is in the text: as written for scripts without word endings; for
+ * Latin-script languages each word's stem (its first three quarters) is enough, so "unifié"
+ * also finds "unifiée".
+ */
+export function containsTerm(text: string, term: string, lang: AiLanguage): boolean {
+  const t = text.toLowerCase();
+  const want = term.toLowerCase().trim();
+  if (want === '') return true;
+  if (!EXPECTED[lang].includes('latin')) return t.includes(want);
+  return (want.match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).every((w) => {
+    const n = [...w].length;
+    const stem = n <= 4 ? w : [...w].slice(0, Math.max(4, Math.ceil(n * 0.75))).join('');
+    return t.includes(stem);
+  });
+}
+
+/** Whether `term` appears in `text` as whole words (case-insensitive). */
+export function hasWords(text: string, term: string): boolean {
+  const esc = term.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (esc === '') return false;
+  return new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${esc}(?![\\p{L}\\p{M}\\p{N}])`, 'iu').test(text);
+}
+
+// ── rewrites keep their facts ────────────────────────────────────────────────
+
+const SENTENCE_START = /(?:^|[.!?:;]\s+|\n\s*|["“(]\s*)$/u;
+
+/**
+ * Names in a text: words with a capital after the first letter of a sentence ("Zomato",
+ * "Pune", "OLX", "iPhone"). Sentence-initial words count only when written in capitals or with
+ * a capital inside (a sentence start is no name).
+ */
+export function namesOf(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/[\p{L}\p{M}][\p{L}\p{M}\p{N}&'’-]*/gu)) {
+    const w = m[0].replace(/['’]s$/u, '');
+    if (!/\p{Lu}/u.test(w)) continue;
+    const inner = /\p{Lu}/u.test(w.slice(1)) || /\p{N}/u.test(w);
+    const start = SENTENCE_START.test(text.slice(0, m.index));
+    if (!start || inner) out.push(w);
+  }
+  return out;
+}
+
+/**
+ * Tighten and Tone: every name of the source stays (case-insensitive), and the answer brings in
+ * no new name (`context` may supply ones it may use).
+ */
+export function checkNames(source: string, output: string, context = ''): Rejection | null {
+  const low = output.toLowerCase();
+  const lost = [...new Set(namesOf(source))].filter((n) => !low.includes(n.toLowerCase()));
+  if (lost.length)
+    return reject(
+      'keepLost',
+      `Names must stay: ${lost
+        .slice(0, 6)
+        .map((n) => `"${n}"`)
+        .join(', ')}`,
+    );
+  const known = `${source}\n${context}`.toLowerCase();
+  const added = [...new Set(namesOf(output))].filter(
+    (n) => !known.includes(n.toLowerCase()) && !/^(?:I|We|Our|You|Your|The|This|It)$/u.test(n),
+  );
+  if (added.length)
+    return reject(
+      'invented',
+      `Do not add names or facts that are not in the text: ${added
+        .slice(0, 6)
+        .map((n) => `"${n}"`)
+        .join(', ')}`,
+    );
+  return null;
+}
+
+const NEGATION = /\b(?:not|no|never|none|nothing|without|cannot|nor|neither|n[o']t|\w+n['’]t)\b/giu;
+
+/** Tone and Tighten: an English text that says "not" or "never" must still say so (meaning kept). */
+export function checkNegation(source: string, output: string): Rejection | null {
+  const a = (source.match(NEGATION) ?? []).length;
+  if (a === 0) return null;
+  const b = (output.match(NEGATION) ?? []).length;
+  return b === 0
+    ? reject(
+        'meaningChanged',
+        'The text says "not", "no" or "never": the rewrite must keep that meaning',
+      )
+    : null;
 }
 
 // ── alt text ─────────────────────────────────────────────────────────────────

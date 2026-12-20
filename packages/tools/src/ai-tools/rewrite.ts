@@ -5,6 +5,7 @@ import type { AiEdit } from './apply.js';
 import {
   anchorTexts,
   checkEnum,
+  formatKey,
   hasLetters,
   isFooter,
   isTitle,
@@ -21,7 +22,17 @@ import {
 } from './common.js';
 import type { AiCommonOptions, AiToolInput, AiToolResult } from './common.js';
 import type { AskItem } from './run.js';
-import { checkKept, checkMarkup, checkShape, checkTokens } from './validate.js';
+import { cleanAnswer, segmentParagraph, withPieces } from './segments.js';
+import type { Piece, Segmented } from './segments.js';
+import {
+  checkKept,
+  checkMarkup,
+  checkNames,
+  checkNegation,
+  checkShape,
+  checkTokens,
+  checkWellFormed,
+} from './validate.js';
 import type { Rejection } from './validate.js';
 
 interface TextAnswer {
@@ -46,13 +57,17 @@ const REPLY = [
   'Keep every number, date, amount, percentage, web address, e-mail and phone number exactly as written; never add new ones.',
   'Keep every string listed in an item\'s "keep" verbatim and in the same order.',
   'Plain text only: no markdown, labels, quotes or list markers; keep the line breaks the text has, add none.',
-  'If an item cannot be improved, return its text unchanged. If previousErrors is present, fix those errors.',
+  'Keep every name of a person, company, product or place exactly as written, and add no new ones.',
+  'If an item cannot be improved, return its text unchanged. If previousErrors is present, fix exactly those errors.',
 ].join(' ');
 
 /** A body paragraph the writing tools may rewrite, or why it is left alone. */
 interface Candidate {
   item: AskItem;
+  /** The words sent (without a typed enumerator, trailing colon or bold lead-in). */
   text: string;
+  seg: Segmented;
+  piece: Piece;
 }
 
 function bodyCandidates(
@@ -62,6 +77,7 @@ function bodyCandidates(
 ): { deck: ReturnType<typeof openDeck>; candidates: Candidate[]; kept: FixItem[] } {
   const deck = openDeck(input);
   const want = slideFilter(deck, slides);
+  const fmt = formatKey(deck);
   const candidates: Candidate[] = [];
   const kept: FixItem[] = [];
   for (const slide of deck.slides) {
@@ -69,25 +85,29 @@ function bodyCandidates(
     for (const s of flatShapes(slide.shapes)) {
       if (s.kind !== 'shape' || isTitle(s) || isFooter(s)) continue;
       for (const p of s.paragraphs) {
-        const text = paragraphText(p);
+        const full = paragraphText(p);
+        const seg = segmentParagraph(deck, p, fmt);
+        // a bold "Key point:" lead-in stays as it is; only the words after it are rewritten
+        const piece = seg.pieces[seg.pieces.length - 1]!;
+        const text = piece.text;
         if (wordCount(text) < minWords || !hasLetters(text)) continue;
-        const keep = anchorTexts(deck, p);
-        if (looksLikeCode(text))
+        const keep = anchorTexts(deck, p).filter((a) => text.includes(a));
+        if (looksLikeCode(full))
           kept.push(
             keptItem(
               p.id,
               slide.index,
-              text,
+              full,
               'looksLikeCode',
               'Looks like code or a formula: left as it is',
             ),
           );
-        else if (mixedFormatting(deck, p))
+        else if (mixedFormatting(deck, p, piece.start, piece.end))
           kept.push(
             keptItem(
               p.id,
               slide.index,
-              text,
+              full,
               'mixedFormatting',
               'Parts of it are formatted differently (bold, colour …): rewriting would lose that',
             ),
@@ -95,6 +115,8 @@ function bodyCandidates(
         else
           candidates.push({
             text,
+            seg,
+            piece,
             item: {
               id: p.id,
               slide: slide.index,
@@ -122,7 +144,10 @@ function rewriteCheck(
     checkShape(source, output, { max, min }) ??
     checkMarkup(source, output) ??
     checkKept(output, keep) ??
-    checkTokens(source, output, context)
+    checkTokens(source, output, context) ??
+    checkWellFormed(output, 'en') ??
+    checkNames(source, output, context) ??
+    checkNegation(source, output)
   );
 }
 
@@ -136,6 +161,33 @@ function toEditOrKept(
   if (after.trim() === before.trim())
     return keptItem(item.id, item.slide, before, unchangedReason, unchangedDetail);
   return { kind: 'paragraph', id: item.id, slide: item.slide, before, after: after.trim() };
+}
+
+/**
+ * The edit for a rewritten candidate: only its words change; the enumerator, colon and lead-in
+ * stay in place with their formatting.
+ */
+function candidateEdit(
+  c: Candidate,
+  answer: string,
+  unchangedReason: string,
+  unchangedDetail: string,
+): AiEdit | FixItem {
+  const next = cleanAnswer(c.seg.text, c.piece, answer);
+  if (next.trim() === c.text.trim())
+    return keptItem(c.item.id, c.item.slide, c.seg.text, unchangedReason, unchangedDetail);
+  const others = c.seg.pieces.slice(0, -1);
+  const after = withPieces(c.seg.text, [...others, c.piece], [...others.map((x) => x.text), next]);
+  return {
+    kind: 'paragraph',
+    id: c.item.id,
+    slide: c.item.slide,
+    before: c.seg.text,
+    after,
+    ...(c.seg.inPlace && !next.includes('\n')
+      ? { ranges: [{ start: c.piece.start, end: c.piece.end, text: next }] }
+      : {}),
+  };
 }
 
 // ── Tighten text ─────────────────────────────────────────────────────────────
@@ -165,7 +217,8 @@ export const TIGHTEN_SYSTEM = (strength: TightenStrength, keepLength: boolean): 
     keepLength
       ? 'Make the wording clearer at about the same length (at most 10% longer); do not shorten it much.'
       : STRENGTH_HINT[strength],
-    'Never add information that is not in the paragraph.',
+    'Never add information that is not in the paragraph, and never drop a fact, number, name or condition ("not", "only", "by March").',
+    'Good: "We are going to be working on improving the onboarding process for all of our new customers in Q3" becomes "We will improve onboarding for new customers in Q3". Bad: "Better onboarding soon" (drops Q3 and who it is for) or "We will double onboarding speed in Q3" (invents a fact).',
     REPLY,
   ].join(' ');
 
@@ -176,6 +229,11 @@ export async function tightenText(args: AiToolInput<TightenOptions>): Promise<Ai
   const keepLength = o.keepLength === true;
   const { candidates, kept } = bodyCandidates(args.deck, o.slides, o.minWords ?? 8);
   const text = new Map(candidates.map((c) => [c.item.id, c.text]));
+  const cand = new Map(candidates.map((c) => [c.item.id, c]));
+  const clean = (item: AskItem, a: TextAnswer): string => {
+    const c = cand.get(item.id)!;
+    return cleanAnswer(c.seg.text, c.piece, a.text);
+  };
   return runTool<TextAnswer>({
     input: args.deck,
     provider: args.provider,
@@ -196,25 +254,24 @@ export async function tightenText(args: AiToolInput<TightenOptions>): Promise<Ai
         200 + items.reduce((n, i) => n + (text.get(i.id)!.length >> 1) + 30, 0),
       check: (item, a) => {
         const src = text.get(item.id)!;
-        if (a.text.trim() === src.trim()) return null;
+        const out = clean(item, a);
+        if (out.trim() === src.trim()) return null;
         const len = [...src.trim()].length;
         return rewriteCheck(
           src,
-          a.text,
+          out,
           keepOf(item),
           keepLength ? Math.ceil(len * 1.1) : len,
           Math.ceil(len * 0.2),
         );
       },
     },
+    summary: {
+      done: (n) => `Tightened ${n} ${n === 1 ? 'paragraph' : 'paragraphs'}.`,
+      none: 'Nothing needed tightening.',
+    },
     toEdit: (item, a) =>
-      toEditOrKept(
-        item,
-        text.get(item.id)!,
-        a.text,
-        'alreadyTight',
-        'The AI found nothing to tighten',
-      ),
+      candidateEdit(cand.get(item.id)!, a.text, 'alreadyTight', 'The AI found nothing to tighten'),
   });
 }
 
@@ -223,7 +280,8 @@ export async function tightenText(args: AiToolInput<TightenOptions>): Promise<Ai
 export type Tone = 'formal' | 'friendly' | 'persuasive' | 'neutral';
 
 export interface ToneOptions extends AiCommonOptions {
-  tone: Tone;
+  /** Default `formal`. */
+  tone?: Tone;
   /** Shortest paragraph considered, in words (default 4). */
   minWords?: number;
 }
@@ -241,16 +299,27 @@ export const TONE_SYSTEM = (tone: Tone): string =>
     'You rewrite the body text of PowerPoint slides in a new tone, keeping its meaning, language, facts and roughly its length.',
     SYSTEM_DATA_RULE,
     TONE_HINT[tone],
-    'Never add information that is not in the paragraph.',
+    'Change only the wording and tone, never the meaning: keep every fact, number, name, promise and condition, and keep a "not" or "never" as a negative.',
+    'Good (formal): "We\'re gonna fix the bugs fast" becomes "We will resolve the defects promptly". Bad: "All defects are already resolved" (changes the meaning) or "We will resolve all 40 defects" (invents a number).',
     REPLY,
   ].join(' ');
 
 /** Body paragraphs rewritten in the chosen tone (same candidates and checks as Tighten text). */
 export async function changeTone(args: AiToolInput<ToneOptions>): Promise<AiToolResult> {
   const o = args.options ?? ({} as ToneOptions);
-  const tone = checkEnum('tone', o.tone, ['formal', 'friendly', 'persuasive', 'neutral']);
+  const tone = checkEnum('tone', o.tone ?? 'formal', [
+    'formal',
+    'friendly',
+    'persuasive',
+    'neutral',
+  ]);
   const { candidates, kept } = bodyCandidates(args.deck, o.slides, o.minWords ?? 4);
   const text = new Map(candidates.map((c) => [c.item.id, c.text]));
+  const cand = new Map(candidates.map((c) => [c.item.id, c]));
+  const clean = (item: AskItem, a: TextAnswer): string => {
+    const c = cand.get(item.id)!;
+    return cleanAnswer(c.seg.text, c.piece, a.text);
+  };
   return runTool<TextAnswer>({
     input: args.deck,
     provider: args.provider,
@@ -270,21 +339,25 @@ export async function changeTone(args: AiToolInput<ToneOptions>): Promise<AiTool
       outputTokens: (items) => 200 + items.reduce((n, i) => n + text.get(i.id)!.length + 30, 0),
       check: (item, a) => {
         const src = text.get(item.id)!;
-        if (a.text.trim() === src.trim()) return null;
+        const out = clean(item, a);
+        if (out.trim() === src.trim()) return null;
         const len = [...src.trim()].length;
         return rewriteCheck(
           src,
-          a.text,
+          out,
           keepOf(item),
           Math.max(Math.ceil(len * 1.4), len + 30),
-          Math.ceil(len * 0.3),
+          Math.ceil(len * 0.5),
         );
       },
     },
+    summary: {
+      done: (n) => `Rewrote ${n} ${n === 1 ? 'paragraph' : 'paragraphs'} in a ${tone} tone.`,
+      none: `Nothing needed changing: the tone already reads ${tone}.`,
+    },
     toEdit: (item, a) =>
-      toEditOrKept(
-        item,
-        text.get(item.id)!,
+      candidateEdit(
+        cand.get(item.id)!,
         a.text,
         'toneAlreadyFits',
         'The AI found the tone already fits',
@@ -423,6 +496,10 @@ export async function betterTitles(args: AiToolInput<TitleOptions>): Promise<AiT
           context.get(item.id),
         );
       },
+    },
+    summary: {
+      done: (n) => `Rewrote ${n} ${n === 1 ? 'title' : 'titles'}.`,
+      none: 'Every title already states its point.',
     },
     toEdit: (item, a) =>
       toEditOrKept(

@@ -24,8 +24,10 @@ const FR: Record<string, string | [string, string[]]> = {
   's1-3/p0':
     "Notre chiffre d'affaires a augmenté de 12% au T3 grâce à la très forte demande de nouveaux clients en Inde",
   's1-3/p1': 'Ligne courte',
-  's1-3/p2':
-    "Point clé : nous devons vraiment recruter plus d'ingénieurs pour l'équipe plateforme cette année",
+  // the bold "Key point:" lead-in and the words after it are asked as two parts
+  's1-3/p2#0': 'Point clé',
+  's1-3/p2#1':
+    "nous devons vraiment recruter plus d'ingénieurs pour l'équipe plateforme cette année",
   's1-3/p4': 'Lisez le rapport complet sur notre website pour tous les détails et les chiffres',
   's1-4/c0,0/p0': 'Région',
   's1-4/c1,0/p0': 'Le Nord a progressé de 40% cette année dans tous les magasins que nous gérons',
@@ -84,6 +86,15 @@ describe('translateDeck', () => {
     expect(out.resolveRun(link.id).hyperlink).toBe('https://acme.com/report');
     expect(out.notesParagraphs(1).map((p) => p.text)).toEqual(['Parlez de la croissance de 12%']);
     expect(out.getShape('s2-4').altText).toBe('Notre bureau à Pune');
+    // the lead-in keeps its bold run and the colon; the rest keeps its plain run
+    const p2 = out.getParagraph('s1-3/p2').runs;
+    expect(p2.map((x) => x.text)).toEqual([
+      'Point clé:',
+      " nous devons vraiment recruter plus d'ingénieurs pour l'équipe plateforme cette année",
+    ]);
+    expect(out.resolveRun(p2[0]!.id).bold.value).toBe(true);
+    expect(out.resolveRun(p2[1]!.id).bold.value).not.toBe(true);
+    expect(res.summary).toBe('Translated 11 texts into French.');
     // the longer French text shrinks its box
     const fit = out.resolveShape('s1-3').autofit.value;
     expect(fit?.type).toBe('normal');
