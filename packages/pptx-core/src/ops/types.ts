@@ -206,6 +206,24 @@ export type Operation =
       spaceBeforePt?: number;
       spaceAfterPt?: number;
     }
+  | {
+      /**
+       * Sets a slide paragraph's own alignment, left margin, first-line indent, line spacing
+       * and space before/after (`a:pPr`); omitted values stay. At least one must be set.
+       */
+      op: 'setParagraphFormat';
+      paragraphId: string;
+      alignment?: 'l' | 'ctr' | 'r' | 'just';
+      /** EMU, 0 to 51206400 (56 in). */
+      marginLeft?: number;
+      /** First-line indent in EMU, -51206400 to 51206400 (negative: a hanging indent). */
+      indent?: number;
+      /** Percent of single spacing, 50 to 300. */
+      lineSpacing?: number;
+      /** Points, 0 to 200. */
+      spaceBefore?: number;
+      spaceAfter?: number;
+    }
   | { op: 'deleteShape'; id: string }
   | {
       op: 'setFooterElements';

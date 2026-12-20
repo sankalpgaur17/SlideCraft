@@ -377,3 +377,6 @@ export {
   proposeInfographic,
 } from './infographics/ai.js';
 export type { InfographicAnswer, Proposal, ProposeOptions } from './infographics/ai.js';
+
+// ── AI edit layer (slideEdit) ────────────────────────────────────────────────
+export * from './ai-edit/index.js';

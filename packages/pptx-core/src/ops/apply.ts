@@ -44,6 +44,7 @@ import {
 import { applyNotes } from './apply-notes.js';
 import { applyCreateChart } from './apply-chart.js';
 import { applyAddShapes } from './apply-draw.js';
+import { applyParagraphFormat } from './apply-paragraph.js';
 import type { FontCollection, FontSlot, FontTarget, Operation } from './types.js';
 
 const SLOT_LOCAL: Record<FontSlot, string> = {
@@ -259,6 +260,8 @@ function dispatch(deck: Deck, op: Operation): Applied[] {
       return [applyReplaceInPartParagraph(deck, op)];
     case 'setAltText':
       return [applyAltText(deck, op)];
+    case 'setParagraphFormat':
+      return [applyParagraphFormat(deck, op)];
     case 'deleteShape':
       return [applyDeleteShape(deck, op)];
     case 'setFooterElements':
