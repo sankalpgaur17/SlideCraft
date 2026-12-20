@@ -504,6 +504,18 @@ const SPECS: Record<Operation['op'], Record<string, Check>> = {
   },
   setTextFit: { op: () => {}, id: nonEmpty, fit: nullable(textFit) },
   setParagraphRtl: { op: () => {}, paragraphId: nonEmpty, rtl: bool },
+  setParagraphProps: {
+    op: () => {},
+    paragraphId: nonEmpty,
+    alignment: opt((v, path, errs) => {
+      if (!['l', 'ctr', 'r', 'just'].includes(v as string))
+        errs.push({ path, message: 'must be l, ctr, r or just' });
+    }),
+    marginLeft: opt(integer(0, 51206400)),
+    indent: opt(integer(-51206400, 51206400)),
+    spaceBeforePt: opt(integer(0, 1584)),
+    spaceAfterPt: opt(integer(0, 1584)),
+  },
   deleteShape: { op: () => {}, id: nonEmpty },
   setFooterElements: {
     op: () => {},

@@ -245,7 +245,7 @@ function textBox(deck: Deck, id: string) {
 }
 
 /** Child order inside `a:pPr` (CT_TextParagraphProperties). */
-const PPR_ORDER = new Map<string, number>(
+export const PPR_ORDER = new Map<string, number>(
   [
     ['lnSpc'],
     ['spcBef'],

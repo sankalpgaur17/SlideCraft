@@ -143,6 +143,12 @@ export interface EditExpectations {
   /** Slide paragraph id → its reading direction (`rtl`) after the edit; every other paragraph keeps it. */
   expectedRtl?: ReadonlyMap<string, boolean>;
   /**
+   * Slide paragraph id → layout properties it has after the edit (`setParagraphProps`), as the
+   * resolver reports them (`alignment`, `marginLeft`, `indent`, `spaceBefore`, `spaceAfter`);
+   * its other properties stay.
+   */
+  expectedParagraphProps?: ReadonlyMap<string, Partial<Record<ParagraphPropKey, unknown>>>;
+  /**
    * Slide (1-based) → charts added on top of it (`createChart`), in order. Their frames, chart
    * parts and workbooks are checked against the data exactly; the slide part and its
    * relationships may change; everything else on the slide stays.
@@ -273,6 +279,7 @@ const PARA_PROPS = [
   'bullet',
   'rtl',
 ] as const;
+export type ParagraphPropKey = (typeof PARA_PROPS)[number];
 
 function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
@@ -352,6 +359,7 @@ export interface SlideCompareOptions {
   expectedDecorative?: ReadonlyMap<string, boolean>;
   expectedFit?: ReadonlyMap<string, TextFit | null>;
   expectedRtl?: ReadonlyMap<string, boolean>;
+  expectedParagraphProps?: ReadonlyMap<string, Partial<Record<ParagraphPropKey, unknown>>>;
   /** Charts were added to this slide: new chart frames of the output are left out of the comparison. */
   addedCharts?: boolean;
   /** Ids (in the output) of shapes an edit drew, left out of the comparison. */
@@ -1182,9 +1190,17 @@ export function compareSlidePair(
       const xa = a.resolveParagraph(p.id);
       const xb = b.resolveParagraph(q.id);
       const rtl = opts.expectedRtl?.get(p.id);
+      const props = opts.expectedParagraphProps?.get(p.id);
       for (const k of PARA_PROPS)
         if (k === 'rtl' && rtl !== undefined) rtlDiff(diffs, p.id, xa.rtl.value, xb.rtl.value, rtl);
-        else if (!same(norm(xa[k].value), norm(xb[k].value)))
+        else if (props && k in props) {
+          if (!same(norm(props[k]), norm(xb[k].value)))
+            diffs.push({
+              kind: 'property',
+              where: p.id,
+              detail: `${k} ${show(xb[k].value)} (expected ${show(props[k])})`,
+            });
+        } else if (!same(norm(xa[k].value), norm(xb[k].value)))
           report(
             diffs,
             {
@@ -1389,6 +1405,7 @@ export function verifyEdit(
         ...(e.expectedDecorative ? { expectedDecorative: e.expectedDecorative } : {}),
         ...(e.expectedFit ? { expectedFit: e.expectedFit } : {}),
         ...(e.expectedRtl ? { expectedRtl: e.expectedRtl } : {}),
+        ...(e.expectedParagraphProps ? { expectedParagraphProps: e.expectedParagraphProps } : {}),
         ...(e.expectedCharts?.has(slide.index) ? { addedCharts: true } : {}),
         compareBindings: true,
         ...(e.footerTypes ? { footerTypes: e.footerTypes } : {}),

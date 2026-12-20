@@ -193,6 +193,19 @@ export type Operation =
       paragraphId: string;
       rtl: boolean;
     }
+  | {
+      /**
+       * Sets layout properties of one slide paragraph on its own `a:pPr`: alignment, left
+       * margin and first-line indent (EMU), space before and after (points). Others stay.
+       */
+      op: 'setParagraphProps';
+      paragraphId: string;
+      alignment?: 'l' | 'ctr' | 'r' | 'just';
+      marginLeft?: number;
+      indent?: number;
+      spaceBeforePt?: number;
+      spaceAfterPt?: number;
+    }
   | { op: 'deleteShape'; id: string }
   | {
       op: 'setFooterElements';
