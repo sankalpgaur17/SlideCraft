@@ -1,5 +1,5 @@
 import { ErrorCode, PptxError } from '../errors.js';
-import { parseXmlBytes } from '../xml/parse.js';
+import { parseXmlBytesCached } from '../xml/parse-cache.js';
 import { serializeXmlBytes } from '../xml/serialize.js';
 import type { XmlDocument, XmlElement } from '../xml/tree.js';
 
@@ -24,7 +24,7 @@ const relElements = (doc: XmlDocument): XmlElement[] =>
   );
 
 export function parseRels(bytes: Uint8Array): RelsPart {
-  const doc = parseXmlBytes(bytes);
+  const doc = parseXmlBytesCached(bytes);
   if (doc.root.name !== 'Relationships') {
     throw new PptxError(ErrorCode.XML_MALFORMED, 'relationships part has no <Relationships> root');
   }

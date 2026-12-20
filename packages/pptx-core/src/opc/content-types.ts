@@ -1,5 +1,5 @@
 import { ErrorCode, PptxError } from '../errors.js';
-import { parseXmlBytes } from '../xml/parse.js';
+import { parseXmlBytesCached } from '../xml/parse-cache.js';
 import { serializeXmlBytes } from '../xml/serialize.js';
 import type { XmlDocument, XmlElement } from '../xml/tree.js';
 import { canonPart, decodePartName, encodePartName, partKey } from './names.js';
@@ -19,7 +19,7 @@ const elements = (doc: XmlDocument, name: string): XmlElement[] =>
   doc.root.children.filter((c): c is XmlElement => c.type === 'element' && c.name === name);
 
 export function parseContentTypes(bytes: Uint8Array): ContentTypes {
-  const doc = parseXmlBytes(bytes);
+  const doc = parseXmlBytesCached(bytes);
   if (doc.root.name !== 'Types') {
     throw new PptxError(ErrorCode.MISSING_CONTENT_TYPES, '[Content_Types].xml has no <Types> root');
   }
