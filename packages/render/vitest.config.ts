@@ -16,7 +16,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**'],
-      exclude: ['src/index.ts'],
+      // render.ts needs OffscreenCanvas (browser and worker only)
+      exclude: ['src/index.ts', 'src/render.ts'],
       reporter: ['text', 'lcov'],
       thresholds: { lines: 85 },
     },

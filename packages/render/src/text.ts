@@ -131,7 +131,7 @@ function wrapPieces(
       if (used + p.width > avail() && line.some((x) => !x.space)) {
         // move the trailing word fragments (no space between) to the next line with this piece
         const carry: Piece[] = [];
-        if (lastNonSpace && !FULL_WIDTH.test(p.text))
+        if (lastNonSpace && parts.length === 1 && !FULL_WIDTH.test(p.text))
           while (
             line.length &&
             !line[line.length - 1]!.space &&
@@ -152,6 +152,23 @@ function wrapPieces(
   }
   lines.push(line);
   return lines;
+}
+
+/** Joins neighbouring pieces of the same run (words and the spaces between them). */
+function mergeRuns(pieces: readonly Piece[]): Piece[] {
+  const out: Piece[] = [];
+  for (const p of pieces) {
+    const last = out[out.length - 1];
+    if (last && last.run === p.run)
+      out[out.length - 1] = {
+        text: last.text + p.text,
+        run: p.run,
+        width: last.width + p.width,
+        space: last.space && p.space,
+      };
+    else out.push({ ...p });
+  }
+  return out;
 }
 
 function lastContent(line: readonly Piece[]): number {
@@ -278,7 +295,8 @@ export function layoutText(
   for (const line of lines) {
     const w = lineWidth(line.pieces);
     const align = line.para.align;
-    // alignment is logical: in a right-to-left paragraph `l` is the start, on the right
+    // alignment is visual (`r` is the right in either direction, as PowerPoint and LibreOffice
+    // draw it); a right-to-left paragraph keeps its margin and bullet on the right
     const rtl = line.para.rtl;
     const justify = (align === 'just' && !line.last) || align === 'dist';
     const spaces = line.pieces.filter((p, i) => p.space && i < line.pieces.length - 1).length;
@@ -293,7 +311,7 @@ export function layoutText(
         spread = Math.max(0, room - w) / spaces;
         left = from;
       } else if (align === 'ctr') left = from + (room - w) / 2;
-      else if ((align === 'r') !== rtl || ((align === 'just' || align === 'dist') && rtl))
+      else if (align === 'r' || ((align === 'just' || align === 'dist') && rtl))
         left = from + room - w;
       else left = from;
     }
@@ -302,13 +320,15 @@ export function layoutText(
     // right-to-left lines draw their pieces from the right
     let cursor = rtl ? left + full : left;
     const lineTexts: string[] = [];
-    const content = line.pieces.slice(0, lastContent(line.pieces) + 1);
+    const trimmed = line.pieces.slice(0, lastContent(line.pieces) + 1);
+    // one text item per run on a line, so the renderer spaces the words with the real font
+    const content = spread > 0 ? trimmed : mergeRuns(trimmed);
     for (const p of content) {
       const pw = p.width + (p.space ? spread : 0);
       const px = rtl ? cursor - pw : cursor;
       cursor = rtl ? cursor - pw : cursor + pw;
+      lineTexts.push(spread > 0 && p.space ? ' ' : p.text);
       if (p.space) continue;
-      lineTexts.push(p.text);
       const r = p.run;
       if (r.highlight)
         items.push({
@@ -335,7 +355,9 @@ export function layoutText(
     }
     if (line.bullet) {
       const b = line.bullet.piece;
-      const bx = rtl ? box.x + box.w - line.bullet.x - b.width : box.x + line.bullet.x;
+      // the bullet keeps its distance to the start of the text, wherever alignment puts it
+      const gap = line.start - line.bullet.x;
+      const bx = rtl ? left + full + gap - b.width : left - gap;
       items.push({
         kind: 'text',
         x: bx,
@@ -352,7 +374,7 @@ export function layoutText(
       minX = Math.min(minX, bx);
       maxX = Math.max(maxX, bx + b.width);
     }
-    texts.push(lineTexts.join(' '));
+    texts.push(lineTexts.join('').trim());
   }
   const drawn = lines.filter((l) => l.pieces.some((p) => !p.space));
   return {
@@ -376,6 +398,6 @@ function alignNoWrap(
 ): number {
   const room = box.w - start;
   if (align === 'ctr') return box.x + start + (room - w) / 2;
-  if ((align === 'r') !== rtl) return box.x + start + room - w;
-  return box.x + start;
+  if (align === 'r') return box.x + start + room - w;
+  return rtl ? box.x : box.x + start;
 }

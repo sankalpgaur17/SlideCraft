@@ -48,6 +48,9 @@ importers:
       '@slidecraft/pptx-core':
         specifier: workspace:*
         version: link:../../packages/pptx-core
+      '@slidecraft/render':
+        specifier: workspace:*
+        version: link:../../packages/render
       '@slidecraft/tools':
         specifier: workspace:*
         version: link:../../packages/tools

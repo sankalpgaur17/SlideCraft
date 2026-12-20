@@ -123,7 +123,7 @@ export function chartItems(
       fill: null,
       stroke: { paint: solid('BFBFBF'), width: 0.75, dash: [] },
     });
-    if (data.chartType === 'bar') {
+    if (data.chartType === 'bar' || data.chartType === 'column') {
       const n = data.series.length;
       const bw = (slot * 0.7) / n;
       data.series.forEach((s, si) =>
