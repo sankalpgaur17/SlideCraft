@@ -26,36 +26,36 @@ check them in PowerPoint. Human choices remain only where the tool cannot decide
 
 ## Fix and polish tools (Premium)
 
-| Tool | Today | New page | Inputs that stay (why) | Behind More options / Details | Human checks |
-| --- | --- | --- | --- | --- | --- |
-| Make it professional | 8 step checkboxes + 2 font selects in Customise; result: step list + 3 groups | Drop, button "Make it professional", "Fixed N things. M need a look." | None (call): every step has a safe default | More options: the 8 steps, heading and body font. Details: steps, Fixed / Kept / Left lists, AI summary | None |
-| Fix fonts | Font usage table + suggested fonts card + 3 groups | Drop, one line "Headings in X, body text in Y", button | None visible (call): suggested fonts are right for most decks | More options: heading, body and per-script fonts, fonts in the deck. Details: changes, kept, left | None |
-| Font sizes | 5 number fields in Customise | Drop, button | None | More options: the 5 sizes. Details: lists | None |
-| Colours & theme | Map checkbox + palette picker in Customise | Drop, button | None (call): keeping the theme is the safe default | More options: map switch, palette swap. Details: contrast warnings, lists | None |
-| Alignment & spacing | Tolerance in Customise | Drop, button | None | More options: tolerance. Details: lists | None |
-| Stretched images | Blurry flag in Customise | Drop, button | None | More options: flag blurry pictures. Details: lists | None |
-| Slide numbers & footer | 3 action rows + text + skip title | Drop, the 3 rows, button | Slide numbers, footer text, date (call): the user's choice is the point of the tool | More options: skip title slides. Details: lists | None |
-| 4:3 to 16:9 | 2 radios, preselected | Same, one choice | Target shape (preselected to the other shape) | Details: lists | None |
-| Fix Canva/Google exports | 3 repair checkboxes in Customise | Drop, button | None | More options: the 3 repairs. Details: lists, fonts hand-off link | None |
+| Tool                     | Today                                                                         | New page                                                              | Inputs that stay (why)                                                              | Behind More options / Details                                                                           | Human checks |
+| ------------------------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------ |
+| Make it professional     | 8 step checkboxes + 2 font selects in Customise; result: step list + 3 groups | Drop, button "Make it professional", "Fixed N things. M need a look." | None (call): every step has a safe default                                          | More options: the 8 steps, heading and body font. Details: steps, Fixed / Kept / Left lists, AI summary | None         |
+| Fix fonts                | Font usage table + suggested fonts card + 3 groups                            | Drop, one line "Headings in X, body text in Y", button                | None visible (call): suggested fonts are right for most decks                       | More options: heading, body and per-script fonts, fonts in the deck. Details: changes, kept, left       | None         |
+| Font sizes               | 5 number fields in Customise                                                  | Drop, button                                                          | None                                                                                | More options: the 5 sizes. Details: lists                                                               | None         |
+| Colours & theme          | Map checkbox + palette picker in Customise                                    | Drop, button                                                          | None (call): keeping the theme is the safe default                                  | More options: map switch, palette swap. Details: contrast warnings, lists                               | None         |
+| Alignment & spacing      | Tolerance in Customise                                                        | Drop, button                                                          | None                                                                                | More options: tolerance. Details: lists                                                                 | None         |
+| Stretched images         | Blurry flag in Customise                                                      | Drop, button                                                          | None                                                                                | More options: flag blurry pictures. Details: lists                                                      | None         |
+| Slide numbers & footer   | 3 action rows + text + skip title                                             | Drop, the 3 rows, button                                              | Slide numbers, footer text, date (call): the user's choice is the point of the tool | More options: skip title slides. Details: lists                                                         | None         |
+| 4:3 to 16:9              | 2 radios, preselected                                                         | Same, one choice                                                      | Target shape (preselected to the other shape)                                       | Details: lists                                                                                          | None         |
+| Fix Canva/Google exports | 3 repair checkboxes in Customise                                              | Drop, button                                                          | None                                                                                | More options: the 3 repairs. Details: lists, fonts hand-off link                                        | None         |
 
 ## Check tools
 
-| Tool | Today | New page | Inputs that stay (why) | Behind More options / Details | Human checks |
-| --- | --- | --- | --- | --- | --- |
-| Quality scan (free) | Auto-start; score card + every category open | Drop runs it; score, "N issues found", up to 3 "Fix with" links, Download report | None | Details: every category, AI-dismissed findings, AI line | None |
-| Spelling & consistency | English variant + dictionary switch; every rule group open with buttons | Drop, English select, button; result: "N things to check" and the suggestions | English variant (call): it decides which spellings are wrong | More options: dictionary switch. Details: applied changes, AI decisions | Yes: one button per suggestion (names and terms only the user can judge) |
-| Brand compliance (Max) | Rules from: reference deck or kit form | Same choice, button; "N deviations on M slides" | Reference deck or brand kit (the rules) | More options: remember kit. Details: deviations by slide, rules used, save kit | None |
+| Tool                   | Today                                                                   | New page                                                                         | Inputs that stay (why)                                       | Behind More options / Details                                                  | Human checks                                                             |
+| ---------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| Quality scan (free)    | Auto-start; score card + every category open                            | Drop runs it; score, "N issues found", up to 3 "Fix with" links, Download report | None                                                         | Details: every category, AI-dismissed findings, AI line                        | None                                                                     |
+| Spelling & consistency | English variant + dictionary switch; every rule group open with buttons | Drop, English select, button; result: "N things to check" and the suggestions    | English variant (call): it decides which spellings are wrong | More options: dictionary switch. Details: applied changes, AI decisions        | Yes: one button per suggestion (names and terms only the user can judge) |
+| Brand compliance (Max) | Rules from: reference deck or kit form                                  | Same choice, button; "N deviations on M slides"                                  | Reference deck or brand kit (the rules)                      | More options: remember kit. Details: deviations by slide, rules used, save kit | None                                                                     |
 
 ## File tools (free)
 
-| Tool | Today | New page | Inputs that stay (why) | Behind More options / Details | Human checks |
-| --- | --- | --- | --- | --- | --- |
-| Compress | Level + 2 checkboxes | Drop, level, button; "62% smaller" | Level (call): it changes the size a lot (110 / 150 / 220 ppi); Balanced recommended | More options: unused parts, PNG to JPEG. Details: images, left as they were | None |
-| Merge | Drop many, drag list, merge | Same; result one line | Order (drag or arrows) | Details: sections, notes; "Change the order and merge again" | Order only |
-| Split | 4 modes + fields | Same picker, preview line | How to split (every N, ranges, sections, one per slide) | Details: file list | None |
-| Clean file | 8 checkboxes visible | Drop, button | None (call): the defaults remove only what is safe | More options: the checklist. Details: removed, kept | None |
-| PDF to PPT | Size, quality, notes | Drop, button | None | More options: slide size, quality, notes | None |
-| Extract | 3 checkboxes + format | Drop, button | None (call): everything in Markdown is the default | More options: what and format. Details: notes, file list | None |
+| Tool       | Today                       | New page                           | Inputs that stay (why)                                                              | Behind More options / Details                                               | Human checks |
+| ---------- | --------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------ |
+| Compress   | Level + 2 checkboxes        | Drop, level, button; "62% smaller" | Level (call): it changes the size a lot (110 / 150 / 220 ppi); Balanced recommended | More options: unused parts, PNG to JPEG. Details: images, left as they were | None         |
+| Merge      | Drop many, drag list, merge | Same; result one line              | Order (drag or arrows)                                                              | Details: sections, notes; "Change the order and merge again"                | Order only   |
+| Split      | 4 modes + fields            | Same picker, preview line          | How to split (every N, ranges, sections, one per slide)                             | Details: file list                                                          | None         |
+| Clean file | 8 checkboxes visible        | Drop, button                       | None (call): the defaults remove only what is safe                                  | More options: the checklist. Details: removed, kept                         | None         |
+| PDF to PPT | Size, quality, notes        | Drop, button                       | None                                                                                | More options: slide size, quality, notes                                    | None         |
+| Extract    | 3 checkboxes + format       | Drop, button                       | None (call): everything in Markdown is the default                                  | More options: what and format. Details: notes, file list                    | None         |
 
 ## AI writing tools
 
@@ -65,14 +65,14 @@ shows the before and after view and one sentence; **Details** holds the before /
 tick per item and "Update the download" (re-applies from the original without the unticked ones),
 so nothing is lost and nobody has to approve every change.
 
-| Tool | Inputs that stay (why) | Behind More options |
-| --- | --- | --- |
-| Translate (Max) | Target language | From language, speaker notes, alt text, slides |
-| Tighten text | None (call) | Strength, keep length, slides |
-| Tone | Tone (formal, friendly, persuasive, neutral): it is the result | Slides |
-| Speaker notes (Max) | None (call) | Length, language, replace existing notes, slides |
-| Make charts (Max) | None | Replace the table, slides; each chart can be unticked in Details |
-| Infographics (Max) | Which slide (the best slide is preselected) | Style gallery, colours, where (add or replace), most items |
+| Tool                | Inputs that stay (why)                                         | Behind More options                                              |
+| ------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Translate (Max)     | Target language                                                | From language, speaker notes, alt text, slides                   |
+| Tighten text        | None (call)                                                    | Strength, keep length, slides                                    |
+| Tone                | Tone (formal, friendly, persuasive, neutral): it is the result | Slides                                                           |
+| Speaker notes (Max) | None (call)                                                    | Length, language, replace existing notes, slides                 |
+| Make charts (Max)   | None                                                           | Replace the table, slides; each chart can be unticked in Details |
+| Infographics (Max)  | Which slide (the best slide is preselected)                    | Style gallery, colours, where (add or replace), most items       |
 
 Infographics (call): the button builds the top-ranked style that fits; the result has a "Try
 another style" button (the next style that fits) and Details has "Edit the text" (the mapping
