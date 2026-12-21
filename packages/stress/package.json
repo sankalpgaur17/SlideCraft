@@ -14,7 +14,7 @@
     "@slidecraft/tools": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
+    "@types/node": "^26.6.12",
     "@types/nspell": "2.1.6",
     "@types/pngjs": "^6.0.5",
     "dictionary-en": "4.0.0",
