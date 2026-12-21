@@ -17,9 +17,9 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
-    "eslint": "^10.0.0",
-    "prettier": "^3.0.0",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.0.0"
+    "typescript-eslint": "^8.76.0"
   }
 }
