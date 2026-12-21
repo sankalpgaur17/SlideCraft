@@ -21,17 +21,8 @@ import type { Problem } from '../file-tools/messages';
 import type { InFile, SpellingChoices } from '../file-tools/protocol';
 import { problemOf, useStepFocus, useToolClient } from '../file-tools/SingleFileTool';
 import type { Download } from '../file-tools/SingleFileTool';
-import {
-  btnSmall,
-  Busy,
-  Checkbox,
-  Choice,
-  DoneCard,
-  ErrorView,
-  Group,
-  Lines,
-} from '../file-tools/ui';
-import { OptionsCard } from '../fix-tools/common';
+import { btnSmall, Busy, Checkbox, DoneCard, ErrorView, Group, Lines } from '../file-tools/ui';
+import { OptionsCard, SelectField } from '../fix-tools/common';
 import { itemLines } from '../fix-tools/report';
 import { IssueLine } from './common';
 
@@ -270,28 +261,28 @@ export function SpellingTool() {
         <OptionsCard
           file={{ name: state.file.name, size: state.size }}
           info={null}
-          heading="What to check"
+          heading="Find typos and mixed spellings"
           startLabel="Check spelling"
           start={() => void start(state.file)}
           reset={reset}
           testId="spelling-options"
           ai={ai}
+          inputs={
+            <SelectField
+              label="English"
+              value={options.variant}
+              onChange={(variant) => setOptions({ ...options, variant: variant as EnglishVariant })}
+              options={VARIANTS}
+              testId="english-variant"
+            />
+          }
         >
-          <Choice
-            legend="English"
-            value={options.variant}
-            onChange={(variant) => setOptions({ ...options, variant })}
-            options={VARIANTS}
-          />
           <Checkbox
             label="Check spelling with a dictionary"
             hint="Off: only consistency - mixed spellings, capitals, number and date formats, punctuation, double spaces and repeated words."
             checked={options.dictionary}
             onChange={(dictionary) => setOptions({ ...options, dictionary })}
           />
-          <p className="text-sm text-muted">
-            Nothing changes until you press a suggestion; each change is checked before it is kept.
-          </p>
         </OptionsCard>
       )}
       {state.step === 'result' && (
@@ -326,10 +317,25 @@ function SpellingResultView({
         label="Download corrected deck"
         onReset={reset}
         resetLabel="Check another file"
+        details={
+          <>
+            {state.applied.length > 0 && (
+              <Group title="Fixed" count={state.applied.length} open testId="group-fixed">
+                <Lines items={itemLines(state.applied)} empty="" />
+              </Group>
+            )}
+            <AiCheckResult outcome={state.checked.aiCheck} report={result.ai} />
+            {state.applied.length === 0 && !state.checked.aiCheck && (
+              <p className="text-sm text-muted">Nothing changed yet.</p>
+            )}
+          </>
+        }
       >
         {state.applied.length > 0
           ? `${plural(state.applied.length, 'change')} made. `
-          : 'Nothing is changed until you press a suggestion. '}
+          : n > 0
+            ? 'Press a suggestion to fix it; nothing changes until you do. '
+            : ''}
         {dictionary
           ? `Spelling checked with the ${dictionary === 'en-US' ? 'American' : 'British'} English dictionary.`
           : note
@@ -370,12 +376,6 @@ function SpellingResultView({
           </ul>
         </Group>
       ))}
-      {state.applied.length > 0 && (
-        <Group title="Fixed" count={state.applied.length} open testId="group-fixed">
-          <Lines items={itemLines(state.applied)} empty="" />
-        </Group>
-      )}
-      <AiCheckResult outcome={state.checked.aiCheck} report={result.ai} />
     </div>
   );
 }

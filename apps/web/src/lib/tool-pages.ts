@@ -24,8 +24,8 @@ export const TOOL_PAGES = {
     howTitle: 'How to clean a PowerPoint file',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Tick what to remove - comments, author details, custom properties, the preview picture and macros are ticked for you.',
-      'Press Clean file, check what was removed, and download your clean deck.',
+      'Press Clean file. Comments, author details, custom properties, the preview picture and macros are removed by default; change that under More options.',
+      'Download your clean deck. What was removed is listed under Details.',
     ],
     faq: [
       { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
@@ -82,8 +82,8 @@ export const TOOL_PAGES = {
     howTitle: 'How to extract content from PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Choose what to extract - images, slide text, speaker notes - and the text format.',
-      'Press Extract and download the files (several files come in one ZIP).',
+      'Press Extract. Pictures, slide text and notes are taken out in Markdown; pick other formats under More options.',
+      'Download the files (several files come in one ZIP).',
     ],
     faq: [
       { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
@@ -111,7 +111,7 @@ export const TOOL_PAGES = {
     howTitle: 'How to compress a PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Pick a quality: Balanced (default), Smaller for e-mail, or Best quality for print.',
+      'Keep Balanced (recommended), or pick Smallest file for e-mail or Best quality for print.',
       'Press Compress, see how much smaller it got, and download your deck.',
     ],
     faq: [
@@ -169,8 +169,8 @@ export const TOOL_PAGES = {
     howTitle: 'How to check a PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Read your score and the issues, grouped by typography, layout, text density, colour, consistency, accessibility and file hygiene.',
-      'Use the “Fix with” links to fix issues, or download the report.',
+      'The scan runs straight away and gives you a score and the number of issues.',
+      'Use the one-click fix links, open Details for every issue, or download the report.',
     ],
     faq: [
       {
@@ -204,8 +204,8 @@ export const TOOL_PAGES = {
     howTitle: 'How to convert a PDF to PowerPoint',
     steps: [
       'Drop your .pdf file above, or choose it with the button.',
-      'Choose the slide size (match the PDF, 16:9 or 4:3) and the picture quality.',
-      'Press Convert to PowerPoint and download your .pptx file.',
+      'Press Convert to PowerPoint. Slide size and picture quality have good defaults under More options.',
+      'Download your .pptx file.',
     ],
     faq: [
       { q: 'Is my PDF uploaded anywhere?', a: PRIVATE('runs') },
@@ -242,8 +242,8 @@ export const FIX_PAGES = {
     howTitle: 'How to make a PowerPoint look professional',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Keep every step ticked (recommended) or untick the ones you don’t want, and pick your fonts if you like.',
-      'Press Make it professional, check what was fixed, kept and left for you, and download your deck.',
+      'Press Make it professional. Fonts, sizes, colours, alignment and pictures are fixed in one go.',
+      'Download your deck. Anything that needs a look is listed under Details.',
     ],
     faq: [
       { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
@@ -268,8 +268,8 @@ export const FIX_PAGES = {
     howTitle: 'How to make font sizes consistent in PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Check the sizes: titles 32 pt, subtitles 24 pt, body 20 pt, captions 12 pt and nothing under 12 pt by default.',
-      'Press Fix font sizes, review what changed, and download your deck.',
+      'Press Fix font sizes. Titles 32 pt, body 20 pt and nothing under 12 pt by default; change them under More options.',
+      'Download your deck. What changed is listed under Details.',
     ],
     faq: [
       { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
@@ -297,8 +297,8 @@ export const FIX_PAGES = {
     howTitle: 'How to fix colours in PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Keep “Move off-theme colours” ticked, and pick a palette if you want new theme colours (or keep yours).',
-      'Press Fix colours, check the contrast warnings, and download your deck.',
+      'Press Fix colours. Off-theme colours move to the nearest theme colour; a new palette is under More options.',
+      'Download your deck. Contrast warnings are listed under Details.',
     ],
     faq: [
       { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
@@ -326,8 +326,8 @@ export const FIX_PAGES = {
     howTitle: 'How to align shapes in PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Choose how close edges must be to snap (0.05 in by default).',
-      'Press Fix alignment, check what moved, and download your deck.',
+      'Press Fix alignment. Nearly lined-up edges snap together and gaps even out.',
+      'Download your deck. What moved is listed under Details.',
     ],
     faq: [
       { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
@@ -352,8 +352,8 @@ export const FIX_PAGES = {
     howTitle: 'How to fix stretched pictures in PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Keep “Flag blurry pictures” ticked to also list low-resolution pictures.',
-      'Press Fix stretched images and download your deck.',
+      'Press Fix stretched images. Squashed pictures get their real proportions back.',
+      'Download your deck. Blurry pictures are listed under Details.',
     ],
     faq: [
       { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
@@ -392,7 +392,7 @@ export const FIX_PAGES = {
       },
       {
         q: 'Are title slides numbered?',
-        a: 'Not by default: “Skip title slides” is ticked. Untick it to number them too.',
+        a: 'Not by default: “Skip title slides” is ticked. Untick it under More options to number them too.',
       },
       SAFE,
       PAID('Slide numbers & footer', 'Premium'),
@@ -407,8 +407,8 @@ export const FIX_PAGES = {
     howTitle: 'How to change a PowerPoint to 16:9',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Pick Widescreen 16:9 or Standard 4:3 - the other shape from your deck is chosen for you.',
-      'Press Change, check what moved, and download your deck.',
+      'The other shape from your deck is chosen for you: Widescreen 16:9 or Standard 4:3.',
+      'Press Change and download your deck. Anything that needs a look is listed under Details.',
     ],
     faq: [
       { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
@@ -436,8 +436,8 @@ export const FIX_PAGES = {
     howTitle: 'How to fix a Canva or Google Slides export',
     steps: [
       'Drop the .pptx you exported from Canva or Google Slides above.',
-      'Keep the three repairs ticked, or untick the ones you do not want.',
-      'Press Fix export problems, check the list, and download your deck.',
+      'Press Fix export problems. Font names, text split into lines and missing titles are repaired.',
+      'Download your deck. What changed is listed under Details.',
     ],
     faq: [
       { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
@@ -470,7 +470,7 @@ export const CHECK_PAGES = {
     steps: [
       'Drop the deck to check above, or choose it with the button.',
       'Choose where the rules come from: a reference deck that is on brand, or a brand kit (fonts, colours, logo, slide size, text sizes).',
-      'Press Check brand, open each slide’s list, and use the links to fix what is off brand.',
+      'Press Check brand and download the report. Every slide that is off brand is listed under Details.',
     ],
     faq: [
       { q: 'Are my files uploaded anywhere?', a: PRIVATE('runs') },
@@ -498,8 +498,8 @@ export const CHECK_PAGES = {
     howTitle: 'How to check spelling and consistency in PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Choose Indian, British or American English, and keep the dictionary on for spelling.',
-      'Press Check spelling, press a suggestion to fix an item, and download the corrected deck.',
+      'Choose Indian, British or American English and press Check spelling.',
+      'Press a suggestion to fix it, then download the corrected deck.',
     ],
     faq: [
       { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
@@ -522,11 +522,11 @@ export const CHECK_PAGES = {
 
 const AI_PRIVATE = {
   q: 'Is my PowerPoint file uploaded?',
-  a: 'No. Your file stays on your device and is read in your browser. Only the slide text the tool works on is sent to our AI to write the suggestions, and it is not stored.',
+  a: 'No. Your file stays on your device and is read in your browser. Only the slide text the tool works on is sent to our AI to write the suggestions. We do not store it, but the free AI models we use first may keep what they receive.',
 };
 const AI_REVIEW = {
   q: 'Can I check the changes first?',
-  a: 'Yes. Every suggestion is shown before and after, and you untick the ones you do not want. Only the ones you keep are applied, each is checked again, and you download a copy: your original is never changed.',
+  a: 'Yes. Every change that passed our checks is applied, and Details shows each one before and after. Untick any you do not want and update the download; each change is checked again, and your original is never changed.',
 };
 const AI_SAFE = {
   q: 'Can the AI change my numbers?',
@@ -539,14 +539,14 @@ export const AI_PAGES = {
     ai: true,
     title: 'Shorten PowerPoint text with AI',
     description:
-      'Make wordy slide text shorter and clearer with AI: light, medium or strong, with numbers, names and links kept exactly. Review every change before it is applied; your file stays on your device.',
+      'Make wordy slide text shorter and clearer with AI: light, medium or strong, with numbers, names and links kept exactly. Every change is listed and can be left out; your file stays on your device.',
     path: '/tools/tighten-text',
-    lead: 'Shorter, clearer bullets. You see every change before it is made.',
+    lead: 'Shorter, clearer bullets in one click, with every change listed.',
     howTitle: 'How to tighten slide text',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Choose how much shorter (light, medium or strong) and which slides.',
-      'Press Tighten text, untick any suggestion you do not want, then apply and download your deck.',
+      'Press Tighten text. Body text gets about a third shorter; other strengths are under More options.',
+      'Download your deck. Every change is listed under Details, where you can leave any out.',
     ],
     faq: [
       AI_PRIVATE,
@@ -562,14 +562,14 @@ export const AI_PAGES = {
     ai: true,
     title: 'Change the tone of a PowerPoint with AI',
     description:
-      'Rewrite slide text to sound formal, friendly, persuasive or neutral with AI, with the facts kept exactly. Review every change before it is applied; your file stays on your device.',
+      'Rewrite slide text to sound formal, friendly, persuasive or neutral with AI, with the facts kept exactly. Every change is listed and can be left out; your file stays on your device.',
     path: '/tools/tone',
     lead: 'Formal, friendly, persuasive or neutral: same facts, new voice.',
     howTitle: 'How to change the tone of a deck',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Choose the tone and which slides.',
-      'Press Change tone, keep the rewrites you like, then apply and download your deck.',
+      'Pick a tone: formal, friendly, persuasive or neutral.',
+      'Press Change tone and download your deck. Every change is listed under Details, where you can leave any out.',
     ],
     faq: [
       AI_PRIVATE,
@@ -591,13 +591,13 @@ export const AI_PAGES = {
     howTitle: 'How to translate a PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Choose the language, whether to include speaker notes and alt text, and which slides.',
-      'Press Translate, check the translations, then apply and download your translated deck.',
+      'Choose the language to translate into.',
+      'Press Translate and download your translated deck. Every translation is listed under Details, where you can leave any out.',
     ],
     faq: [
       {
         q: 'Is my PowerPoint file uploaded?',
-        a: 'No. Your file stays on your device and is read in your browser. Only the text to translate (slide text, notes and alt text) is sent to our AI, and it is not stored.',
+        a: 'No. Your file stays on your device and is read in your browser. Only the text to translate (slide text, notes and alt text) is sent to our AI. We do not store it, but the free AI models we use first may keep what they receive.',
       },
       {
         q: 'Which languages are supported?',
@@ -620,8 +620,8 @@ export const AI_PAGES = {
     howTitle: 'How to add speaker notes to a PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Choose the length, the language, whether to replace existing notes, and which slides.',
-      'Press Write speaker notes, keep the notes you like, then apply and download your deck.',
+      'Press Write speaker notes. Length, language and slides are under More options.',
+      'Download your deck. Every note is listed under Details, where you can leave any out.',
     ],
     faq: [
       AI_PRIVATE,
@@ -640,19 +640,19 @@ export const AI_PAGES = {
     ai: true,
     title: 'Turn a PowerPoint table into a chart with AI',
     description:
-      'Turn tables of numbers in a PowerPoint into native, editable charts: AI picks the chart type and title, every number comes from your table. Preview each chart first; your file stays on your device.',
+      'Turn tables of numbers in a PowerPoint into native, editable charts: AI picks the chart type and title, every number comes from your table. Each chart is listed and can be left out; your file stays on your device.',
     path: '/tools/data-to-chart',
     lead: 'Tables of numbers become clean, editable PowerPoint charts.',
     howTitle: 'How to make a chart from a table in PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Choose whether the chart replaces the table or goes next to it, and which slides.',
-      'Press Suggest charts, look at each preview, keep the ones you like, then add them and download your deck.',
+      'Press Make charts. Every table of numbers becomes a native chart next to it.',
+      'Download your deck. Each chart is shown under Details, where you can leave any out.',
     ],
     faq: [
       {
         q: 'Is my PowerPoint file uploaded?',
-        a: 'No. Your file stays on your device. Only each table’s labels and numbers are sent to our AI to choose a chart, and they are not stored.',
+        a: 'No. Your file stays on your device. Only each table’s labels and numbers are sent to our AI to choose a chart. We do not store them, but the free AI models we use first may keep what they receive.',
       },
       {
         q: 'Can the AI change my numbers?',
@@ -678,13 +678,13 @@ export const AI_PAGES = {
     howTitle: 'How to turn a slide into an infographic',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Pick a slide, then pick a style from the gallery. Each preview is drawn with your own text.',
-      'Check the text of each item, change or remove any, then build the infographic and download your deck.',
+      'The best slide is picked for you; choose another if you like and press Make infographic.',
+      'Download your deck, or press Try another style. You can edit the text under Details.',
     ],
     faq: [
       {
         q: 'Is my PowerPoint file uploaded?',
-        a: 'No. Your file stays on your device. Only the text of the slide you pick is sent to our AI to place it into the style, and it is not stored.',
+        a: 'No. Your file stays on your device. Only the text of the slide you pick is sent to our AI to place it into the style. We do not store it, but the free AI models we use first may keep what they receive.',
       },
       {
         q: 'Can I edit the infographic in PowerPoint?',

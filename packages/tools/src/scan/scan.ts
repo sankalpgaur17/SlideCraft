@@ -259,6 +259,8 @@ const MIN_PT = 12;
 const NEAR_MISS = 45720; // 0.05 in
 const OFF_TOLERANCE = 18288; // 0.02 in
 const OVERLAP_SHARE = 0.1;
+/** Overlapping pairs listed one by one per slide (the rest are counted in one issue). */
+const MAX_OVERLAPS = 10;
 const MAX_BULLETS = 6;
 const MAX_BULLET_WORDS = 12;
 const MAX_WORDS = 90;
@@ -479,31 +481,57 @@ class Scanner {
         !isFooter(s) &&
         s.paragraphs.some((p) => paraText(p).trim() !== ''),
     );
-    for (let i = 0; i < texty.length; i++)
-      for (let j = i + 1; j < texty.length; j++) {
-        const a = bounds(texty[i]!);
-        const b = bounds(texty[j]!);
-        if (!a || !b) continue;
+    // sweep by left edge: only boxes whose x ranges meet are compared; at most
+    // MAX_OVERLAPS pairs are listed per slide, the rest are summed up in one line
+    const boxes = texty
+      .map((s) => ({ s, b: bounds(s) }))
+      .filter((x): x is { s: Shape; b: NonNullable<typeof x.b> } => x.b !== undefined)
+      .sort((p, q) => p.b.x - q.b.x);
+    let listed = 0;
+    let more = 0;
+    for (let i = 0; i < boxes.length; i++) {
+      const a = boxes[i]!.b;
+      for (let j = i + 1; j < boxes.length; j++) {
+        const b = boxes[j]!.b;
+        if (b.x >= a.x + a.cx) break;
         const ix = Math.min(a.x + a.cx, b.x + b.cx) - Math.max(a.x, b.x);
         const iy = Math.min(a.y + a.cy, b.y + b.cy) - Math.max(a.y, b.y);
         if (ix <= 0 || iy <= 0) continue;
-        if (ix * iy >= OVERLAP_SHARE * Math.min(a.cx * a.cy, b.cx * b.cy))
-          this.add(
-            'overlapping-text',
-            slide.index,
-            `"${texty[i]!.name}" and "${texty[j]!.name}" overlap`,
-            texty[i]!.id,
-          );
+        if (ix * iy < OVERLAP_SHARE * Math.min(a.cx * a.cy, b.cx * b.cy)) continue;
+        if (listed >= MAX_OVERLAPS) {
+          more++;
+          continue;
+        }
+        listed++;
+        const [first, second] =
+          texty.indexOf(boxes[i]!.s) < texty.indexOf(boxes[j]!.s)
+            ? [boxes[i]!.s, boxes[j]!.s]
+            : [boxes[j]!.s, boxes[i]!.s];
+        this.add(
+          'overlapping-text',
+          slide.index,
+          `"${first.name}" and "${second.name}" overlap`,
+          first.id,
+        );
       }
+    }
+    if (more > 0)
+      this.add(
+        'overlapping-text',
+        slide.index,
+        `${more} more pairs of text boxes overlap on this slide`,
+      );
     const lefts = slide.shapes
       .filter((s) => !s.hidden && !isFooter(s))
       .map((s) => ({ s, b: bounds(s) }))
-      .filter((x) => x.b !== undefined);
+      .filter((x) => x.b !== undefined)
+      .sort((p, q) => p.b!.x - q.b!.x);
     const near = new Set<string>();
     for (let i = 0; i < lefts.length; i++)
       for (let j = i + 1; j < lefts.length; j++) {
-        const d = Math.abs(lefts[i]!.b!.x - lefts[j]!.b!.x);
-        if (d > 0 && d <= NEAR_MISS) near.add(lefts[i]!.s.id).add(lefts[j]!.s.id);
+        const d = lefts[j]!.b!.x - lefts[i]!.b!.x;
+        if (d > NEAR_MISS) break;
+        if (d > 0) near.add(lefts[i]!.s.id).add(lefts[j]!.s.id);
       }
     if (near.size > 0)
       this.add(

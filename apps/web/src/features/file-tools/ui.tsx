@@ -3,6 +3,7 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { Icon } from '@/components/Icon';
+import { BeforeAfterView } from '@/components/BeforeAfterView';
 import { DownloadAction } from '../pass/ui';
 import type { Problem } from './messages';
 import { formatSize } from './messages';
@@ -179,7 +180,7 @@ export function Choice<T extends string>({
 }
 
 /** The file being worked on, with its size and a line of facts. */
-export function FileLine({ name, facts }: { name: string; facts?: string }) {
+export function FileLine({ name, facts }: { name: string; facts?: string | undefined }) {
   return (
     <p className="text-sm text-muted">
       <span className="font-medium break-all text-ink">{name}</span>
@@ -192,7 +193,152 @@ export function Actions({ children }: { children: ReactNode }) {
   return <div className="mt-5 flex flex-col gap-2 sm:flex-row">{children}</div>;
 }
 
-/** "Done" card: headline, what happened, download button and the files produced. */
+/** The disclosure chevron used by More options, Details and the report groups. */
+function Chevron() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="shrink-0 text-muted transition-transform group-open:rotate-180"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+/**
+ * A quiet closed disclosure: "More options" before a run (the defaults work), "Details" after it
+ * (the full lists). The summary is a small link-like line, never a second big card.
+ */
+export function Disclosure({
+  label,
+  hint,
+  testId,
+  open = false,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  testId: string;
+  open?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details open={open} className="group mt-4" data-testid={testId}>
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md py-1 text-sm font-medium text-brand-text [&::-webkit-details-marker]:hidden">
+        {label}
+        <Chevron />
+        {hint && <span className="font-normal text-muted">{hint}</span>}
+      </summary>
+      <div className="mt-3 flex flex-col gap-4">{children}</div>
+    </details>
+  );
+}
+
+/** Everything a tool can still change, closed: the defaults work for most decks. */
+export function MoreOptions({ children }: { children: ReactNode }) {
+  return (
+    <Disclosure label="More options" testId="more-options">
+      <div className="flex flex-col gap-4 rounded-xl border border-line bg-bg px-4 py-4">
+        {children}
+      </div>
+    </Disclosure>
+  );
+}
+
+/** The full report of a run (lists, steps, AI decisions), closed under the result. */
+export function Details({ children, open = false }: { children: ReactNode; open?: boolean }) {
+  return (
+    <Disclosure label="Details" testId="details" open={open}>
+      {children}
+    </Disclosure>
+  );
+}
+
+/** "2 need a look" for the result line (empty when nothing does). */
+export const needLook = (n: number): string =>
+  n === 0 ? '' : `${n} ${n === 1 ? 'needs' : 'need'} a look (see Details). `;
+
+/**
+ * The start card of every tool: the file, the few inputs that change the result, ONE big button,
+ * and the rest under More options.
+ */
+export function StartCard({
+  file,
+  facts,
+  heading,
+  children,
+  more,
+  startLabel,
+  start,
+  reset,
+  disabled = false,
+  footer,
+  testId,
+}: {
+  file: { name: string };
+  facts?: string;
+  /** A plain line on what will happen ("Ready to fix fonts"). */
+  heading: string;
+  /** The inputs that change the result (none for most tools). */
+  children?: ReactNode;
+  /** Optional settings, closed. */
+  more?: ReactNode;
+  startLabel: string;
+  start: () => void;
+  reset: () => void;
+  disabled?: boolean;
+  /** Quiet lines under the button (the AI line, a usage meter). */
+  footer?: ReactNode;
+  testId: string;
+}) {
+  return (
+    <Card>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <FileLine name={file.name} facts={facts} />
+        <button
+          type="button"
+          onClick={reset}
+          className="text-sm font-medium text-brand-text underline-offset-2 hover:underline"
+        >
+          Choose another file
+        </button>
+      </div>
+      <StepHeading className="font-display mt-3 text-2xl font-medium text-ink">
+        {heading}
+      </StepHeading>
+      <div data-testid={testId}>
+        {children && <div className="mt-4 flex flex-col gap-4">{children}</div>}
+        <div className="mt-5">
+          <button
+            type="button"
+            onClick={start}
+            className={`${btnPrimary} btn-lg w-full sm:w-auto`}
+            disabled={disabled}
+            data-testid="start"
+          >
+            {startLabel}
+          </button>
+        </div>
+        {more && <MoreOptions>{more}</MoreOptions>}
+      </div>
+      <div className="mt-4 flex flex-col gap-1 text-sm text-muted">
+        {footer}
+        <p>You get a copy; your original file is never changed.</p>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * The result of every tool: a plain headline, one short line, the before and after view, ONE
+ * download button and, closed under it, the Details.
+ */
 export function DoneCard({
   title,
   children,
@@ -201,6 +347,9 @@ export function DoneCard({
   files,
   onReset,
   resetLabel = 'Start over',
+  preview,
+  details,
+  detailsOpen = false,
 }: {
   title: string;
   children?: ReactNode;
@@ -209,6 +358,11 @@ export function DoneCard({
   files?: { name: string; size: number }[];
   onReset: () => void;
   resetLabel?: string;
+  /** The original deck and the output deck, for the before and after view. */
+  preview?: { before: Uint8Array | null; after: Uint8Array | null };
+  /** The full report, closed under the card. */
+  details?: ReactNode;
+  detailsOpen?: boolean;
 }) {
   const showList = files && files.length > 1;
   return (
@@ -223,13 +377,24 @@ export function DoneCard({
       >
         {title}
       </StepHeading>
-      {children && <div className="mt-2 text-muted">{children}</div>}
-      <Actions>
-        {download && <DownloadAction download={download} label={label} className={btnPrimary} />}
-        <button type="button" onClick={onReset} className={btnSecondary}>
+      {children && (
+        <div className="mt-2 text-muted" data-testid="result-summary">
+          {children}
+        </div>
+      )}
+      {preview && <BeforeAfterView beforeBytes={preview.before} afterBytes={preview.after} />}
+      <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+        {download && (
+          <DownloadAction
+            download={download}
+            label={label}
+            className={`${btnPrimary} btn-lg w-full sm:w-auto`}
+          />
+        )}
+        <button type="button" onClick={onReset} className={btnQuiet}>
           {resetLabel}
         </button>
-      </Actions>
+      </div>
       {download && (
         <p id="download-name" className="mt-3 text-sm break-all text-muted">
           {download.name} · {formatSize(download.size)}
@@ -248,6 +413,7 @@ export function DoneCard({
           ))}
         </ul>
       )}
+      {details && <Details open={detailsOpen}>{details}</Details>}
     </Card>
   );
 }
@@ -276,18 +442,7 @@ export function Group({
         <span className="font-medium text-ink">{title}</span>
         <span className="flex items-center gap-3">
           {count !== undefined && <span className="text-sm text-muted tabular-nums">{count}</span>}
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            className="text-muted transition-transform group-open:rotate-180"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+          <Chevron />
         </span>
       </summary>
       <div className="border-t border-line px-5 py-4">{children}</div>

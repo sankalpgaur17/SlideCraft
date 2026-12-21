@@ -26,7 +26,12 @@ describe('prompt allow-list', () => {
     expect(promptCatalogue().some((e) => e.task === 'altText' || e.task === 'betterTitles')).toBe(
       false,
     );
-    expect(Object.values(PROMPT_ALLOWLIST).some((v) => v.images)).toBe(false);
+    // pictures only with the slide-picture task, on the strong tier
+    expect(Object.values(PROMPT_ALLOWLIST).filter((v) => v.images)).toEqual([
+      { tier: 'strong', images: true },
+    ]);
+    const slides = promptCatalogue().find((e) => e.task === 'slideEdit')!;
+    expect(await allowedPrompt(slides)).toEqual({ tier: 'strong', images: true });
     const tight = promptCatalogue().find((e) => e.task === 'tightenText')!;
     expect(await allowedPrompt(tight)).toEqual({ tier: 'fast' });
     const fonts = promptCatalogue().find((e) => e.task === 'classifyFontRoles')!;

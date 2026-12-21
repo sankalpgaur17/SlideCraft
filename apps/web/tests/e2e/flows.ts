@@ -3,105 +3,69 @@ import { expect } from '@playwright/test';
 import { DECKS } from './files';
 import type { UploadFile } from './files';
 import { mockGateway } from './ai';
-import { upload } from './helpers';
+import { customise, upload } from './helpers';
 
-/** Runs an AI tool against the mock gateway up to its review list. */
-export async function toReview(
+/** Opens an AI tool against the mock gateway, drops a deck and presses its one button. */
+export async function runAi(
   page: Page,
   slug: string,
   deck: () => UploadFile,
   run: string,
-  review: string | RegExp,
   options?: (page: Page) => Promise<void>,
 ) {
   await mockGateway(page);
   await page.goto(`/tools/${slug}`);
   await upload(page, deck());
   await expect(page.getByTestId('ai-options')).toBeVisible();
-  await expect(page.getByTestId('ai-consent')).toContainText('It is not stored.');
+  await expect(page.getByTestId('ai-consent')).toContainText('We do not store it');
   await options?.(page);
-  await page.getByRole('button', { name: run }).click();
-  await expect(page.getByTestId('review-title')).toHaveText(review);
+  await page.getByRole('button', { name: run, exact: true }).click();
 }
 
-/** AI flows: review, apply what is ticked, result. */
+/** AI flows: one button, every checked suggestion applied, result. */
 const aiFlow =
   (
     slug: string,
     deck: () => UploadFile,
     run: string,
-    review: string | RegExp,
-    apply: string | RegExp,
     done: string | RegExp,
     options?: (page: Page) => Promise<void>,
   ) =>
   async (page: Page) => {
-    await toReview(page, slug, deck, run, review, options);
-    await page.getByRole('button', { name: apply }).click();
+    await runAi(page, slug, deck, run, options);
     await expect(page.getByTestId('result-title')).toHaveText(done);
   };
 
-/** Infographics: pick the first slide, the process style, build. */
+/** Infographics: the best slide is preselected; one button builds the best fitting style. */
 export async function infographicFlow(page: Page) {
   await mockGateway(page);
   await page.goto('/tools/infographics');
   await upload(page, DECKS.info());
-  await expect(page.getByTestId('gallery')).toBeVisible();
-  await page.getByTestId('style-process').click();
-  await expect(page.getByTestId('review-title')).toHaveText('Process steps with 4 items');
-  await page.getByRole('button', { name: 'Build infographic' }).click();
+  await expect(page.getByRole('button', { name: 'Make infographic' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Make infographic' }).click();
   await expect(page.getByTestId('result-title')).toHaveText('Infographic added as slide 2');
 }
 
 export const AI_FLOWS: Record<string, (page: Page) => Promise<void>> = {
-  'tighten-text': aiFlow(
-    'tighten-text',
-    DECKS.ai,
-    'Tighten text',
-    '2 shorter versions to review',
-    'Apply 2 changes',
-    '2 paragraphs tightened',
-  ),
-  tone: aiFlow(
-    'tone',
-    DECKS.ai,
-    'Change tone',
-    '1 rewrite to review',
-    'Apply 1 change',
-    '1 paragraph rewritten',
-  ),
-  translate: aiFlow(
-    'translate',
-    DECKS.ai,
-    'Translate',
-    /^\d+ translations to review$/,
-    /^Apply \d+ changes$/,
-    /^\d+ items translated$/,
-    async (page) => {
-      await page.getByTestId('translate-to').selectOption('fr');
-      await page.getByRole('radio', { name: 'Slides', exact: true }).check();
-      await page.getByLabel('To slide').fill('2');
-    },
-  ),
+  'tighten-text': aiFlow('tighten-text', DECKS.ai, 'Tighten text', '2 paragraphs tightened'),
+  tone: aiFlow('tone', DECKS.ai, 'Change tone', '1 paragraph rewritten'),
+  translate: aiFlow('translate', DECKS.ai, 'Translate', /^\d+ items translated$/, async (page) => {
+    await page.getByTestId('translate-to').selectOption('fr');
+    await customise(page);
+    await page.getByRole('radio', { name: 'Slides', exact: true }).check();
+    await page.getByLabel('To slide').fill('2');
+  }),
   'speaker-notes': aiFlow(
     'speaker-notes',
     DECKS.ai,
     'Write speaker notes',
-    'Notes for 1 slide to review',
-    'Apply 1 change',
     'Notes added to 1 slide',
     async (page) => {
+      await customise(page);
       await page.getByRole('radio', { name: /^Short/ }).check();
     },
   ),
-  'data-to-chart': aiFlow(
-    'data-to-chart',
-    DECKS.tables,
-    'Suggest charts',
-    '2 charts to review',
-    'Add 2 charts',
-    '2 charts added',
-  ),
+  'data-to-chart': aiFlow('data-to-chart', DECKS.tables, 'Make charts', '2 charts added'),
   infographics: infographicFlow,
 };
 
@@ -150,7 +114,7 @@ export const FLOWS: Record<string, (page: Page) => Promise<void>> = {
     await page.goto('/tools/make-it-professional');
     await upload(page, DECKS.messy());
     await page.getByRole('button', { name: 'Make it professional' }).click();
-    await expect(page.getByTestId('result-title')).toHaveText('Your deck looks more professional');
+    await expect(page.getByTestId('result-title')).toHaveText(/^Fixed \d+ things$/);
   },
   'font-sizes': async (page) => {
     await page.goto('/tools/font-sizes');

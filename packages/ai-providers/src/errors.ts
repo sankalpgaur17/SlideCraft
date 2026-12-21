@@ -57,10 +57,16 @@ export class ProviderError extends Error {
   }
 }
 
-const addUsage = (a: Usage | undefined, b: Usage): Usage => ({
-  inputTokens: (a?.inputTokens ?? 0) + b.inputTokens,
-  outputTokens: (a?.outputTokens ?? 0) + b.outputTokens,
-});
+/** Adds two usages; `costUsd` is kept when either side has it. */
+export function addUsage(a: Usage | undefined, b: Usage): Usage {
+  const out: Usage = {
+    inputTokens: (a?.inputTokens ?? 0) + b.inputTokens,
+    outputTokens: (a?.outputTokens ?? 0) + b.outputTokens,
+  };
+  if (a?.costUsd !== undefined || b.costUsd !== undefined)
+    out.costUsd = (a?.costUsd ?? 0) + (b.costUsd ?? 0);
+  return out;
+}
 
 /** One provider's reason in an `AllProvidersFailed`. */
 export interface ProviderFailure {
@@ -68,9 +74,18 @@ export interface ProviderFailure {
   /** A `ProviderErrorKind`, `cooldown` (skipped while cooling down), `disabled` (auth failed
    * earlier), `unsupported` (cannot take this request, e.g. pictures), `privacy` (may keep
    * prompts and the request is sensitive or such providers are not allowed), `deadline` (the
-   * request's overall time ran out before this provider was tried) or `error`. */
+   * request's overall time ran out before this provider was tried), `skipped` (the caller
+   * left it out, for example a paid step over its spend cap, or a free step on an escalated
+   * request) or `error`. */
   reason:
-    ProviderErrorKind | 'cooldown' | 'disabled' | 'unsupported' | 'privacy' | 'deadline' | 'error';
+    | ProviderErrorKind
+    | 'cooldown'
+    | 'disabled'
+    | 'unsupported'
+    | 'privacy'
+    | 'deadline'
+    | 'skipped'
+    | 'error';
   message: string;
   /** Tokens the vendor answered with before this provider failed (billed), when any. */
   usage?: Usage;

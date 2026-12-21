@@ -12,6 +12,7 @@ import {
   DEFAULT_CHAIN,
   DEFAULT_MODELS,
   type Env,
+  FREE_STEP_TIMEOUT_MS,
   intVar,
   OPENROUTER_FREE_FALLBACKS,
 } from './config.js';
@@ -49,6 +50,9 @@ export const FREE_REASONING_TOKENS = 4096;
 export const betaFreeOnly = (env: Env): boolean => isTrue(env.BETA_FREE_ONLY);
 export const allowMayLog = (env: Env): boolean => betaFreeOnly(env) || isTrue(env.ALLOW_MAY_LOG);
 export type ProviderName = (typeof KNOWN_PROVIDERS)[number];
+
+/** Whether calls to this provider cost money (everything but the free OpenRouter models). */
+export const isPaidProvider = (name: string): boolean => name !== 'openrouter-free';
 
 export interface ChainDeps {
   fetch?: FetchLike | undefined;
@@ -112,7 +116,8 @@ export function chainSignature(env: Env): string {
 /** Builds the provider chain from the environment: only providers with a key, in order. */
 export function buildChain(env: Env, deps: ChainDeps = {}): ChainProvider {
   const entries: ChainEntry[] = [];
-  for (const name of chainOrder(env)) {
+  const order = chainOrder(env);
+  for (const [at, name] of order.entries()) {
     const apiKey = keyOf(env, name);
     if (!apiKey) continue;
     const common = { apiKey, fetch: deps.fetch };
@@ -147,8 +152,12 @@ export function buildChain(env: Env, deps: ChainDeps = {}): ChainProvider {
       });
     } else if (name === 'openrouter-free') {
       const d = DEFAULT_MODELS['openrouter-free'];
+      // a paid step follows: the free step gets a short time budget and its answers are
+      // checked, so a slow or wrong free answer escalates (free-only chains keep the full time)
+      const escalates = order.slice(at + 1).some((n) => isPaidProvider(n) && keyOf(env, n));
       entries.push({
         name,
+        ...(escalates ? { timeoutMs: FREE_STEP_TIMEOUT_MS, checked: true } : {}),
         provider: new OpenRouterProvider({
           ...common,
           free: true,

@@ -1,4 +1,5 @@
 import { setPartXml } from '../internal.js';
+import { reachableParts } from '../reachability.js';
 import { forgetNsView, NS, nsView } from '../model/ns.js';
 import type { PptxPackage } from '../package.js';
 import type { XmlElement } from '../xml/tree.js';
@@ -179,23 +180,19 @@ export function removeSlides(pkg: PptxPackage, indexes: readonly number[]): Remo
   if (gone.length === 0)
     return { removed: [], linksRemoved: 0, sectionsRemoved: [], zoomsRemoved: 0, prunedParts: [] };
   const goneParts = new Set(gone.map((s) => s.part));
-  // notes of removed slides link back to them; they are removed with the slide
-  const goneNotes = new Set<string>();
-  for (const s of gone)
-    for (const r of pkg.relationships(s.part))
-      if (r.type === STRUCT_REL.notesSlide) {
-        const t = targetPart(pkg, s.part, r);
-        if (t) goneNotes.add(t);
-      }
 
   const main = pkg.mainPart;
   detachRels(pkg, main, new Set(gone.map((s) => s.rId)));
   const sectionsRemoved = updateSections(pkg, new Set(gone.map((s) => s.sldId)));
   const zoomsRemoved = removeDeadZooms(pkg);
 
+  // only parts still in use can hold links worth repairing: removed slides, their notes and
+  // everything only they used are pruned below (reading their relationships would make
+  // splitting a deck into single slides quadratic)
+  const reach = reachableParts(pkg);
   let linksRemoved = 0;
   for (const source of pkg.listParts()) {
-    if (goneParts.has(source) || goneNotes.has(source) || source === main) continue;
+    if (!reach.has(source) || goneParts.has(source) || source === main) continue;
     if (source.toLowerCase().endsWith('.rels')) continue;
     const ids = new Set(
       pkg

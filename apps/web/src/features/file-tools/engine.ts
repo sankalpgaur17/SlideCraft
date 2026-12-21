@@ -19,6 +19,7 @@ import {
   makeProfessional,
   mergeDecks,
   PRO_STEP_LABELS,
+  PRO_STEPS,
   judgeScan,
   scanDeck,
   scanDictionaryFor,
@@ -283,7 +284,7 @@ async function runTool(
   provider: AiProvider | undefined,
 ): Promise<ToolResult> {
   // without a provider every tool runs rules-only, exactly as before
-  const ai = { provider, ...(provider ? { sensitive: true } : {}) };
+  const ai = { provider, ...(provider ? { sensitive: false } : {}) };
   switch (job.tool) {
     case 'inspect': {
       const pkg = openPackage(job.file.bytes);
@@ -374,8 +375,22 @@ async function runTool(
     case 'pro': {
       const { steps, heading, body } = job.options;
       const fonts = { ...(heading ? { heading } : {}), ...(body ? { body } : {}) };
+      // the Spelling step fixes clear typos with the deck language's dictionary (loaded lazily;
+      // offline it changes nothing and says so)
+      let speller: Speller | null = null;
+      const dictionary = scanDictionaryFor(job.file.bytes);
+      if (steps.spelling !== false && deps.speller) {
+        progress(0, PRO_STEPS.length + 1, 'Loading the dictionary…');
+        try {
+          speller = await deps.speller(dictionary);
+        } catch {
+          speller = null;
+        }
+      }
       const r = await makeProfessional(job.file.bytes, {
         steps,
+        speller,
+        variant: dictionary,
         ...(heading || body ? { fonts } : {}),
         ...ai,
         onProgress: (done, total, step) =>

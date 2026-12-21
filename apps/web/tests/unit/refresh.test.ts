@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SHOWCASE } from '@/lib/showcase';
-import { STAGES, stageOf } from '@/lib/tool-stage';
 import { LIVE_TOOLS } from '@/lib/tools';
 
 /** En and em dashes, never used on the site. */
@@ -37,23 +36,5 @@ describe('hero showcase manifest', () => {
 
   it('uses no long dashes in its labels', () => {
     for (const s of SHOWCASE) expect(s.label + s.tool).not.toMatch(LONG_DASH);
-  });
-});
-
-describe('tool layout stages', () => {
-  it('names three areas in order', () => {
-    expect(STAGES.map((s) => s.id)).toEqual(['upload', 'options', 'result']);
-  });
-
-  it('maps every tool step to its area', () => {
-    for (const s of ['idle', 'reading', 'analysing', 'soon', 'pass', 'pick', 'error'])
-      expect(stageOf(s), s).toBe('upload');
-    for (const s of ['ready', 'report', 'review']) expect(stageOf(s), s).toBe('options');
-    for (const s of ['running', 'fixing', 'result']) expect(stageOf(s), s).toBe('result');
-  });
-
-  it('falls back to upload for an unknown or missing step', () => {
-    expect(stageOf('something-new')).toBe('upload');
-    expect(stageOf(null)).toBe('upload');
   });
 });

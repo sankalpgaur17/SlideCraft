@@ -1,7 +1,9 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { loadDeck, openPackage, PptxError, verifyPackage } from '@slidecraft/pptx-core';
-import { compressDeck, COMPRESS_LEVELS, ToolError } from '../src/index.js';
+import { compressDeck, COMPRESS_LEVELS, formatBytes, ToolError } from '../src/index.js';
+import { unzipSync as unzip, zipSync } from 'fflate';
+import jpeg from 'jpeg-js';
 import type { CompressResult, ImageCodec } from '../src/index.js';
 import { sizeOf } from '../../pptx-core/test/helpers/images.js';
 import { generateCorpus } from '../../pptx-core/test/helpers/corpus.js';
@@ -246,5 +248,49 @@ describe('resizeBilinear (test codec)', () => {
   it('averages neighbours', () => {
     const src = new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255]);
     expect([...resizeBilinear(src, 2, 1, 1, 1)]).toEqual([128, 128, 128, 255]);
+  });
+});
+
+describe('compressDeck never makes a file bigger', () => {
+  it('returns the original unchanged when nothing makes it smaller', async () => {
+    const plain = (await run()).bytes; // compressed once already
+    const r = await compressDeck(plain, {}, nodeCodec);
+    expect(r.report.alreadySmall).toBe(true);
+    expect(r.bytes).toBe(plain);
+    expect(r.report.changed).toBe(false);
+    expect(r.report.after).toBe(plain.length);
+    expect(r.report.summary).toMatch(/already small .*Nothing was changed/);
+  });
+
+  it('says how much smaller in plain words', async () => {
+    const r = await run();
+    expect(r.report.alreadySmall).toBe(false);
+    expect(r.report.summary).toMatch(/^\d+(\.\d)? (KB|MB) to \d+(\.\d)? (KB|MB) \(\d+% smaller\)$/);
+    expect(formatBytes(500)).toBe('500 bytes');
+    expect(formatBytes(2048)).toBe('2 KB');
+    expect(formatBytes(3.45 * 1024 * 1024)).toBe('3.5 MB');
+    expect(formatBytes(123 * 1024 * 1024)).toBe('123 MB');
+  });
+
+  it('keeps a screenshot of text sharp', async () => {
+    const w = 800;
+    const h = 600;
+    const data = Buffer.alloc(w * h * 4);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const v = y % 16 > 2 && y % 16 < 9 && x % 7 < 3 && x > 20 ? 20 : 250;
+        data[i] = data[i + 1] = data[i + 2] = v;
+        data[i + 3] = 255;
+      }
+    const text = new Uint8Array(jpeg.encode({ data, width: w, height: h }, 98).data);
+    const files = unzip(deck);
+    files['ppt/media/image2.jpeg'] = text;
+    const r = await compressDeck(zipSync(files), { level: 'smaller' }, nodeCodec);
+    expect(r.verify.ok).toBe(true);
+    const img = r.report.images.find((i) => i.part === '/ppt/media/image2.jpeg');
+    // shown 4 in wide (cropped to half of 2 in): 220 ppi needs 880 px, so no downscale
+    expect(img?.sharp ?? false).toBe(true);
+    expect(img?.newWidth).toBe(800);
   });
 });

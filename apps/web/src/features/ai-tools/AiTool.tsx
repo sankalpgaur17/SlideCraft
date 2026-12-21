@@ -22,12 +22,10 @@ import {
   Card,
   DoneCard,
   ErrorView,
-  FileLine,
-  Group,
-  Lines,
+  StartCard,
   StepHeading,
 } from '../file-tools/ui';
-import { itemLines, ReportGroups } from '../fix-tools/report';
+import { ReportGroups } from '../fix-tools/report';
 import { ChartPreview } from './ChartPreview';
 import { useAccess } from '../pass/access';
 import { PassNeeded, UpgradeDialog, usePagePlan, usePassUsage, UsageMeter } from '../pass/ui';
@@ -47,7 +45,7 @@ import {
 
 /** Shown on every AI page (plain; never "files never leave your device"). */
 export const CONSENT =
-  'Your slide text is sent to our AI to do this. It is not stored. Your file stays on your device.';
+  'Your slide text is sent to our AI to do this. We do not store it, but the free AI models we use first may keep what they receive. Your file stays on your device.';
 
 export const AI_GROUP_TITLES = {
   fixed: 'Fixed',
@@ -76,14 +74,19 @@ type State<O> =
       slides: SlideRange;
     }
   | { step: 'running'; name: string; progress: Progress | null; label: string }
-  | { step: 'review'; file: InFile; run: Run; skipped: Set<string> }
   | {
       step: 'result';
       name: string;
+      file: InFile;
+      run: Run;
+      /** The proposals left out of the current download (none at first: all are applied). */
+      applied: Set<string>;
+      /** The ticks in Details (may differ from `applied` until the download is updated). */
+      skipped: Set<string>;
       report: FixReport;
-      applied: number;
+      count: number;
       download: Download | null;
-      ai: AiRunInfo;
+      after: Uint8Array | null;
     }
   | { step: 'soon' }
   | { step: 'pass'; code: PassCode }
@@ -106,14 +109,15 @@ interface Props<T extends AiToolName> {
   tool: T;
   testId: string;
   initialOptions: Choices<T>;
-  renderOptions: (p: AiOptionsProps<Choices<T>>) => ReactNode;
-  /** Options card heading. */
+  /** The inputs that change the result, shown on the card (most tools: none). */
+  renderInputs?: (p: AiOptionsProps<Choices<T>>) => ReactNode;
+  /** Optional settings, closed under More options (the slide range is added). */
+  renderOptions?: (p: AiOptionsProps<Choices<T>>) => ReactNode;
+  /** Start card heading: what will happen. */
   heading: string;
   /** Run button: "Tighten text". */
   runLabel: string;
   busyLabel: string;
-  /** Review headline for `n` proposals: "3 shorter versions to review". */
-  reviewTitle: (n: number) => string;
   /** Result headline for `n` applied: "3 paragraphs tightened". */
   doneTitle: (n: number) => string;
 }
@@ -270,7 +274,7 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
   // the meter by the Run button, read again after every AI run
   const [asked, setAsked] = useState(0);
   useEffect(() => {
-    if (state.step === 'review' || state.step === 'pass' || state.step === 'error')
+    if (state.step === 'result' || state.step === 'pass' || state.step === 'error')
       setAsked((n) => n + 1);
   }, [state.step]);
   const { usage, plan } = usePassUsage(asked);
@@ -324,12 +328,16 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
       );
       if (r.summary.tool !== 'ai') throw new EngineError(null, 'Unexpected answer');
       const { report, edits, charts, ai } = r.summary;
-      setState({ step: 'review', file, run: { report, edits, charts, ai }, skipped: new Set() });
+      await apply(file, { report, edits, charts, ai }, new Set());
     } catch (e) {
       fail(e);
     }
   };
 
+  /**
+   * Applies every checked proposal except the skipped ones, always from the original deck
+   * (verified against it in the worker), and shows the result.
+   */
   const apply = async (file: InFile, runInfo: Run, skipped: Set<string>) => {
     const edits = accepted(runInfo.edits, editKey, skipped);
     const charts = accepted(runInfo.charts, chartKey, skipped);
@@ -350,13 +358,18 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
             },
       );
       if (r.summary.tool !== 'aiApply') throw new EngineError(null, 'Unexpected answer');
+      release();
       setState({
         step: 'result',
         name: file.name,
+        file,
+        run: runInfo,
+        applied: new Set(skipped),
+        skipped: new Set(skipped),
         report: finalReport(runInfo.report, r.summary.report, skippedItems),
-        applied: r.summary.applied,
+        count: r.summary.applied,
         download: urlFor(r.download),
-        ai: runInfo.ai,
+        after: r.download?.bytes ?? null,
       });
     } catch (e) {
       fail(e);
@@ -368,6 +381,12 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
     setState({ step: 'idle' });
   };
 
+  const optionProps = (st: Extract<State<O>, { step: 'ready' }>): AiOptionsProps<O> => ({
+    options: st.options,
+    setOptions: (options) => setState((s) => (s.step === 'ready' ? { ...s, options } : s)),
+    info: st.info,
+  });
+
   const busy = state.step === 'reading' || state.step === 'running';
   useWindowFileDrop(busy || !gateway ? null : (f) => void choose(f));
 
@@ -377,18 +396,16 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
       : state.step === 'running'
         ? state.label
         : state.step === 'ready'
-          ? 'File ready. Choose your options.'
-          : state.step === 'review'
-            ? 'Suggestions ready. Review them before applying.'
-            : state.step === 'result'
-              ? 'Changes applied. Your file is ready to download.'
-              : state.step === 'soon'
-                ? 'AI tools are coming soon.'
-                : state.step === 'pass'
-                  ? 'This tool needs a pass.'
-                  : state.step === 'error'
-                    ? state.problem.title
-                    : '';
+          ? 'File ready.'
+          : state.step === 'result'
+            ? 'Changes applied. Your file is ready to download.'
+            : state.step === 'soon'
+              ? 'AI tools are coming soon.'
+              : state.step === 'pass'
+                ? 'This tool needs a pass.'
+                : state.step === 'error'
+                  ? state.problem.title
+                  : '';
 
   return (
     <div ref={root} data-testid={props.testId} data-step={state.step}>
@@ -411,79 +428,74 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
         <Busy label={state.label} name={state.name} progress={state.progress} />
       )}
       {state.step === 'ready' && (
-        <Card>
-          <FileLine
-            name={state.file.name}
-            facts={
-              state.info
-                ? `${plural(state.info.slides, 'slide')} · ${formatSize(state.size)}`
-                : formatSize(state.size)
-            }
-          />
-          <StepHeading className="mt-3 text-lg font-semibold text-ink">{props.heading}</StepHeading>
-          <div className="mt-4 flex flex-col gap-4" data-testid="ai-options">
-            {props.renderOptions({
-              options: state.options,
-              setOptions: (options) =>
-                setState((s) => (s.step === 'ready' ? { ...s, options } : s)),
-              info: state.info,
-            })}
-            {state.info && state.info.slides > 1 && (
-              <SlidesField
-                value={state.slides}
-                count={state.info.slides}
-                onChange={(slides) => setState((s) => (s.step === 'ready' ? { ...s, slides } : s))}
-              />
-            )}
-          </div>
-          <p className="mt-4 text-sm text-muted" data-testid="ai-consent">
-            {CONSENT} You review every suggestion before anything changes, and you get a copy: your
-            original file is never changed.
-          </p>
-          {usage && (
-            <div className="mt-4 flex flex-wrap items-end gap-3">
-              <UsageMeter usage={usage} compact />
-              {usage.percent >= 100 && plan === 'premium' && (
-                <button type="button" className={btnSecondary} onClick={() => setMoreOpen(true)}>
-                  Get more AI with Max
-                </button>
-              )}
-            </div>
-          )}
-          <UpgradeDialog
-            open={moreOpen}
-            onClose={() => setMoreOpen(false)}
-            need="max"
-            title="More AI with Max"
-            lead="Max allows about two and a half times as much AI as Premium, in every window."
-            usage={usage}
-          />
-          <Actions>
-            <button
-              type="button"
-              className={btnPrimary}
-              onClick={() => void start(state.file, state.options, state.slides)}
-            >
-              {props.runLabel}
-            </button>
-            <button type="button" onClick={reset} className={btnSecondary}>
-              Choose another file
-            </button>
-          </Actions>
-        </Card>
-      )}
-      {state.step === 'review' && (
-        <ReviewView
-          state={state}
-          chart={props.tool === 'chart'}
-          title={props.reviewTitle}
-          setSkipped={(skipped) => setState((s) => (s.step === 'review' ? { ...s, skipped } : s))}
-          apply={() => void apply(state.file, state.run, state.skipped)}
+        <StartCard
+          file={state.file}
+          facts={
+            state.info
+              ? `${plural(state.info.slides, 'slide')} · ${formatSize(state.size)}`
+              : formatSize(state.size)
+          }
+          heading={props.heading}
+          startLabel={props.runLabel}
+          start={() => void start(state.file, state.options, state.slides)}
           reset={reset}
-        />
+          testId="ai-options"
+          more={
+            <>
+              {props.renderOptions?.(optionProps(state))}
+              {state.info && state.info.slides > 1 && (
+                <SlidesField
+                  value={state.slides}
+                  count={state.info.slides}
+                  onChange={(slides) =>
+                    setState((s) => (s.step === 'ready' ? { ...s, slides } : s))
+                  }
+                />
+              )}
+            </>
+          }
+          footer={
+            <>
+              <p data-testid="ai-consent">
+                <span className="font-medium text-ink">AI included.</span> {CONSENT}
+              </p>
+              {usage && (
+                <div className="mt-2 flex flex-wrap items-end gap-3">
+                  <UsageMeter usage={usage} compact />
+                  {usage.percent >= 100 && plan === 'premium' && (
+                    <button
+                      type="button"
+                      className={btnSecondary}
+                      onClick={() => setMoreOpen(true)}
+                    >
+                      Get more AI with Max
+                    </button>
+                  )}
+                </div>
+              )}
+              <UpgradeDialog
+                open={moreOpen}
+                onClose={() => setMoreOpen(false)}
+                need="max"
+                title="More AI with Max"
+                lead="Max allows about two and a half times as much AI as Premium, in every window."
+                usage={usage}
+              />
+            </>
+          }
+        >
+          {props.renderInputs?.(optionProps(state))}
+        </StartCard>
       )}
       {state.step === 'result' && (
-        <ResultView state={state} title={props.doneTitle} reset={reset} />
+        <ResultView
+          state={state}
+          chart={props.tool === 'chart'}
+          title={props.doneTitle}
+          reset={reset}
+          setSkipped={(skipped) => setState((s) => (s.step === 'result' ? { ...s, skipped } : s))}
+          update={() => void apply(state.file, state.run, state.skipped)}
+        />
       )}
       {state.step === 'soon' && <ComingSoon onReset={reset} />}
       {state.step === 'pass' && (
@@ -494,161 +506,144 @@ export function AiTool<T extends AiToolName>(props: Props<T>) {
   );
 }
 
-function ReviewView({
+/**
+ * The result: one line, before and after, download, and in Details every applied suggestion
+ * with a tick, so a few can be left out ("Update the download" re-applies from the original).
+ */
+function ResultView({
   state,
   chart,
   title,
-  setSkipped,
-  apply,
   reset,
+  setSkipped,
+  update,
 }: {
-  state: Extract<State<unknown>, { step: 'review' }>;
+  state: Extract<State<unknown>, { step: 'result' }>;
   chart: boolean;
   title: (n: number) => string;
-  setSkipped: (s: Set<string>) => void;
-  apply: () => void;
   reset: () => void;
+  setSkipped: (s: Set<string>) => void;
+  update: () => void;
 }) {
-  const { run, skipped } = state;
+  const { run, skipped, applied } = state;
   const items = useMemo(() => reviewItems(run.edits), [run.edits]);
   const keys = chart ? run.charts.map(chartKey) : items.map((i) => i.key);
+  const total = keys.length;
   const n = keys.filter((k) => !skipped.has(k)).length;
+  const changed = keys.some((k) => skipped.has(k) !== applied.has(k));
   const toggle = (key: string, use: boolean) => {
     const next = new Set(skipped);
     if (use) next.delete(key);
     else next.add(key);
     setSkipped(next);
   };
-  const refusedItems = refused(run.report);
-  const total = keys.length;
-  return (
-    <div className="flex flex-col gap-4">
-      <Card>
-        <FileLine name={state.file.name} />
-        <StepHeading className="mt-1 text-xl font-semibold text-ink" testId="review-title">
-          {total ? title(total) : 'No changes suggested'}
-        </StepHeading>
-        <p className="mt-2 text-muted">
-          {total
-            ? 'Untick any suggestion you don’t want. Nothing changes until you apply, and every change is checked again.'
-            : 'Our AI found nothing to change that passed our checks. Your file is unchanged.'}
-          {refusedItems.length > 0 &&
-            ` ${plural(refusedItems.length, 'suggestion was', 'suggestions were')} refused by our checks and left unchanged (see Need your call).`}
-        </p>
-        {total > 1 && (
-          <div className="mt-3 flex gap-2">
-            <button type="button" className={btnSmall} onClick={() => setSkipped(new Set())}>
-              Tick all
-            </button>
-            <button type="button" className={btnSmall} onClick={() => setSkipped(new Set(keys))}>
-              Untick all
-            </button>
-          </div>
-        )}
-        {total > 0 && (
-          <ul
-            className="mt-4 divide-y divide-line border-t border-line pt-4"
-            data-testid="review-list"
-          >
-            {chart
-              ? run.charts.map((p) => (
-                  <ReviewLine
-                    key={chartKey(p)}
-                    testId="review-item"
-                    checked={!skipped.has(chartKey(p))}
-                    onChange={(v) => toggle(chartKey(p), v)}
-                    where={`Slide ${p.slide} · ${typeName(p)}${p.replacedTable ? ' in place of the table' : ' next to the table'}`}
-                  >
-                    <p className="font-medium text-ink">
-                      {p.spec.title || 'Chart without a title'}
-                    </p>
-                    <ChartPreview spec={p.spec} testId="chart-preview" />
-                    {p.reason && <p className="mt-1 text-muted">Why: {p.reason}</p>}
-                  </ReviewLine>
-                ))
-              : items.map((i) => (
-                  <ReviewLine
-                    key={i.key}
-                    testId="review-item"
-                    checked={!skipped.has(i.key)}
-                    onChange={(v) => toggle(i.key, v)}
-                    where={`Slide ${i.slide} · ${i.what}`}
-                  >
-                    <dl className="mt-1 grid gap-1 sm:grid-cols-[4rem_1fr]">
-                      <dt className="text-muted">Before</dt>
-                      <dd
-                        className="break-words whitespace-pre-line text-muted"
-                        data-testid="before"
-                      >
-                        {i.before || '(none)'}
-                      </dd>
-                      <dt className="text-muted">After</dt>
-                      <dd className="break-words whitespace-pre-line text-ink" data-testid="after">
-                        {i.after}
-                      </dd>
-                    </dl>
-                  </ReviewLine>
-                ))}
-          </ul>
-        )}
-        <Actions>
-          {total > 0 && (
-            <button type="button" className={btnPrimary} onClick={apply} disabled={n === 0}>
-              {chart ? `Add ${plural(n, 'chart')}` : `Apply ${plural(n, 'change')}`}
-            </button>
-          )}
-          <button type="button" onClick={reset} className={btnSecondary}>
-            Start over
-          </button>
-        </Actions>
-        {run.ai.usage.calls > 0 && <p className="mt-3 text-sm text-muted">{usageLine(run.ai)}</p>}
-      </Card>
-      {run.report.unsure.length > 0 && (
-        <Group
-          title={AI_GROUP_TITLES.unsure}
-          count={run.report.unsure.length}
-          open={total === 0}
-          testId="group-unsure"
-        >
-          <Lines items={itemLines(run.report.unsure)} empty="" />
-        </Group>
-      )}
-      {run.report.kept.length > 0 && (
-        <Group title={AI_GROUP_TITLES.kept} count={run.report.kept.length} testId="group-kept">
-          <Lines items={itemLines(run.report.kept)} empty="" />
-        </Group>
-      )}
-    </div>
-  );
-}
-
-function ResultView({
-  state,
-  title,
-  reset,
-}: {
-  state: Extract<State<unknown>, { step: 'result' }>;
-  title: (n: number) => string;
-  reset: () => void;
-}) {
   const refusedItems = refused(state.report);
   return (
-    <div className="flex flex-col gap-4">
-      <DoneCard
-        title={state.applied ? title(state.applied) : 'Nothing was changed'}
-        download={state.download}
-        label="Download deck"
-        onReset={reset}
-        resetLabel="Start with another file"
-      >
-        <span data-testid="refused-note">
-          {refusedItems.length > 0
-            ? `${plural(refusedItems.length, 'item was', 'items were')} refused by our checks and left unchanged; the reasons are under Need your call. `
-            : ''}
-        </span>
-        Every change was checked against your original, which is unchanged. {usageLine(state.ai)}
-      </DoneCard>
-      <ReportGroups report={state.report} titles={AI_GROUP_TITLES} />
-    </div>
+    <DoneCard
+      title={state.count ? title(state.count) : 'Nothing was changed'}
+      download={state.download}
+      label="Download deck"
+      onReset={reset}
+      resetLabel="Start with another file"
+      preview={{ before: state.file.bytes, after: state.after }}
+      details={
+        <>
+          {total > 0 && (
+            <div className="rounded-[14px] border border-line bg-surface px-5 py-4">
+              <p className="text-sm text-muted">
+                Untick a change to leave it out, then update the download. Every change is checked
+                again against your original.
+              </p>
+              {total > 1 && (
+                <div className="mt-3 flex gap-2">
+                  <button type="button" className={btnSmall} onClick={() => setSkipped(new Set())}>
+                    Tick all
+                  </button>
+                  <button
+                    type="button"
+                    className={btnSmall}
+                    onClick={() => setSkipped(new Set(keys))}
+                  >
+                    Untick all
+                  </button>
+                </div>
+              )}
+              <ul
+                className="mt-4 divide-y divide-line border-t border-line pt-4"
+                data-testid="review-list"
+              >
+                {chart
+                  ? run.charts.map((p) => (
+                      <ReviewLine
+                        key={chartKey(p)}
+                        testId="review-item"
+                        checked={!skipped.has(chartKey(p))}
+                        onChange={(v) => toggle(chartKey(p), v)}
+                        where={`Slide ${p.slide} · ${typeName(p)}${p.replacedTable ? ' in place of the table' : ' next to the table'}`}
+                      >
+                        <p className="font-medium text-ink">
+                          {p.spec.title || 'Chart without a title'}
+                        </p>
+                        <ChartPreview spec={p.spec} testId="chart-preview" />
+                        {p.reason && <p className="mt-1 text-muted">Why: {p.reason}</p>}
+                      </ReviewLine>
+                    ))
+                  : items.map((i) => (
+                      <ReviewLine
+                        key={i.key}
+                        testId="review-item"
+                        checked={!skipped.has(i.key)}
+                        onChange={(v) => toggle(i.key, v)}
+                        where={`Slide ${i.slide} · ${i.what}`}
+                      >
+                        <dl className="mt-1 grid gap-1 sm:grid-cols-[4rem_1fr]">
+                          <dt className="text-muted">Before</dt>
+                          <dd
+                            className="break-words whitespace-pre-line text-muted"
+                            data-testid="before"
+                          >
+                            {i.before || '(none)'}
+                          </dd>
+                          <dt className="text-muted">After</dt>
+                          <dd
+                            className="break-words whitespace-pre-line text-ink"
+                            data-testid="after"
+                          >
+                            {i.after}
+                          </dd>
+                        </dl>
+                      </ReviewLine>
+                    ))}
+              </ul>
+              <div className="mt-4">
+                <button
+                  type="button"
+                  className={btnSecondary}
+                  onClick={update}
+                  disabled={!changed || n === 0}
+                  data-testid="update-download"
+                >
+                  {chart
+                    ? `Update the download (${plural(n, 'chart')})`
+                    : `Update the download (${plural(n, 'change')})`}
+                </button>
+              </div>
+            </div>
+          )}
+          <ReportGroups report={state.report} titles={AI_GROUP_TITLES} />
+          {run.ai.usage.calls > 0 && <p className="text-sm text-muted">{usageLine(run.ai)}</p>}
+        </>
+      }
+    >
+      <span data-testid="refused-note">
+        {refusedItems.length > 0
+          ? `${plural(refusedItems.length, 'item was', 'items were')} refused by our checks and left unchanged (see Details). `
+          : ''}
+      </span>
+      {total === 0
+        ? 'Our AI found nothing to change that passed our checks. '
+        : 'Every change was checked against your original. '}
+      Your original file is unchanged.
+    </DoneCard>
   );
 }

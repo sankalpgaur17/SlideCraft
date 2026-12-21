@@ -9,7 +9,19 @@ function safeDecode(s: string): string {
 }
 
 /** Collapse empty and "." segments, resolve "..", never going above root. */
+const collapsed = new Map<string, string>();
+
 function collapse(path: string): string {
+  // hot path (every relationship lookup): already-clean names and repeats skip the split
+  const known = collapsed.get(path);
+  if (known !== undefined) return known;
+  const result = collapseUncached(path);
+  if (collapsed.size >= 20000) collapsed.clear();
+  collapsed.set(path, result);
+  return result;
+}
+
+function collapseUncached(path: string): string {
   const out: string[] = [];
   for (const seg of path.split('/')) {
     if (seg === '' || seg === '.') continue;

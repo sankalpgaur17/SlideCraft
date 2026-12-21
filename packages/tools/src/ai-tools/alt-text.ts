@@ -358,6 +358,10 @@ export async function generateAltText(args: AiToolInput<AltTextOptions>): Promis
       outputTokens: (list) => 100 + list.length * 80,
       check,
     },
+    summary: {
+      done: (n) => `Wrote alt text for ${n} ${n === 1 ? 'picture' : 'pictures'}.`,
+      none: 'No alt text was written.',
+    },
     toEdit: (item, a) => {
       const shape = info.get(item.id)!.shape;
       return {

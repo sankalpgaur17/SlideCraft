@@ -4,10 +4,10 @@ import { useId } from 'react';
 import { COLOUR_PALETTES } from '@slidecraft/tools';
 import type { ColourChoices, PaletteChoice } from '../file-tools/protocol';
 import { SingleFileTool } from '../file-tools/SingleFileTool';
-import { Checkbox, DoneCard, Group, Lines } from '../file-tools/ui';
+import { Checkbox, Group, Lines } from '../file-tools/ui';
 import { plural } from '../file-tools/messages';
-import { OptionsCard } from './common';
-import { itemLines, ReportGroups } from './report';
+import { FixResultView, OptionsCard } from './common';
+import { itemLines } from './report';
 
 export const CUSTOM_DEFAULT = ['1F4E79', '2E75B6', 'ED7D31', 'A5A5A5', 'FFC000', '70AD47'];
 
@@ -116,7 +116,7 @@ export function ColoursTool() {
         <OptionsCard
           file={file}
           info={info}
-          heading="Colours"
+          heading="Move stray colours onto your theme"
           startLabel="Fix colours"
           start={start}
           reset={reset}
@@ -135,36 +135,32 @@ export function ColoursTool() {
           />
         </OptionsCard>
       )}
-      renderResult={({ result, download, reset }) => {
-        if (result.summary.tool !== 'fix') return null;
-        const r = result.summary.report;
+      renderResult={(p) => {
+        if (p.result.summary.tool !== 'fix') return null;
+        const r = p.result.summary.report;
         const contrast = r.kept.filter((k) => k.reason === 'contrast');
         return (
-          <div className="flex flex-col gap-4">
-            <DoneCard
-              title={
-                r.fixed.length
-                  ? `${plural(r.fixed.length, 'colour')} fixed`
-                  : 'All colours already use the theme'
-              }
-              download={download}
-              label="Download fixed deck"
-              onReset={reset}
-              resetLabel="Fix another file"
-            >
-              Your original file is unchanged.
-            </DoneCard>
-            {contrast.length > 0 && (
-              <Group title="Contrast warnings" count={contrast.length} open testId="group-contrast">
-                <p className="mb-2 text-sm text-muted">
-                  These colours were left as they are: the theme colour would make the text harder
-                  to read.
-                </p>
-                <Lines items={itemLines(contrast)} empty="" />
-              </Group>
-            )}
-            <ReportGroups report={r} />
-          </div>
+          <FixResultView
+            {...p}
+            title={(n) => `${plural(n, 'colour')} fixed`}
+            none="All colours already use the theme"
+            extra={
+              contrast.length > 0 && (
+                <Group
+                  title="Contrast warnings"
+                  count={contrast.length}
+                  open
+                  testId="group-contrast"
+                >
+                  <p className="mb-2 text-sm text-muted">
+                    These colours were left as they are: the theme colour would make the text harder
+                    to read.
+                  </p>
+                  <Lines items={itemLines(contrast)} empty="" />
+                </Group>
+              )
+            }
+          />
         );
       }}
     />

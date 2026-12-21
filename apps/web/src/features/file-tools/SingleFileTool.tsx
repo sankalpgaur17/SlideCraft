@@ -76,7 +76,13 @@ type State<O> =
   | { step: 'reading'; name: string }
   | { step: 'ready'; file: InFile; size: number; info: DeckInfo | null; options: O }
   | { step: 'running'; name: string; progress: Progress | null }
-  | { step: 'result'; name: string; result: ToolResult; download: Download | null }
+  | {
+      step: 'result';
+      name: string;
+      before: Uint8Array;
+      result: ToolResult;
+      download: Download | null;
+    }
   | { step: 'error'; problem: Problem };
 
 export interface OptionsProps<O> {
@@ -95,7 +101,25 @@ export interface ResultProps {
   result: ToolResult;
   download: Download | null;
   reset: () => void;
+  /** The original deck and the output deck (null when the output is not a deck). */
+  preview: Preview;
+  /** What the AI check did on this run, for the Details (null when it was off). */
+  aiDetails: ReactNode;
 }
+
+/** The before and after bytes of a run. */
+export interface Preview {
+  before: Uint8Array | null;
+  after: Uint8Array | null;
+}
+
+const DECK_OUT = /\.(pptx|potx|ppsx|pptm)$/i;
+
+/** The preview pair of a result: only when the tool's output is a deck. */
+export const previewOf = (before: Uint8Array, out: OutFile | null): Preview => ({
+  before,
+  after: out && DECK_OUT.test(out.name) ? out.bytes : null,
+});
 
 interface Props<O> {
   testId: string;
@@ -151,7 +175,13 @@ export function SingleFileTool<O>(props: Props<O>) {
         const result = await run(g ? { ...job, gateway: g } : job, (progress) =>
           setState((s) => (s.step === 'running' ? { ...s, progress } : s)),
         );
-        setState({ step: 'result', name: file.name, result, download: urlFor(result.download) });
+        setState({
+          step: 'result',
+          name: file.name,
+          before: file.bytes,
+          result,
+          download: urlFor(result.download),
+        });
       } catch (e) {
         setState({ step: 'error', problem: problemOf(e) });
       }
@@ -204,7 +234,7 @@ export function SingleFileTool<O>(props: Props<O>) {
       : state.step === 'running'
         ? props.busyLabel
         : state.step === 'ready'
-          ? 'File ready. Choose your options.'
+          ? 'File ready.'
           : state.step === 'result'
             ? props.doneStatus
             : state.step === 'error'
@@ -255,8 +285,14 @@ export function SingleFileTool<O>(props: Props<O>) {
             result: state.result,
             download: state.download,
             reset,
+            preview: previewOf(state.before, state.result.download),
+            aiDetails: state.result.aiCheck ? (
+              <AiCheckResult
+                outcome={state.result.aiCheck}
+                report={aiReportOf(state.result.summary)}
+              />
+            ) : null,
           })}
-          <AiCheckResult outcome={state.result.aiCheck} report={aiReportOf(state.result.summary)} />
         </div>
       )}
       {state.step === 'error' && <ErrorView problem={state.problem} onReset={reset} />}

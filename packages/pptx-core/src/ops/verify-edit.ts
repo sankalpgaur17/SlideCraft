@@ -143,6 +143,12 @@ export interface EditExpectations {
   /** Slide paragraph id → its reading direction (`rtl`) after the edit; every other paragraph keeps it. */
   expectedRtl?: ReadonlyMap<string, boolean>;
   /**
+   * Slide paragraph id → layout properties it has after the edit (`setParagraphProps`), as the
+   * resolver reports them (`alignment`, `marginLeft`, `indent`, `spaceBefore`, `spaceAfter`);
+   * its other properties stay.
+   */
+  expectedParagraphProps?: ReadonlyMap<string, Partial<Record<ParagraphPropKey, unknown>>>;
+  /**
    * Slide (1-based) → charts added on top of it (`createChart`), in order. Their frames, chart
    * parts and workbooks are checked against the data exactly; the slide part and its
    * relationships may change; everything else on the slide stays.
@@ -273,6 +279,7 @@ const PARA_PROPS = [
   'bullet',
   'rtl',
 ] as const;
+export type ParagraphPropKey = (typeof PARA_PROPS)[number];
 
 function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
@@ -352,6 +359,7 @@ export interface SlideCompareOptions {
   expectedDecorative?: ReadonlyMap<string, boolean>;
   expectedFit?: ReadonlyMap<string, TextFit | null>;
   expectedRtl?: ReadonlyMap<string, boolean>;
+  expectedParagraphProps?: ReadonlyMap<string, Partial<Record<ParagraphPropKey, unknown>>>;
   /** Charts were added to this slide: new chart frames of the output are left out of the comparison. */
   addedCharts?: boolean;
   /** Ids (in the output) of shapes an edit drew, left out of the comparison. */
@@ -722,8 +730,17 @@ function formatKey(
   norm: (v: unknown) => unknown,
   fitMayChange = false,
   scriptNeutral = false,
+  noFontOrSize = false,
 ): string {
   const r = deck.resolveRun(id);
+  if (noFontOrSize)
+    return JSON.stringify(
+      norm({
+        symbol: r.fonts.symbol.value,
+        props: RUN_PROPS.map((k) => (k === 'lang' || k === 'size' ? null : r[k].value)),
+        link: r.hyperlink,
+      }),
+    );
   return JSON.stringify(
     norm({
       // a rewritten (e.g. translated) run may change script: compare the fonts it declares
@@ -917,6 +934,9 @@ function compareTextParagraph(
   want: string,
   norm: (v: unknown) => unknown,
   fitMayChange = false,
+  expectedFonts?: ReadonlyMap<string, Partial<Record<FontSlot, string>>>,
+  expectedSizes?: ReadonlyMap<string, number>,
+  props?: Partial<Record<ParagraphPropKey, unknown>>,
 ): void {
   const text = q.runs.map((r) => r.text).join('');
   if (text !== want)
@@ -928,7 +948,14 @@ function compareTextParagraph(
   const xa = a.resolveParagraph(p.id);
   const xb = b.resolveParagraph(q.id);
   for (const k of PARA_PROPS)
-    if (!same(norm(xa[k].value), norm(xb[k].value)))
+    if (props && k in props) {
+      if (!same(norm(props[k]), norm(xb[k].value)))
+        diffs.push({
+          kind: 'property',
+          where: p.id,
+          detail: `${k} ${show(xb[k].value)} (expected ${show(props[k])})`,
+        });
+    } else if (!same(norm(xa[k].value), norm(xb[k].value)))
       diffs.push({
         kind: 'property',
         where: p.id,
@@ -944,16 +971,30 @@ function compareTextParagraph(
       where: p.id,
       detail: `line breaks and fields [${fixed(p).join(', ')}] → [${fixed(q).join(', ')}]`,
     });
-  const allowed = new Set(
-    p.runs.filter((r) => r.kind === 'text').map((r) => formatKey(a, r.id, norm, fitMayChange)),
-  );
-  for (const r of q.runs)
-    if (r.kind === 'text' && !allowed.has(formatKey(b, r.id, norm, fitMayChange)))
+  const texts = p.runs.filter((r) => r.kind === 'text');
+  const allowed = new Set(texts.map((r) => formatKey(a, r.id, norm, fitMayChange)));
+  // in a pipeline another step may also set the paragraph's fonts or sizes: a run then keeps an
+  // original run's other formatting, with an original or an expected size and font
+  const loose = new Set(texts.map((r) => formatKey(a, r.id, norm, true, false, true)));
+  const sizes = new Set(texts.map((r) => a.resolveRun(r.id).size.value));
+  const fonts = new Set(texts.map((r) => JSON.stringify(norm(fontView(a.resolveRun(r.id))))));
+  for (const r of q.runs) {
+    if (r.kind !== 'text' || allowed.has(formatKey(b, r.id, norm, fitMayChange))) continue;
+    const x = b.resolveRun(r.id);
+    const sizeOk = sizes.has(x.size.value) || expectedSizes?.get(r.id) === x.size.value;
+    const want = expectedFonts?.get(r.id);
+    const view = fontView(x);
+    const fontOk =
+      fonts.has(JSON.stringify(norm(view))) ||
+      (want !== undefined &&
+        Object.entries(want).every(([slot, f]) => view[slot as FontSlot] === f));
+    if (!(loose.has(formatKey(b, r.id, norm, true, false, true)) && sizeOk && fontOk))
       diffs.push({
         kind: 'runs',
         where: r.id,
         detail: 'formatting of the text run is not one the paragraph had',
       });
+  }
 }
 
 /** Model id `s{ia}-…` of the original as it reads on output slide `ib`. */
@@ -1134,7 +1175,19 @@ export function compareSlidePair(
       }
       const wantText = opts.expectedText?.get(p.id);
       if (wantText !== undefined) {
-        compareTextParagraph(diffs, a, b, p, q, wantText, norm, fitMayChange);
+        compareTextParagraph(
+          diffs,
+          a,
+          b,
+          p,
+          q,
+          wantText,
+          norm,
+          fitMayChange,
+          opts.expectedFonts,
+          opts.expectedSizes,
+          opts.expectedParagraphProps?.get(p.id),
+        );
         return;
       }
       const sig = (x: Paragraph) =>
@@ -1146,9 +1199,17 @@ export function compareSlidePair(
       const xa = a.resolveParagraph(p.id);
       const xb = b.resolveParagraph(q.id);
       const rtl = opts.expectedRtl?.get(p.id);
+      const props = opts.expectedParagraphProps?.get(p.id);
       for (const k of PARA_PROPS)
         if (k === 'rtl' && rtl !== undefined) rtlDiff(diffs, p.id, xa.rtl.value, xb.rtl.value, rtl);
-        else if (!same(norm(xa[k].value), norm(xb[k].value)))
+        else if (props && k in props) {
+          if (!same(norm(props[k]), norm(xb[k].value)))
+            diffs.push({
+              kind: 'property',
+              where: p.id,
+              detail: `${k} ${show(xb[k].value)} (expected ${show(props[k])})`,
+            });
+        } else if (!same(norm(xa[k].value), norm(xb[k].value)))
           report(
             diffs,
             {
@@ -1353,6 +1414,7 @@ export function verifyEdit(
         ...(e.expectedDecorative ? { expectedDecorative: e.expectedDecorative } : {}),
         ...(e.expectedFit ? { expectedFit: e.expectedFit } : {}),
         ...(e.expectedRtl ? { expectedRtl: e.expectedRtl } : {}),
+        ...(e.expectedParagraphProps ? { expectedParagraphProps: e.expectedParagraphProps } : {}),
         ...(e.expectedCharts?.has(slide.index) ? { addedCharts: true } : {}),
         compareBindings: true,
         ...(e.footerTypes ? { footerTypes: e.footerTypes } : {}),

@@ -5,7 +5,7 @@ import type { ProStep, ProStepReport } from '@slidecraft/tools';
 import { plural } from '../file-tools/messages';
 import type { ProChoices } from '../file-tools/protocol';
 import { SingleFileTool } from '../file-tools/SingleFileTool';
-import { Card, Checkbox, DoneCard, Group, Lines } from '../file-tools/ui';
+import { Checkbox, DoneCard, Group, Lines, needLook } from '../file-tools/ui';
 import { OptionsCard, SelectField } from './common';
 import { GROUP_TITLES, itemLines } from './report';
 
@@ -17,9 +17,12 @@ export const PRO_DEFAULTS: ProChoices = {
 
 const HINTS: Record<ProStep, string> = {
   fonts: 'One heading font and one body font; code and symbols kept.',
-  fontSizes: 'One size per role (titles 32 pt, body 20 pt), nothing under 12 pt.',
+  spelling: 'Clear typos fixed; names, terms and unsure words listed for you.',
+  fontSizes: 'One size per list and role, text kept inside its box and slide.',
   colours: 'Off-theme colours moved to the nearest theme colour (the palette stays).',
   alignment: 'Nearly lined-up edges snapped; even gaps in rows and columns.',
+  consistency:
+    'Titles in one place, one left edge for text, bullets alike, no wide justified gaps.',
   stretchedImages: 'Squashed or stretched pictures get their proportions back.',
   emptyPlaceholders: 'Empty “Click to add text” boxes removed (titles kept).',
   offSlide: 'Shapes lying outside the slide and overlapping text listed for you to decide.',
@@ -104,7 +107,7 @@ export function ProfessionalTool() {
           <OptionsCard
             file={file}
             info={info}
-            heading="What to fix"
+            heading="Fonts, sizes, colours and layout in one go"
             startLabel="Make it professional"
             start={start}
             reset={reset}
@@ -144,44 +147,49 @@ export function ProfessionalTool() {
           </OptionsCard>
         );
       }}
-      renderResult={({ result, download, reset }) => {
+      renderResult={({ result, download, reset, preview, aiDetails }) => {
         if (result.summary.tool !== 'pro') return null;
         const { steps, totals } = result.summary.report;
         return (
-          <div className="flex flex-col gap-4">
-            <DoneCard
-              title={
-                totals.fixed
-                  ? 'Your deck looks more professional'
-                  : 'Your deck already looks professional'
-              }
-              download={download}
-              label="Download professional deck"
-              onReset={reset}
-              resetLabel="Fix another file"
-            >
-              {plural(totals.fixed, 'fix', 'fixes')}
-              {totals.unsure ? `, ${plural(totals.unsure, 'item')} left for your review` : ''}. Your
-              original file is unchanged.
-            </DoneCard>
-            <Card>
-              <h2 className="font-semibold text-ink">Steps</h2>
-              <ol className="mt-2 flex flex-col gap-1.5 text-sm text-ink" data-testid="pro-steps">
-                {steps.map((s) => (
-                  <li key={s.tool} data-status={s.status} className="flex items-start gap-2">
-                    <span
-                      aria-hidden="true"
-                      className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${s.status === 'done' ? 'bg-fixed' : s.status === 'failed' ? 'bg-danger' : 'bg-line'}`}
-                    />
-                    {stepLine(s)}
-                  </li>
-                ))}
-              </ol>
-            </Card>
-            <StepGroup kind="fixed" steps={steps} />
-            <StepGroup kind="kept" steps={steps} />
-            <StepGroup kind="unsure" steps={steps} />
-          </div>
+          <DoneCard
+            title={
+              totals.fixed
+                ? `Fixed ${plural(totals.fixed, 'thing')}`
+                : 'Your deck already looks professional'
+            }
+            download={download}
+            label="Download professional deck"
+            onReset={reset}
+            resetLabel="Fix another file"
+            preview={preview}
+            details={
+              <>
+                <div className="rounded-[14px] border border-line bg-surface px-5 py-4">
+                  <h3 className="font-semibold text-ink">Steps</h3>
+                  <ol
+                    className="mt-2 flex flex-col gap-1.5 text-sm text-ink"
+                    data-testid="pro-steps"
+                  >
+                    {steps.map((s) => (
+                      <li key={s.tool} data-status={s.status} className="flex items-start gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${s.status === 'done' ? 'bg-fixed' : s.status === 'failed' ? 'bg-danger' : 'bg-line'}`}
+                        />
+                        {stepLine(s)}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+                <StepGroup kind="fixed" steps={steps} />
+                <StepGroup kind="kept" steps={steps} />
+                <StepGroup kind="unsure" steps={steps} />
+                {aiDetails}
+              </>
+            }
+          >
+            {needLook(totals.unsure)}Your original file is unchanged.
+          </DoneCard>
         );
       }}
     />

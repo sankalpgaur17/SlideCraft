@@ -15,20 +15,23 @@ export function TightenTextTool() {
       tool="tighten"
       testId="tighten-text-tool"
       initialOptions={{ strength: 'medium', keepLength: false }}
-      heading="How much shorter"
+      heading="Shorter, clearer body text"
       runLabel="Tighten text"
       busyLabel="Tightening your text…"
-      reviewTitle={(n) => `${plural(n, 'shorter version')} to review`}
       doneTitle={(n) => `${plural(n, 'paragraph')} tightened`}
       renderOptions={({ options, setOptions }) => (
         <>
           <Choice
-            legend="Strength"
+            legend="How much shorter"
             value={options.strength}
             onChange={(strength) => setOptions({ ...options, strength })}
             options={[
               { value: 'light', label: 'Light', hint: 'Remove filler words only.' },
-              { value: 'medium', label: 'Medium', hint: 'About a third shorter, crisp sentences.' },
+              {
+                value: 'medium',
+                label: 'Medium (recommended)',
+                hint: 'About a third shorter, crisp sentences.',
+              },
               { value: 'strong', label: 'Strong', hint: 'About half, short slide-style phrases.' },
             ]}
           />
@@ -54,28 +57,27 @@ export function ToneTool() {
       tool="tone"
       testId="tone-tool"
       initialOptions={{ tone: 'formal' }}
-      heading="Tone of voice"
+      heading="Same message, new tone"
       runLabel="Change tone"
       busyLabel="Rewriting in the new tone…"
-      reviewTitle={(n) => `${plural(n, 'rewrite')} to review`}
       doneTitle={(n) => `${plural(n, 'paragraph')} rewritten`}
-      renderOptions={({ options, setOptions }) => (
-        <>
-          <Choice
-            legend="Make the wording"
-            value={options.tone}
-            onChange={(tone) => setOptions({ ...options, tone })}
-            options={[
-              { value: 'formal', label: 'Formal', hint: 'Professional and precise.' },
-              { value: 'friendly', label: 'Friendly', hint: 'Warm, simple and direct.' },
-              { value: 'persuasive', label: 'Persuasive', hint: 'Confident and benefit-led.' },
-              { value: 'neutral', label: 'Neutral', hint: 'Plain and factual.' },
-            ]}
-          />
-          <p className="text-sm text-muted">
-            Numbers, dates, names and links never change, and nothing new is claimed.
-          </p>
-        </>
+      renderInputs={({ options, setOptions }) => (
+        <Choice
+          legend="Make the wording"
+          value={options.tone}
+          onChange={(tone) => setOptions({ ...options, tone })}
+          options={[
+            { value: 'formal', label: 'Formal', hint: 'Professional and precise.' },
+            { value: 'friendly', label: 'Friendly', hint: 'Warm, simple and direct.' },
+            { value: 'persuasive', label: 'Persuasive', hint: 'Confident and benefit-led.' },
+            { value: 'neutral', label: 'Neutral', hint: 'Plain and factual.' },
+          ]}
+        />
+      )}
+      renderOptions={() => (
+        <p className="text-sm text-muted">
+          Numbers, dates, names and links never change, and nothing new is claimed.
+        </p>
       )}
     />
   );
@@ -87,20 +89,21 @@ export function TranslateTool() {
       tool="translate"
       testId="translate-tool"
       initialOptions={{ to: 'hi', from: '', notes: true, altText: true }}
-      heading="Languages"
+      heading="Translate every slide, layout kept"
       runLabel="Translate"
       busyLabel="Translating your slides…"
-      reviewTitle={(n) => `${plural(n, 'translation')} to review`}
       doneTitle={(n) => `${plural(n, 'item')} translated`}
+      renderInputs={({ options, setOptions }) => (
+        <SelectField
+          label="Translate into"
+          value={options.to}
+          options={LANGUAGES}
+          onChange={(to) => setOptions({ ...options, to: to as AiLanguage })}
+          testId="translate-to"
+        />
+      )}
       renderOptions={({ options, setOptions }) => (
         <>
-          <SelectField
-            label="Translate into"
-            value={options.to}
-            options={LANGUAGES}
-            onChange={(to) => setOptions({ ...options, to: to as AiLanguage })}
-            testId="translate-to"
-          />
           <SelectField
             label="From"
             value={options.from}
@@ -118,8 +121,8 @@ export function TranslateTool() {
             onChange={(altText) => setOptions({ ...options, altText })}
           />
           <p className="text-sm text-muted">
-            The layout is kept: longer text is shrunk to fit its box (never below 60%). Numbers,
-            names and links stay as they are.
+            Longer text is shrunk to fit its box (never below 60%). Numbers, names and links stay as
+            they are.
           </p>
         </>
       )}
@@ -133,10 +136,9 @@ export function SpeakerNotesTool() {
       tool="notes"
       testId="speaker-notes-tool"
       initialOptions={{ length: 'medium', language: 'en', overwrite: false }}
-      heading="Speaker notes"
+      heading="What to say on every slide"
       runLabel="Write speaker notes"
       busyLabel="Writing speaker notes…"
-      reviewTitle={(n) => `Notes for ${plural(n, 'slide')} to review`}
       doneTitle={(n) => `Notes added to ${plural(n, 'slide')}`}
       renderOptions={({ options, setOptions }) => (
         <>
@@ -146,7 +148,11 @@ export function SpeakerNotesTool() {
             onChange={(length) => setOptions({ ...options, length })}
             options={[
               { value: 'short', label: 'Short', hint: 'A few key points.' },
-              { value: 'medium', label: 'Medium', hint: 'What to say, in a short paragraph.' },
+              {
+                value: 'medium',
+                label: 'Medium (recommended)',
+                hint: 'What to say, in a short paragraph.',
+              },
               { value: 'detailed', label: 'Detailed', hint: 'A fuller script for each slide.' },
             ]}
           />
@@ -174,10 +180,9 @@ export function DataToChartTool() {
       tool="chart"
       testId="data-to-chart-tool"
       initialOptions={{ replaceTable: false }}
-      heading="Charts"
-      runLabel="Suggest charts"
+      heading="Turn your tables of numbers into charts"
+      runLabel="Make charts"
       busyLabel="Reading your tables…"
-      reviewTitle={(n) => `${plural(n, 'chart')} to review`}
       doneTitle={(n) => `${plural(n, 'chart')} added`}
       renderOptions={({ options, setOptions }) => (
         <>
@@ -188,8 +193,8 @@ export function DataToChartTool() {
             onChange={(replaceTable) => setOptions({ ...options, replaceTable })}
           />
           <p className="text-sm text-muted">
-            Tables of numbers become native, editable PowerPoint charts. The AI only picks the chart
-            type and title; every number is taken from the table.
+            Charts are native and editable. The AI only picks the chart type and title; every number
+            is taken from the table.
           </p>
         </>
       )}

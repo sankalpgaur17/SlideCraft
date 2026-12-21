@@ -71,9 +71,13 @@ function world(opts: { payments?: boolean; mailer?: boolean; owner?: string } = 
   });
   const failures: (Error | AiResponse)[] = [];
   const fake = new FakeProvider(() => failures.shift() ?? answer);
+  const chainEnvs: Env[] = [];
   const handle = createHandler({
     now: () => clock.t,
-    chain: () => fake,
+    chain: (e) => {
+      chainEnvs.push(e);
+      return fake;
+    },
     passes: () => service,
     log,
   });
@@ -149,6 +153,7 @@ function world(opts: { payments?: boolean; mailer?: boolean; owner?: string } = 
     logs,
     service,
     fake,
+    chainEnvs,
     failures,
     handle,
     call,
@@ -994,9 +999,11 @@ describe('AI requests in pass mode', () => {
     });
     const ok = await complete(aiReq(), token);
     expect(ok.status).toBe(200);
-    // free models only (user decision), so nothing is sent as sensitive
+    // the browser's flag is kept (absent: sensitive, so Haiku only), also with BETA_FREE_ONLY,
+    // which pass mode ignores: paying users' sensitive decks never reach a free model
     await complete(aiReq(), token, { ...PASS, BETA_FREE_ONLY: 'true' });
-    expect(w.fake.requests.map((r) => r.sensitive)).toEqual([false, false]);
+    expect(w.fake.requests.map((r) => r.sensitive)).toEqual([undefined, undefined]);
+    expect(w.chainEnvs.map((e) => e.BETA_FREE_ONLY)).toEqual(['false', 'false']);
     // usage settled to the real count; users see a percentage of the window's allowance
     expect(await w.used()).toEqual({ runs: 1, tokens: 140 });
     expect((await body(await w.call('/v1/pass/status', { token }))).usage).toEqual({
@@ -1011,6 +1018,37 @@ describe('AI requests in pass mode', () => {
     // expired
     w.clock.t += 31 * DAY;
     expect(await body(await complete(aiReq(), token))).toEqual({ error: 'PASS_EXPIRED' });
+  });
+
+  it('counts the tokens of the free and the paid call of an escalated request; a paid step over its cap costs nothing', async () => {
+    const w = world();
+    const { token } = await w.buy('premium', 'month');
+    // the free model answered wrongly (billed tokens, no money), Haiku answered
+    w.failures.push({
+      ...answer,
+      spend: [
+        { provider: 'openrouter-free', usage: { inputTokens: 300, outputTokens: 100 } },
+        { provider: 'openrouter', usage: answer.usage },
+      ],
+    });
+    const res = await w.call('/v1/complete', {
+      body: aiReq('tightenText', { sensitive: false }),
+      token,
+    });
+    expect(res.status).toBe(200);
+    // the browser sees the answering call's tokens; the window counts both calls
+    expect((await body(res)).usage).toEqual(answer.usage);
+    expect(await w.used()).toEqual({ runs: 1, tokens: 400 + 70 });
+    expect(w.fake.requests.at(-1)!.sensitive).toBe(false);
+    // nothing reached a model (the free step had no room, Haiku over the spend cap): no tokens kept
+    w.failures.push(
+      new AllProvidersFailed([
+        { provider: 'openrouter-free', reason: 'cooldown', message: 'x' },
+        { provider: 'openrouter', reason: 'skipped', message: 'x' },
+      ]),
+    );
+    expect((await w.call('/v1/complete', { body: aiReq(), token })).status).toBe(503);
+    expect(await w.used()).toEqual({ runs: 1, tokens: 470 });
   });
 
   it('counts runs per 6 hour window and refuses over the limit; free failures give the run back', async () => {

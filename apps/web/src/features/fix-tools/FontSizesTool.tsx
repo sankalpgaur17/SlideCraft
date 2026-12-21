@@ -35,7 +35,7 @@ export function FontSizesTool() {
         <OptionsCard
           file={file}
           info={info}
-          heading="Text sizes"
+          heading="One text size for each kind of text"
           startLabel="Fix font sizes"
           start={start}
           reset={reset}

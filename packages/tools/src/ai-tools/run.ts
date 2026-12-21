@@ -50,6 +50,11 @@ export interface AskConfig<A> {
   itemSchema: JsonSchema;
   /** Shared settings sent with every batch (tone, target language …). */
   settings?: Record<string, unknown>;
+  /**
+   * More settings for one request, worked out just before it is sent (Translate's glossary of
+   * the terms earlier batches used); merged over `settings`.
+   */
+  settingsOf?: (items: readonly AskItem[]) => Record<string, unknown> | undefined;
   /** Most items per call. */
   maxItems: number;
   /** Most characters of item JSON per call. */
@@ -272,8 +277,9 @@ export async function askItems<A extends { id: string }>(
     for (let attempt = 1; attempt <= 2 && todo.length; attempt++) {
       const images = todo.filter((i) => i.image).map((i) => i.image!);
       let imageNo = 0;
+      const settings = { ...cfg.settings, ...cfg.settingsOf?.(todo) };
       const input: Record<string, unknown> = {
-        ...(cfg.settings ? { settings: cfg.settings } : {}),
+        ...(Object.keys(settings).length ? { settings } : {}),
         items: todo.map((i) => ({ ...i.payload, ...(i.image ? { image: imageNo++ } : {}) })),
         ...(hints.length ? { previousErrors: hints } : {}),
       };
@@ -286,6 +292,8 @@ export async function askItems<A extends { id: string }>(
         maxOutputTokens: outputCap(cfg.outputTokens(todo)),
         ...(images.length ? { images } : {}),
         ...(cfg.sensitive !== undefined ? { sensitive: cfg.sensitive } : {}),
+        // asked again because answers failed the checks: the gateway skips the free models
+        ...(hints.length ? { escalate: true } : {}),
       };
       let output: unknown = undefined;
       for (;;) {
@@ -352,7 +360,9 @@ export async function askItems<A extends { id: string }>(
             );
           if (r) {
             failed.set(item.id, r);
-            hints.push(`${item.id}: ${r.detail}`);
+            // the repair call quotes the check that failed and the refused answer
+            const said = answerText(list.find((a) => a.id === item.id));
+            hints.push(`${item.id}: ${r.detail}${said ? ` (your answer was: "${said}")` : ''}`);
           } else
             answers.set(
               item.id,
@@ -386,6 +396,15 @@ export async function askItems<A extends { id: string }>(
     );
   }
   return { answers, rejected };
+}
+
+/** The text of a refused answer, shortened, for the repair hint ('' when there is none). */
+function answerText(a: unknown): string {
+  if (!a || typeof a !== 'object') return '';
+  const o = a as Record<string, unknown>;
+  const t = typeof o.text === 'string' ? o.text : typeof o.notes === 'string' ? o.notes : '';
+  const one = t.replace(/\s+/g, ' ').trim();
+  return one.length > 160 ? `${one.slice(0, 159)}…` : one;
 }
 
 /** `output` of a call that failed for good in a `keepGoing` run. */

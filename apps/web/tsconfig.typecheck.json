@@ -5,7 +5,9 @@
     "paths": {
       "@/*": ["./src/*"],
       "@slidecraft/pptx-core": ["../../packages/pptx-core/src/index.ts"],
-      "@slidecraft/tools": ["../../packages/tools/src/index.ts"]
+      "@slidecraft/tools": ["../../packages/tools/src/index.ts"],
+      "@slidecraft/render": ["../../packages/render/src/index.ts"],
+      "@slidecraft/pptx-core/internal": ["../../packages/pptx-core/src/internal.ts"]
     }
   }
 }

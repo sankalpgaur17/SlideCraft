@@ -11,6 +11,7 @@ import { serializeElement, serializeXmlBytes } from '../xml/serialize.js';
 import type { XmlDocument, XmlElement, XmlNode } from '../xml/tree.js';
 import { slideRefs, STRUCT_REL, targetPart } from './common.js';
 import { relativeTarget } from './media.js';
+import { matchSharedDesigns } from './shared-design.js';
 
 const PML = 'application/vnd.openxmlformats-officedocument.presentationml.';
 const CT = {
@@ -56,6 +57,21 @@ export interface AppendDeckResult {
   /** Table styles added to the target's table styles. */
   tableStyles: number;
   notes: AppendNote[];
+  /**
+   * Source masters and layouts identical to ones the target already has, used instead of a copy
+   * (source part → target part; `shareDesigns` only).
+   */
+  shared: Map<string, string>;
+  /** Masters shared that way. */
+  sharedMasters: number;
+}
+
+export interface AppendDeckOptions {
+  /**
+   * Point slides whose master (with its theme and layouts) is identical to one already in the
+   * target at that one, instead of copying a duplicate design (default false).
+   */
+  shareDesigns?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -393,7 +409,11 @@ function usedMasterIds(pkg: PptxPackage): number[] {
  * slides use the target's notes master (the source's is copied only when the target has none).
  * Table styles and comment authors are merged. The source package is only read.
  */
-export function appendDeck(target: PptxPackage, source: PptxPackage): AppendDeckResult {
+export function appendDeck(
+  target: PptxPackage,
+  source: PptxPackage,
+  options: AppendDeckOptions = {},
+): AppendDeckResult {
   if (target === source)
     throw new PptxError(ErrorCode.OP_INVALID, 'Cannot append a deck to itself');
   const result: AppendDeckResult = {
@@ -404,6 +424,8 @@ export function appendDeck(target: PptxPackage, source: PptxPackage): AppendDeck
     layouts: 0,
     tableStyles: 0,
     notes: [],
+    shared: new Map(),
+    sharedMasters: 0,
   };
   const refs = slideRefs(source);
   if (refs.length === 0) return result;
@@ -416,6 +438,12 @@ export function appendDeck(target: PptxPackage, source: PptxPackage): AppendDeck
   // and the notes master (mapped to the target's)
   const fixed = new Map<string, string>([[sMain, tMain]]);
   if (sNotesMaster && tNotesMaster) fixed.set(sNotesMaster, tNotesMaster);
+  if (options.shareDesigns)
+    for (const [from, to] of matchSharedDesigns(target, source)) {
+      fixed.set(from, to);
+      result.shared.set(from, to);
+      if (source.contentType(from) === CT.slideMaster) result.sharedMasters++;
+    }
   const order: string[] = refs.map((r) => r.part);
   const inSet = new Set(order);
   let dangling = 0;

@@ -253,7 +253,8 @@ export class GatewayProvider implements AiProvider {
       res = await this.fetchFn(`${this.config.url}/v1/complete`, {
         method: 'POST',
         headers,
-        body: JSON.stringify(req),
+        // no deck is marked private yet: free models go first unless a request says otherwise
+        body: JSON.stringify({ ...req, sensitive: req.sensitive ?? false }),
         credentials: 'omit',
         cache: 'no-store',
         referrerPolicy: 'no-referrer',

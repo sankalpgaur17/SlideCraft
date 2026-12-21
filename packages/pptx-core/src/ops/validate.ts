@@ -162,6 +162,13 @@ const percent =
       errs.push({ path, message: `must be a percentage from ${min} to ${max}` });
   };
 
+const points =
+  (min: number, max: number): Check =>
+  (v, path, errs) => {
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max)
+      errs.push({ path, message: `must be a number of points from ${min} to ${max}` });
+  };
+
 const textFit: Check = (v, path, errs) => {
   if (!isObj(v)) errs.push({ path, message: 'must be an object or null' });
   else fields(v, { fontScale: percent(1, 100), lnSpcReduction: opt(percent(0, 50)) }, path, errs);
@@ -504,6 +511,28 @@ const SPECS: Record<Operation['op'], Record<string, Check>> = {
   },
   setTextFit: { op: () => {}, id: nonEmpty, fit: nullable(textFit) },
   setParagraphRtl: { op: () => {}, paragraphId: nonEmpty, rtl: bool },
+  setParagraphProps: {
+    op: () => {},
+    paragraphId: nonEmpty,
+    alignment: opt((v, path, errs) => {
+      if (!['l', 'ctr', 'r', 'just'].includes(v as string))
+        errs.push({ path, message: 'must be l, ctr, r or just' });
+    }),
+    marginLeft: opt(integer(0, 51206400)),
+    indent: opt(integer(-51206400, 51206400)),
+    spaceBeforePt: opt(integer(0, 1584)),
+    spaceAfterPt: opt(integer(0, 1584)),
+  },
+  setParagraphFormat: {
+    op: () => {},
+    paragraphId: nonEmpty,
+    alignment: opt(oneOf(['l', 'ctr', 'r', 'just'])),
+    marginLeft: opt(integer(0, 51206400)),
+    indent: opt(integer(-51206400, 51206400)),
+    lineSpacing: opt(percent(50, 300)),
+    spaceBefore: opt(points(0, 200)),
+    spaceAfter: opt(points(0, 200)),
+  },
   deleteShape: { op: () => {}, id: nonEmpty },
   setFooterElements: {
     op: () => {},
@@ -591,6 +620,13 @@ function crossCheck(op: Operation, errs: OpError[]): void {
     op.date === undefined
   )
     errs.push({ path: '', message: 'must set at least one of slideNumber, footerText, date' });
+  if (
+    op.op === 'setParagraphFormat' &&
+    [op.alignment, op.marginLeft, op.indent, op.lineSpacing, op.spaceBefore, op.spaceAfter].every(
+      (v) => v === undefined,
+    )
+  )
+    errs.push({ path: '', message: 'must set at least one paragraph property' });
   if (op.op === 'setRunStyle' && op.bold === undefined && op.italic === undefined)
     errs.push({ path: '', message: 'must set at least one of bold, italic' });
   if (op.op === 'setAltText' && op.decorative === true && op.text !== null)

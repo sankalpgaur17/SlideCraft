@@ -17,8 +17,8 @@ export const metadata: Metadata = pageMetadata({
 
 const STEPS = [
   'Drop your .pptx file above, or choose it with the button.',
-  'Check the font report and the suggested heading and body fonts. Change them if you like.',
-  'Press Fix fonts, review what changed, and download your fixed deck.',
+  'Press Fix fonts. The heading and body fonts are picked from your deck; change them under More options.',
+  'Download your fixed deck. What changed is listed under Details.',
 ];
 
 const FAQ = [

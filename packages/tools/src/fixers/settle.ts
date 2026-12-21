@@ -46,6 +46,11 @@ export function unionExpectations(list: readonly EditExpectations[]): EditExpect
   set('expectedPartText', mergeMaps(pick('expectedPartText')));
   set('expectedAltText', mergeMaps(pick('expectedAltText')));
   set('expectedCrops', mergeMaps(pick('expectedCrops')));
+  set(
+    'expectedParagraphProps',
+    mergeMaps(pick('expectedParagraphProps'), (a, b) => ({ ...a, ...b })),
+  );
+  set('expectedRtl', mergeMaps(pick('expectedRtl')));
   const deleted = pick('deletedShapes').filter((s) => s !== undefined);
   if (deleted.length) out.deletedShapes = new Set(deleted.flatMap((s) => [...s!]));
   const footers = pick('footerMayChange').filter((f) => f !== undefined);

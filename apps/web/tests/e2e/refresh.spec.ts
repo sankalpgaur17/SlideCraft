@@ -155,7 +155,9 @@ test.describe('hero before/after', () => {
 });
 
 test.describe('shared tool layout', () => {
-  test('every live tool page has the header and the three steps', async ({ page }) => {
+  test('every live tool page has the header, one drop zone and no step header', async ({
+    page,
+  }) => {
     for (const tool of LIVE_TOOLS) {
       const path = toolHref(tool);
       await page.goto(path);
@@ -163,34 +165,34 @@ test.describe('shared tool layout', () => {
       await expect(
         page.getByTestId('page-header').getByRole('heading', { level: 1 }),
       ).toBeVisible();
-      const stages = page.getByTestId('tool-stages');
-      await expect(stages.getByRole('listitem'), path).toHaveCount(3);
-      await expect(stages, path).toHaveAttribute('data-stage', 'upload');
-      await expect(stages.locator('[aria-current="step"]'), path).toHaveAttribute(
-        'data-stage-id',
-        'upload',
-      );
+      await expect(page.getByTestId('tool-stages'), path).toHaveCount(0);
       await expect(page.getByTestId('tool-workspace').locator('[data-step]'), path).toHaveCount(1);
     }
   });
 
-  test('the steps follow the tool: add, options, result', async ({ page }) => {
+  test('one click: drop, one big button, a short result with Details closed', async ({ page }) => {
     await page.goto('/tools/fix-fonts');
-    const stages = page.getByTestId('tool-stages');
-    await expect(stages).toHaveAttribute('data-stage', 'upload');
     await upload(page, await deckFile());
-    await expect(stages).toHaveAttribute('data-stage', 'options');
+    await expect(page.getByTestId('start')).toHaveCount(1);
     await page.getByRole('button', { name: 'Fix fonts' }).click();
     await expect(page.getByTestId('download')).toBeVisible();
-    await expect(stages).toHaveAttribute('data-stage', 'result');
+    const box = page.getByTestId('details');
+    await expect(box).not.toHaveAttribute('open', '');
+    await expect(page.getByTestId('group-fixed')).toBeHidden();
+    await box.locator('summary').first().click();
+    await expect(page.getByTestId('group-fixed')).toBeVisible();
+    // the before and after slot gets the original and the output deck
+    const view = page.getByTestId('before-after');
+    await expect(view).toHaveAttribute('data-before', /^[1-9]\d*$/);
+    await expect(view).toHaveAttribute('data-after', /^[1-9]\d*$/);
   });
 
-  test('fixer options sit in a closed Customise; the defaults run in one click', async ({
+  test('fixer options sit in a closed More options; the defaults run in one click', async ({
     page,
   }) => {
     await page.goto('/tools/colours-and-theme');
     await upload(page, await deckFile());
-    const box = page.getByTestId('customise');
+    const box = page.getByTestId('more-options');
     await expect(box).toBeVisible();
     await expect(box).not.toHaveAttribute('open', '');
     await expect(page.getByLabel('Keep my theme colours')).toBeHidden();

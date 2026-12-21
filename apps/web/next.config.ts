@@ -22,7 +22,7 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_AI_GATEWAY_URL: AI_GATEWAY_URL,
   },
   // The engine packages are TypeScript workspace packages shared with Node; bundle them for the browser.
-  transpilePackages: ['@slidecraft/pptx-core', '@slidecraft/tools'],
+  transpilePackages: ['@slidecraft/pptx-core', '@slidecraft/tools', '@slidecraft/render'],
 };
 
 export default nextConfig;

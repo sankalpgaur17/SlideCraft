@@ -79,9 +79,18 @@ export function watchRequests(page: Page, o: { ai?: boolean; pass?: boolean } = 
     });
 }
 
-/** Opens the options card's "Customise" disclosure (closed by default: the defaults work). */
+/** Opens the start card's "More options" disclosure (closed by default: the defaults work). */
 export async function customise(page: Page) {
-  const box = page.getByTestId('customise');
-  await box.locator('summary').click();
+  const box = page.getByTestId('more-options');
+  if ((await box.getAttribute('open')) !== null) return;
+  await box.locator('summary').first().click();
+  await expect(box).toHaveAttribute('open', '');
+}
+
+/** Opens the result's "Details" disclosure (the full lists sit there, closed). */
+export async function details(page: Page) {
+  const box = page.getByTestId('details');
+  if ((await box.getAttribute('open')) !== null) return;
+  await box.locator('summary').first().click();
   await expect(box).toHaveAttribute('open', '');
 }

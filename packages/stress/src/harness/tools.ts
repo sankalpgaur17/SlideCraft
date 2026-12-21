@@ -99,6 +99,8 @@ export interface ToolSpec {
   timeoutMs?: number;
   /** Visually near-identical output expected (O6 pixel diff). */
   nearIdentical?: boolean;
+  /** Merge of the deck with itself (the slide count doubles). */
+  mergesSelf?: boolean;
 }
 
 const items = (r: FixReport): ReportItems => ({ fixed: r.fixed, kept: r.kept, unsure: r.unsure });
@@ -531,6 +533,28 @@ function fileSpecs(): ToolSpec[] {
       return {
         outputs: [{ name: r.fileName, bytes: r.bytes }],
         summary: { notes: r.report.notes?.map((n: { code: string }) => n.code) },
+      };
+    },
+  });
+  out.push({
+    ...F,
+    tool: 'mergeDecks',
+    variant: 'self',
+    slides: 'merge',
+    mergesSelf: true,
+    allowedCodes: ['INVALID_OPTION'], // a deck with no slides, twice
+    run: async (b) => {
+      // the same deck twice: one shared design, every slide verified
+      const r = mergeDecks([
+        { name: 'deck.pptx', bytes: b },
+        { name: 'again.pptx', bytes: b },
+      ]);
+      return {
+        outputs: [{ name: r.fileName, bytes: r.bytes }],
+        summary: {
+          sharedDesigns: r.report.sharedDesigns,
+          notes: r.report.notes.map((n) => n.code),
+        },
       };
     },
   });

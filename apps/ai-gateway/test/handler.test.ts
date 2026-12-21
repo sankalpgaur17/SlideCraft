@@ -102,7 +102,7 @@ describe('modes', () => {
       model: 'm',
       provider: 'groq',
     });
-    expect(fake.requests[0]).toEqual({ ...aiReq(), sensitive: false });
+    expect(fake.requests[0]).toEqual(aiReq());
     // without an Origin (curl) dev mode works with the token
     const noOrigin = new Request(URL_COMPLETE, {
       method: 'POST',
@@ -299,7 +299,16 @@ describe('limits and validation', () => {
     const more = [
       [[1], 'body: expected a JSON object'],
       [aiReq({ system: 'x'.repeat(20_001) }), 'system: longer than 20000 characters'],
-      [{ ...aiReq(), images: 'no' }, 'images: expected at most 4 pictures'],
+      [{ ...aiReq(), images: 'no' }, 'images: expected at most 6 pictures'],
+      [
+        aiReq({ images: [{ mediaType: 'image/png', dataBase64: 'A'.repeat(1_400_000) }] }),
+        'images[0]: larger than 1000000 bytes',
+      ],
+      [{ ...aiReq(), escalate: 'yes' }, 'escalate: expected true or false'],
+      [
+        { ...aiReq(), task: 'slideEdit', maxOutputTokens: 4001 },
+        'maxOutputTokens: at most 4000 for slideEdit',
+      ],
       [
         aiReq({ images: [{ mediaType: 'image/png', dataBase64: 'not base64!' }] }),
         'images[0]: expected { mediaType: image/png|image/jpeg|image/gif|image/webp, dataBase64 }',

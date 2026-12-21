@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": [],
+    "noEmit": true,
+    "paths": {
+      "@slidecraft/pptx-core": ["../pptx-core/src/index.ts"],
+      "@slidecraft/pptx-core/internal": ["../pptx-core/src/internal.ts"]
+    }
+  },
+  "include": ["src"]
+}

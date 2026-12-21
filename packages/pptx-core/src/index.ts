@@ -154,6 +154,12 @@ export {
   setSections,
   textDefaultsDiffer,
 } from './structure/merge.js';
-export type { AppendDeckResult, AppendNote, AppendNoteCode } from './structure/merge.js';
+export type {
+  AppendDeckOptions,
+  AppendDeckResult,
+  AppendNote,
+  AppendNoteCode,
+} from './structure/merge.js';
+export { matchSharedDesigns } from './structure/shared-design.js';
 export { verifyMerge } from './structure/verify-merge.js';
 export type { MergeReport } from './structure/verify-merge.js';

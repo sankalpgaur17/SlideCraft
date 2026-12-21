@@ -37,6 +37,13 @@ export type AiEdit =
       rtl?: boolean;
       /** Shrink the text box when the new text is longer (Translate). */
       fit?: boolean;
+      /**
+       * Replace only these parts of the paragraph (offsets into `before`, not overlapping), so a
+       * typed enumerator ("1."), a trailing colon in its own run or a bold lead-in keep their
+       * formatting; `after` is the whole paragraph text afterwards. Without it the whole text is
+       * replaced (and takes the first text run's formatting).
+       */
+      ranges?: Array<{ start: number; end: number; text: string }>;
     }
   | {
       kind: 'notes';
@@ -120,7 +127,28 @@ function applyOne(edit: EditSession, deck: Deck, e: AiEdit): ChangeRecord[] {
         ? { op: 'setAltText', id: e.id, text: null, decorative: true }
         : { op: 'setAltText', id: e.id, text: e.after },
     ]);
-  const recs = edit.apply([{ op: 'replaceParagraphText', paragraphId: e.id, text: e.after }]);
+  const recs: ChangeRecord[] = [];
+  if (e.ranges?.length) {
+    // right to left, one at a time, so the offsets of the parts still to do stay valid
+    try {
+      for (const r of [...e.ranges].sort((a, b) => b.start - a.start))
+        recs.push(
+          ...edit.apply([
+            {
+              op: 'replaceInParagraph',
+              paragraphId: e.id,
+              start: r.start,
+              end: r.end,
+              text: r.text,
+            },
+          ]),
+        );
+    } catch (err) {
+      undoRecords(edit, recs);
+      throw err;
+    }
+  } else
+    recs.push(...edit.apply([{ op: 'replaceParagraphText', paragraphId: e.id, text: e.after }]));
   const more: Operation[] = [];
   if (e.lang)
     for (const r of deck.getParagraph(e.id).runs)

@@ -24,17 +24,13 @@ function CanvaResult(p: ResultProps) {
       {fonts.length > 0 && (
         <Card>
           <div data-testid="fonts-handoff">
-            <h3 className="font-semibold text-ink">Fonts outside your theme</h3>
-            <p className="mt-1 text-sm text-muted">
-              This deck uses {fonts.join(', ')}. Fix fonts gives it one heading font and one body
-              font.
+            <p className="text-ink">
+              This deck uses fonts outside its theme ({fonts.join(', ')}).{' '}
+              <Link href="/tools/fix-fonts" className="text-link font-medium">
+                Fix fonts
+              </Link>{' '}
+              gives it one heading font and one body font.
             </p>
-            <Link
-              href="/tools/fix-fonts"
-              className="mt-3 inline-block font-medium text-brand underline underline-offset-2"
-            >
-              Open Fix fonts
-            </Link>
           </div>
         </Card>
       )}
@@ -56,7 +52,7 @@ export function CanvaTool() {
         <OptionsCard
           file={file}
           info={info}
-          heading="What to fix"
+          heading="Fix what the export broke"
           startLabel="Fix export problems"
           start={start}
           reset={reset}
