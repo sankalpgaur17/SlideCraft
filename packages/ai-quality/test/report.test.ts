@@ -150,6 +150,7 @@ describe('runLive', () => {
         OPENROUTER_API_KEY: 'test-key',
         AIQ_OUT: dir,
         AIQ_INTERVAL_MS: '1',
+        AIQ_MAX_CALLS: '100',
         GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
         GITHUB_SHA: 'abc1234',
       },
