@@ -16,6 +16,7 @@ import type { AskItem } from './run.js';
 import {
   checkMarkup,
   checkNames,
+  checkNumberWords,
   checkScript,
   checkWellFormed,
   guessLatinLanguage,
@@ -166,6 +167,7 @@ export async function generateSpeakerNotes(
       checkScript(notes, language) ??
       checkWellFormed(notes, language) ??
       checkTokens('', notes, context.get(item.id)!, false) ??
+      (language === 'en' ? checkNumberWords(notes, context.get(item.id)!) : null) ??
       // no invented names (German capitalises every noun, other scripts have no capitals)
       (['en', 'fr', 'es', 'pt', 'it'].includes(language)
         ? checkNames('', notes, context.get(item.id)!)

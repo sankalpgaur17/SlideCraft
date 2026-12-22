@@ -4,6 +4,7 @@ export const PROMPT_ALLOWLIST: Readonly<
   Record<string, { tier?: 'fast' | 'strong'; images?: true }>
 > = {
   '027dbe1ca1e10d20c2cc94137b965809ab136a92240190c1dc519d4358c54b2c': { tier: 'strong' },
+  '03ff8370f95a5a2e4cd602a133afe58b49b5a33d8da6cc1b63e703a4f3f129c8': { tier: 'strong' },
   '0469ae31a9bc5c2da258f0ca2fb89709a5a0fe6d42edc8bd40d4ba264b3cfaf7': { tier: 'fast' },
   '047ca90b7a8c208477d31f1b5bdfa6e96604d62b78a5c3c0690ef4b1383034ce': { tier: 'strong' },
   '048d036cbd94c3d4d4b255a130e29a7d4f8bc0f86e6dda6f7c336238c1b50a44': { tier: 'strong' },
@@ -134,7 +135,6 @@ export const PROMPT_ALLOWLIST: Readonly<
   c8e43f099249e3549eeae1555a5da8841a55e4f5f9715e4c8d162481c6c600a1: { tier: 'strong' },
   c9611df18bcfe8bc85f465018bf5a247137d047d756827b960985a674f98c88d: { tier: 'strong' },
   cadf0be11b956b9b8823082ad232366bb4d2cd320e3d8b8e632d89d51c9bfe40: { tier: 'strong' },
-  cc8654637aa43f640b80353ca1a60f9692d5ced483e110af02c2daca3f71da5c: { tier: 'strong' },
   ce4d02eae80a7f3f06ab6a720ac304f94f458d157882be8ae7dd5e36b75bec9b: { tier: 'fast' },
   d09b87c2c5d31bd2cdd825add52dafcc0cf4e2ea881faf33f34c576d885aa0e8: { tier: 'strong' },
   d454b3779ed94962df2e8ba02ba534f5982c33655f13e4eb6257f868107c23ab: { tier: 'strong' },

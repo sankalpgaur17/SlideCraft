@@ -278,14 +278,18 @@ export type {
   BrandRule,
 } from './checks/brand.js';
 export {
+  applyCautiousFixes,
   applySpellingFix,
   checkSpelling,
+  isCautious,
   MAX_SPELLING_ITEMS,
   rankSuggestions,
   SPELL_RULES,
   spellingVariants,
 } from './checks/spelling.js';
 export type {
+  CautiousFixed,
+  CautiousResult,
   EnglishVariant,
   SpellFix,
   SpellingOptions,
@@ -325,6 +329,7 @@ export type { AiRunInfo } from './ai-tools/run.js';
 export * from './ai-tools/data-to-chart.js';
 export {
   AI_LANGUAGES,
+  checkNumberWords,
   LANGUAGE_NAMES,
   LANGUAGE_TAGS,
   MAX_ALT_TEXT,

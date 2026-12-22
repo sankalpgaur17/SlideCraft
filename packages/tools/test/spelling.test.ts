@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyCautiousFixes,
   applySpellingFix,
   checkSpelling,
   rankSuggestions,
@@ -11,7 +12,7 @@ import type { SpellItem } from '../src/index.js';
 import { enGB, enUS } from './helpers/speller.js';
 import { buildSpellingDeck } from './helpers/spelling-deck.js';
 import { sp, txBody } from '../../pptx-core/test/helpers/deck-builder.js';
-import { bytesOf, para, reopen, run } from './helpers.js';
+import { bytesOf, box, para, reopen, run } from './helpers.js';
 import { loadDeck, openPackage } from '@slidecraft/pptx-core';
 
 const input = buildSpellingDeck();
@@ -236,5 +237,45 @@ describe('one-click fixes change only the occurrences the check reported', () =>
       ['Bora Bora', 'report'],
       ['the the', 1],
     ]);
+  });
+});
+
+describe('applyCautiousFixes (one click)', () => {
+  const deck = bytesOf([
+    box(
+      para(run('Our results are are strong  and the colour looks good, color matters')) +
+        para(run('We recieve feedback from Zomato customers')) +
+        para(run('The plattform and Kanpurr office')),
+    ),
+  ]);
+  const texts = (b: Uint8Array) =>
+    reopen(b)
+      .slides[0]!.shapes.flatMap((s) => s.paragraphs)
+      .map((p) => p.runs.map((r) => r.text).join(''));
+
+  it('fixes only the unambiguous items and lists the rest', () => {
+    const copy = deck.slice();
+    const before = checkSpelling(deck, { speller: enGB, variant: 'en-GB' }).items;
+    const r = applyCautiousFixes(deck, { speller: enGB, variant: 'en-GB' });
+    expect(deck).toEqual(copy);
+    const out = texts(r.bytes).join(' | ');
+    expect(out).toContain('are strong and');
+    expect(out).not.toContain('are are');
+    expect(out).toContain('colour matters');
+    expect(out).toContain('receive');
+    // a name is never invented into a word
+    expect(out).toContain('Zomato');
+    expect(r.applied.length).toBeGreaterThanOrEqual(3);
+    expect(r.verify?.ok).toBe(true);
+    expect(r.remaining.length).toBeLessThan(before.length);
+    // the original is untouched and the output opens
+    expect(r.applied.every((a) => a.count >= 1)).toBe(true);
+  });
+
+  it('skips what the AI kept and changes nothing when there is nothing cautious', () => {
+    const clean = bytesOf([box(para(run('All good here')))]);
+    const r = applyCautiousFixes(clean, { speller: enGB });
+    expect(r.applied).toEqual([]);
+    expect(r.bytes).toEqual(clean);
   });
 });

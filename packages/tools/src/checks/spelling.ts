@@ -1,7 +1,8 @@
 import { loadDeck, openPackage } from '@slidecraft/pptx-core';
-import type { Deck, Shape } from '@slidecraft/pptx-core';
+import type { ChangeRecord, Deck, EditReport, Shape } from '@slidecraft/pptx-core';
 import { ToolError, ToolErrorCode } from '../errors.js';
-import { flatShapes, shapeLabel } from '../fixers/common.js';
+import { emptyReport, flatShapes, shapeLabel } from '../fixers/common.js';
+import type { FixReport } from '../fixers/common.js';
 import { findInDeck, locations, replaceMatches } from '../fixers/find-replace.js';
 import type { FindQuery, FindScope, Location, ReplaceResult } from '../fixers/find-replace.js';
 import { judgeItems } from '../ai/judge.js';
@@ -729,4 +730,119 @@ export function applySpellingFix(
   if (replacement.trim() === '')
     for (const f of r.report.fixed) f.detail = 'Extra spaces between words removed';
   return r;
+}
+
+/** Rules whose one-click fix is safe on its own (see `isCautious`). */
+const CAUTIOUS_RULES: ReadonlySet<SpellRule> = new Set([
+  'double-space',
+  'repeated-word',
+  'mixed-spelling',
+]);
+
+/**
+ * Is this item safe to fix without asking: extra spaces, an obvious repeated word, a mixed
+ * British/American spelling (the dominant form wins), or a misspelling whose first suggestion is
+ * one letter away and clearly the closest (or that the AI confirmed). Names and terms the AI
+ * kept, capitals, formats and punctuation are never in it.
+ */
+/** Edit distance where swapping two neighbouring letters ("recieve") is a half slip: the usual typo. */
+const slips = (a: string, b: string): number => {
+  if (a.length === b.length) {
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    if (
+      i < a.length - 1 &&
+      a[i] === b[i + 1] &&
+      a[i + 1] === b[i] &&
+      a.slice(i + 2) === b.slice(i + 2)
+    )
+      return 0.5;
+  }
+  return distance(a, b);
+};
+
+export function isCautious(item: SpellItem, aiDecision?: SpellItem['ai']): boolean {
+  if (!item.fix || item.suggestions.length === 0) return false;
+  if (item.ai?.decision === 'keep' || aiDecision?.decision === 'keep') return false;
+  if (CAUTIOUS_RULES.has(item.rule)) return true;
+  if (item.rule !== 'spelling') return false;
+  const best = item.suggestions[0]!.replacement;
+  if ((item.ai ?? aiDecision)?.decision === 'apply' && /^[\p{L}\p{M}'-]+$/u.test(best)) return true;
+  const word = item.text.toLowerCase();
+  if (word.length < 4 || /\p{Lu}/u.test(item.text.slice(1))) return false;
+  const d = slips(word, best.toLowerCase());
+  if (d > 1) return false;
+  const next = item.suggestions[1];
+  return !next || slips(word, next.replacement.toLowerCase()) > d;
+}
+
+export interface CautiousFixed {
+  rule: SpellRule;
+  text: string;
+  replacement: string;
+  /** Places changed. */
+  count: number;
+}
+
+export interface CautiousResult {
+  bytes: Uint8Array;
+  /** Fixes applied, in order. */
+  applied: CautiousFixed[];
+  /** What the check still lists after the cautious fixes (needs your call). */
+  remaining: SpellItem[];
+  changes: ChangeRecord[];
+  /** The output was verified against the input (only the matched words changed). */
+  verify: EditReport | null;
+  report: FixReport;
+}
+
+/**
+ * One click: applies only the cautious fixes (`isCautious`) and leaves every other item listed.
+ * Fixes run one at a time with a fresh check in between (an earlier change moves the positions
+ * of later ones); each is verified by the Find & replace engine. Pass the earlier `previous`
+ * result (with AI decisions) to honour what the AI kept or confirmed. Never modifies `input`.
+ */
+export function applyCautiousFixes(
+  input: Uint8Array,
+  options: SpellingOptions & { previous?: SpellingResult } = {},
+): CautiousResult {
+  const { previous, ...opts } = options;
+  const decided = new Map((previous?.items ?? []).filter((i) => i.ai).map((i) => [i.id, i.ai!]));
+  const applied: CautiousFixed[] = [];
+  const attempted = new Set<string>();
+  const report = emptyReport();
+  const changes: ChangeRecord[] = [];
+  let bytes = input;
+  let verify: EditReport | null = null;
+  for (let round = 0; round < 80; round++) {
+    const next = spellingCore(bytes, opts).items.find(
+      (i) => !attempted.has(i.id) && isCautious(i, decided.get(i.id)),
+    );
+    if (!next) break;
+    attempted.add(next.id);
+    try {
+      const r = applySpellingFix(bytes, next.fix!, next.suggestions[0]!.replacement);
+      if (!r.verify.ok || r.replaced === 0) continue;
+      bytes = r.bytes;
+      verify = r.verify;
+      changes.push(...r.changes);
+      report.fixed.push(...r.report.fixed);
+      applied.push({
+        rule: next.rule,
+        text: next.text,
+        replacement: next.suggestions[0]!.replacement,
+        count: r.replaced,
+      });
+    } catch (e) {
+      if (!(e instanceof ToolError)) throw e;
+    }
+  }
+  return {
+    bytes: bytes === input ? input.slice() : bytes,
+    applied,
+    remaining: spellingCore(bytes, opts).items,
+    changes,
+    verify,
+    report,
+  };
 }

@@ -771,6 +771,85 @@ export function checkNames(source: string, output: string, context = ''): Reject
   return null;
 }
 
+const UNITS: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+};
+const TENS: Record<string, number> = {
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+};
+const SCALES = ['hundred', 'thousand', 'million', 'billion', 'trillion', 'lakh', 'crore', 'dozen'];
+const NUMBER_WORD = new RegExp(
+  `\\b(?:(${Object.keys(TENS).join('|')})(?:[-\\s](one|two|three|four|five|six|seven|eight|nine))?|(${Object.keys(
+    UNITS,
+  )
+    .filter((w) => w !== 'one')
+    .join('|')})|(${SCALES.join('|')}))\\b`,
+  'giu',
+);
+
+/**
+ * Speaker notes (English): numbers spelled out in words ("twenty people", "two million") must
+ * come from the slide, as the same word or as digits ("20", "2M"); "one" is left alone (it is
+ * also a pronoun). Digits are checked by `checkTokens`; this closes the spelled-out way round.
+ */
+export function checkNumberWords(output: string, context: string): Rejection | null {
+  const ctx = context.toLowerCase();
+  const digits = new Set(
+    (ctx.replace(/(\d),(?=\d)/g, '$1').match(/\d+(?:\.\d+)?/g) ?? []).map(String),
+  );
+  const hasScaleNumber = /\d\s?(?:k|m|mn|bn|b|cr|l|lakh|crore)\b|\d{3,}/i.test(context);
+  const invented: string[] = [];
+  for (const m of output.matchAll(NUMBER_WORD)) {
+    const word = m[0].toLowerCase();
+    if (new RegExp(`\\b${word.replace(/[-\s]/g, '[-\\s]')}\\b`).test(ctx)) continue;
+    const scale = m[4]?.toLowerCase();
+    if (scale) {
+      if (!hasScaleNumber) invented.push(word);
+      continue;
+    }
+    const value = m[1]
+      ? TENS[m[1].toLowerCase()]! + (m[2] ? UNITS[m[2].toLowerCase()]! : 0)
+      : UNITS[word]!;
+    if (!digits.has(String(value))) invented.push(word);
+  }
+  return invented.length
+    ? reject(
+        'numbersChanged',
+        `Numbers written in words must come from the slide; not on the slide: ${[
+          ...new Set(invented),
+        ]
+          .slice(0, 6)
+          .map((w) => `"${w}"`)
+          .join(', ')}`,
+      )
+    : null;
+}
+
 const NEGATION = /\b(?:not|no|never|none|nothing|without|cannot|nor|neither|n[o']t|\w+n['’]t)\b/giu;
 
 /** Tone and Tighten: an English text that says "not" or "never" must still say so (meaning kept). */

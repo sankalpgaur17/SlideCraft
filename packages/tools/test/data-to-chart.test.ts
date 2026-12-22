@@ -15,8 +15,11 @@ import {
   checkAnswer,
   dataToChart,
   formatOf,
+  chartByRules,
   parseCellNumber,
+  parseListLine,
   readTable,
+  readTextList,
 } from '../src/index.js';
 import type { ChartAnswer, TableData } from '../src/index.js';
 import { buildDeck, sp, txBody } from '../../pptx-core/test/helpers/deck-builder.js';
@@ -304,6 +307,7 @@ describe('dataToChart', () => {
         [1500, 1100],
       ],
       unit: { prefix: '$', suffix: '' },
+      source: 'table',
     });
     // the output opens through the reader, with the table still there
     expect(verifyPackage(res.bytes).problems).toEqual([]);
@@ -582,5 +586,165 @@ describe('dataToChart', () => {
     const none = await dataToChart({ deck: bytesOf([title('Nothing')]), provider: answering() });
     expect(none.report).toEqual({ fixed: [], kept: [], unsure: [], notes: [] });
     expect(none.ai.usage.calls).toBe(0);
+  });
+});
+
+const box = (id: number, lines: string[], x = 0.5, y = 1.5, w = 4, h = 2.4) =>
+  sp({
+    id,
+    name: `Text ${id}`,
+    xfrm: {
+      x: Math.round(x * IN),
+      y: Math.round(y * IN),
+      cx: Math.round(w * IN),
+      cy: Math.round(h * IN),
+    },
+    inner: txBody(lines.map(p).join('')),
+  });
+
+describe('numbers written as text', () => {
+  it('reads label and number lines in the ways people write them', () => {
+    const n = (t: string) => parseListLine(t);
+    expect(n('Mobile: 45%')).toMatchObject({ label: 'Mobile', number: { value: 45, suffix: '%' } });
+    expect(n('\u2022 Desktop - 30 %')?.label).toBe('Desktop');
+    expect(n('Tablet (12.5%)')?.number.value).toBe(12.5);
+    expect(n('North 1,200')).toMatchObject({ label: 'North', number: { value: 1200 } });
+    expect(n('45% Mobile')).toMatchObject({ label: 'Mobile', number: { value: 45 } });
+    expect(n('Revenue = $1,200')?.number.prefix).toBe('$');
+    // a bare number next to words is part of a name, a year is not a value
+    expect(n('Phase 2')).toBeNull();
+    expect(n('Q1 2023')).toBeNull();
+    expect(n('Launch in 2024')).toBeNull();
+    expect(n('We grew fast')).toBeNull();
+  });
+
+  const shape = (lines: string[]) => {
+    const d = reopen(bytesOf([title('Mix') + box(5, lines)]));
+    return d.slides[0]!.shapes.find((s) => s.id === 's1-5')!;
+  };
+
+  it('reads a list, a heading line and inline pairs; refuses what is not data', () => {
+    const r = readTextList(
+      shape(['Share of users', 'Mobile: 45%', 'Desktop: 35%', 'Tablet: 20%']),
+    )!;
+    expect(r).toMatchObject({
+      source: 'text',
+      rowLabels: ['Mobile', 'Desktop', 'Tablet'],
+      values: [[45], [35], [20]],
+      sumsTo100: true,
+      header: ['', 'Share of users'],
+    });
+    const inline = readTextList(shape(['Q1: 10, Q2: 14, Q3: 19, Q4: 25']))!;
+    expect(inline).toMatchObject({
+      rowLabels: ['Q1', 'Q2', 'Q3', 'Q4'],
+      values: [[10], [14], [19], [25]],
+    });
+    expect(readTextList(shape(['Hello there', 'Nothing numeric here', 'Just words']))).toBeNull();
+    expect(readTextList(shape(['Mobile: 45%', 'Desktop: 35%']))).toBeNull();
+    expect(readTextList(shape(['A: 45%', 'B: $35', 'C: 20']))).toMatchObject({
+      reason: 'mixedUnits',
+    });
+    expect(readTextList(shape(['Plan: 45%', 'Then we will see', 'B: 5%', 'C: 8%']))).toBeNull();
+  });
+
+  it('picks a chart by rules', () => {
+    const t = (labels: string[], values: number[], sumsTo100 = false): TableData => ({
+      id: 'x',
+      slide: 1,
+      header: ['', 'V'],
+      rowLabels: labels,
+      values: values.map((v) => [v]),
+      numberFormat: 'General',
+      unit: { prefix: '', suffix: '' },
+      source: 'text',
+      sumsTo100,
+    });
+    expect(chartByRules(t(['A', 'B', 'C'], [50, 30, 20], true)).chartType).toBe('pie');
+    expect(chartByRules(t(['2021', '2022', '2023'], [1, 2, 3])).chartType).toBe('line');
+    expect(chartByRules(t(['Q1', 'Q2', 'Q3', 'Q4'], [1, 2, 3, 4])).chartType).toBe('line');
+    expect(chartByRules(t(['North', 'South', 'East'], [1, 2, 3])).chartType).toBe('column');
+    expect(chartByRules(t(['A very long category name', 'B', 'C'], [1, 2, 3])).chartType).toBe(
+      'bar',
+    );
+  });
+
+  it('charts a list on the slide next to it, from the slide numbers, without Excel', async () => {
+    const input = bytesOf([
+      title('Where users come from') + box(5, ['Mobile: 45%', 'Desktop: 35%', 'Tablet: 20%']),
+    ]);
+    const copy = input.slice();
+    const provider = answering(() => ({ chartType: 'pie', title: '' }));
+    const res = await dataToChart({ deck: input, provider });
+    expect(input).toEqual(copy);
+    expect(res.verify.ok).toBe(true);
+    expect(res.report.fixed).toHaveLength(1);
+    const item = (provider.requests[0]!.input as { items: Array<Record<string, unknown>> })
+      .items[0]!;
+    expect(item).toMatchObject({ source: 'text', sumsTo100: true });
+    const out = reopen(res.bytes);
+    // the text is still there, the chart is native
+    expect(out.getShape('s1-5').paragraphs).toHaveLength(3);
+    const [chart] = chartsOf(out);
+    const data = readChartData(out.pkg.getXml(chart!.chartPart!))!;
+    expect(data.series[0]!.values).toEqual([45, 35, 20]);
+    expect(chart!.altText).toMatch(/numbers on the slide/);
+    // beside the numbers, not on top of them
+    const tb = out.resolveShape('s1-5').bounds.value!;
+    const cb = out.resolveShape(chart!.id).bounds.value!;
+    expect(cb.x >= tb.x + tb.cx || cb.y >= tb.y + tb.cy / 2).toBe(true);
+  });
+
+  it('charts the table and lists the text numbers as an alternative', async () => {
+    const input = bytesOf([
+      title('Sales') +
+        table(5, SALES, 0.5, 2, 4.2, 1.4) +
+        box(6, ['A: 10', 'B: 20', 'C: 30'], 0.5, 3.6, 4, 1.2),
+    ]);
+    const res = await dataToChart({ deck: input, provider: answering() });
+    expect(res.charts.map((c) => c.tableId)).toEqual(['s1-5']);
+    expect(res.report.kept.filter((k) => k.reason === 'alternative').map((k) => k.id)).toEqual([
+      's1-6',
+    ]);
+    const all = await dataToChart({
+      deck: input,
+      provider: answering(),
+      options: { includeAlternatives: true },
+    });
+    expect(all.charts.length).toBe(2);
+  });
+
+  it('recommends one list per slide and lists the others', async () => {
+    const input = bytesOf([
+      title('Mix') +
+        box(5, ['A: 10', 'B: 20', 'C: 30'], 0.3, 2, 3, 1.4) +
+        box(6, ['D: 1', 'E: 2', 'F: 3', 'G: 4', 'H: 5'], 0.3, 5.2, 3, 1.8),
+    ]);
+    const res = await dataToChart({ deck: input, provider: answering() });
+    expect(res.charts).toHaveLength(1);
+    expect(res.report.kept.some((k) => k.reason === 'alternative')).toBe(true);
+  });
+
+  it('falls back to a rule chosen chart when the AI cannot be reached (lists only)', async () => {
+    const input = bytesOf([
+      title('Where users come from') + box(5, ['Mobile: 45%', 'Desktop: 35%', 'Tablet: 20%']),
+    ]);
+    const res = await dataToChart({
+      deck: input,
+      provider: new FakeProvider(() => {
+        throw new Error('down');
+      }),
+    });
+    expect(res.ai.failed).toBe(false);
+    expect(res.charts).toHaveLength(1);
+    expect(res.charts[0]!.spec.chartType).toBe('pie');
+    expect(res.ai.notes.join(' ')).toMatch(/chosen by rules/);
+    expect(res.verify.ok).toBe(true);
+  });
+
+  it('keeps ordinary text and numbered steps out', async () => {
+    const input = bytesOf([title('Plan') + box(5, ['Phase 1', 'Phase 2', 'Phase 3', 'Phase 4'])]);
+    const res = await dataToChart({ deck: input, provider: answering() });
+    expect(res.charts).toHaveLength(0);
+    expect(res.summary).toMatch(/No table of numbers/);
   });
 });

@@ -428,6 +428,15 @@ describe('scan rules', () => {
     expect(rules(r)).toEqual([]);
   });
 
+  it('does not call a page number in a text box small text', () => {
+    for (const t of ['3', 'Page 3', '3 / 12'])
+      expect(rules(scanDeck(deck({ 2: box(t, 1, 6.8, 4, 0.4, ' sz="900"') })))).toEqual([]);
+    // real small text is still reported
+    expect(rules(scanDeck(deck({ 2: box('Tiny note', 1, 6.8, 4, 0.4, ' sz="900"') })))).toContain(
+      'small-text',
+    );
+  });
+
   it('reports the slide, shape and fix tool of each issue', () => {
     const r = scanDeck(deck({ 2: box('Tiny', 1, 6.8, 4, 0.4, ' sz="900"') }));
     expect(r.issues).toEqual([
