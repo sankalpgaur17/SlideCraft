@@ -7,6 +7,13 @@ import { imageSize } from '../file-tools/image-info.js';
 import { backdropOf } from './backdrop.js';
 import { blend, contrastRatio } from './contrast.js';
 
+/** A plain text box that holds only a page number ("3", "Page 3", "3 / 12"): small on purpose. */
+const PAGE_NUMBER = /^(?:(?:slide|page)\s*)?\d{1,3}(?:\s*(?:\/|of)\s*\d{1,3})?$/i;
+function isPageNumberBox(shape: Shape): boolean {
+  const lines = shape.paragraphs.map((p) => paraText(p).trim()).filter(Boolean);
+  return lines.length === 1 && PAGE_NUMBER.test(lines[0]!);
+}
+
 export type ScanCategory =
   'typography' | 'layout' | 'density' | 'colour' | 'consistency' | 'accessibility' | 'hygiene';
 
@@ -346,7 +353,7 @@ class Scanner {
       let title = '';
 
       for (const shape of all) {
-        const footer = isFooter(shape);
+        const footer = isFooter(shape) || isPageNumberBox(shape);
         let lowest = Infinity;
         for (const { para, cellId } of paragraphsOf(shape)) {
           const text = paraText(para);

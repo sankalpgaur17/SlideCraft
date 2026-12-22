@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { imageHash } from '@slidecraft/tools';
+import { BRAND_RULES, imageHash } from '@slidecraft/tools';
 import type { BrandDeviation, BrandKit } from '@slidecraft/tools';
 import { DropZone } from '@/components/DropZone';
 import { aiItemNote } from '../ai-check/messages';
@@ -252,6 +252,20 @@ function kitLines(kit: BrandKit): string[] {
   return out;
 }
 
+/** "fonts (12), colours (40)": the biggest kinds of deviation, in one phrase. */
+function topKinds(list: readonly { rule: string }[]): string {
+  const n = new Map<string, number>();
+  for (const d of list) n.set(d.rule, (n.get(d.rule) ?? 0) + 1);
+  return [...n]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(
+      ([rule, c]) =>
+        `${(BRAND_RULES as Record<string, { title: string }>)[rule]?.title.toLowerCase() ?? rule} (${c})`,
+    )
+    .join(', ');
+}
+
 function BrandResult({ result, download, reset, aiDetails }: ResultProps) {
   const [saved, setSaved] = useState<null | boolean>(null);
   if (result.summary.tool !== 'brand') return null;
@@ -316,7 +330,9 @@ function BrandResult({ result, download, reset, aiDetails }: ResultProps) {
         </>
       }
     >
-      {r.slidesOnBrand} of {plural(r.slides, 'slide')} on brand. Nothing in your file was changed.
+      {r.slidesOnBrand} of {plural(r.slides, 'slide')} on brand.
+      {r.deviations.length > 0 && ` Mostly: ${topKinds(r.deviations)}.`} Nothing in your file was
+      changed.
     </DoneCard>
   );
 }
