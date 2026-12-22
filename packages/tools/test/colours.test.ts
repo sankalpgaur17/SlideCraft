@@ -128,6 +128,22 @@ describe('fixColours', () => {
     expect(second.report.fixed).toEqual([]);
   });
 
+  it('maps colours that only sit near a new palette accent in the same run', () => {
+    const bytes = bytesOf([
+      titlePh(para(coloured('Results', '4573C2'))) +
+        shapeAt(
+          21,
+          { x: 500000, y: 3000000, cx: 6000000, cy: 1000000 },
+          { paras: para(coloured('Amber note', 'CB6903')) },
+        ),
+    ]);
+    const first = fixColours(bytes, { palette: 'ocean' });
+    expect(first.verify.ok).toBe(true);
+    expect(colourIn(first.bytes, 'Amber note').ref.kind).toBe('scheme');
+    const second = fixColours(first.bytes, { palette: 'ocean' });
+    expect(second.changes).toEqual([]);
+  });
+
   it('swaps the theme palette (preset or custom) and verifies theme references', () => {
     const ocean = COLOUR_PALETTES.find((p) => p.id === 'ocean')!;
     expect(COLOUR_PALETTES).toHaveLength(8);
