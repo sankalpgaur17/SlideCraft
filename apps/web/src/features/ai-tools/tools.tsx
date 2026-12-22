@@ -180,9 +180,9 @@ export function DataToChartTool() {
       tool="chart"
       testId="data-to-chart-tool"
       initialOptions={{ replaceTable: false }}
-      heading="Turn your tables of numbers into charts"
+      heading="Turn the numbers on your slides into charts"
       runLabel="Make charts"
-      busyLabel="Reading your tables…"
+      busyLabel="Reading the numbers…"
       doneTitle={(n) => `${plural(n, 'chart')} added`}
       renderOptions={({ options, setOptions }) => (
         <>
@@ -193,8 +193,9 @@ export function DataToChartTool() {
             onChange={(replaceTable) => setOptions({ ...options, replaceTable })}
           />
           <p className="text-sm text-muted">
-            Charts are native and editable. The AI only picks the chart type and title; every number
-            is taken from the table.
+            Works from tables and from numbers written on the slide (like "Mobile: 45%"); no Excel
+            file needed. Charts are native and editable. The AI only picks the chart type and title;
+            every number is taken from your slide.
           </p>
         </>
       )}

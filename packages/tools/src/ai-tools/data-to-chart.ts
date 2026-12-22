@@ -1,4 +1,5 @@
 import { analyseEmptyPlaceholders } from '../fixers/empty-placeholders.js';
+import { estimateFit } from '../fit/estimate.js';
 import { beginEdit, PptxError, verifyEdit } from '@slidecraft/pptx-core';
 import type {
   Bounds,
@@ -23,6 +24,8 @@ import type { FixItem, FixResult, UnsureFixItem } from '../fixers/common.js';
 import {
   checkTimeout,
   invalidOption,
+  isFooter,
+  isTitle,
   openDeck,
   paragraphText,
   slideFilter,
@@ -41,6 +44,11 @@ export interface DataToChartOptions extends AiCommonOptions {
    * default false: the chart goes beside or below the table and the table stays.
    */
   replaceTable?: boolean;
+  /**
+   * Also chart the other sets of numbers written as text on a slide (default false: one
+   * recommended chart per slide for text, the rest listed under Details).
+   */
+  includeAlternatives?: boolean;
 }
 
 /** A parsed table cell value: the number exactly as shown, and how it is shown. */
@@ -162,6 +170,10 @@ export interface TableData {
   values: number[][];
   numberFormat: string;
   unit: { prefix: string; suffix: string };
+  /** Where the numbers were read: a table, or lines of text on the slide (default table). */
+  source?: 'table' | 'text';
+  /** Text sources: the shares add up to about 100 % (a pie chart fits). */
+  sumsTo100?: boolean;
 }
 
 /** Limits of what is charted (beyond them a table is listed as too large). */
@@ -232,6 +244,166 @@ export function readTable(s: Shape): TableData | { reason: TableKeptReason; deta
   };
 }
 
+const TEXT_SEPARATOR = /\s*(?::|=|\||\t|\s[-\u2013\u2014]+\s)\s*/;
+
+/** A line such as "Mobile: 45%" read as a label and a number, or null. */
+export function parseListLine(raw: string): { label: string; number: ParsedNumber } | null {
+  const text = raw
+    .replace(/\u00a0/g, ' ')
+    .replace(/^[\s\u2022\u25cf\u25aa*\-\u2013]+/, '')
+    .trim();
+  if (text === '' || text.length > 120) return null;
+  const okLabel = (l: string): boolean => /\p{L}/u.test(l) && l.length <= 60 && !/\d{4,}/.test(l);
+  const okSeparated = (l: string): boolean =>
+    okLabel(l) || /^(?:19|20)\d\d(?:\s?[-/]\s?\d\d)?$/.test(l);
+  // "Label: value"
+  const parts = text.split(TEXT_SEPARATOR);
+  if (parts.length >= 2) {
+    const value = parts[parts.length - 1]!.trim();
+    const label = parts.slice(0, -1).join(' ').trim();
+    const n = parseCellNumber(value);
+    if (n && okSeparated(label)) return { label, number: n };
+  }
+  // "Label (value)"
+  const par = /^(.*?)\s*\(([^()]+)\)$/.exec(text);
+  if (par) {
+    const n = parseCellNumber(par[2]!);
+    if (n && okLabel(par[1]!.trim()) && (n.prefix || n.suffix || n.decimals || n.grouping))
+      return { label: par[1]!.trim(), number: n };
+  }
+  // "Label 45%" or "45% Label": a bare number next to words is too often part of a name
+  const trail = /^(.*\S)\s+(\S+)$/.exec(text);
+  if (trail) {
+    const n = parseCellNumber(trail[2]!);
+    if (n && okLabel(trail[1]!) && (n.prefix || n.suffix || n.decimals || n.grouping))
+      return { label: trail[1]!, number: n };
+  }
+  const lead = /^(\S+)\s+(.*\S)$/.exec(text);
+  if (lead) {
+    const n = parseCellNumber(lead[1]!);
+    if (n && okLabel(lead[2]!) && (n.prefix || n.suffix)) return { label: lead[2]!, number: n };
+  }
+  return null;
+}
+
+/** "Q1: 10, Q2: 14, Q3: 19" in one paragraph: the pairs, or null. */
+function parseInlinePairs(raw: string): Array<{ label: string; number: ParsedNumber }> | null {
+  const chunks = raw.split(/\s*[;,]\s+/);
+  if (chunks.length < 3) return null;
+  const pairs = chunks.map((c) => parseListLine(c));
+  return pairs.every((p) => p !== null)
+    ? (pairs as Array<{ label: string; number: ParsedNumber }>)
+    : null;
+}
+
+/**
+ * Reads numbers written as text: a list or paragraph in which every line (or comma separated
+ * part) is a label and a number ("Mobile: 45%", "Q1 - 1,200", "North (12.5)"), in one unit. A
+ * first line without digits is taken as the heading of the numbers. Returns null when the shape
+ * is not such a list (no message: most text boxes are not), or why a list that looks like data
+ * cannot be charted.
+ */
+export function readTextList(
+  s: Shape,
+  slideTitle = '',
+): TableData | { reason: TableKeptReason; detail: string } | null {
+  const lines = s.paragraphs
+    .map((p) => paragraphText(p).replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  if (lines.length === 0) return null;
+  let heading = '';
+  let body = lines;
+  if (lines.length >= 4 && !/\d/.test(lines[0]!)) {
+    heading = lines[0]!;
+    body = lines.slice(1);
+  }
+  const pairs: Array<{ label: string; number: ParsedNumber }> = [];
+  for (const line of body) {
+    const many = parseInlinePairs(line);
+    if (many) {
+      pairs.push(...many);
+      continue;
+    }
+    const one = parseListLine(line);
+    if (!one) return null;
+    pairs.push(one);
+  }
+  if (pairs.length < 3) return null;
+  const numbers = pairs.map((p) => p.number);
+  if (new Set(numbers.map(unitOf)).size > 1)
+    return {
+      reason: 'mixedUnits',
+      detail: 'The numbers in this list mix units (currency, percent or scale)',
+    };
+  if (pairs.length > CHART_LIMITS.maxCategories)
+    return {
+      reason: 'tooLarge',
+      detail: `The list has more than ${CHART_LIMITS.maxCategories} numbers`,
+    };
+  const total = numbers.reduce((a, n) => a + n.value, 0);
+  const percent = numbers[0]!.suffix === '%';
+  return {
+    id: s.id,
+    slide: s.slideIndex,
+    header: ['', heading || slideTitle || 'Value'],
+    rowLabels: pairs.map((p) => p.label),
+    values: pairs.map((p) => [p.number.value]),
+    numberFormat: formatOf(numbers),
+    unit: { prefix: numbers[0]!.prefix, suffix: numbers[0]!.suffix },
+    source: 'text',
+    sumsTo100: percent && Math.abs(total - 100) <= 1,
+  };
+}
+
+/** Where the text of a shape is drawn (EMU), or null when it cannot be estimated. */
+export function textExtent(deck: Deck, shapeId: string): Bounds | null {
+  const est = estimateFit(deck, shapeId);
+  if (!est || est.rects.length === 0) return null;
+  const r = deck.resolveShape(shapeId).bounds.value;
+  if (!r) return null;
+  const pad = 0.12 * 12700 * 72; // a little air round the text (pt to EMU)
+  const x0 = Math.min(...est.rects.map((a) => a.x));
+  const y0 = Math.min(...est.rects.map((a) => a.y));
+  const x1 = Math.max(...est.rects.map((a) => a.x + a.w));
+  const y1 = Math.max(...est.rects.map((a) => a.y + a.h));
+  const x = Math.max(r.x, Math.round(x0 * 12700 - pad));
+  const y = Math.max(r.y, Math.round(y0 * 12700 - pad / 4));
+  const right = Math.min(r.x + r.cx, Math.round(x1 * 12700 + pad));
+  const bottom = Math.min(r.y + r.cy, Math.round(y1 * 12700 + pad));
+  return right > x && bottom > y ? { x, y, cx: right - x, cy: bottom - y } : null;
+}
+
+/**
+ * The chart chosen by rules alone (used for numbers read from text when the AI cannot be
+ * reached): shares of a whole as a pie, time labels as a line, long labels or many as bars.
+ */
+export function chartByRules(t: TableData): ChartAnswer {
+  const labels = t.rowLabels;
+  const time = labels.every((l) =>
+    /^(?:(?:19|20)\d\d|q[1-4](?:\W.*)?|fy\W?\d+.*|h[12]\W.*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:\W.*)?)$/i.test(
+      l.trim(),
+    ),
+  );
+  const nonNegative = t.values.every((r) => r.every((v) => v >= 0));
+  const chartType: ChartType =
+    t.sumsTo100 && nonNegative && labels.length <= 6
+      ? 'pie'
+      : time && labels.length >= 3
+        ? 'line'
+        : labels.length > 8 || labels.some((l) => l.length > 16)
+          ? 'bar'
+          : 'column';
+  return {
+    id: t.id,
+    suitable: true,
+    chartType,
+    grouping: 'clustered',
+    title: '',
+    categoriesIn: 'firstColumn',
+    reason: 'Chosen by rules (the AI was not used)',
+  };
+}
+
 /** The AI's judgement on one table. */
 export interface ChartAnswer {
   id: string;
@@ -267,6 +439,7 @@ export const DATA_TO_CHART_SYSTEM = [
   'You decide whether a table from a presentation slide reads better as a chart, and which chart.',
   SYSTEM_DATA_RULE,
   'Each item has the table: header (column labels), rowLabels (first column) and values (rows of numbers), plus the slide title.',
+  'An item with source "text" is a list of numbers written as text on the slide (one label and one number per row, header[1] names the numbers): it always has one series, so use categoriesIn firstColumn; sumsTo100 true means the numbers are shares of one whole (a pie fits when there are 6 or fewer).',
   'Set suitable to false when a chart would not help (a lookup list, unrelated numbers, IDs, phone numbers, years as values) and say why in reason.',
   'chartType: column for comparing categories, bar for long labels or many categories, line for a trend over time (years, months, quarters), pie only for parts of one whole (one series, no negative values, 6 slices or fewer).',
   'grouping: stacked only when the series add up to a meaningful total, else clustered.',
@@ -286,6 +459,8 @@ export interface ChartPlan {
   replacedTable: boolean;
   /** Why the AI chose this chart. */
   reason: string;
+  /** The numbers were read from text on the slide, not from a table. */
+  fromText?: boolean;
 }
 
 export interface DataToChartResult extends FixResult {
@@ -313,8 +488,13 @@ const overlaps = (a: Bounds, b: Bounds): boolean =>
  * Where a chart for the table goes: to the right of it, else below it, in free slide space
  * that no other shape covers (footers excepted); null when there is none.
  */
-export function placeBeside(deck: Deck, table: Shape, taken: readonly Bounds[]): Bounds | null {
-  const tb = deck.resolveShape(table.id).bounds.value;
+export function placeBeside(
+  deck: Deck,
+  table: Shape,
+  taken: readonly Bounds[],
+  extent?: Bounds | null,
+): Bounds | null {
+  const tb = extent ?? deck.resolveShape(table.id).bounds.value;
   if (!tb) return null;
   const size = deck.slideSize;
   // empty placeholders only show "Click to add text" while editing: free space in the show
@@ -369,13 +549,20 @@ export function chartSpecOf(t: TableData, a: ChartAnswer): ChartSpec {
     categories,
     series,
     numberFormat: t.numberFormat,
-    altText: `${label} chart${title ? `: ${title}` : ''}, from the table data`,
+    altText: `${label} chart${title ? `: ${title}` : ''}, from the ${t.source === 'text' ? 'numbers on the slide' : 'table data'}`,
   };
 }
 
 /** Rules every AI answer must pass (the chart must be drawable from the table as it is). */
 export function checkAnswer(t: TableData, a: ChartAnswer, context: string): Rejection | null {
   if (!a.suitable) return null;
+  if (t.source === 'text' && a.categoriesIn !== 'firstColumn')
+    return {
+      reason: 'notAllowed',
+      detail: 'Numbers read from text have one value per label: use categoriesIn firstColumn',
+    };
+  if (t.source === 'text' && a.chartType === 'pie' && t.values.some((r) => r[0]! < 0))
+    return { reason: 'notAllowed', detail: 'A pie chart cannot show negative values' };
   const spec = chartSpecOf(t, a);
   if (a.chartType === 'pie') {
     const values = spec.series[0]?.values ?? [];
@@ -424,6 +611,12 @@ export async function dataToChart(
   const options = input.options ?? {};
   if (options.replaceTable !== undefined && typeof options.replaceTable !== 'boolean')
     throw invalidOption('replaceTable', options.replaceTable, 'replaceTable must be true or false');
+  if (options.includeAlternatives !== undefined && typeof options.includeAlternatives !== 'boolean')
+    throw invalidOption(
+      'includeAlternatives',
+      options.includeAlternatives,
+      'includeAlternatives must be true or false',
+    );
   const timeoutMs = checkTimeout(options.aiTimeoutMs);
   const deck = openDeck(input.deck);
   const inSlides = slideFilter(deck, options.slides);
@@ -434,15 +627,41 @@ export async function dataToChart(
   const notes: string[] = [];
   const tables: Array<{ shape: Shape; data: TableData }> = [];
   const label = (s: Shape): string =>
-    s.table ? cellText(s.table.cells[0]?.paragraphs ?? []) || s.name : s.name;
+    s.table
+      ? cellText(s.table.cells[0]?.paragraphs ?? []) || s.name
+      : s.paragraphs.map(paragraphText).join(' ').replace(/\s+/g, ' ').trim() || s.name;
+  const textCount = new Map<number, number>();
 
   for (const slide of deck.slides) {
     if (!inSlides(slide.index)) continue;
     for (const s of flatShapes(slide.shapes)) {
-      if (s.kind !== 'table' || !s.table) continue;
-      const r = readTable(s);
-      if ('reason' in r) kept.push({ id: s.id, slide: s.slideIndex, text: clip(label(s)), ...r });
-      else tables.push({ shape: s, data: r });
+      if (s.kind === 'table' && s.table) {
+        const r = readTable(s);
+        if ('reason' in r) kept.push({ id: s.id, slide: s.slideIndex, text: clip(label(s)), ...r });
+        else tables.push({ shape: s, data: r });
+        continue;
+      }
+      if (s.kind !== 'shape' || isTitle(s) || isFooter(s) || s.paragraphs.length === 0) continue;
+      const r = readTextList(s, titleOf(deck, slide.index));
+      if (!r) continue;
+      if ('reason' in r) {
+        kept.push({ id: s.id, slide: s.slideIndex, text: clip(label(s)), ...r });
+        continue;
+      }
+      // at most three lists per slide are asked about; the rest are listed as alternatives
+      const n = textCount.get(slide.index) ?? 0;
+      textCount.set(slide.index, n + 1);
+      if (n >= 3) {
+        kept.push({
+          id: s.id,
+          slide: s.slideIndex,
+          text: clip(label(s)),
+          reason: 'alternative',
+          detail: 'Another list of numbers on this slide; only the first three are looked at',
+        });
+        continue;
+      }
+      tables.push({ shape: s, data: r });
     }
   }
 
@@ -463,6 +682,9 @@ export async function dataToChart(
         rowLabels: data.rowLabels,
         values: data.values,
         unit: data.unit,
+        ...(data.source === 'text'
+          ? { source: 'text', sumsTo100: data.sumsTo100 === true }
+          : { source: 'table' }),
       },
     };
   });
@@ -495,10 +717,17 @@ export async function dataToChart(
       res = e.partial as typeof res;
       failed = true;
     }
+    let ruleCharts = 0;
     for (const { shape, data } of tables) {
       const a = res.answers.get(data.id);
       if (a) {
         answers.set(data.id, a);
+        continue;
+      }
+      if (data.source === 'text' && (failed || !res.rejected.has(data.id))) {
+        // numbers read from text are exact; without the AI a rule picks the chart
+        answers.set(data.id, chartByRules(data));
+        ruleCharts++;
         continue;
       }
       const r =
@@ -515,15 +744,66 @@ export async function dataToChart(
         detail: `Left unchanged: ${r.detail}`,
       });
     }
-    if (failed && res.answers.size > 0) info.failed = false;
+    if (failed && (res.answers.size > 0 || ruleCharts > 0)) info.failed = false;
+    if (ruleCharts > 0)
+      info.notes.push(
+        `${ruleCharts === 1 ? 'One chart was' : `${ruleCharts} charts were`} chosen by rules because the AI did not answer`,
+      );
   }
+
+  // recommend: tables are always charted; of the lists written as text only the best one per
+  // slide (none when the slide has a charted table), the others are listed as alternatives
+  const recommended = new Set<string>();
+  const bySlide = new Map<number, typeof tables>();
+  for (const t of tables) bySlide.set(t.data.slide, [...(bySlide.get(t.data.slide) ?? []), t]);
+  const score = (d: TableData): number => {
+    const n = d.rowLabels.length;
+    return (n >= 3 && n <= 8 ? 4 : n <= 12 ? 2 : 0) + (d.sumsTo100 ? 1 : 0);
+  };
+  const alternatives: Array<{ shape: Shape; data: TableData; why: string }> = [];
+  for (const group of bySlide.values()) {
+    const suitable = group.filter((g) => answers.get(g.data.id)?.suitable);
+    const hasTable = suitable.some((g) => g.data.source !== 'text');
+    let best: string | null = null;
+    if (!hasTable) {
+      let top = -1;
+      for (const g of suitable)
+        if (score(g.data) > top) {
+          top = score(g.data);
+          best = g.data.id;
+        }
+    }
+    for (const g of group) {
+      if (g.data.source !== 'text' || !answers.get(g.data.id)?.suitable) {
+        recommended.add(g.data.id);
+        continue;
+      }
+      if (options.includeAlternatives === true || g.data.id === best) recommended.add(g.data.id);
+      else
+        alternatives.push({
+          shape: g.shape,
+          data: g.data,
+          why: hasTable
+            ? 'The slide has a table, which was charted'
+            : 'Another set of numbers on this slide was charted instead (one recommended chart per slide)',
+        });
+    }
+  }
+  for (const alt of alternatives)
+    kept.push({
+      id: alt.data.id,
+      slide: alt.data.slide,
+      text: clip(label(alt.shape)),
+      reason: 'alternative',
+      detail: `${alt.why} (this list: ${alt.data.rowLabels.slice(0, 4).join(', ')}${alt.data.rowLabels.length > 4 ? ', ...' : ''})`,
+    });
 
   // plan the charts
   const plans: Array<ChartPlan & { label: string }> = [];
   const placed = new Map<number, Bounds[]>();
   for (const { shape, data } of tables) {
     const a = answers.get(data.id);
-    if (!a) continue;
+    if (!a || !recommended.has(data.id)) continue;
     if (!a.suitable) {
       kept.push({
         id: data.id,
@@ -547,9 +827,12 @@ export async function dataToChart(
     }
     const animated = animatedShapeIds(deck, deck.slides[data.slide - 1]!.partName).has(shape.nvId);
     const tableBounds = deck.resolveShape(shape.id).bounds.value;
-    const replaceThis = replace && !animated && !!tableBounds && shape.parentId === null;
+    const isText = data.source === 'text';
+    const replaceThis = replace && !isText && !animated && !!tableBounds && shape.parentId === null;
     const taken = placed.get(data.slide) ?? [];
-    const bounds = replaceThis ? tableBounds : placeBeside(deck, shape, taken);
+    const bounds = replaceThis
+      ? tableBounds
+      : placeBeside(deck, shape, taken, isText ? textExtent(deck, shape.id) : null);
     if (!bounds) {
       kept.push({
         id: data.id,
@@ -558,13 +841,15 @@ export async function dataToChart(
         reason: 'noSpace',
         detail: replace
           ? 'The table is animated or inside a group, and there is no free space beside or below it'
-          : 'No free space beside or below the table; tick "Replace the table" to put the chart in its place',
+          : isText
+            ? 'No free space beside or below the numbers for a chart'
+            : 'No free space beside or below the table; tick "Replace the table" to put the chart in its place',
       });
       continue;
     }
     taken.push(bounds);
     placed.set(data.slide, taken);
-    if (replace && !replaceThis)
+    if (replace && !replaceThis && !isText)
       notes.push(
         `Slide ${data.slide}: the table was kept (it is animated or inside a group); the chart was added beside it`,
       );
@@ -575,6 +860,7 @@ export async function dataToChart(
       bounds,
       replacedTable: replaceThis,
       reason: a.reason,
+      ...(isText ? { fromText: true } : {}),
       label: label(shape),
     });
   }
@@ -607,13 +893,17 @@ export async function dataToChart(
   const fixedOf = (plan: (typeof plans)[number]): FixItem => {
     const n = plan.spec.series.length;
     const c = plan.spec.categories.length;
-    const where = plan.replacedTable ? 'in place of the table' : 'next to the table';
+    const where = plan.replacedTable
+      ? 'in place of the table'
+      : plan.fromText
+        ? 'next to the numbers'
+        : 'next to the table';
     return {
       id: plan.tableId,
       slide: plan.slide,
       text: clip(plan.spec.title ?? plan.label),
       reason: 'dataToChart',
-      detail: `${plan.spec.chartType[0]!.toUpperCase()}${plan.spec.chartType.slice(1)} chart added ${where} (${n} series, ${c} categories), numbers taken from the table`,
+      detail: `${plan.spec.chartType[0]!.toUpperCase()}${plan.spec.chartType.slice(1)} chart added ${where} (${n} series, ${c} categories), numbers taken from the ${plan.fromText ? 'slide' : 'table'}`,
     };
   };
   if (done.length === 0)
@@ -669,6 +959,7 @@ export async function dataToChart(
       bounds: p.bounds,
       replacedTable: p.replacedTable,
       reason: p.reason,
+      ...(p.fromText ? { fromText: true } : {}),
     })),
     ai,
     summary: summaryOf(CHART_WORDS, done.length, unsure.length, ai),
