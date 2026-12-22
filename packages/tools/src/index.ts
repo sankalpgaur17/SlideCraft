@@ -329,6 +329,7 @@ export type { AiRunInfo } from './ai-tools/run.js';
 export * from './ai-tools/data-to-chart.js';
 export {
   AI_LANGUAGES,
+  checkNumberWords,
   LANGUAGE_NAMES,
   LANGUAGE_TAGS,
   MAX_ALT_TEXT,
