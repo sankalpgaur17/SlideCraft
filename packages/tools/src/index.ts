@@ -278,14 +278,18 @@ export type {
   BrandRule,
 } from './checks/brand.js';
 export {
+  applyCautiousFixes,
   applySpellingFix,
   checkSpelling,
+  isCautious,
   MAX_SPELLING_ITEMS,
   rankSuggestions,
   SPELL_RULES,
   spellingVariants,
 } from './checks/spelling.js';
 export type {
+  CautiousFixed,
+  CautiousResult,
   EnglishVariant,
   SpellFix,
   SpellingOptions,

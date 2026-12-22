@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SPELL_RULES } from '@slidecraft/tools';
+import { isCautious, SPELL_RULES } from '@slidecraft/tools';
 import type {
   EnglishVariant,
   FixItem,
@@ -220,6 +220,52 @@ export function SpellingTool() {
     }
   };
 
+  // one click: only the unambiguous fixes (extra spaces, repeated words, mixed spellings, clear typos)
+  const applyAll = async () => {
+    if (state.step !== 'result') return;
+    const prev = state;
+    setState({ ...prev, applying: 'all', problem: null });
+    try {
+      const r = await run({
+        tool: 'spellAll',
+        file: prev.checked.file,
+        options,
+      });
+      if (r.summary.tool !== 'spellAll') throw new Error('unexpected reply');
+      if (!r.download) {
+        if (mounted.current)
+          setState({
+            ...prev,
+            applying: null,
+            problem: {
+              title: 'Nothing changed',
+              detail: 'Nothing was safe to fix without asking.',
+            },
+          });
+        return;
+      }
+      const next: InFile = { name: prev.checked.file.name, bytes: r.download.bytes };
+      const again = await check(next, options, null);
+      const checked: Checked = {
+        ...again,
+        result: carryAi(prev.checked.result, again.result),
+        ...(prev.checked.aiCheck ? { aiCheck: prev.checked.aiCheck } : {}),
+      };
+      if (!mounted.current) return;
+      release();
+      setState({
+        step: 'result',
+        checked,
+        applied: [...prev.applied, ...r.summary.report.fixed],
+        download: urlFor(r.download),
+        applying: null,
+        problem: null,
+      });
+    } catch (e) {
+      if (mounted.current) setState({ ...prev, applying: null, problem: problemOf(e) });
+    }
+  };
+
   const reset = () => {
     release();
     setState({ step: 'idle' });
@@ -289,6 +335,7 @@ export function SpellingTool() {
         <SpellingResultView
           state={state}
           onApply={(item, replacement) => void apply(item, replacement)}
+          onApplyAll={() => void applyAll()}
           reset={reset}
         />
       )}
@@ -300,15 +347,18 @@ export function SpellingTool() {
 function SpellingResultView({
   state,
   onApply,
+  onApplyAll,
   reset,
 }: {
   state: Extract<State, { step: 'result' }>;
   onApply: (item: SpellItem, replacement: string) => void;
+  onApplyAll: () => void;
   reset: () => void;
 }) {
   const { result, dictionary, note } = state.checked;
   const groups = itemsByRule(result.items);
   const n = result.items.length;
+  const cautious = result.items.filter((i) => isCautious(i)).length;
   return (
     <div className="flex flex-col gap-4">
       <DoneCard
@@ -343,6 +393,23 @@ function SpellingResultView({
             : 'Spelling was not checked with a dictionary.'}
         {result.truncated ? ' Only the first 150 unknown words are listed.' : ''}
       </DoneCard>
+      {cautious > 0 && (
+        <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
+          <p className="text-sm">
+            {cautious === 1 ? '1 fix is' : `${cautious} fixes are`} safe to apply together: extra
+            spaces, repeated words, mixed spellings and clear typos. The rest stays listed.
+          </p>
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={state.applying !== null}
+            data-testid="apply-cautious"
+            onClick={onApplyAll}
+          >
+            Apply the safe fixes
+          </button>
+        </div>
+      )}
       {state.problem && (
         <p className="text-sm text-danger" role="alert">
           {state.problem.title}

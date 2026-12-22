@@ -80,6 +80,24 @@ test.describe('check tools', () => {
     expect(offending()).toEqual([]);
   });
 
+  test('Spelling & consistency: apply the safe fixes in one click, the rest stays listed', async ({
+    page,
+  }) => {
+    await FLOWS['spelling-and-consistency']!(page);
+    await expect(page.getByTestId('result-title')).toHaveText('9 things to check');
+    await page.getByTestId('apply-cautious').click();
+    await expect(page.getByTestId('result-title')).toHaveText(/^[1-8] things? to check$/);
+    await expect(page.getByTestId('group-fixed')).toContainText('Fixed');
+    // formats stay for the user
+    await expect(page.getByTestId('rule-number-format')).toContainText('Change it by hand');
+    const out = await download(page);
+    const deck = loadDeck(checkDeck(out.bytes));
+    const texts = deck.slides.flatMap((s) =>
+      s.shapes.flatMap((sh) => sh.paragraphs.map((p) => p.runs.map((r) => r.text).join(''))),
+    );
+    expect(texts).toContain('The color of the logo is fixed.'.replace('color', 'colour'));
+  });
+
   test('Spelling & consistency: consistency only, American English', async ({ page }) => {
     const dict: string[] = [];
     page.on('request', (r) => {

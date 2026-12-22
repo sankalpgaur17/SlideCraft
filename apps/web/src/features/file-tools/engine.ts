@@ -1,5 +1,6 @@
 import { createPictureDeck, loadDeck, openPackage } from '@slidecraft/pptx-core';
 import {
+  applyCautiousFixes,
   applySpellingFix,
   brandKitFromDeck,
   checkBrand,
@@ -467,6 +468,31 @@ async function runTool(
       return {
         summary: { tool: 'spellFix', report: r.report, replaced: r.replaced },
         ...single({ name: outName(job.file.name, 'checked'), mime: PPTX_MIME, bytes: r.bytes }),
+      };
+    }
+    case 'spellAll': {
+      const dictionary = job.options.variant === 'en-US' ? 'en-US' : 'en-GB';
+      let speller: Speller | null = null;
+      if (job.options.dictionary && deps.speller) {
+        progress(0, 1, 'Loading the dictionary…');
+        try {
+          speller = await deps.speller(dictionary);
+        } catch {
+          speller = null;
+        }
+      }
+      progress(0, 1, 'Applying the cautious fixes…');
+      const r = applyCautiousFixes(job.file.bytes, { speller, variant: job.options.variant });
+      return {
+        summary: {
+          tool: 'spellAll',
+          report: r.report,
+          applied: r.applied.length,
+          remaining: r.remaining.length,
+        },
+        ...(r.applied.length
+          ? single({ name: outName(job.file.name, 'checked'), mime: PPTX_MIME, bytes: r.bytes })
+          : { download: null, files: [] }),
       };
     }
     case 'clean': {
