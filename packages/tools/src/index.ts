@@ -358,8 +358,12 @@ export {
   rankLayouts,
   readSlideContent,
   rulesMapping,
+  isMetric,
   splitLabel,
 } from './infographics/content.js';
+export { rankLayoutsFitted } from './infographics/rank.js';
+export { INFOGRAPHIC_POLISH_GOAL, polishInfographic } from './infographics/polish.js';
+export type { PolishOptions, PolishResult } from './infographics/polish.js';
 export type { LayoutFit, Mapping, SlideContent, SourceParagraph } from './infographics/content.js';
 export {
   buildInfographic,

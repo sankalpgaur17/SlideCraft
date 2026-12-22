@@ -12,6 +12,9 @@ import {
   planOfMapping,
   proposeInfographic,
   rankLayouts,
+  isMetric,
+  polishInfographic,
+  rankLayoutsFitted,
   readSlideContent,
   rulesMapping,
   styleFor,
@@ -468,5 +471,117 @@ describe('hexOf', () => {
     expect(hexOf({ scheme: 'tx1' }, null)).toBe('000000');
     expect(hexOf({ scheme: 'bg1' }, new Map([['lt1', 'FAFAFA']]))).toBe('FAFAFA');
     expect(hexOf({ scheme: 'accent1', lumMod: 20, lumOff: 80 }, null)).toMatch(/^[0-9A-F]{6}$/);
+  });
+});
+
+describe('ranking on real-style slides', () => {
+  const rank = (slide: InfoSlide, size: keyof typeof SIZES = 'wide') => {
+    const d = open(buildInfoDeck([slide], size));
+    return rankLayoutsFitted(d, readSlideContent(d, 1));
+  };
+
+  it('isMetric accepts figures and refuses counters and years', () => {
+    expect(['42%', '$1.2m', '1,200', '3.1', '3x', '₹ 500'].map(isMetric)).toEqual(Array(6).fill(true));
+    expect(['', '2', '2019', '2025'].map(isMetric)).toEqual(Array(4).fill(false));
+    expect(isMetric('45')).toBe(true);
+  });
+
+  it('does not offer KPI cards for years or for numbered names', () => {
+    expect(rank(TIMELINE).find((f) => f.layout === 'kpi')!.fits).toBe(false);
+    const many = rank({
+      title: 'Parts',
+      body: Array.from({ length: 12 }, (_, i) => `Capability ${i + 1}: does part ${i + 1}`),
+    });
+    expect(many.find((f) => f.layout === 'kpi')!.fits).toBe(false);
+  });
+
+  it('prefers the style that shows more of a long list', () => {
+    const many = rank({
+      title: 'Everything',
+      body: Array.from({ length: 12 }, (_, i) => `Capability ${i + 1}: handles part ${i + 1}`),
+    });
+    expect(many[0]!.layout).toBe('list');
+  });
+
+  it('keeps wordy points out of the small-box styles', () => {
+    const top = rank(LONG, 'standard')[0]!;
+    expect(['process', 'list']).toContain(top.layout);
+    const cycle = rank(LONG, 'standard').find((f) => f.layout === 'cycle')!;
+    expect(cycle.score).toBeLessThan(top.score);
+    expect(top.smallest).toBeGreaterThanOrEqual(12);
+  });
+
+  it('marks a style whose text cannot fit as not fitting', () => {
+    const huge = rank({
+      title: 'Too much',
+      body: Array.from({ length: 4 }, (_, i) => `Point ${i}: ${'word '.repeat(150)}`),
+    });
+    expect(huge.some((f) => !f.fits && /too long/.test(f.why))).toBe(true);
+  });
+
+  it('handles an empty slide and a mixed-language slide without throwing', () => {
+    expect(rank({ title: 'Nothing here', body: [] }).every((f) => !f.fits)).toBe(true);
+    const mixed = rank({
+      title: 'Plan',
+      body: ['Phase 1: योजना बनाना', 'Phase 2: build the app', 'Phase 3: 发布 in Q4'],
+    });
+    expect(mixed[0]!.fits).toBe(true);
+  });
+});
+
+describe('polishInfographic', () => {
+  const deckBytes = buildInfoDeck([PROCESS]);
+  const built = () => {
+    const d = open(deckBytes);
+    const c = readSlideContent(d, 1);
+    return buildInfographic(deckBytes, planOfMapping(1, 'process', rulesMapping(c, 'process')));
+  };
+  const reply = (ops: unknown[], done = true) =>
+    answering((req) => {
+      const slide = (req.input as { slides: Array<{ slide: number }> }).slides[0]!.slide;
+      return { slides: [{ slide, ops, done }] } as never;
+    });
+
+  it('keeps the deck when the AI finds nothing to fix', async () => {
+    const r = built();
+    const p = await polishInfographic(r.bytes, r.slide, reply([]));
+    expect(p.changed).toBe(false);
+    expect(p.bytes).toBe(r.bytes);
+  });
+
+  it('keeps the deck when the AI is down', async () => {
+    const r = built();
+    const down = new FakeProvider(() => {
+      throw new Error('offline');
+    });
+    const p = await polishInfographic(r.bytes, r.slide, down);
+    expect(p.changed).toBe(false);
+    expect(p.bytes).toBe(r.bytes);
+  });
+
+  it('applies a verified safe edit and still has every word', async () => {
+    const r = built();
+    const probe = new FakeProvider((req) => {
+      const brief = (req.input as { slides: Array<{ brief: { shapes: Array<{ id: string; kind: string; in?: string; paras?: Array<{ size?: number }> }> } }> }).slides[0]!.brief;
+      const t = brief.shapes.find((s) => s.in && s.paras?.some((x) => x.size && x.size > 11));
+      const ops = t ? [{ op: 'setFontSize', id: t.id, size: 11, reason: 'smaller' }] : [];
+      return {
+        output: { slides: [{ slide: r.slide, ops, done: true }] },
+        usage: { inputTokens: 1, outputTokens: 1 },
+        model: 'm',
+      } as never;
+    });
+    const p = await polishInfographic(r.bytes, r.slide, probe);
+    expect(p.ai?.calls).toBeGreaterThan(0);
+    expect(p.changed).toBe(true);
+    const texts = (b: Uint8Array) => {
+      const d = open(b);
+      return d.slides[r.slide - 1]!.shapes
+        .flatMap((s) => (s.kind === 'group' ? s.children : [s]))
+        .flatMap((s) => s.paragraphs.map((x) => x.runs.map((y) => y.text).join('')))
+        .sort();
+    };
+    expect(texts(p.bytes)).toEqual(texts(r.bytes));
+    expect(verifyPackage(p.bytes).ok).toBe(true);
   });
 });
