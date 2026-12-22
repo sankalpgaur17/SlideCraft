@@ -3,14 +3,32 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { describe, it } from 'vitest';
 import { loadDeck, openPackage } from '@slidecraft/pptx-core';
-import { buildInfographic, LAYOUT_IDS, planOfMapping, rankLayoutsFitted, readSlideContent, rulesMapping } from '../src/index.js';
-import { buildInfoDeck, COMPARE, KPI, LONG, PROCESS, TIMELINE, SIZES } from './helpers/info-deck.js';
+import {
+  buildInfographic,
+  LAYOUT_IDS,
+  planOfMapping,
+  rankLayoutsFitted,
+  readSlideContent,
+  rulesMapping,
+} from '../src/index.js';
+import {
+  buildInfoDeck,
+  COMPARE,
+  KPI,
+  LONG,
+  PROCESS,
+  TIMELINE,
+  SIZES,
+} from './helpers/info-deck.js';
 import type { InfoSlide } from './helpers/info-deck.js';
 
 const dir = process.env.INFO_RENDER_DIR;
 const MANY: InfoSlide = {
   title: 'Everything the platform does',
-  body: Array.from({ length: 12 }, (_, i) => `Capability ${i + 1}: handles part ${i + 1} of the workflow end to end`),
+  body: Array.from(
+    { length: 12 },
+    (_, i) => `Capability ${i + 1}: handles part ${i + 1} of the workflow end to end`,
+  ),
 };
 const AR: InfoSlide = {
   title: 'خطوات العمل',

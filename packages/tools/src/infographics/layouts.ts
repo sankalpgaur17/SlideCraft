@@ -482,11 +482,13 @@ function comparison(c: Ctx): Piece[] {
   const { items, f, g, style } = c;
   const out: Piece[] = [];
   const colW = (f.w - g) / 2;
-  const hh = Math.min(Math.max(f.h * 0.13, 0.4 * IN), 0.75 * IN);
+  const titled = c.groupTitles.some((t) => t.trim());
+  // no column headings: the cards start at the top instead of under two empty bars
+  const hh = titled ? Math.min(Math.max(f.h * 0.13, 0.4 * IN), 0.75 * IN) : 0;
   const groups = [items.filter((x) => x.group === 0), items.filter((x) => x.group === 1)];
   const rows = Math.max(1, groups[0]!.length, groups[1]!.length);
   const g2 = g * 0.45;
-  const top = f.y + hh + g * 0.6;
+  const top = titled ? f.y + hh + g * 0.6 : f.y;
   const ch = Math.min((f.y + f.h - top - (rows - 1) * g2) / rows, Math.max(0.9 * IN, f.h * 0.24));
   const bottom = top + rows * ch + (rows - 1) * g2;
   out.push(line('Divider', f.x + f.w / 2, top, f.x + f.w / 2, bottom));
@@ -494,28 +496,29 @@ function comparison(c: Ctx): Piece[] {
     const x = f.x + k * (colW + g);
     const fill: DrawColour = { scheme: k === 0 ? 'accent1' : 'accent2' };
     const head = c.groupTitles[k] ?? '';
-    out.push(
-      card(
-        `Heading ${k + 1}`,
-        x,
-        f.y,
-        colW,
-        hh,
-        fill,
-        head.trim()
-          ? [
-              {
-                role: 'head',
-                text: head,
-                bold: true,
-                colour: textOn(fill, style),
-                align: 'ctr',
-                font: 'major',
-              },
-            ]
-          : [],
-      ),
-    );
+    if (titled)
+      out.push(
+        card(
+          `Heading ${k + 1}`,
+          x,
+          f.y,
+          colW,
+          hh,
+          fill,
+          head.trim()
+            ? [
+                {
+                  role: 'head',
+                  text: head,
+                  bold: true,
+                  colour: textOn(fill, style),
+                  align: 'ctr',
+                  font: 'major',
+                },
+              ]
+            : [],
+        ),
+      );
     list.forEach((it, i) => {
       const tint: DrawColour = { scheme: k === 0 ? 'accent1' : 'accent2', lumMod: 20, lumOff: 80 };
       out.push(

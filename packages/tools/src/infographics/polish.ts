@@ -83,7 +83,8 @@ export async function polishInfographic(
     const group = after.slides[slide - 1]!.shapes.some(
       (s) => s.name === GROUP_NAME && s.kind === 'group',
     );
-    if (!same || !group) return unchanged('The AI polish was not used: it would have changed text.', out.ai);
+    if (!same || !group)
+      return unchanged('The AI polish was not used: it would have changed text.', out.ai);
     return { bytes: out.bytes, changed: true, sentences, note: null, ai: out.ai };
   } catch {
     return unchanged('The AI polish was skipped.');

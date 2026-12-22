@@ -481,7 +481,9 @@ describe('ranking on real-style slides', () => {
   };
 
   it('isMetric accepts figures and refuses counters and years', () => {
-    expect(['42%', '$1.2m', '1,200', '3.1', '3x', '₹ 500'].map(isMetric)).toEqual(Array(6).fill(true));
+    expect(['42%', '$1.2m', '1,200', '3.1', '3x', '₹ 500'].map(isMetric)).toEqual(
+      Array(6).fill(true),
+    );
     expect(['', '2', '2019', '2025'].map(isMetric)).toEqual(Array(4).fill(false));
     expect(isMetric('45')).toBe(true);
   });
@@ -529,6 +531,31 @@ describe('ranking on real-style slides', () => {
   });
 });
 
+describe('comparison without two columns', () => {
+  const deckBytes = buildInfoDeck([PROCESS, COMPARE]);
+  it('is refused when every point is in one column', () => {
+    const c = readSlideContent(open(deckBytes), 1);
+    expect(() =>
+      buildInfographic(deckBytes, planOfMapping(1, 'comparison', rulesMapping(c, 'comparison'))),
+    ).toThrow(/two columns/);
+  });
+  it('draws no heading bars when the columns have no headings', () => {
+    const d = open(deckBytes);
+    const c = readSlideContent(d, 2);
+    const m = rulesMapping(c, 'comparison');
+    const draw = (titles: [string, string]) =>
+      drawInfographic({
+        layout: 'comparison',
+        items: m.items,
+        groupTitles: titles,
+        frame: frameFor(d, c, 'add')!,
+        style: styleFor(d, c),
+      })!.shapes.map((s) => s.name);
+    expect(draw(['Before', 'After'])).toContain('Heading 1');
+    expect(draw(['', ''])).not.toContain('Heading 1');
+  });
+});
+
 describe('polishInfographic', () => {
   const deckBytes = buildInfoDeck([PROCESS]);
   const built = () => {
@@ -562,7 +589,20 @@ describe('polishInfographic', () => {
   it('applies a verified safe edit and still has every word', async () => {
     const r = built();
     const probe = new FakeProvider((req) => {
-      const brief = (req.input as { slides: Array<{ brief: { shapes: Array<{ id: string; kind: string; in?: string; paras?: Array<{ size?: number }> }> } }> }).slides[0]!.brief;
+      const brief = (
+        req.input as {
+          slides: Array<{
+            brief: {
+              shapes: Array<{
+                id: string;
+                kind: string;
+                in?: string;
+                paras?: Array<{ size?: number }>;
+              }>;
+            };
+          }>;
+        }
+      ).slides[0]!.brief;
       const t = brief.shapes.find((s) => s.in && s.paras?.some((x) => x.size && x.size > 11));
       const ops = t ? [{ op: 'setFontSize', id: t.id, size: 11, reason: 'smaller' }] : [];
       return {
@@ -576,8 +616,7 @@ describe('polishInfographic', () => {
     expect(p.changed).toBe(true);
     const texts = (b: Uint8Array) => {
       const d = open(b);
-      return d.slides[r.slide - 1]!.shapes
-        .flatMap((s) => (s.kind === 'group' ? s.children : [s]))
+      return d.slides[r.slide - 1]!.shapes.flatMap((s) => (s.kind === 'group' ? s.children : [s]))
         .flatMap((s) => s.paragraphs.map((x) => x.runs.map((y) => y.text).join('')))
         .sort();
     };

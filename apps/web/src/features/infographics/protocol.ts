@@ -72,7 +72,7 @@ export type InfoSummary =
       notes: string[];
       usage: { calls: number; tokens: number };
     }
-    | {
+  | {
       tool: 'infoApply';
       report: FixReport;
       slide: number;

@@ -407,7 +407,10 @@ export function rankLayouts(content: SlideContent): LayoutFit[] {
     const tail = trimmed ? ` (shows the first ${def.max} of ${n})` : '';
     // showing only the first points of a dated or numbered series loses data
     const penalty = trimmed
-      ? -Math.min(6, (n - shown) * (id === 'timeline' || id === 'kpi' || id === 'roadmap' ? 1 : 0.5))
+      ? -Math.min(
+          6,
+          (n - shown) * (id === 'timeline' || id === 'kpi' || id === 'roadmap' ? 1 : 0.5),
+        )
       : 0;
     switch (id) {
       case 'timeline':
