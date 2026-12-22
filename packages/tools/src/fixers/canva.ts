@@ -449,13 +449,21 @@ export function analyseCanvaExport(
   const noTitleLayout: number[] = [];
   for (const slide of deck.slides) {
     const boxes = textBoxes(deck, slide.index);
+    const split = findSplitWords(slide.index, boxes);
+    for (const x of split) splitWords.push(x);
+    // a box that is one piece of a split line is neither merged with the boxes above or below
+    // it (they hold other words) nor made the title (it would be one word of it)
+    const pieces = new Set(split.flatMap((x) => x.ids));
     if (options.mergeLines !== false)
-      for (const m of findMerges(deck, slide.index, boxes)) {
+      for (const m of findMerges(
+        deck,
+        slide.index,
+        boxes.filter((b) => !pieces.has(b.shape.id)),
+      )) {
         if (m.blocked && AI_MERGEABLE.has(m.blocked.reason) && approved.has(mergeKey(m.ids[0]!)))
           m.blocked = null;
         merges.push(m);
       }
-    for (const x of findSplitWords(slide.index, boxes)) splitWords.push(x);
     if (options.titles !== false) {
       // a merged chain counts as one box (its first) for the title
       const gone = new Set(
@@ -464,7 +472,7 @@ export function analyseCanvaExport(
       const t = findTitle(
         deck,
         slide.index,
-        boxes.filter((b) => !gone.has(b.shape.id)),
+        boxes.filter((b) => !gone.has(b.shape.id) && !pieces.has(b.shape.id)),
         noTitleLayout,
       );
       if (t && t.status !== 'promote' && approved.has(titleKey(t.shapeId))) t.status = 'promote';

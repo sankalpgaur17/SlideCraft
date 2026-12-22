@@ -316,6 +316,7 @@ function fingerprint(deck: Deck, id: string): string | null {
         s.kind,
         s.altText,
         s.decorative,
+        s.placeholder?.type ?? null,
         s.hidden,
         r.bounds,
         r.fill,
