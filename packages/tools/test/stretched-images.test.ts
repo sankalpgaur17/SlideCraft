@@ -183,4 +183,57 @@ describe('fixStretchedImages', () => {
     const again = fixStretchedImages(fixStretchedImages(deckBytes()).bytes);
     expect(again.changes).toEqual([]);
   });
+
+  describe('full-slide pictures', () => {
+    const full = (img: Uint8Array, b: { x: number; y: number; cx: number; cy: number }) =>
+      patch(buildDeck({ slides: [{ xml: slideXml(pic(10, 'rIdWide', b)) }] }))
+        .add('ppt/media/image1.png', img)
+        .defaultType('png', 'image/png')
+        .rel('ppt/slides/slide1.xml', 'rIdWide', REL.image, '../media/image1.png')
+        .bytes();
+
+    it('crops a slightly stretched full-bleed picture to fill, keeping the box', () => {
+      // 1000x600 image (1.667) on a 16:9 slide (1.778): 6.7 % too wide, trim top and bottom
+      const bytes = full(makePng(1000, 600, { noise: false }), {
+        x: 0,
+        y: 0,
+        cx: 12192000,
+        cy: 6858000,
+      });
+      const r = fixStretchedImages(bytes);
+      expect(r.verify.ok).toBe(true);
+      const out = reopen(r.bytes);
+      expect(out.resolveShape('s1-10').bounds.value).toEqual({
+        x: 0,
+        y: 0,
+        cx: 12192000,
+        cy: 6858000,
+      });
+      const c = out.pictureInfo('s1-10')!.srcRect;
+      expect(c.l).toBe(0);
+      expect(c.r).toBe(0);
+      expect(c.t).toBeGreaterThan(3000);
+      expect(c.t).toBe(c.b);
+      expect(r.report.fixed[0]!.reason).toBe('croppedToFill');
+      expect(fixStretchedImages(r.bytes).changes).toEqual([]);
+    });
+
+    it('fits a strongly stretched full-bleed picture instead of cutting much of it', () => {
+      const bytes = full(makePng(800, 600, { noise: false }), {
+        x: 0,
+        y: 0,
+        cx: 12192000,
+        cy: 6858000,
+      });
+      const r = fixStretchedImages(bytes);
+      const out = reopen(r.bytes);
+      expect(out.resolveShape('s1-10').bounds.value).toEqual({
+        x: 1524000,
+        y: 0,
+        cx: 9144000,
+        cy: 6858000,
+      });
+      expect(r.report.fixed[0]!.reason).toBe('aspectRestored');
+    });
+  });
 });
