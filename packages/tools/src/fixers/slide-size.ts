@@ -511,9 +511,7 @@ export function planSlideSize(
           ),
         );
         const tb2 = deck.resolveShape(t.id).bounds.value;
-        const kk = tb2
-          ? slideFactor(deck, t.id, map(tb2), kt, analysis.from, analysis.to)
-          : kt;
+        const kk = tb2 ? slideFactor(deck, t.id, map(tb2), kt, analysis.from, analysis.to) : kt;
         for (const p of t.paragraphs)
           for (const r of p.runs) {
             const size = deck.resolveRun(r.id).size.value;

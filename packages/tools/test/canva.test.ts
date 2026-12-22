@@ -282,3 +282,32 @@ describe('fixCanvaExport title promotion keeps letter spacing and text effects',
     expect(reopen(r.bytes).getShape('s1-2').placeholder).toBeNull();
   });
 });
+
+describe('per-word exports', () => {
+  /** Two rows of per-word boxes, the second row right under the first (one word each). */
+  const wordRows = () => {
+    const row = (y: number, id: number, words: string[]) =>
+      words.map((w, i) =>
+        canvaBox(id + i, 600000 + i * 800000, y, [w], 'Open Sans', 2000, { cx: 700000 }),
+      );
+    const xml =
+      row(1500000, 2, ['Hello', 'big', 'world']).join('') +
+      row(1830000, 5, ['and', 'all', 'friends']).join('');
+    return buildDeck({ slides: [{ xml: slideXml(xml) }] });
+  };
+
+  it('never merges the words of different rows into one box or makes one word the title', () => {
+    const a = analyseCanvaExport(reopen(wordRows()));
+    expect(a.merges).toEqual([]);
+    expect(a.splitWords.map((w) => w.ids)).toEqual([
+      ['s1-2', 's1-3', 's1-4'],
+      ['s1-5', 's1-6', 's1-7'],
+    ]);
+    expect(
+      a.titles.every((t) => !['s1-2', 's1-3', 's1-4', 's1-5', 's1-6', 's1-7'].includes(t.shapeId)),
+    ).toBe(true);
+    const r = fixCanvaExport(wordRows());
+    expect(r.report.fixed.map((f) => f.reason)).toEqual([]);
+    expect(r.report.unsure.map((u) => u.reason)).toEqual(['splitWords', 'splitWords']);
+  });
+});

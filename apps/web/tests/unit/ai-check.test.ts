@@ -311,6 +311,22 @@ describe('fix and check jobs with the AI check', () => {
   });
 });
 
+describe('the AI last look (4:3 / 16:9, Canva exports)', () => {
+  it('never changes the rules result when the slide picture or the AI fails', async () => {
+    for (const tool of ['slideSize', 'canva'] as const) {
+      const withAi = await run({ ...JOBS[tool](), gateway: GATEWAY }, gateway().fetch);
+      const failing: EngineDeps = {
+        ...depsWith(gateway().fetch),
+        renderSlide: async () => {
+          throw new Error('no canvas');
+        },
+      };
+      const looked = await runJob({ ...JOBS[tool](), gateway: GATEWAY }, failing, () => {});
+      expect(looked.download?.bytes, tool).toEqual(withAi.download?.bytes);
+    }
+  });
+});
+
 describe('Fix fonts with the AI check', () => {
   it('the AI decides the unsure runs; its reasons are on the items', async () => {
     const deck = buildMessyDeck();
