@@ -6,7 +6,7 @@ import type { CompressChoices } from './protocol';
 import { SingleFileTool } from './SingleFileTool';
 import { Checkbox, Choice, DoneCard, Group, Lines, StartCard } from './ui';
 
-const DEFAULTS: CompressChoices = { level: 'balanced', removeUnused: true, pngToJpeg: true };
+const DEFAULTS: CompressChoices = { level: 'balanced', removeUnused: false, pngToJpeg: true };
 
 const LEVELS: { value: CompressLevel; label: string; hint: string }[] = [
   { value: 'balanced', label: 'Balanced (recommended)', hint: 'Sharp on screens and projectors.' },
