@@ -12,6 +12,9 @@ import {
   fixCanvaExport,
   compressDeck,
   extractContent,
+  pptToMarkdown,
+  tablesToExcel,
+  addMark,
   fixAlignment,
   fixColours,
   fixFontSizes,
@@ -66,6 +69,7 @@ import type {
 
 export const ZIP_MIME = 'application/zip';
 export const PPTX_MIME = mimeFor('x.pptx');
+export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /** A failure in the web layer (PDF reading), with a code the page turns into a plain message. */
 export class WebToolError extends Error {
@@ -568,6 +572,29 @@ async function runTool(
     case 'extract': {
       const r = extractContent(job.file.bytes, { fileName: job.file.name, ...job.options });
       return { summary: { tool: 'extract', report: r.report }, ...many(r.files, r.zip, r.zipName) };
+    }
+    case 'markdown': {
+      const r = pptToMarkdown(job.file.bytes, { fileName: job.file.name, ...job.options });
+      return {
+        summary: { tool: 'markdown', report: r.report },
+        ...many(r.files, r.zip, r.zipName),
+      };
+    }
+    case 'tables': {
+      const r = tablesToExcel(job.file.bytes, { fileName: job.file.name, ...job.options });
+      return {
+        summary: { tool: 'tables', report: r.report },
+        ...(r.xlsx && r.xlsxName
+          ? single({ name: r.xlsxName, mime: XLSX_MIME, bytes: r.xlsx })
+          : { download: null, files: [] }),
+      };
+    }
+    case 'mark': {
+      const r = addMark(job.file.bytes, { fileName: job.file.name, ...job.options });
+      return {
+        summary: { tool: 'mark', report: r.report },
+        ...single({ name: outName(job.file.name, 'branded'), mime: PPTX_MIME, bytes: r.bytes }),
+      };
     }
     case 'compress': {
       const r = await compressDeck(

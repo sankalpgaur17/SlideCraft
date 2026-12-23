@@ -262,7 +262,7 @@ export const EN_COMPARISONS: readonly Comparison[] = [
     faq: [
       {
         q: 'Are the file tools really free?',
-        a: 'Yes. Compress, Merge, Split, Clean file, PDF to PPT, Extract and the Quality scan are free, with no sign-up and no watermark.',
+        a: 'Yes. Compress, Merge, Split, Clean file, PDF to PPT, Extract, PPT to Markdown, Tables to Excel, Add logo or watermark and the Quality scan are free, with no sign-up and no watermark.',
       },
       {
         q: 'What is sent to your servers?',

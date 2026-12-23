@@ -50,7 +50,7 @@ export const WHO_FOR = [
 
 export const DOES = [
   'Fixes existing decks: fonts, text sizes, colours, alignment, stretched pictures, slide numbers, slide size (4:3 and 16:9) and Canva or Google Slides export problems.',
-  'Cleans and converts files: compress, merge, split, remove hidden data, extract pictures, text and notes, and turn a PDF into slides.',
+  'Cleans and converts files: compress, merge, split, remove hidden data, extract pictures, text and notes, turn a deck into Markdown, save tables as Excel sheets, add a logo or watermark, and turn a PDF into slides.',
   'Uses AI for judgement and writing: shorten text, change tone, translate, write speaker notes, make charts from numbers on a slide, and build infographics from a slide.',
   'Checks its work: every change is verified against the original file before download, and numbers, dates, names, currency, percentages and links are kept exactly.',
   'Never changes your original file. You download a new copy that opens as a normal PowerPoint file.',
@@ -121,7 +121,7 @@ export const FACTS_FAQ = [
   },
   {
     q: 'Is SlideDeck free?',
-    a: 'The file tools (Compress, Merge, Split, Clean file, PDF to PPT, Extract), the Quality scan and five fix tools (Fix fonts, Font sizes, Alignment & spacing, Slide numbers & footer, 4:3 to 16:9) are free with no sign-up. The other fix tools and light AI (shorten text, change tone) need a Premium pass. Translate, Speaker notes, Make charts, Infographics and Brand compliance need a Max pass. Passes last a day, a month or a year.',
+    a: 'The file tools (Compress, Merge, Split, Clean file, PDF to PPT, Extract, PPT to Markdown, Tables to Excel), the Quality scan, Add logo or watermark and five fix tools (Fix fonts, Font sizes, Alignment & spacing, Slide numbers & footer, 4:3 to 16:9) are free with no sign-up. The other fix tools and light AI (shorten text, change tone) need a Premium pass. Translate, Speaker notes, Make charts, Infographics and Brand compliance need a Max pass. Passes last a day, a month or a year.',
   },
   {
     q: 'Does SlideDeck upload my PowerPoint file?',

@@ -169,7 +169,17 @@ describe('guides', () => {
   });
 
   it('every tool that has a guide is covered by at least one guide', () => {
-    for (const slug of ['compress', 'merge', 'split', 'extract', 'pdf-to-ppt', 'clean-file']) {
+    for (const slug of [
+      'compress',
+      'merge',
+      'split',
+      'extract',
+      'pdf-to-ppt',
+      'clean-file',
+      'ppt-to-markdown',
+      'tables-to-excel',
+      'add-logo-watermark',
+    ]) {
       expect(
         EN.some((g) => g.tool === slug),
         slug,

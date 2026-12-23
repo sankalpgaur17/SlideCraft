@@ -233,4 +233,34 @@ export const QA: Record<string, readonly { q: string; a: string }[]> = {
       a: 'Select three or more shapes, then choose Distribute Horizontally or Distribute Vertically under Arrange, Align. That works on one selection at a time. For a whole deck, the Alignment and spacing tool evens out the gaps in every row and column that is already almost even.',
     },
   ],
+  'powerpoint-to-markdown': [
+    {
+      q: 'How do I convert a PowerPoint to Markdown for free?',
+      a: 'Drop the .pptx into the free PPT to Markdown tool and press Convert. Slide titles become headings, bullets keep their levels, and tables and speaker notes are included. Pictures come in a ZIP with an images folder. The conversion runs in your browser, so the file is not uploaded.',
+    },
+    {
+      q: 'Can I give a PowerPoint to ChatGPT or put it in Git as Markdown?',
+      a: 'Yes. Markdown is plain text, so it can be pasted into AI chats, committed to Git or opened in wikis and note apps. Convert the deck, then use the .md file. Pictures are linked from the images folder, so keep that folder next to the .md file.',
+    },
+  ],
+  'powerpoint-tables-to-excel': [
+    {
+      q: 'How do I copy all tables from a PowerPoint into Excel?',
+      a: 'Drop the .pptx into the free Tables to Excel tool and press Convert. Every table becomes its own sheet, named like Slide 3 Table 1, in one .xlsx file. Numbers are stored as numbers, merged cells are kept and the first row is bold, so the data is ready to use.',
+    },
+    {
+      q: 'Why do numbers pasted from PowerPoint not add up in Excel?',
+      a: 'Pasted cells often arrive as text, so Excel cannot sum them. This tool saves clear numbers, percentages and amounts as real numbers. Codes with leading zeros and phone numbers stay as text on purpose, so that 007 does not turn into 7.',
+    },
+  ],
+  'add-logo-to-powerpoint': [
+    {
+      q: 'How do I add a logo to every slide in PowerPoint?',
+      a: 'Drop your deck into the free Add logo or watermark tool, choose your logo and press Add logo. It goes on each slide in the corner you pick, clear of your content, and stays an ordinary picture you can move. Putting it on the slide master is also possible under More options.',
+    },
+    {
+      q: 'How do I add a DRAFT or CONFIDENTIAL watermark to a PowerPoint?',
+      a: 'Switch to Watermark text, type DRAFT or CONFIDENTIAL and press Add watermark. The text is placed across the centre of each slide at an angle, faint enough to read through, in your theme font. It is a normal text box, so you can edit or delete it in PowerPoint.',
+    },
+  ],
 };

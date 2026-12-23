@@ -463,4 +463,181 @@ export const FILE_GUIDES: readonly Guide[] = [
       'check-powerpoint-quality-before-sharing',
     ],
   },
+  {
+    slug: 'powerpoint-to-markdown',
+    lang: 'en',
+    group: 'file',
+    title: 'How to convert a PowerPoint to Markdown',
+    description:
+      'Turn a PowerPoint into a Markdown file with headings, bullets, tables, notes and pictures. Free, in your browser, no sign-up, and your file never leaves your device.',
+    tool: 'ppt-to-markdown',
+    cta: 'Convert my deck to Markdown',
+    answer:
+      'Open the PPT to Markdown tool, drop your .pptx file and press Convert. You get a .md file, or a ZIP with the .md and an images folder when the deck has pictures.',
+    why: [
+      'Markdown is plain text, so it works in Git, wikis, note apps, documentation sites and AI tools, which cannot read a .pptx file directly.',
+      'Each slide title becomes a heading, bullets keep their levels, numbered lists stay numbered, and bold, italic and links are kept. Tables become Markdown tables and speaker notes become a quote under the slide.',
+      'Everything is read on your device. The deck is not uploaded, so confidential slides stay private, and your original file is never changed. Speaker notes and hidden slides are your choice, so you can leave out anything you do not want to publish.',
+    ],
+    steps: [
+      'Open the PPT to Markdown tool and drop your .pptx file.',
+      'Press Convert to Markdown. Under More options you can turn slide numbers, speaker notes, hidden slides and pictures on or off.',
+      'Download the file. With pictures it is a ZIP: unzip it and keep the .md next to its images folder.',
+      'Open Details to see anything that could not be shown, such as merged table cells.',
+    ],
+    problems: [
+      {
+        problem: 'A table cell is empty where the slide had merged cells.',
+        fix: 'Markdown tables cannot merge cells. The text is shown once and the cells it covered are empty. Details lists each one.',
+      },
+      {
+        problem: 'A chart is only a note and a table.',
+        fix: 'Charts cannot be drawn in Markdown, so the data behind the chart is written as a table.',
+      },
+      {
+        problem: 'The order of text on a busy slide is not what you expect.',
+        fix: 'The title comes first, then the rest from top to bottom and left to right. Slides with several columns can interleave, so check them.',
+      },
+      {
+        problem: 'Some text looks different from the slide.',
+        fix: 'Markdown has no fonts, colours or positions, so only the structure is kept: headings, lists, emphasis, links and tables. Characters such as asterisks and underscores in your text are escaped so they do not turn into formatting.',
+      },
+    ],
+    faq: [
+      {
+        q: 'Are the pictures kept?',
+        a: 'Yes. They are saved in an images folder with names like slide-03-image-1.png and linked with their alt text.',
+      },
+      {
+        q: 'Is it free?',
+        a: 'Yes. PPT to Markdown is free, with no sign-up and no watermark, and your file is converted in your browser.',
+      },
+      {
+        q: 'Does it work with SmartArt and text in groups?',
+        a: 'Text inside groups is read in order. SmartArt text is listed as bullets, without its layout, and Details says so.',
+      },
+    ],
+    check: [
+      'Open the .md file and look at the first few slides.',
+      'Check any slide with a table, a chart or several columns.',
+      'Keep the images folder next to the .md so the picture links work.',
+    ],
+    related: ['extract-images-from-pptx', 'powerpoint-tables-to-excel', 'add-logo-to-powerpoint'],
+  },
+  {
+    slug: 'powerpoint-tables-to-excel',
+    lang: 'en',
+    group: 'file',
+    title: 'How to get PowerPoint tables into Excel',
+    description:
+      'Save every table in a PowerPoint as a sheet in an Excel file, with real numbers and merged cells kept. Free, in your browser, no sign-up and no watermark.',
+    tool: 'tables-to-excel',
+    cta: 'Convert my tables to Excel',
+    answer:
+      'Open the Tables to Excel tool, drop your .pptx file and press Convert. Every table becomes a sheet in one .xlsx file, named like Slide 3 Table 1.',
+    why: [
+      'Copying a table out of PowerPoint one at a time is slow, and pasted numbers often arrive as text that Excel cannot add up.',
+      'This tool reads every table in the deck, stores numbers, percentages and amounts as real numbers, keeps merged cells, makes the first row bold and sets sensible column widths.',
+      'Everything is read on your device, so the tables in a confidential deck are not uploaded anywhere, and your original file is never changed. Chart data is optional, because many people only want the tables.',
+      'The first row of each table is treated as its header: it is bold and stays in view when you scroll. Column widths follow the longest text in each column, so the sheets are readable as soon as you open them. If a deck has many tables, the sheet names tell you the slide and the order of each one.',
+    ],
+    steps: [
+      'Open the Tables to Excel tool and drop your .pptx file.',
+      'Press Convert tables to Excel. Under More options you can add the data behind charts as extra sheets.',
+      'Open Details to see every sheet with its number of rows and columns and any merged ranges.',
+      'Download the .xlsx file and open it in Excel, Google Sheets or LibreOffice.',
+    ],
+    problems: [
+      {
+        problem: 'A code such as 007 lost its zeros.',
+        fix: 'It does not. Codes with leading zeros, phone numbers and text such as Q3 are kept as text on purpose.',
+      },
+      {
+        problem: 'The deck has no tables.',
+        fix: 'You are told so and no file is made. A table that is a picture cannot be read.',
+      },
+      {
+        problem: 'A number shows as text with a green corner.',
+        fix: 'Only cells that are clearly numbers are stored as numbers. A value written as 1.234,5 or 2.5M is kept as text because it can mean different things in different places.',
+      },
+    ],
+    faq: [
+      {
+        q: 'Are percentages real percentages?',
+        a: 'Yes. A cell such as 12.5% is stored as a number and shown as a percentage, so you can calculate with it.',
+      },
+      {
+        q: 'Is it free?',
+        a: 'Yes. Tables to Excel is free, with no sign-up and no watermark, and your file stays in your browser.',
+      },
+      {
+        q: 'Does it read tables that are pictures?',
+        a: 'No. A table pasted as a picture is not data in the file, so it cannot be read. Insert it again as a real table to use this tool.',
+      },
+    ],
+    check: [
+      'Open the first sheet and click a number cell to see that it is a number.',
+      'Check that merged headers look as they did on the slide.',
+      'Use the sheet names to find the slide a table came from.',
+    ],
+    related: ['powerpoint-to-markdown', 'extract-images-from-pptx', 'add-logo-to-powerpoint'],
+  },
+  {
+    slug: 'add-logo-to-powerpoint',
+    lang: 'en',
+    group: 'file',
+    title: 'How to add a logo or watermark to every PowerPoint slide',
+    description:
+      'Put your logo or a DRAFT or CONFIDENTIAL watermark on every slide, clear of your content. Free, in your browser, no sign-up, and your file never leaves your device.',
+    tool: 'add-logo-watermark',
+    cta: 'Add a logo to my deck',
+    answer:
+      'Open the Add logo or watermark tool, drop your deck, choose your logo or type the watermark text and press the button. You download a new deck with the mark on every slide.',
+    why: [
+      'Adding a logo by hand means pasting it on each slide and keeping the place and size the same. Putting it on the master does not show on layouts that hide master shapes.',
+      'This tool places the mark on each slide by default, so it shows everywhere, and it keeps clear of your text and pictures by using the next free corner when the chosen place is taken.',
+      'Your deck and your logo are combined on your device and never uploaded. Your original file is never changed, and the result is checked against it before you download, so only the logo or watermark is added.',
+      'Size and opacity matter. A logo is 12 percent of the slide width by default and fully solid, a text watermark is faint so the slide stays readable, and both can be changed before you press the button.',
+    ],
+    steps: [
+      'Open the Add logo or watermark tool and drop your deck.',
+      'Choose your logo, or switch to Watermark text and type the words.',
+      'Press Add logo. Under More options pick the place, size, opacity, margin and which slides.',
+      'Download the branded deck and look at a few slides.',
+    ],
+    problems: [
+      {
+        problem: 'The logo is in a different corner on a few slides.',
+        fix: 'Those slides had content in the chosen place, so the next free corner was used. Details lists each one. Your own content is never moved.',
+      },
+      {
+        problem: 'The logo has a white box around it.',
+        fix: 'Use a PNG or SVG with a see-through background.',
+      },
+      {
+        problem: 'The watermark text is hard to read or too strong.',
+        fix: 'Open More options and lower the opacity or the size. A watermark in the centre is faint by default so the slide stays readable.',
+      },
+    ],
+    faq: [
+      {
+        q: 'Can I still edit the logo in PowerPoint?',
+        a: 'Yes. It is an ordinary picture with alt text. A text watermark is an ordinary text box in the theme font.',
+      },
+      {
+        q: 'Is it free?',
+        a: 'Yes. Add logo or watermark is free, with no sign-up, and your file and logo stay in your browser.',
+      },
+      {
+        q: 'Can I add it to only some slides?',
+        a: 'Yes. Under More options choose all slides, all except the first, or type a range such as 2-5, 8.',
+      },
+    ],
+    check: [
+      'Look at the first slide, a busy slide and the last slide.',
+      'Check that the logo is readable on dark and light slides.',
+      'Read the Details list for slides where it moved or was skipped.',
+    ],
+    related: ['powerpoint-to-markdown', 'compress-pptx-file', 'extract-images-from-pptx'],
+  },
 ];

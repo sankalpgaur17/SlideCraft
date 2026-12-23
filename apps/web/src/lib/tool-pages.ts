@@ -102,6 +102,93 @@ export const TOOL_PAGES = {
       FREE('Extract'),
     ],
   },
+  'ppt-to-markdown': {
+    title: 'Convert PowerPoint to Markdown',
+    description:
+      'Turn a PowerPoint into a clean Markdown file: slide headings, nested bullets, numbered lists, bold, italic, links, tables and speaker notes, with pictures saved beside it. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/ppt-to-markdown',
+    lead: 'Headings, bullets, tables, notes and pictures, ready for docs, wikis, Git and AI tools.',
+    howTitle: 'How to convert a PowerPoint to Markdown',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Press Convert to Markdown. Slide titles become headings and the text follows in reading order; change the details under More options.',
+      'Download the .md file. When the deck has pictures you get a ZIP with the .md and an images folder, linked with alt text.',
+    ],
+    faq: [
+      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'What is kept in the Markdown?',
+        a: 'Slide titles as headings, text in reading order, bullets nested by list level, numbered lists, bold, italic and links, tables as Markdown tables, speaker notes as a quote, and pictures as linked image files with their alt text.',
+      },
+      {
+        q: 'What happens to merged table cells, charts and SmartArt?',
+        a: 'Markdown tables cannot merge cells, so a merged cell shows its text once and the cells it covered stay empty. A chart is written as a note with its data in a table. SmartArt is listed as plain text. Anything that cannot be shown is listed under Details.',
+      },
+      {
+        q: 'Are hidden slides and speaker notes included?',
+        a: 'Notes are included by default, as a quote under each slide. Hidden slides are left out unless you tick Hidden slides under More options.',
+      },
+      FREE('PPT to Markdown'),
+    ],
+  },
+  'tables-to-excel': {
+    title: 'Convert PowerPoint tables to Excel',
+    description:
+      'Save every table in a PowerPoint as a sheet in an Excel file: numbers stay numbers, the header row is bold, merged cells are kept. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/tables-to-excel',
+    lead: 'One Excel sheet for every table in your deck, with real numbers and merged cells kept.',
+    howTitle: 'How to get PowerPoint tables into Excel',
+    steps: [
+      'Drop your .pptx file above, or choose it with the button.',
+      'Press Convert tables to Excel. Each table becomes a sheet named like "Slide 3 Table 1".',
+      'Download the .xlsx file and open it in Excel, Google Sheets or LibreOffice.',
+    ],
+    faq: [
+      { q: 'Is my PowerPoint file uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'Are numbers real numbers in Excel?',
+        a: 'Yes, when a cell is clearly a number: digits with thousands separators, decimals, a minus sign or brackets, a currency symbol in front, or a percent sign. They are stored as numbers and shown the way they were written. Codes such as 007 or +91 98765 and text such as Q3 stay as text.',
+      },
+      {
+        q: 'What about merged cells and column widths?',
+        a: 'Merged cells stay merged. Column widths follow the longest text, and the first row is bold and stays in view when you scroll.',
+      },
+      {
+        q: 'What if the deck has no tables?',
+        a: 'You are told so plainly and no empty file is made. A table that is only a picture cannot be read. You can also add the data behind charts as extra sheets under More options.',
+      },
+      FREE('Tables to Excel'),
+    ],
+  },
+  'add-logo-watermark': {
+    title: 'Add a logo or watermark to PowerPoint slides',
+    description:
+      'Put your logo or a DRAFT or CONFIDENTIAL watermark on every slide of a PowerPoint, as a native shape you can still move or delete. Free, no sign-up, and your file never leaves your device.',
+    path: '/tools/add-logo-watermark',
+    lead: 'Your logo or a watermark on every slide, placed clear of your text and pictures.',
+    howTitle: 'How to add a logo or watermark to a PowerPoint',
+    steps: [
+      'Drop your .pptx file above, then choose your logo, or switch to Watermark text and type it.',
+      'Press Add logo (or Add watermark). Pick the place, size, opacity and which slides under More options.',
+      'Download the branded deck. The mark is an ordinary picture or text box, so you can edit it in PowerPoint.',
+    ],
+    faq: [
+      { q: 'Is my PowerPoint file or logo uploaded anywhere?', a: PRIVATE('runs') },
+      {
+        q: 'Will it cover my text or pictures?',
+        a: 'No. If the place you chose is taken on a slide, the next free corner is used and the move is listed under Details. Your own content is never moved. A watermark in the centre runs across the slide on purpose.',
+      },
+      {
+        q: 'Which picture formats work, and does the logo keep its quality?',
+        a: 'PNG, JPG and SVG. PNG and JPG are used exactly as they are; an SVG is turned into a sharp PNG first. The logo is stored once in the file, however many slides it is on.',
+      },
+      {
+        q: 'Can I put it on the slide master instead?',
+        a: 'Yes, under More options. By default it goes on each slide, so it shows even where a layout hides master shapes. On the master it is one shape for the whole deck, and slides that hide master shapes are listed.',
+      },
+      FREE('Add logo or watermark'),
+    ],
+  },
   compress: {
     title: 'Compress a PowerPoint file',
     description:
