@@ -20,6 +20,19 @@ import type { Operation } from './types.js';
 type AddPicture = Extract<Operation, { op: 'addPicture' }>;
 
 const IMAGE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+/** Media parts this module added, by picture (so one picture added many times is stored once). */
+const created = new WeakMap<object, Map<string, string>>();
+
+function sample(b: Uint8Array): string {
+  let h = 0x811c9dc5;
+  const step = Math.max(1, Math.floor(b.length / 4096));
+  for (let i = 0; i < b.length; i += step) h = Math.imul(h ^ b[i]!, 0x01000193);
+  return (h >>> 0).toString(16);
+}
+
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
+
 const EXT = { 'image/png': '.png', 'image/jpeg': '.jpeg' } as const;
 
 /** Adds a picture shape (`p:pic`) with its media part and relationship to a slide or a master. */
@@ -55,9 +68,19 @@ export function applyAddPicture(deck: Deck, op: AddPicture): Applied {
     `<${a}prstGeom prst="rect"><${a}avLst/></${a}prstGeom></${p}spPr></${p}pic></w>`;
   const pic = parseXml(xml).root.children.find((c): c is XmlElement => c.type === 'element')!;
 
-  const media = freeName(deck, '/ppt/media/image', EXT[op.image.contentType]);
-  addPart(pkg, media, new Uint8Array(0), op.image.contentType);
-  setPartBytes(pkg, media, op.image.bytes);
+  // the same picture added again (a logo on every slide) shares one media part
+  const key = `${op.image.contentType}:${op.image.bytes.length}:${sample(op.image.bytes)}`;
+  const known = created.get(pkg)?.get(key);
+  const reuse =
+    known !== undefined && pkg.hasPart(known) && sameBytes(pkg.getBytes(known), op.image.bytes);
+  const media = reuse ? known : freeName(deck, '/ppt/media/image', EXT[op.image.contentType]);
+  if (!reuse) {
+    addPart(pkg, media, new Uint8Array(0), op.image.contentType);
+    setPartBytes(pkg, media, op.image.bytes);
+    let map = created.get(pkg);
+    if (!map) created.set(pkg, (map = new Map()));
+    map.set(key, media);
+  }
   const rel = addRelationship(pkg, part, IMAGE_REL, relativeTarget(part, media));
   const blip = findBlip(pic);
   if (blip) blip.attrs = blip.attrs.map(([k, val]) => [k, k === 'r:embed' ? rel : val]);
@@ -70,7 +93,10 @@ export function applyAddPicture(deck: Deck, op: AddPicture): Applied {
     anchors: [pic],
     run: () => {
       removeRelationship(pkg, part, rel);
-      dropPart(pkg, media);
+      if (!reuse) {
+        dropPart(pkg, media);
+        created.get(pkg)?.delete(key);
+      }
     },
   };
   const undo: UndoStep = { kind: 'multi', steps: [...rec.steps, pkgStep] };
@@ -83,7 +109,7 @@ export function applyAddPicture(deck: Deck, op: AddPicture): Applied {
     summary: `${op.master !== undefined ? `Slide master ${op.master}` : `Slide ${op.slide}`}: picture "${op.name}" added`,
     undo,
     targets: [],
-    notes: [`Image part ${media}`],
+    notes: [`Image part ${media}${reuse ? ' (shared)' : ''}`],
   };
 }
 

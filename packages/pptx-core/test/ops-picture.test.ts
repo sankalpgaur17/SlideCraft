@@ -151,3 +151,21 @@ describe('addPicture', () => {
     ).toBe(false);
   });
 });
+
+describe('addPicture on many slides', () => {
+  it('stores one picture once and undo keeps the shared part until the last use goes', () => {
+    const input = deckBytes();
+    const edit = beginEdit(reopen(input));
+    const [a] = edit.apply([pic({ slide: 1 })]);
+    const [b] = edit.apply([pic({ slide: 2 })]);
+    const media = () =>
+      reopen(edit.write())
+        .pkg.listParts()
+        .filter((p) => p.startsWith('/ppt/media/'));
+    expect(media()).toHaveLength(1);
+    edit.undo(b!.id);
+    expect(media()).toHaveLength(1);
+    edit.undo(a!.id);
+    expect(media()).toHaveLength(0);
+  });
+});
