@@ -9,6 +9,15 @@ type Ld = { '@type': string; mainEntity?: unknown[]; step?: unknown[] };
 /** Visits a page, collecting console errors; returns its JSON-LD blocks. */
 async function visit(page: import('@playwright/test').Page, path: string) {
   const errors: string[] = [];
+  // tool pages ask the AI gateway if it is ready: answer it here so no real network call is made
+  await page.route('https://ai.slidedeck.in/**', (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: '{}',
+    }),
+  );
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
   const res = await page.goto(path);
