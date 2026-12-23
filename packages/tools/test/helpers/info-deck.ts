@@ -1,4 +1,5 @@
 import { buildDeck, sp, txBody } from '../../../pptx-core/test/helpers/deck-builder.js';
+import type { DeckSpec } from '../../../pptx-core/test/helpers/deck-builder.js';
 import { slideXml } from '../../../pptx-core/test/helpers/shape-deck.js';
 import { notesXml } from '../../../pptx-core/test/helpers/structure-decks.js';
 import { presentation } from './slide-size-deck.js';
@@ -47,7 +48,12 @@ export const SIZES = {
  * Decks for the infographic tests: each slide has a title placeholder at the top, a footer
  * placeholder at the bottom and its body as one text box (or two side by side).
  */
-export function buildInfoDeck(slides: InfoSlide[], size: keyof typeof SIZES = 'wide'): Uint8Array {
+export function buildInfoDeck(
+  slides: InfoSlide[],
+  size: keyof typeof SIZES = 'wide',
+  /** Theme, master, layouts and the like (a deck with its own design). */
+  design: Partial<Pick<DeckSpec, 'theme' | 'master' | 'layouts'>> = {},
+): Uint8Array {
   const [cx, cy] = SIZES[size];
   const m = Math.round(cx * 0.06);
   const xml = (s: InfoSlide): string => {
@@ -113,6 +119,7 @@ export function buildInfoDeck(slides: InfoSlide[], size: keyof typeof SIZES = 'w
     return slideXml(order.join(''));
   };
   return buildDeck({
+    ...design,
     presentation: presentation(cx, cy),
     slides: slides.map((s) => ({
       xml: xml(s),
