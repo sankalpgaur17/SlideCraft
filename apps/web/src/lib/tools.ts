@@ -7,7 +7,7 @@ import type { Tier } from './pricing';
  */
 export const CATEGORIES = [
   { id: 'fix', label: 'Fix & polish' },
-  { id: 'ai', label: 'AI studio' },
+  { id: 'ai', label: 'PPT Intelligence' },
   { id: 'check', label: 'Check' },
   { id: 'file', label: 'File tools' },
   { id: 'convert', label: 'Convert & extract' },
@@ -48,6 +48,11 @@ const FREE: ReadonlySet<string> = new Set([
   'ppt-to-pdf-images',
   'extract',
   'quality-scan',
+  'fix-fonts',
+  'font-sizes',
+  'alignment-and-spacing',
+  'slide-numbers-and-footer',
+  '4-3-to-16-9',
 ]);
 
 const t = (

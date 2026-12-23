@@ -62,7 +62,7 @@ export const SLIDEY_TOOLS: readonly SlideyTool[] = [
   tool(
     'fix-fonts',
     'Fix fonts',
-    'premium',
+    'free',
     'One heading font and one body font across the deck; code and symbol fonts kept.',
     [
       'font',
@@ -84,7 +84,7 @@ export const SLIDEY_TOOLS: readonly SlideyTool[] = [
   tool(
     'font-sizes',
     'Font sizes',
-    'premium',
+    'free',
     'Consistent text sizes for titles and body text on every slide.',
     [
       'font size',
@@ -132,7 +132,7 @@ export const SLIDEY_TOOLS: readonly SlideyTool[] = [
   tool(
     'alignment-and-spacing',
     'Alignment & spacing',
-    'premium',
+    'free',
     'Lines up boxes, evens out gaps and margins.',
     [
       'align',
@@ -177,7 +177,7 @@ export const SLIDEY_TOOLS: readonly SlideyTool[] = [
   tool(
     'slide-numbers-and-footer',
     'Slide numbers & footer',
-    'premium',
+    'free',
     'Adds or removes slide numbers, footer text and the date on every slide.',
     [
       'slide number',
@@ -195,7 +195,7 @@ export const SLIDEY_TOOLS: readonly SlideyTool[] = [
   tool(
     '4-3-to-16-9',
     '4:3 → 16:9',
-    'premium',
+    'free',
     'Converts old square 4:3 slides to widescreen 16:9 (and back) without distortion.',
     [
       '4:3',

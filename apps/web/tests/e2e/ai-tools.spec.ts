@@ -145,7 +145,7 @@ test.describe('AI tools', () => {
       const body = await page.locator('body').innerText();
       expect(body).not.toMatch(/[–—]/);
       expect(body).not.toMatch(/never leaves? your device/);
-      // the sidebar groups the AI tools under "AI studio" (no AI tag per item)
+      // the sidebar groups the AI tools under "PPT Intelligence" (no AI tag per item)
       await expect(
         page.getByTestId('sidebar').locator('[data-category="ai"]').getByRole('link').first(),
       ).toBeVisible();
