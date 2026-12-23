@@ -72,7 +72,7 @@ export function watchRequests(page: Page, o: { ai?: boolean; pass?: boolean } = 
       const sameOrigin = u.origin === 'http://localhost:3100';
       // the static export prefetches pages as `<page>/__next.*.txt` (GET) and probes them (HEAD)
       const asset =
-        /^\/(_next\/static\/|pdfjs\/|dict\/|(tools(\/[a-z0-9-]+)?|help|about|feedback|pricing|pass(\/welcome|\/connect)?)(\/__next[\w.-]*\.txt)?$|$|showcase\/[\w.-]+\.webp$|[\w.-]+\.(svg|png|ico|txt|xml)$)/.test(
+        /^\/(_next\/static\/|pdfjs\/|dict\/|(tools(\/[a-z0-9-]+)?|help|about|feedback|pricing|pass(\/welcome|\/connect)?|((fr|de|es|zh|ja|it|hi)\/)?(guides|compare)(\/[a-z0-9-]+)?|((fr|de|es|zh|ja|it|hi)\/)?facts)(\/__next[\w.-]*\.txt)?$|$|showcase\/[\w.-]+\.webp$|[\w.-]+\.(svg|png|ico|txt|xml)$)/.test(
           u.pathname,
         );
       return !(sameOrigin && (method === 'GET' || method === 'HEAD') && asset);
