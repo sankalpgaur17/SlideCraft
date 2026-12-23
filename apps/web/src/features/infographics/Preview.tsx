@@ -63,6 +63,7 @@ function Shape({ s, style, arrow }: { s: DrawShape; style: InfoStyle; arrow: str
   const fill = css(s.fill, style);
   const stroke = s.line ? css(s.line.colour, style) : 'none';
   const sw = s.line?.width ?? 0;
+  const fo = s.fill?.alpha !== undefined ? s.fill.alpha / 100 : undefined;
   let body = null;
   if (s.geometry === 'line')
     body = (
@@ -84,6 +85,7 @@ function Shape({ s, style, arrow }: { s: DrawShape; style: InfoStyle; arrow: str
         rx={w / 2}
         ry={h / 2}
         fill={fill}
+        fillOpacity={fo}
         stroke={stroke}
         strokeWidth={sw}
       />
@@ -91,10 +93,21 @@ function Shape({ s, style, arrow }: { s: DrawShape; style: InfoStyle; arrow: str
   else if (s.geometry === 'rect' || s.geometry === 'roundRect') {
     const rx =
       s.geometry === 'roundRect' ? ((s.adjust?.adj ?? 16667) / 100000) * Math.min(w, h) : 0;
-    body = <rect width={w} height={h} rx={rx} fill={fill} stroke={stroke} strokeWidth={sw} />;
+    body = (
+      <rect
+        width={w}
+        height={h}
+        rx={rx}
+        fill={fill}
+        fillOpacity={fo}
+        stroke={stroke}
+        strokeWidth={sw}
+      />
+    );
   } else {
     const p = points(s);
-    if (p) body = <polygon points={p} fill={fill} stroke={stroke} strokeWidth={sw} />;
+    if (p)
+      body = <polygon points={p} fill={fill} fillOpacity={fo} stroke={stroke} strokeWidth={sw} />;
   }
   return (
     <g>

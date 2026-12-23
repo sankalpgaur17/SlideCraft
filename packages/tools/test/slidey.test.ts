@@ -186,7 +186,7 @@ describe('parseSlideyReply', () => {
     expect(a.source).toBe('ai');
     expect(a.reply).toBe('Use Fix fonts.');
     expect(a.tools).toEqual([
-      expect.objectContaining({ slug: 'fix-fonts', name: 'Fix fonts', plan: 'premium' }),
+      expect.objectContaining({ slug: 'fix-fonts', name: 'Fix fonts', plan: 'free' }),
     ]);
   });
 

@@ -8,9 +8,9 @@ const LONG_DASH = /[–—]/;
 const ON = { paywall: 'on' as const, paymentsEnabled: true };
 
 async function fixFonts(page: Page) {
-  await page.goto('/tools/fix-fonts');
+  await page.goto('/tools/make-it-professional');
   await upload(page, await deckFile());
-  await page.getByRole('button', { name: 'Fix fonts' }).click();
+  await page.getByRole('button', { name: 'Make it professional' }).click();
   await expect(page.getByTestId('result-title')).toBeVisible();
 }
 
@@ -53,9 +53,7 @@ test.describe('pricing page', () => {
     await expect(page.getByTestId('choose-premium')).toHaveText('Buy Premium');
     await expect(page.getByTestId('choose-max')).toHaveText('Buy Max');
     // below the cards: the free tools line, how a pass works, four questions
-    await expect(page.getByTestId('free-line')).toContainText(
-      'Free tools stay free: Quality scan, Compress',
-    );
+    await expect(page.getByTestId('free-line')).toContainText('Free tools stay free: Fix fonts');
     await expect(page.getByTestId('pass-steps').getByRole('listitem')).toHaveCount(3);
     await expect(page.getByTestId('pass-steps')).toContainText('Buy with just an email');
     await expect(page.getByTestId('pricing-faq').locator('details')).toHaveCount(4);
@@ -309,9 +307,9 @@ test.describe('paywall', () => {
       0,
     );
     // every paid tool shows its plan, also the ones that are not live yet
-    await expect(nav.getByRole('link', { name: /^Fix fonts/ }).getByTestId('plan-chip')).toHaveText(
-      'Premium',
-    );
+    await expect(
+      nav.getByRole('link', { name: /^Stretched images/ }).getByTestId('plan-chip'),
+    ).toHaveText('Premium');
     const soon = nav.locator('li', { hasText: 'Add images' });
     await expect(soon).toContainText('Soon');
     await expect(soon.getByTestId('plan-chip')).toHaveText('Max');

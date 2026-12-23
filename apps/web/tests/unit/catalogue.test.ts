@@ -30,7 +30,7 @@ describe('tool catalogue', () => {
         ],
       ],
       [
-        'AI studio',
+        'PPT Intelligence',
         [
           'Translate',
           'Tighten text',

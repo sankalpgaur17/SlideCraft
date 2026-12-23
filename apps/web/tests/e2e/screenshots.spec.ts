@@ -112,9 +112,9 @@ for (const scheme of ['light', 'dark'] as const)
         animations: 'disabled',
       });
 
-      await page.goto('/tools/fix-fonts');
+      await page.goto('/tools/make-it-professional');
       await upload(page, await deckFile());
-      await page.getByRole('button', { name: 'Fix fonts' }).click();
+      await page.getByRole('button', { name: 'Make it professional' }).click();
       await page.getByTestId('unlock-download').click();
       await expect(page.getByTestId('upgrade-dialog')).toBeVisible();
       await page.screenshot({

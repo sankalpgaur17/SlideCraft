@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { drawInfographic, LAYOUTS } from '@slidecraft/tools';
+import { drawInfographic, LAYOUT_GROUPS, LAYOUTS } from '@slidecraft/tools';
 import type { FixReport, Frame, InfoItem, InfoPlan, LayoutId } from '@slidecraft/tools';
 import { DropZone } from '@/components/DropZone';
 import { useWindowFileDrop } from '@/lib/use-window-file-drop';
@@ -133,6 +133,27 @@ function galleryCards(detail: InfoSlideDetail, settings: Settings) {
     const why = f.fits && !shapes ? 'Too much text for this style on this slide' : f.why;
     return { ...f, shapes, why, fits: f.fits && shapes !== null };
   });
+}
+
+/**
+ * The gallery cards grouped by purpose. Groups with the best fitting style come first, and inside
+ * a group the styles that fit come first in ranked order, then the ones that cannot (dimmed, with
+ * their reason).
+ */
+export function gallerySections<T extends { layout: LayoutId; fits: boolean }>(cards: T[]) {
+  const rank = new Map(cards.map((c, i) => [c.layout, i]));
+  return LAYOUT_GROUPS.map((g) => ({
+    ...g,
+    cards: cards
+      .filter((c) => LAYOUTS[c.layout].group === g.id)
+      .sort((a, b) => Number(b.fits) - Number(a.fits) || rank.get(a.layout)! - rank.get(b.layout)!),
+  }))
+    .filter((g) => g.cards.length > 0)
+    .sort((a, b) => {
+      const ra = a.cards[0]!.fits ? rank.get(a.cards[0]!.layout)! : 1e6;
+      const rb = b.cards[0]!.fits ? rank.get(b.cards[0]!.layout)! : 1e6;
+      return ra - rb;
+    });
 }
 
 /** The styles that fit the slide, best first. */
@@ -614,42 +635,58 @@ function Gallery({
   pick: (layout: LayoutId) => void;
 }) {
   const cards = useMemo(() => galleryCards(detail, settings), [detail, settings]);
+  const sections = useMemo(() => gallerySections(cards), [cards]);
   return (
-    <ul className="mt-3 grid gap-3 sm:grid-cols-2" data-testid="gallery">
-      {cards.map((c) => {
-        const def = LAYOUTS[c.layout];
-        return (
-          <li key={c.layout}>
-            <button
-              type="button"
-              disabled={!c.fits}
-              onClick={() => pick(c.layout)}
-              data-testid={`style-${c.layout}`}
-              className="w-full rounded-xl border border-line bg-surface p-2 text-left transition hover:border-brand focus-visible:border-brand disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-line"
-            >
-              {c.shapes ? (
-                <InfographicPreview
-                  shapes={c.shapes}
-                  style={{ ...detail.style, palette: settings.palette }}
-                  slideSize={detail.slideSize}
-                  title={detail.title}
-                  label={`${def.name} preview`}
-                />
-              ) : (
-                <div
-                  className="flex items-center justify-center rounded-md border border-dashed border-line bg-bg text-sm text-muted"
-                  style={{ aspectRatio: `${detail.slideSize.cx} / ${detail.slideSize.cy}` }}
+    <div data-testid="gallery" className="mt-3 space-y-6">
+      {sections.map((sec) => (
+        <section key={sec.id} data-testid={`group-${sec.id}`} aria-labelledby={`g-${sec.id}`}>
+          <h4 id={`g-${sec.id}`} className="text-sm font-semibold text-ink">
+            {sec.name}
+            <span className="ml-2 font-normal text-muted">
+              {sec.cards.filter((c) => c.fits).length} of {sec.cards.length} fit this slide
+            </span>
+          </h4>
+          <ul className="mt-2 grid gap-3 sm:grid-cols-2">
+            {sec.cards.map((c) => {
+              const def = LAYOUTS[c.layout];
+              return (
+                <li
+                  key={c.layout}
+                  className="[contain-intrinsic-size:auto_240px] [content-visibility:auto]"
                 >
-                  {def.blurb}
-                </div>
-              )}
-              <span className="mt-2 block font-medium text-ink">{def.name}</span>
-              <span className="block text-sm text-muted">{c.why}</span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+                  <button
+                    type="button"
+                    disabled={!c.fits}
+                    onClick={() => pick(c.layout)}
+                    data-testid={`style-${c.layout}`}
+                    className="w-full rounded-xl border border-line bg-surface p-2 text-left transition hover:border-brand focus-visible:border-brand disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-line"
+                  >
+                    {c.shapes ? (
+                      <InfographicPreview
+                        shapes={c.shapes}
+                        style={{ ...detail.style, palette: settings.palette }}
+                        slideSize={detail.slideSize}
+                        title={detail.title}
+                        label={`${def.name} preview`}
+                      />
+                    ) : (
+                      <div
+                        className="flex items-center justify-center rounded-md border border-dashed border-line bg-bg text-sm text-muted"
+                        style={{ aspectRatio: `${detail.slideSize.cx} / ${detail.slideSize.cy}` }}
+                      >
+                        {def.blurb}
+                      </div>
+                    )}
+                    <span className="mt-2 block font-medium text-ink">{def.name}</span>
+                    <span className="block text-sm text-muted">{c.why}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }
 

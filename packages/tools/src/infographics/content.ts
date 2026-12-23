@@ -1,6 +1,7 @@
 import type { Bounds, Deck, Shape } from '@slidecraft/pptx-core';
 import { EMU_PER_INCH } from '../fixers/common.js';
 import { protectedTokens } from '../ai-tools/validate.js';
+import { numericOf } from './styles-b.js';
 import { LAYOUT_IDS, LAYOUTS } from './types.js';
 import type { Frame, InfoItem, LayoutId } from './types.js';
 
@@ -264,6 +265,19 @@ function itemOf(raw: RawItem, layout: LayoutId): InfoItem {
     if (value && lab.trim() === value) lab = '';
     if (value && detail.trim() === value) detail = '';
     // a KPI card shows its number once: `Revenue grew 42%` → 42% over `Revenue grew`
+    if (use === 'number' && value && lab) {
+      // the card shows its number once: `Plan: 42% of goals set` → 42% over `of goals set`
+      const t = detail.trim();
+      if (t.startsWith(value) && t.length > value.length) {
+        const clean = t.slice(value.length).replace(/^[\s:,.-]+/, '');
+        if (
+          clean &&
+          !/^(to|by|of|at|in|from|for|with|and|is|was|are)\b/i.test(clean) &&
+          !clean.includes('\n')
+        )
+          detail = clean;
+      }
+    }
     if (use === 'number' && value && !lab) {
       const t = detail.trim();
       const rest = t.startsWith(value)
@@ -362,6 +376,156 @@ const KEYWORDS: Partial<Record<LayoutId, RegExp>> = {
   hub: /\b(pillars?|parts|components|areas|around|core|centre|center)\b/i,
 };
 
+/** Words of the slide that raise the newer styles (weights in `rankMore`). */
+const MORE_KEYWORDS: Partial<Record<LayoutId, RegExp>> = {
+  chevrons: /\b(step|steps|stage|stages|process|workflow|approach|method|how)\b/i,
+  staircase: /\b(grow|growth|levels?|maturity|ladder|progress|climb|journey|stages?)\b/i,
+  zigzag: /\b(history|timeline|journey|milestones?|story|roadmap|since)\b/i,
+  vtimeline: /\b(history|timeline|journey|milestones?|story|schedule)\b/i,
+  featureGrid: /\b(features?|benefits?|why|services?|offer|includes?|advantages?)\b/i,
+  matrix: /\b(matrix|quadrants?|priorit\w+|impact|effort|urgent|important|2\s?x\s?2)\b/i,
+  venn: /\b(overlap|intersection|venn|common|shared|both|together|combine\w*)\b/i,
+  prosCons:
+    /\b(pros?|cons?|advantages?|disadvantages?|benefits?|risks?|drawbacks?|upsides?|downsides?)\b/i,
+  org: /\b(team|org|organi[sz]ation|structure|hierarchy|departments?|reports?|roles?|leadership)\b/i,
+  pillars: /\b(pillars?|values|principles|priorities|foundations?|strategy|strategic|themes?)\b/i,
+  target: /\b(target|core|layers?|focus|rings?|scope|inner|outer|audience)\b/i,
+  stack: /\b(layers?|stack|architecture|tiers?|platform|levels?)\b/i,
+  bars: /\b(compare|share|market|ranking|top|by region|by year|results)\b/i,
+  progress:
+    /\b(progress|completion|complete|completed|done|finished|adoption|rate|share|status|achieved|target|coverage)\b/i,
+  checklist:
+    /\b(checklist|to-?do|requirements?|criteria|must|ensure|tasks?|done|complete|ready|before you)\b/i,
+  agenda: /\b(agenda|topics?|contents?|outline|today|overview|discuss\w*|we will cover)\b/i,
+  takeaways:
+    /\b(takeaways?|summary|conclusions?|recommend\w*|lessons?|insights?|key|remember|in short)\b/i,
+};
+
+interface Sig {
+  content: SlideContent;
+  raws: string[];
+  n: number;
+  shown: number;
+  tail: string;
+  penalty: number;
+  wordy: number;
+  dated: boolean;
+  numbered: boolean;
+  avgWords: number;
+  all: string;
+}
+
+const beforeAfterHit = (t: string): boolean =>
+  (/\bbefore\b/i.test(t) && /\bafter\b/i.test(t)) ||
+  (/\bold\b/i.test(t) && /\bnew\b/i.test(t)) ||
+  (/\bnow\b/i.test(t) && /\bthen\b/i.test(t));
+
+const hasPercent = (t: string): boolean => /\d\s?%/.test(t);
+
+/** The ranking rules of the newer styles (one place, table-like). */
+function rankMore(id: LayoutId, s: Sig): LayoutFit {
+  const def = LAYOUTS[id];
+  const hit = MORE_KEYWORDS[id]?.test(s.all) ?? false;
+  const ok = (score: number, why: string): LayoutFit => ({
+    layout: id,
+    fits: true,
+    score: score + s.penalty,
+    why: `${why}${s.tail}`,
+  });
+  const no = (why: string): LayoutFit => ({ layout: id, fits: false, score: 0, why });
+  const first = s.raws[0] ?? '';
+  const units = new Set(s.raws.map((t) => numericOf(numberIn(t))?.unit ?? '?'));
+  switch (id) {
+    case 'chevrons':
+      return ok(2.8 + (hit ? 2 : 0) + s.wordy, `${plural(s.shown, 'step')} as arrows`);
+    case 'staircase':
+      return ok(1.8 + (hit ? 2 : 0) + s.wordy, `${plural(s.shown, 'step')} that climb`);
+    case 'zigzag':
+      return s.dated
+        ? ok(5.5 + (hit ? 2 : 0), `${plural(s.shown, 'point')} with dates, above and below a line`)
+        : ok(1.4 + (hit ? 2 : 0), `${plural(s.shown, 'point')} above and below a line`);
+    case 'vtimeline':
+      return s.dated
+        ? ok(5 + (hit ? 2 : 0), `${plural(s.shown, 'point')} with dates on a vertical line`)
+        : ok(1.2 + (hit ? 2 : 0), `${plural(s.shown, 'point')} on a vertical line`);
+    case 'numberedCards':
+      return ok(2.7, `${plural(s.shown, 'point')} on numbered cards`);
+    case 'featureGrid':
+      return ok(2.4 + (hit ? 2 : 0), `${plural(s.shown, 'point')} on cards`);
+    case 'matrix':
+      return ok(2.2 + (hit ? 2 : 0), 'Four points in four quadrants');
+    case 'swot': {
+      const all =
+        /strength/i.test(s.all) &&
+        /weakness/i.test(s.all) &&
+        /opportunit/i.test(s.all) &&
+        /threat/i.test(s.all);
+      return all
+        ? ok(9, 'Strengths, weaknesses, opportunities and threats')
+        : no('Needs strengths, weaknesses, opportunities and threats');
+    }
+    case 'venn':
+      return ok(1.6 + (hit ? 2.5 : 0) + s.wordy, `${plural(s.shown, 'idea')} that overlap`);
+    case 'org':
+      return ok(
+        1.5 + (hit ? 2.5 : 0) + s.wordy,
+        `${content1(s)} with ${plural(s.shown, 'branch', 'branches')} under it`,
+      );
+    case 'pillars':
+      return ok(2.2 + (hit ? 2 : 0) + s.wordy, `${plural(s.shown, 'pillar')} holding up one idea`);
+    case 'target':
+      return ok(1.5 + (hit ? 2 : 0) + s.wordy, `${plural(s.shown, 'ring')}, outermost first`);
+    case 'stack':
+      return ok(1.5 + (hit ? 2 : 0), `${plural(s.shown, 'layer')} stacked`);
+    case 'bars':
+      if (!s.numbered) return no('Needs a number on each point');
+      if (units.size > 1) return no('Needs numbers in the same unit (all %, all amounts ...)');
+      return ok(
+        (s.n > 4 ? 6.5 : 4.5) + (hit ? 1 : 0),
+        `${plural(s.shown, 'point')} as bars as long as their numbers`,
+      );
+    case 'progress':
+      return s.raws.length && s.raws.every(hasPercent)
+        ? ok(
+            5.8 + (hit ? 1.5 : 0),
+            `${plural(s.shown, 'percentage', 'percentages')} as progress bars`,
+          )
+        : no('Needs a percentage on each point');
+    case 'bigNumber':
+      return isMetric(numberIn(first))
+        ? s.n === 1
+          ? ok(7, 'One number to stand out')
+          : ok(s.numbered ? 1.5 : 3.5, 'One big number with the rest beside it')
+        : no('Needs a number in the first point');
+    case 'numberRow':
+      return s.numbered
+        ? ok(5 + (hit ? 0.5 : 0) + s.wordy, `${plural(s.shown, 'number')} in a row`)
+        : no('Needs a number on each point');
+    case 'checklist':
+      return ok(
+        2.2 + (hit ? 2.5 : 0) + (s.avgWords <= 8 ? 0.3 : 0),
+        `${plural(s.shown, 'point')} with ticks`,
+      );
+    case 'agenda':
+      return ok(2 + (hit ? 4 : 0), `${plural(s.shown, 'topic')} in order`);
+    case 'takeaways':
+      return ok(
+        2.3 + (hit ? 4 : 0) + (s.avgWords > 14 ? 0.5 : 0),
+        `${plural(s.shown, 'point')} as callouts`,
+      );
+    case 'quote': {
+      if (s.n !== 1) return no(`Needs 1 point (this slide has ${s.n})`);
+      const long = words(first) > 70;
+      if (long) return no('The statement is too long for one large quote');
+      return ok(/^\s*["\u201c\u00ab]/.test(first) ? 8 : 3, 'One statement, large');
+    }
+    default:
+      return no(`Needs ${def.min} to ${def.max} points`);
+  }
+}
+
+const content1 = (s: Sig): string => (s.content.title ? 'The title' : 'One idea');
+
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 /**
@@ -384,14 +548,28 @@ export function rankLayouts(content: SlideContent): LayoutFit[] {
   const out = LAYOUT_IDS.map((id): LayoutFit => {
     const def = LAYOUTS[id];
     const kw = KEYWORDS[id]?.test(all) ? 2 : 0;
-    const range = `${def.min} to ${def.max}`;
-    if (id === 'comparison') {
+    const range = def.min === def.max ? `${def.min}` : `${def.min} to ${def.max}`;
+    if (id === 'comparison' || id === 'prosCons' || id === 'beforeAfter') {
       if (!content.groups)
         return {
           layout: id,
           fits: false,
           score: 0,
           why: 'Needs two groups: two text boxes side by side, or two headings with points',
+        };
+      if (id === 'prosCons')
+        return {
+          layout: id,
+          fits: true,
+          score: 5.5 + (MORE_KEYWORDS.prosCons!.test(all) ? 3.5 : 0),
+          why: 'Two groups, with ticks and crosses',
+        };
+      if (id === 'beforeAfter')
+        return {
+          layout: id,
+          fits: true,
+          score: 4.5 + (beforeAfterHit(all) ? 3.5 : 0),
+          why: 'Two groups, one leading to the other',
         };
       return { layout: id, fits: true, score: 6 + kw, why: 'Two groups side by side' };
     }
@@ -400,7 +578,7 @@ export function rankLayouts(content: SlideContent): LayoutFit[] {
         layout: id,
         fits: false,
         score: 0,
-        why: `Needs ${range} points (this slide has ${n})`,
+        why: `Needs ${range} ${def.max === 1 ? 'point' : 'points'} (this slide has ${n})`,
       };
     const trimmed = n > def.max;
     const shown = Math.min(n, def.max);
@@ -475,13 +653,27 @@ export function rankLayouts(content: SlideContent): LayoutFit[] {
           score: 2 + kw + penalty + wordy,
           why: `${content.title ? 'The title' : 'One idea'} with ${plural(shown, 'part')} around it${tail}`,
         };
-      default:
+      case 'list':
         return {
           layout: id,
           fits: true,
           score: 2.5 + penalty,
           why: `Works for any ${plural(shown, 'point')}${tail}`,
         };
+      default:
+        return rankMore(id, {
+          content,
+          raws: raws.map(textOfRaw),
+          n,
+          shown,
+          tail,
+          penalty,
+          wordy,
+          dated,
+          numbered,
+          avgWords,
+          all,
+        });
     }
   });
   return out.sort((a, b) => Number(b.fits) - Number(a.fits) || b.score - a.score);
