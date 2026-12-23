@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 3100;
+const PORT = Number(process.env['E2E_PORT'] ?? 3100);
 
 /**
  * E2E runs against a production build, so the tests see exactly what ships: static pages, the

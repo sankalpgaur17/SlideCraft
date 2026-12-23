@@ -1,9 +1,13 @@
 import Link from 'next/link';
 import { Logo } from './Logo';
+import { LANG_INFO, langPath, OTHER_LANGS } from '@/content/langs';
 
 const LINKS = [
   ['/tools', 'All tools'],
+  ['/guides', 'Guides'],
+  ['/compare', 'Compare'],
   ['/pricing', 'Pricing'],
+  ['/facts', 'Facts'],
   ['/about', 'About'],
   ['/feedback', 'Send feedback'],
   ['/help', 'Help and contact'],
@@ -35,6 +39,26 @@ export function Footer() {
               </li>
             ))}
           </ul>
+        </nav>
+        <nav
+          aria-label="Languages"
+          className="text-xs sm:col-span-2"
+          data-testid="footer-languages"
+        >
+          <span>Guides in other languages: </span>
+          {OTHER_LANGS.map((l, i) => (
+            <span key={l}>
+              {i > 0 && <span aria-hidden="true"> | </span>}
+              <Link
+                href={langPath(l, '/guides')}
+                hrefLang={l}
+                lang={l}
+                className="text-ink/85 hover:text-brand-text"
+              >
+                {LANG_INFO[l].name}
+              </Link>
+            </span>
+          ))}
         </nav>
         <p className="border-t border-line pt-4 text-xs sm:col-span-2">
           © {new Date().getFullYear()} SlideDeck | The AI editor for PowerPoint decks

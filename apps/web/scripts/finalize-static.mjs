@@ -37,11 +37,16 @@ const files = (dir) =>
     e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)],
   );
 
+const LANG_DIRS = ['hi', 'fr', 'de', 'es', 'zh', 'ja', 'it'];
 const problems = [];
 const pages = files(root).filter((f) => f.endsWith('.html'));
 for (const file of pages) {
   let html = readFileSync(file, 'utf8');
   if (html.includes('http-equiv="Content-Security-Policy"')) continue; // already done
+  // pages of a language section declare their language on the document itself
+  const section = relative(root, file).split('/')[0];
+  if (LANG_DIRS.includes(section))
+    html = html.replace('<html lang="en"', `<html lang="${section}"`);
   const hashes = new Set();
   // inline scripts only (no src); JSON-LD and other data blocks are not executed, so not hashed
   for (const m of html.matchAll(/<script(?![^>]*\ssrc=)([^>]*)>([\s\S]*?)<\/script>/g)) {
@@ -136,6 +141,30 @@ const sitemap = existsSync(join(root, 'sitemap.xml'))
 if (!sitemap.includes('<loc>https://slidedeck.in')) problems.push('sitemap.xml has no site URLs');
 if (!sitemap.includes('<loc>https://slidedeck.in/pricing</loc>'))
   problems.push('sitemap.xml has no /pricing');
+// every page the sitemap lists (tools, guides in both languages, comparisons, facts) must exist
+for (const m of sitemap.matchAll(/<loc>https:\/\/slidedeck\.in([^<]*)<\/loc>/g)) {
+  const path = m[1] || '/index';
+  const file = path === '/' ? 'index.html' : `${path.replace(/^\//, '')}.html`;
+  if (!existsSync(join(root, file))) problems.push(`sitemap lists ${path} but ${file} is missing`);
+}
+for (const p of [
+  'guides.html',
+  'compare.html',
+  'facts.html',
+  'hi/guides.html',
+  ...LANG_DIRS.filter((l) => l !== 'hi').flatMap((l) => [
+    `${l}/guides.html`,
+    `${l}/compare.html`,
+    `${l}/facts.html`,
+  ]),
+])
+  if (!existsSync(join(root, p))) problems.push(`missing ${p}`);
+// the language of each section must really be on the document (not the English default)
+for (const l of LANG_DIRS) {
+  const f = join(root, `${l}/guides.html`);
+  if (existsSync(f) && !readFileSync(f, 'utf8').includes(`<html lang="${l}"`))
+    problems.push(`${l}/guides.html: <html lang> is not ${l}`);
+}
 if (sitemap.includes('/pass')) problems.push('sitemap.xml lists a /pass page (they are noindex)');
 for (const p of ['pass.html', 'pass/welcome.html', 'pass/connect.html'])
   if (
