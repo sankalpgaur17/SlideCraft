@@ -40,7 +40,7 @@ const FAQ = [
   },
   {
     q: 'Is it free?',
-    a: 'No. Fix fonts comes with a Premium pass, for a day, a month or a year, with no sign-up and no watermark. The file tools and the Quality scan are free.',
+    a: 'Yes. Fix fonts is free with no sign-up and no watermark. A pass adds the AI check on top of our rules.',
   },
 ];
 
