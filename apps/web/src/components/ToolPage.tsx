@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { JsonLd } from '@/components/JsonLd';
 import { ToolPlanNote } from '@/components/ToolPlanNote';
+import Link from 'next/link';
+import { guidePath, guidesForTool } from '@/content/guides';
 import { CATEGORIES, toolForPath } from '@/lib/tools';
 import { PageHeader } from './PageHeader';
 import { ToolWorkspace } from './ToolWorkspace';
@@ -39,6 +41,7 @@ export function ToolPage({
 }) {
   const tool = toolForPath(c.path);
   const category = CATEGORIES.find((x) => x.id === tool?.category);
+  const guides = tool ? guidesForTool(tool.slug) : [];
   return (
     <>
       <JsonLd
@@ -90,6 +93,22 @@ export function ToolPage({
           ))}
         </dl>
       </section>
+      {guides.length > 0 && (
+        <nav aria-labelledby="guides-title" className="reveal mt-[72px] sm:mt-24">
+          <h2 id="guides-title" className="section-title">
+            Guides
+          </h2>
+          <ul className="mt-4 space-y-2">
+            {guides.map((g) => (
+              <li key={g.slug}>
+                <Link href={guidePath(g)} className="text-link">
+                  {g.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
     </>
   );
 }

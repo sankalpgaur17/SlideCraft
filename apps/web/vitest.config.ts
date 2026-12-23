@@ -4,6 +4,8 @@ import { defineConfig } from 'vitest/config';
 const src = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 
 export default defineConfig({
+  // pages are rendered to HTML in the content tests; the Next tsconfig keeps JSX untouched
+  oxc: { jsx: { runtime: 'automatic' } },
   resolve: {
     // unit tests run against the engine sources, so no prior build is needed
     alias: {

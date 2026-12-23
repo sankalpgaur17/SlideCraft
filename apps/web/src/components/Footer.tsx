@@ -3,7 +3,10 @@ import { Logo } from './Logo';
 
 const LINKS = [
   ['/tools', 'All tools'],
+  ['/guides', 'Guides'],
+  ['/compare', 'Compare'],
   ['/pricing', 'Pricing'],
+  ['/facts', 'Facts'],
   ['/about', 'About'],
   ['/feedback', 'Send feedback'],
   ['/help', 'Help and contact'],

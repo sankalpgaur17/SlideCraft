@@ -136,6 +136,14 @@ const sitemap = existsSync(join(root, 'sitemap.xml'))
 if (!sitemap.includes('<loc>https://slidedeck.in')) problems.push('sitemap.xml has no site URLs');
 if (!sitemap.includes('<loc>https://slidedeck.in/pricing</loc>'))
   problems.push('sitemap.xml has no /pricing');
+// every page the sitemap lists (tools, guides in both languages, comparisons, facts) must exist
+for (const m of sitemap.matchAll(/<loc>https:\/\/slidedeck\.in([^<]*)<\/loc>/g)) {
+  const path = m[1] || '/index';
+  const file = path === '/' ? 'index.html' : `${path.replace(/^\//, '')}.html`;
+  if (!existsSync(join(root, file))) problems.push(`sitemap lists ${path} but ${file} is missing`);
+}
+for (const p of ['guides.html', 'hi/guides.html', 'compare.html', 'facts.html'])
+  if (!existsSync(join(root, p))) problems.push(`missing ${p}`);
 if (sitemap.includes('/pass')) problems.push('sitemap.xml lists a /pass page (they are noindex)');
 for (const p of ['pass.html', 'pass/welcome.html', 'pass/connect.html'])
   if (

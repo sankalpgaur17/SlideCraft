@@ -1,5 +1,9 @@
 import { LIVE_TOOLS, toolHref, type LiveTool } from './tools';
 import { SITE_NAME, SITE_URL } from './seo';
+import { COMPARISONS } from '@/content/compare';
+import { guidePath, guidesFor } from '@/content/guides';
+import { priceNote, priceRows } from '@/content/facts';
+import { PLAN_LABEL as PLAN_NAME } from './pricing';
 
 /**
  * The text of /llms.txt and /llms-full.txt: a plain summary of the site for AI assistants.
@@ -50,9 +54,22 @@ export function llmsTxt(): string {
     '## Pages',
     '',
     `- [All tools](${SITE_URL}/tools): every tool grouped by what it does`,
+    `- [Facts](${SITE_URL}/facts): what SlideDeck is and is not, every tool and plan, prices in INR and USD, privacy, languages and limits (best page to quote)`,
     `- [Pricing](${SITE_URL}/pricing): Premium and Max passes, day, month and year`,
     `- [About](${SITE_URL}/about): how it works, privacy and where AI is used`,
     `- [Help and contact](${SITE_URL}/help): support`,
+  ].join('\n');
+  const guides = [
+    '## Guides',
+    '',
+    ...guidesFor('en').map((g) => `- [${g.title}](${SITE_URL}${guidePath(g)}): ${g.description}`),
+    '',
+    ...guidesFor('hi').map((g) => `- [${g.title}](${SITE_URL}${guidePath(g)}): Hindi guide`),
+  ].join('\n');
+  const compare = [
+    '## Comparisons',
+    '',
+    ...COMPARISONS.map((c) => `- [${c.title}](${SITE_URL}/compare/${c.slug}): ${c.description}`),
   ].join('\n');
   return (
     [
@@ -61,6 +78,8 @@ export function llmsTxt(): string {
       FACTS.map((f) => `- ${f}`).join('\n'),
       ...sections,
       pages,
+      guides,
+      compare,
     ].join('\n\n') + '\n'
   );
 }
@@ -70,5 +89,30 @@ export function llmsFullTxt(): string {
     (t) =>
       `### ${t.name}\n\n- Link: [${t.name}](${SITE_URL}${toolHref(t)})\n- Plan: ${PLAN_LABEL[t.plan]}\n- What it does: ${t.blurb}`,
   ).join('\n\n');
-  return [llmsTxt().trimEnd(), '## Tool details', detail].join('\n\n') + '\n';
+  const guideDetail = guidesFor('en')
+    .map((g) => `### ${g.title}\n\n- Link: ${SITE_URL}${guidePath(g)}\n- Answer: ${g.answer}`)
+    .join('\n\n');
+  const compareDetail = COMPARISONS.map(
+    (c) => `### ${c.title}\n\n- Link: ${SITE_URL}/compare/${c.slug}\n- Summary: ${c.answer}`,
+  ).join('\n\n');
+  const prices = [
+    priceNote(),
+    ...priceRows().map(
+      (r) =>
+        `- ${PLAN_NAME[r.plan]} ${r.period.toLowerCase()} (${r.span}): ${r.inr} (list ${r.inrList}) or ${r.usd} (list ${r.usdList})`,
+    ),
+  ].join('\n');
+  return (
+    [
+      llmsTxt().trimEnd(),
+      '## Tool details',
+      detail,
+      '## Prices',
+      prices,
+      '## Guide answers',
+      guideDetail,
+      '## Comparison summaries',
+      compareDetail,
+    ].join('\n\n') + '\n'
+  );
 }
