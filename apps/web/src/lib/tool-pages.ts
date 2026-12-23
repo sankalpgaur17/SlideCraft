@@ -285,7 +285,7 @@ export const FIX_PAGES = {
         q: 'What about big numbers and tables?',
         a: 'Large display text, such as a big “42%”, is kept. Tables keep their sizes and only get the smallest size.',
       },
-      PAID('Font sizes', 'Premium'),
+      FREE('Font sizes'),
     ],
   },
   'colours-and-theme': {
@@ -340,7 +340,7 @@ export const FIX_PAGES = {
         a: 'Straight connectors attached to a moved box follow it. Bent connectors are listed for review.',
       },
       SAFE,
-      PAID('Alignment & spacing', 'Premium'),
+      FREE('Alignment & spacing'),
     ],
   },
   'stretched-images': {
@@ -395,7 +395,7 @@ export const FIX_PAGES = {
         a: 'Not by default: “Skip title slides” is ticked. Untick it under More options to number them too.',
       },
       SAFE,
-      PAID('Slide numbers & footer', 'Premium'),
+      FREE('Slide numbers & footer'),
     ],
   },
   '4-3-to-16-9': {
@@ -424,7 +424,7 @@ export const FIX_PAGES = {
         q: 'What if something ends up off the slide?',
         a: 'Going from 16:9 to 4:3 can push wide content past the edges. Those shapes are listed under “Left for review” so you can move them; a background picture that comes from the theme (and so cannot be trimmed) is listed as well.',
       },
-      PAID('4:3 → 16:9', 'Premium'),
+      FREE('4:3 → 16:9'),
     ],
   },
   'fix-canva-google-exports': {

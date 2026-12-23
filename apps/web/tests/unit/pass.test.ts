@@ -207,6 +207,11 @@ describe('tool tiers', () => {
   it('puts every tool in the approved tier', () => {
     const by = (plan: string) => LIVE_TOOLS.filter((t) => t.plan === plan).map((t) => t.slug);
     expect(by('free')).toEqual([
+      'fix-fonts',
+      'font-sizes',
+      'alignment-and-spacing',
+      'slide-numbers-and-footer',
+      '4-3-to-16-9',
       'quality-scan',
       'compress',
       'merge',
@@ -222,7 +227,7 @@ describe('tool tiers', () => {
       'data-to-chart',
       'speaker-notes',
     ]);
-    expect(by('premium')).toHaveLength(12);
+    expect(by('premium')).toHaveLength(7);
     expect(TOOLS.every((t) => ['free', 'premium', 'max'].includes(t.plan))).toBe(true);
   });
 

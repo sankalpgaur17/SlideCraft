@@ -13,13 +13,13 @@ const CATEGORIES: [string, number][] = [
 // paid tools carry a plan marker in the nav (free groups say so in the heading)
 const LIVE = [
   'Make it professionalPremium',
-  'Fix fontsPremium',
-  'Font sizesPremium',
+  'Fix fonts',
+  'Font sizes',
   'Colours & themePremium',
-  'Alignment & spacingPremium',
+  'Alignment & spacing',
   'Stretched imagesPremium',
-  'Slide numbers & footerPremium',
-  '4:3 → 16:9Premium',
+  'Slide numbers & footer',
+  '4:3 → 16:9',
   'Fix Canva/Google exportsPremium',
   'TranslateMax',
   'Tighten textPremium',
