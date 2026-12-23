@@ -52,6 +52,21 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 
 ## Status
 
+### Current state (2026-12-23, read this first; the dated lines below are history, and their "not merged" notes are out of date)
+
+- **Everything built so far is merged to `main`** (PRs #63 to #68 are the latest). Live site https://slidedeck.in; production gateway https://ai.slidedeck.in (mode `pass`, `DODO_ENV=live`) redeployed on 2026-12-23 after PR #68.
+- **Tools:** 26 listed, 24 live. Not built: Apply company template, PPT to PDF/images, Add images. Groups: Fix & polish, **PPT Intelligence** (the AI group, renamed from "AI studio"), Check, File tools, Convert & extract.
+- **Plans (changed 2026-12-23, user):** Fix fonts, Font sizes, Alignment & spacing, Slide numbers & footer and 4:3 to 16:9 are now **free** (rules run in the browser; a Premium or Max pass adds the AI check on top). Premium: Make it professional, Colours & theme, Stretched images, Fix Canva/Google exports, Spelling & consistency, Tighten text, Tone. Max: Translate, Speaker notes, Make charts, Infographics, Brand compliance.
+- **AI models:** free models first (three free fallbacks), then `anthropic/claude-haiku-5.5` only after a free failure, a 15 s timeout, a schema or id-check failure, or `escalate`; never Sonnet; sensitive requests skip free models; paid spend caps $1 a day and $10 a month in D1. Slidey and the Quality scan check are free-only. The user may later add Gemini Flash on Google Cloud credits ahead of Haiku (decision pending, user confirms after testing).
+- **Quality work done:** Make it professional v2 (fit guard, spelling, consistency, settle fix), AI edit layer (`proposeEdits`, slide renderer `packages/render`), writing tools hardening (Translate checks), one-click tool UI shell, file tools hardening, wave 2 (Infographics ranking and AI last look, 4:3/16:9 and Canva, six fixers, Make charts from slide text, Spelling safe fixes), stress oracle cleanups.
+- **Infographics:** 33 styles in six gallery groups (Process, Compare, Numbers, Hierarchy, Time, Lists) with a grouped gallery, dimmed styles with a plain reason, fitted ranking. Not built: hexagon grid, donut and percent rings (no arc preset), Gantt, swimlane.
+- **SEO, GEO and AEO:** 23 English guides, 4 Hindi guides, 8 guides each in fr, de, es, zh, ja, it, comparisons, a facts page per language, hreflang, FAQ/Article/Breadcrumb/HowTo JSON-LD, sitemap alternates, `llms.txt` sections, footer language links; 151 static pages. Non-English copy is model-written and needs native review. Tools stay English only (pages say so). Server build keeps `<html lang="en">` on translated pages; the static export (deployed) sets it correctly.
+- **Known gaps:** all renders checked in LibreOffice only (real PowerPoint untested); Translate and the AI tools not yet judged on real decks with real free models or Haiku; Make it professional leaves bullets without indent where the source has none; Dependabot PRs unreviewed; draft PR #28 is test-only, never merge; `/home/user/wt-vision` experiment must never be committed.
+- **Not built, ideas (from the Canva comparison):** generate a deck from a prompt, template library with animations, AI images, brand kit builder, apply company template, chat editing on the open deck, mechanical tools (images to PowerPoint, PPT to text/Word/Markdown, tables to Excel, slide manager, remove notes/comments, watermark/logo adder), PPT to PDF/images (needs a render service).
+- **Marketing:** keep the project secret on social media until the reveal; no product name in X posts.
+
+### History (dated lines)
+
 - Step 1 (`pptx-core` reader/writer) complete on branch `claude/laughing-gauss-lr6lbc`: per-task reviews + final whole-branch review done, all findings fixed. 136 tests passing, ~99% line coverage, CI green. Merged to `main` via PR #1 on 2026-11-30.
 - Step 2 (document model + inheritance resolver) complete on branch `claude/laughing-gauss-lr6lbc`: 310 tests passing, 99.48% line coverage; per-task reviews + final whole-branch review done, all blocking findings fixed; merged to `main` via PR #2 on 2026-12-01. Known gaps: non-placeholder text chain unverified against PowerPoint until step 7; text measurement/overflow later; table cell borders later.
 - Known gaps (step 1): LibreOffice open-check deferred to step 7; Strict OOXML refused (`STRICT_OOXML`).
@@ -119,8 +134,8 @@ No login, guest checkout (see 2026-12-01). Two paid plans only, three durations 
 | Premium (standard tools + light AI) | 49  | 99    | 399  | 119 / 249 / 999                         |
 | Max (AI heavy, includes Premium)    | 89  | 149   | 649  | 199 / 349 / 1,499                       |
 
-- **Free:** Compress, Merge, Split, Clean file, PDF to PPT, Extract, Quality scan, basic template library, PPT to PDF/images (daily limit).
-- **Premium:** Make it professional, Fix fonts, Font sizes, Colours & theme, Alignment & spacing, Stretched images, Slide numbers & footer, 4:3 to 16:9, Fix Canva/Google exports, Spelling & consistency, Tighten text, Tone. (Accessibility, Better titles, Alt text removed 2026-12-14.)
+- **Free:** Compress, Merge, Split, Clean file, PDF to PPT, Extract, Quality scan, Fix fonts, Font sizes, Alignment & spacing, Slide numbers & footer, 4:3 to 16:9 (the last five made free 2026-12-23), basic template library, PPT to PDF/images (daily limit).
+- **Premium:** Make it professional, Colours & theme, Stretched images, Fix Canva/Google exports, Spelling & consistency, Tighten text, Tone. (Accessibility, Better titles, Alt text removed 2026-12-14.)
 - **Max (adds):** Translate, Speaker notes, Make charts, Brand compliance, Apply to my deck, Watermark remover (when built), Infographics (when built).
 - **USD prices (launch / list), decided 2026-12-13:** Premium day 1.99 / 3.99, month 4.99 / 9.99, year 29 / 59; Max day 2.99 / 5.99, month 7.99 / 14.99, year 49 / 99 (about 50% off, shown struck through like INR). Each Dodo product holds both currencies (base USD, India price INR through "Localized pricing, by country"); the INR price applies to Indian billing addresses only.
 - **Upgrades (user, 2026-12-13):** a pass holds time grants per plan. Max day or month on a Premium pass is a temporary upgrade (Max for that period, Premium time keeps running underneath); Max year on a Premium pass gives Max for a year from the purchase. A grant of plan P starts after the latest grant of plan P or higher, so lower-plan time is never wasted. Refunds remove only that payment's grant.
@@ -159,7 +174,7 @@ Parked ideas (not approved yet): Number Truth (cross-check every number in a dec
 
 ## Next step
 
-**Live:** https://slidedeck.in (Cloudflare Workers static assets; PRs through #37 merged; Beta labels removed 2026-12-13). Search Console verified.
+**Live:** https://slidedeck.in (Cloudflare Workers static assets; PRs through #68 merged; Beta labels removed 2026-12-13). Search Console verified; resubmit `sitemap.xml` and check per-language indexing after the 2026-12-23 SEO release.
 **Launch checklist (user wants to release directly after bug fixes):**
 
 1. Stress branch and fixes are merged (PR #32). Still open from the stress report: re-run the 55 untouched tool variants, huge decks, the runaway-regex jobs and the real deck.
@@ -167,5 +182,5 @@ Parked ideas (not approved yet): Number Truth (cross-check every number in a dec
 3. Dodo live approval, then live products/key/webhook, production gateway deploy (`production`, mode `pass`, `DODO_ENV=live`, `DEV_TOKEN_PRODUCTION` optional, `OWNER_ALERT_EMAIL`), turn adaptive pricing off, verify per-country INR pricing with a non-Indian billing address, check one pass expiry on real D1.
 4. Gateway: turn `BETA_FREE_ONLY` off for production (paid users get no-retention models), set a monthly credit limit on the OpenRouter key, put a custom domain on the gateway and a Cloudflare rate-limiting rule on `/v1/*`, rotate the old dev tokens.
 5. Site: set `paywall: on`, `paymentsEnabled: true`, gateway URL in `apps/web/ai-gateway.json`; refund policy text on the pricing page; update "Is it free?" copy and JSON-LD; early-bird end date.
-6. Quality: run 10 to 20 real-style decks through the free-model AI tools and judge output; check in real PowerPoint (all renders so far were LibreOffice).
+6. Quality (next, user): test Make it professional, Translate, Tighten, Tone, Infographics, Make charts, 4:3/16:9 and Canva fixes on 3 to 4 real decks (hackathon deck, messy Canva deck, dense text deck, a Hindi deck) with free models first; send problems as tool, slide and before/after screenshots. Then run 10 to 20 real-style decks through the free-model AI tools and judge output; check in real PowerPoint (all renders so far were LibreOffice).
    Later: render service (PPT to PDF/images), Apply company template, template library, Infographics, watermark remover, low-contrast fixing tool, render check in CI.
