@@ -42,6 +42,9 @@ const pages = files(root).filter((f) => f.endsWith('.html'));
 for (const file of pages) {
   let html = readFileSync(file, 'utf8');
   if (html.includes('http-equiv="Content-Security-Policy"')) continue; // already done
+  // pages of the Hindi section declare their language on the document itself
+  if (relative(root, file).startsWith('hi/'))
+    html = html.replace('<html lang="en"', '<html lang="hi"');
   const hashes = new Set();
   // inline scripts only (no src); JSON-LD and other data blocks are not executed, so not hashed
   for (const m of html.matchAll(/<script(?![^>]*\ssrc=)([^>]*)>([\s\S]*?)<\/script>/g)) {

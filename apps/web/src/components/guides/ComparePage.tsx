@@ -52,7 +52,7 @@ export function ComparePage({ item: c }: { item: Comparison }) {
         <h2 id="c-table" className="section-title">
           At a glance
         </h2>
-        <div className="mt-5 overflow-x-auto">
+        <div className="mt-5 hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[34rem] border-collapse text-left text-sm">
             <caption className="sr-only">{c.otherName} compared with SlideDeck</caption>
             <thead>
@@ -81,11 +81,26 @@ export function ComparePage({ item: c }: { item: Comparison }) {
             </tbody>
           </table>
         </div>
+        <div className="mt-5 space-y-4 sm:hidden" data-testid="compare-stacked">
+          {c.rows.map((r) => (
+            <div key={r.aspect} className="card p-4">
+              <h3 className="font-medium text-ink">{r.aspect}</h3>
+              <p className="mt-2 text-sm text-muted">
+                <span className="font-semibold text-ink">{c.otherName}: </span>
+                {r.other}
+              </p>
+              <p className="mt-2 text-sm text-muted">
+                <span className="font-semibold text-ink">SlideDeck: </span>
+                {r.us}
+              </p>
+            </div>
+          ))}
+        </div>
         <p className="mt-3 text-xs text-muted">{NOTE}</p>
       </section>
       <section className="mt-12 grid gap-8 sm:grid-cols-2" aria-label="Which to choose">
         <div>
-          <h2 className="section-title">Choose {c.otherName} when</h2>
+          <h2 className="section-title">When {c.otherName} fits</h2>
           <ul className="mt-4 list-disc space-y-2 pl-5 text-muted">
             {c.chooseOther.map((x) => (
               <li key={x}>{x}</li>
@@ -93,7 +108,7 @@ export function ComparePage({ item: c }: { item: Comparison }) {
           </ul>
         </div>
         <div>
-          <h2 className="section-title">Choose SlideDeck when</h2>
+          <h2 className="section-title">When SlideDeck fits</h2>
           <ul className="mt-4 list-disc space-y-2 pl-5 text-muted">
             {c.chooseUs.map((x) => (
               <li key={x}>{x}</li>
