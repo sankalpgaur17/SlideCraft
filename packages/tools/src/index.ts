@@ -406,6 +406,22 @@ export {
   proposeInfographic,
 } from './infographics/ai.js';
 export type { InfographicAnswer, Proposal, ProposeOptions } from './infographics/ai.js';
+export {
+  CHOOSE_ANSWER_SCHEMA,
+  CHOOSE_SYSTEM,
+  chooseInfographics,
+  CONTENT_KINDS,
+  MIN_READABLE_PT,
+  styleFacts,
+} from './infographics/choose.js';
+export type {
+  ChooseAnswer,
+  ChooseOptions,
+  ChooseResult,
+  ChooseSuggestion,
+  ContentKind,
+  StyleFact,
+} from './infographics/choose.js';
 
 // ── AI edit layer (slideEdit) ────────────────────────────────────────────────
 export * from './ai-edit/index.js';
