@@ -21,6 +21,9 @@ const MOBILE = new Set([
   'tighten-text',
   'data-to-chart',
   'infographics',
+  'ppt-to-markdown',
+  'tables-to-excel',
+  'add-logo-watermark',
 ]);
 // SCREEN_TOOLS=a,b limits the run to some tools (e.g. when only new pages need pictures)
 const ONLY = process.env.SCREEN_TOOLS ? new Set(process.env.SCREEN_TOOLS.split(',')) : null;

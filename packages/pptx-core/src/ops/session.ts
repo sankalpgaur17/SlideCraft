@@ -76,7 +76,15 @@ function deepFreeze<T>(v: T): T {
 
 /** Records are shared with callers; freezing keeps the session's copy intact. */
 const freezeRecord = (r: ChangeRecord): ChangeRecord =>
-  deepFreeze({ ...r, op: JSON.parse(JSON.stringify(r.op)) as typeof r.op });
+  deepFreeze({
+    ...r,
+    // picture bytes are not copied into the record (only their length is kept)
+    op: JSON.parse(
+      JSON.stringify(r.op, (_k, v: unknown) =>
+        v instanceof Uint8Array ? { byteLength: v.length } : v,
+      ),
+    ) as typeof r.op,
+  });
 
 function contains(outer: XmlElement, inner: XmlElement): boolean {
   for (const c of outer.children)

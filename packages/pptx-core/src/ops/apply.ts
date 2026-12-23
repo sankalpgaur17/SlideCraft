@@ -44,6 +44,7 @@ import {
 import { applyNotes } from './apply-notes.js';
 import { applyCreateChart } from './apply-chart.js';
 import { applyAddShapes } from './apply-draw.js';
+import { applyAddPicture } from './apply-picture.js';
 import { applyParagraphFormat } from './apply-paragraph.js';
 import type { FontCollection, FontSlot, FontTarget, Operation } from './types.js';
 
@@ -292,6 +293,8 @@ function dispatch(deck: Deck, op: Operation): Applied[] {
       return [applyCreateChart(deck, op)];
     case 'addShapes':
       return [applyAddShapes(deck, op)];
+    case 'addPicture':
+      return [applyAddPicture(deck, op)];
   }
 }
 

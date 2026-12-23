@@ -104,6 +104,8 @@ export interface EditExpectations {
   themeColoursChanged?: boolean;
   /** Parts that may be missing from the output (e.g. media only deleted shapes used). */
   partMayGo?: (partName: string) => boolean;
+  /** New parts (e.g. the media part of an added picture) the edit may add. */
+  partMayBeAdded?: (partName: string) => boolean;
   /** Slide size after the edit (EMU); without it the size must stay. */
   expectedSlideSize?: { cx: number; cy: number };
   /** Run id → bold, italic or language after the edit. */
@@ -1279,6 +1281,7 @@ export function verifyEdit(
     // with parts allowed to go, fewer parts and relationships are checked part by part below
     const counted = (x: { code: string; detail: string }): boolean =>
       (!!expectations.partMayGo ||
+        !!expectations.partMayBeAdded ||
         (expectations.expectedNotes?.size ?? 0) > 0 ||
         (expectations.expectedCharts?.size ?? 0) > 0 ||
         (expectations.insertedSlides?.length ?? 0) > 0) &&
@@ -1324,6 +1327,7 @@ export function verifyEdit(
     if (insertedParts.has(part.toLowerCase())) continue;
     else if (!pb.hasPart(part) && pa.hasPart(part) && expectations.partMayGo?.(part)) continue;
     else if (chartParts.has(part.toLowerCase()) && pb.hasPart(part)) continue;
+    else if (!pa.hasPart(part) && pb.hasPart(part) && expectations.partMayBeAdded?.(part)) continue;
     else if (notesPart(part)) continue;
     else if (pa.hasPart(part) && pb.hasPart(part) && textParts.has(part.toLowerCase()))
       comparePartText(diffs, pa, pb, part, textParts.get(part.toLowerCase())!);

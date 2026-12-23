@@ -281,7 +281,7 @@ export function chartWorkbook(spec: ChartSpec): Uint8Array {
 /**
  * A part name `<prefix>N<ext>` that is neither a part nor the target of any relationship.
  */
-function freeName(deck: Deck, prefix: string, ext: string): string {
+export function freeName(deck: Deck, prefix: string, ext: string): string {
   const pkg = deck.pkg;
   const taken = new Set<string>();
   for (const source of ['/', ...pkg.listParts()]) {

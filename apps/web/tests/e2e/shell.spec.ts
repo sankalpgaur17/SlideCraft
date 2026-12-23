@@ -3,11 +3,11 @@ import type { Page } from '@playwright/test';
 import { setTheme, theme } from './helpers';
 
 const CATEGORIES: [string, number][] = [
-  ['Fix & polish', 10],
+  ['Fix & polish', 11],
   ['PPT Intelligence', 7],
   ['Check', 3],
   ['File toolsFree', 4],
-  ['Convert & extractFree', 3],
+  ['Convert & extractFree', 5],
 ];
 
 // paid tools carry a plan marker in the nav (free groups say so in the heading)
@@ -21,6 +21,7 @@ const LIVE = [
   'Slide numbers & footer',
   '4:3 → 16:9',
   'Fix Canva/Google exportsPremium',
+  'Add logo or watermark',
   'TranslateMax',
   'Tighten textPremium',
   'InfographicsMax',
@@ -36,6 +37,8 @@ const LIVE = [
   'Clean file',
   'PDF → PPT',
   'Extract text, images & notes',
+  'PPT → Markdown',
+  'Tables → Excel',
 ];
 
 const categoryCounts = (page: Page, scope: string) =>

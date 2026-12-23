@@ -46,6 +46,25 @@ export type {
   ExtractResult,
   TextFormat,
 } from './file-tools/extract.js';
+export { pptToMarkdown } from './file-tools/markdown.js';
+export type { MarkdownOptions, MarkdownReport, MarkdownResult } from './file-tools/markdown.js';
+export { tablesToExcel } from './file-tools/tables-to-excel.js';
+export type {
+  ExportedTable,
+  TablesToExcelOptions,
+  TablesToExcelReport,
+  TablesToExcelResult,
+} from './file-tools/tables-to-excel.js';
+export { addMark, MARK_POSITIONS, POSITION_LABEL } from './branding/add-mark.js';
+export type {
+  AddMarkOptions,
+  AddMarkReport,
+  AddMarkResult,
+  MarkLogo,
+  MarkMove,
+  MarkPosition,
+  MarkSlides,
+} from './branding/add-mark.js';
 export type { ImageCodec, MaybePromise, RgbaImage } from './file-tools/codec.js';
 export { compressDeck, COMPRESS_LEVELS, formatBytes } from './file-tools/compress.js';
 export type {

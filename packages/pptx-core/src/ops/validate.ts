@@ -319,6 +319,12 @@ const drawColour: Check = (v, path, errs) => {
     );
 };
 const MAX_DRAW_SHAPES = 400;
+const MAX_PICTURE_BYTES = 50 * 1024 * 1024;
+const masterIndex: Check = (v, path, errs, deck) => {
+  const max = deck ? deck.masterParts.length : 1000;
+  if (!Number.isInteger(v) || (v as number) < 1 || (v as number) > max)
+    errs.push({ path, message: `must be a slide master number from 1 to ${max}` });
+};
 const MAX_DRAW_PARAGRAPHS = 50;
 const drawParagraph: Check = (v, path, errs) => {
   if (!isObj(v)) errs.push({ path, message: 'must be an object' });
@@ -548,8 +554,40 @@ const SPECS: Record<Operation['op'], Record<string, Check>> = {
   setLang: { op: () => {}, runId: nonEmpty, lang },
   setRunStyle: { op: () => {}, runId: nonEmpty, bold: opt(bool), italic: opt(bool) },
   setTableHeader: { op: () => {}, id: nonEmpty, firstRow: bool },
+  addPicture: {
+    op: () => {},
+    slide: (v, path, errs, deck) => {
+      const max = deck ? deck.slides.length : 100000;
+      if (!Number.isInteger(v) || (v as number) < 1 || (v as number) > max)
+        errs.push({ path, message: `must be a slide number from 1 to ${max}` });
+    },
+    master: opt(masterIndex),
+    name: shortText(MAX_LABEL),
+    altText: shortText(MAX_LABEL),
+    bounds,
+    image: (v, path, errs) => {
+      if (!isObj(v)) {
+        errs.push({ path, message: 'must be an object' });
+        return;
+      }
+      fields(
+        v,
+        {
+          bytes: (b, at, e) => {
+            if (!(b instanceof Uint8Array) || b.length === 0 || b.length > MAX_PICTURE_BYTES)
+              e.push({ path: at, message: 'must be image bytes (up to 50 MB)' });
+          },
+          contentType: oneOf(['image/png', 'image/jpeg']),
+        },
+        path,
+        errs,
+      );
+    },
+    opacity: opt(percent(1, 100)),
+  },
   addShapes: {
     op: () => {},
+    master: opt(masterIndex),
     slide: (v, path, errs, deck) => {
       const max = deck ? deck.slides.length : 100000;
       if (!Number.isInteger(v) || (v as number) < 1 || (v as number) > max)
@@ -634,6 +672,8 @@ function crossCheck(op: Operation, errs: OpError[]): void {
   if (op.op === 'setFontSize' && Math.round(op.size * 100) < 100)
     errs.push({ path: 'size', message: 'must be at least 1 point' });
   if (op.op === 'createChart') chartCheck(op, errs);
+  if (op.op === 'addPicture' && (op.bounds.cx === 0 || op.bounds.cy === 0))
+    errs.push({ path: 'bounds', message: 'must have a width and a height' });
   if (op.op === 'addShapes')
     op.shapes.forEach((sh, i) => {
       if (sh.geometry === 'line' && !sh.line)
@@ -685,5 +725,11 @@ export function validateOperation(op: unknown, deck?: Deck): ValidationResult {
   fields(op, spec, '', errors, deck);
   if (!errors.length) crossCheck(op as unknown as Operation, errors);
   if (errors.length) return { ok: false, errors };
-  return { ok: true, op: JSON.parse(JSON.stringify(op)) as Operation };
+  // a deep copy; picture bytes are copied as bytes (JSON would turn them into an object)
+  const bytes = op.op === 'addPicture' && isObj(op.image) ? (op.image.bytes as Uint8Array) : null;
+  const copy = JSON.parse(
+    JSON.stringify(op, (_k, v: unknown) => (v instanceof Uint8Array ? null : v)),
+  ) as Operation;
+  if (bytes && copy.op === 'addPicture') copy.image.bytes = bytes.slice();
+  return { ok: true, op: copy };
 }

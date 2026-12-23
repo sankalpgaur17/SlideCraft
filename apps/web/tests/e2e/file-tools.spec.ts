@@ -107,6 +107,102 @@ test.describe('file tools', () => {
     expect(offending()).toEqual([]);
   });
 
+  test('PPT to Markdown: ZIP with the .md and pictures, options change the text', async ({
+    page,
+  }) => {
+    const offending = watchRequests(page);
+    await FLOWS['ppt-to-markdown']!(page);
+    const out = await download(page);
+    expect(out.name).toBe('Report-markdown.zip');
+    const files = checkZip(out.bytes);
+    const md = decoder.decode(files['Report.md']);
+    expect(md).toContain('## Slide 1: Q3 Review: Plan #1');
+    expect(md).toContain('**Grow** *revenue*');
+    expect(md).toContain('| Region | Sales | Growth | Code |');
+    expect(md).toContain('Speaker notes');
+    expect(md).not.toContain('Secret plan');
+    expect(Object.keys(files).some((n) => /^images\/slide-04-image-1\.png$/.test(n))).toBe(true);
+    await details(page);
+    await expect(page.getByTestId('group-notes')).toContainText('merged cells');
+    // options: hidden slides in, notes and slide numbers out
+    await page.getByRole('button', { name: 'Convert another deck' }).click();
+    await upload(page, DECKS.convert());
+    await customise(page);
+    await page.getByLabel('Hidden slides').check();
+    await page.getByLabel('Speaker notes').uncheck();
+    await page.getByLabel('Slide numbers in headings').uncheck();
+    await page.getByRole('button', { name: 'Convert to Markdown' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Your Markdown is ready');
+    const md2 = decoder.decode(checkZip((await download(page)).bytes)['Report.md']);
+    expect(md2).toContain('Secret plan');
+    expect(md2).not.toContain('Speaker notes');
+    expect(md2).not.toContain('Slide 1:');
+    expect(offending()).toEqual([]);
+  });
+
+  test('Tables to Excel: one sheet per table, numbers stay numbers; no tables is said plainly', async ({
+    page,
+  }) => {
+    const offending = watchRequests(page);
+    await FLOWS['tables-to-excel']!(page);
+    const out = await download(page);
+    expect(out.name).toBe('Report-tables.xlsx');
+    const files = checkZip(out.bytes);
+    const book = decoder.decode(files['xl/workbook.xml']);
+    expect(book).toContain('Slide 2 Table 1');
+    expect(book).toContain('Slide 2 Table 2');
+    const sheet = decoder.decode(files['xl/worksheets/sheet1.xml']);
+    expect(sheet).toMatch(/<c [^>]*><v>1200<\/v><\/c>/);
+    expect(sheet).toContain('Region');
+    await details(page);
+    await expect(page.getByTestId('group-sheets')).toContainText('Slide 2 Table 1');
+    await page.getByRole('button', { name: 'Convert another deck' }).click();
+    await upload(page, DECKS.small());
+    await page.getByRole('button', { name: 'Convert tables to Excel' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('No tables found');
+    await expect(page.getByTestId('download')).toHaveCount(0);
+    expect(offending()).toEqual([]);
+  });
+
+  test('Add logo or watermark: logo (PNG and SVG) and text, verified, original untouched', async ({
+    page,
+  }) => {
+    const offending = watchRequests(page);
+    await FLOWS['add-logo-watermark']!(page);
+    const out = await download(page);
+    expect(out.name).toBe('Report-branded.pptx');
+    const logoDeck = loadDeck(checkDeck(out.bytes));
+    expect(logoDeck.slides).toHaveLength(4);
+    for (const s of logoDeck.slides)
+      expect(s.shapes.filter((x) => x.kind === 'picture' && x.name === 'Logo')).toHaveLength(1);
+    // SVG is turned into a PNG and the grid moves it
+    await page.getByRole('button', { name: 'Brand another deck' }).click();
+    await upload(page, DECKS.convert());
+    await page.getByTestId('logo-input').setInputFiles(DECKS.svgLogo());
+    await expect(page.getByTestId('logo-preview')).toBeVisible();
+    await customise(page);
+    await page.getByRole('radio', { name: 'Top left' }).click();
+    await page.getByRole('radio', { name: 'These slides' }).check();
+    await page.getByTestId('mark-ranges').fill('2-3');
+    await page.getByRole('button', { name: 'Add logo' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Logo added');
+    const svgDeck = loadDeck(checkDeck((await download(page)).bytes));
+    const has = (i: number) => svgDeck.slides[i]!.shapes.some((x) => x.name === 'Logo');
+    expect([has(0), has(1), has(2), has(3)]).toEqual([false, true, true, false]);
+    // text watermark
+    await page.getByRole('button', { name: 'Brand another deck' }).click();
+    await upload(page, DECKS.convert());
+    await page.getByRole('radio', { name: /Watermark text/ }).check();
+    await expect(page.getByRole('button', { name: 'Add watermark' })).toBeDisabled();
+    await page.getByTestId('mark-text').fill('DRAFT');
+    await page.getByRole('button', { name: 'Add watermark' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Watermark added');
+    const textFiles = checkZip((await download(page)).bytes);
+    for (const n of [1, 2, 3, 4])
+      expect(decoder.decode(textFiles[`ppt/slides/slide${n}.xml`])).toContain('>DRAFT<');
+    expect(offending()).toEqual([]);
+  });
+
   test('Compress: images are re-encoded in the browser and the deck shrinks', async ({ page }) => {
     const offending = watchRequests(page);
     const input = DECKS.images();

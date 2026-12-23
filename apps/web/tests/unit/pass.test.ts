@@ -212,6 +212,7 @@ describe('tool tiers', () => {
       'alignment-and-spacing',
       'slide-numbers-and-footer',
       '4-3-to-16-9',
+      'add-logo-watermark',
       'quality-scan',
       'compress',
       'merge',
@@ -219,6 +220,8 @@ describe('tool tiers', () => {
       'clean-file',
       'pdf-to-ppt',
       'extract',
+      'ppt-to-markdown',
+      'tables-to-excel',
     ]);
     expect(by('max')).toEqual([
       'brand-compliance',

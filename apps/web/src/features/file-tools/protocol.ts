@@ -1,4 +1,8 @@
 import type {
+  AddMarkOptions,
+  AddMarkReport,
+  MarkdownReport,
+  TablesToExcelReport,
   BrandKit,
   BrandResult,
   EnglishVariant,
@@ -54,6 +58,20 @@ export interface ExtractChoices {
   notes: boolean;
   textFormat: TextFormat;
 }
+
+export interface MarkdownChoices {
+  slideNumbers: boolean;
+  notes: boolean;
+  hiddenSlides: boolean;
+  images: boolean;
+}
+
+export interface ExcelChoices {
+  charts: boolean;
+}
+
+/** Everything but the file name of `addMark` (the name comes from the file). */
+export type MarkJobOptions = Omit<AddMarkOptions, 'fileName'>;
 
 export interface CompressChoices {
   level: CompressLevel;
@@ -168,6 +186,9 @@ type BaseJob =
   | { tool: 'clean'; file: InFile; options: CleanChoices }
   | { tool: 'split'; file: InFile; mode: SplitMode }
   | { tool: 'extract'; file: InFile; options: ExtractChoices }
+  | { tool: 'markdown'; file: InFile; options: MarkdownChoices }
+  | { tool: 'tables'; file: InFile; options: ExcelChoices }
+  | { tool: 'mark'; file: InFile; options: MarkJobOptions }
   | { tool: 'compress'; file: InFile; options: CompressChoices }
   | { tool: 'merge'; files: InFile[] }
   | { tool: 'scan'; file: InFile }
@@ -239,6 +260,9 @@ export type Summary =
   | { tool: 'clean'; report: CleanReport }
   | { tool: 'split'; slideCount: number; parts: SplitPart[] }
   | { tool: 'extract'; report: ExtractReport }
+  | { tool: 'markdown'; report: MarkdownReport }
+  | { tool: 'tables'; report: TablesToExcelReport }
+  | { tool: 'mark'; report: AddMarkReport }
   | { tool: 'compress'; report: CompressReport }
   | { tool: 'merge'; report: MergeDecksReport }
   | {

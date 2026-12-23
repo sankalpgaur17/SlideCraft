@@ -60,21 +60,21 @@ test.describe('site', () => {
     await page.goto('/tools');
     await expect(page).toHaveTitle('All tools | SlideDeck');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('All tools');
-    await expect(page.getByTestId('tool-card')).toHaveCount(27);
-    await expect(page.getByTestId('group-fix').getByTestId('tool-card')).toHaveCount(13);
+    await expect(page.getByTestId('tool-card')).toHaveCount(30);
+    await expect(page.getByTestId('group-fix').getByTestId('tool-card')).toHaveCount(14);
     await expect(page.getByTestId('group-ai').getByTestId('tool-card')).toHaveCount(7);
-    await expect(page.getByTestId('group-files').getByTestId('tool-card')).toHaveCount(7);
+    await expect(page.getByTestId('group-files').getByTestId('tool-card')).toHaveCount(9);
     // every AI tool is badged, and only those
     await expect(
       page.getByTestId('group-ai').getByTestId('tool-card').getByTestId('ai-badge'),
     ).toHaveCount(7);
     await expect(page.getByTestId('group-fix').getByTestId('ai-badge')).toHaveCount(0);
-    await expect(page.getByTestId('tool-card').getByRole('link')).toHaveCount(24);
+    await expect(page.getByTestId('tool-card').getByRole('link')).toHaveCount(27);
     // jump links to the three groups
     await expect(
       page.getByRole('navigation', { name: 'Tool groups' }).getByRole('link'),
     ).toHaveCount(3);
-    await expect(page.getByTestId('group-files').getByText('Free', { exact: true })).toHaveCount(6);
+    await expect(page.getByTestId('group-files').getByText('Free', { exact: true })).toHaveCount(8);
     await expect(
       page
         .getByTestId('group-ai')
@@ -191,6 +191,9 @@ test.describe('site', () => {
       'clean-file',
       'pdf-to-ppt',
       'extract',
+      'ppt-to-markdown',
+      'tables-to-excel',
+      'add-logo-watermark',
       'translate',
       'tighten-text',
       'data-to-chart',

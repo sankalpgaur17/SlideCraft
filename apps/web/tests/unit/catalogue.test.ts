@@ -27,6 +27,7 @@ describe('tool catalogue', () => {
           '4:3 → 16:9',
           'Apply company template',
           'Fix Canva/Google exports',
+          'Add logo or watermark',
         ],
       ],
       [
@@ -43,7 +44,16 @@ describe('tool catalogue', () => {
       ],
       ['Check', ['Quality scan', 'Spelling & consistency', 'Brand compliance']],
       ['File tools', ['Compress', 'Merge', 'Split', 'Clean file']],
-      ['Convert & extract', ['PDF → PPT', 'PPT → PDF/images', 'Extract text, images & notes']],
+      [
+        'Convert & extract',
+        [
+          'PDF → PPT',
+          'PPT → PDF/images',
+          'Extract text, images & notes',
+          'PPT → Markdown',
+          'Tables → Excel',
+        ],
+      ],
     ]);
     expect(CATEGORIES.map((c) => c.label)).toEqual(TOOLS_BY_CATEGORY.map((c) => c.label));
   });
@@ -67,6 +77,7 @@ describe('tool catalogue', () => {
       'slide-numbers-and-footer',
       '4-3-to-16-9',
       'fix-canva-google-exports',
+      'add-logo-watermark',
       'quality-scan',
       'spelling-and-consistency',
       'brand-compliance',
@@ -76,6 +87,8 @@ describe('tool catalogue', () => {
       'clean-file',
       'pdf-to-ppt',
       'extract',
+      'ppt-to-markdown',
+      'tables-to-excel',
       'translate',
       'tighten-text',
       'infographics',

@@ -16,6 +16,7 @@ import {
   buildReferenceDeck,
   LOGO,
 } from '../../../../packages/tools/test/helpers/brand-deck';
+import { buildConvertDeck } from '../../../../packages/tools/test/helpers/convert-deck';
 import { buildSpellingDeck } from '../../../../packages/tools/test/helpers/spelling-deck';
 import { buildAiDeck, buildChartDeck } from '../unit/ai-mock';
 import {
@@ -67,6 +68,14 @@ export const DECKS = {
   spelling: () => pptx('Plan.pptx', buildSpellingDeck()),
   offBrand: () => pptx('Sales.pptx', buildOffBrandDeck()),
   brandReference: () => pptx('Brand.pptx', buildReferenceDeck()),
+  convert: () => pptx('Report.pptx', buildConvertDeck()),
+  svgLogo: (): UploadFile => ({
+    name: 'mark.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100" rx="20" fill="#D96846"/><circle cx="50" cy="50" r="28" fill="#fff"/></svg>',
+    ),
+  }),
   logo: (): UploadFile => ({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(LOGO) }),
   pdf: (): UploadFile => ({
     name: 'Brochure.pdf',
