@@ -393,7 +393,7 @@ const MORE_KEYWORDS: Partial<Record<LayoutId, RegExp>> = {
   stack: /\b(layers?|stack|architecture|tiers?|platform|levels?)\b/i,
   bars: /\b(compare|share|market|ranking|top|by region|by year|results)\b/i,
   progress:
-    /\b(progress|completion|complete|adoption|rate|share|status|achieved|target|coverage)\b/i,
+    /\b(progress|completion|complete|completed|done|finished|adoption|rate|share|status|achieved|target|coverage)\b/i,
   checklist:
     /\b(checklist|to-?do|requirements?|criteria|must|ensure|tasks?|done|complete|ready|before you)\b/i,
   agenda: /\b(agenda|topics?|contents?|outline|today|overview|discuss\w*|we will cover)\b/i,

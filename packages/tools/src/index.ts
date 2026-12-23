@@ -345,7 +345,8 @@ export * from './slidey/index.js';
 // ── Infographics ────────────────────────────────────────────────────────────
 export { measureText } from './fit/estimate.js';
 export type { PlainMeasure, PlainParagraph } from './fit/estimate.js';
-export { LAYOUT_IDS, LAYOUTS } from './infographics/types.js';
+export { LAYOUT_GROUPS, LAYOUT_IDS, LAYOUTS } from './infographics/types.js';
+export type { LayoutGroup } from './infographics/types.js';
 export type {
   Frame,
   InfoItem,

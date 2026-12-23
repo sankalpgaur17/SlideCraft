@@ -26,7 +26,8 @@ test.describe('Infographics', () => {
     // the gallery waits under More options: fitting styles first, drawn with the slide's text
     await customise(page);
     const gallery = page.getByTestId('gallery');
-    await expect(gallery.locator('li')).toHaveCount(10);
+    await expect(gallery.locator('li')).toHaveCount(33);
+    await expect(page.getByTestId('group-process')).toContainText('fit this slide');
     await expect(page.getByTestId('style-process')).toBeEnabled();
     await expect(page.getByTestId('style-kpi')).toBeDisabled();
     await expect(page.getByTestId('style-kpi')).toContainText('Needs a number on each point');
