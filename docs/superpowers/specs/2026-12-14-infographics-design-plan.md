@@ -7,7 +7,7 @@ page (tool page, `/tools`, pricing Max card, Slidey and About only).
 
 1. Drops a deck. The tool reads every slide (rules, no AI) and lists the slides that have content
    to rebuild, with their title and item count. The first slide with a list is selected.
-2. **Click 1: pick the slide.** The gallery shows the ten styles, drawn by the same layout code
+2. **Click 1: pick the slide.** The gallery shows the styles (33 since 2026-12-23, grouped by purpose), drawn by the same layout code
    that builds the slide (no render service). Styles that fit this slide come first, each with a
    one-line why ("4 points, each with a date"); styles that do not fit are greyed with why not.
 3. **Click 2: pick a style.** The AI maps the slide's own text into the style's slots (and may
@@ -133,3 +133,29 @@ a single short line is body text (not a bold heading), KPI cards show the number
 centre text is sized to the circle's inner square, the portrait cycle stays inside its area.
 Known: with five long items the hub's cards get small text (the review warns below 14 pt; the
 numbered list or pyramid reads better).
+
+## Styles added 2026-12-23 (23 more, 33 in total)
+
+Code: `kit.ts` (shared drawing helpers), `styles-a.ts`, `styles-b.ts` (geometry), ranking rules in
+`content.ts` (`rankMore`), gallery groups from `LAYOUT_GROUPS` (`types.ts`), each style carries a
+`group`. Same rules as the first ten: one definition draws gallery thumbnails and the built slide,
+theme colours and fonts only, text sized by the fit estimate, mirrored for RTL, nothing off the
+frame. No new engine geometry: only the presets `addShapes` already writes (ticks and crosses are
+drawn with two lines each, Venn circles use a fill with alpha).
+
+| Group     | Styles (new in bold)                                                                                |
+| --------- | --------------------------------------------------------------------------------------------------- |
+| Process   | process, cycle, **chevron steps**, **staircase**                                                    |
+| Compare   | comparison, **pros and cons**, **before and after**, **2 x 2 matrix**, **SWOT**, **Venn**           |
+| Numbers   | kpi, **bar stats**, **progress bars**, **big number**, **number row**                               |
+| Hierarchy | funnel, pyramid, hub, **org chart**, **pillars**, **target**, **layer stack**                       |
+| Time      | timeline, roadmap, **zigzag path**, **vertical timeline**                                           |
+| Lists     | list, **numbered cards**, **feature grid**, **checklist**, **agenda**, **key takeaways**, **quote** |
+
+Ranking (`rankMore`): counts must be in range; bars need a number of the same unit on each point,
+progress a percentage on each point, big number a number in the first point, SWOT all four words,
+quote exactly one statement, matrix exactly four points, pros and cons / before and after two
+groups. Keywords raise a style (agenda, takeaways, checklist, org, pillars ...). A style that cannot
+fit stays in the gallery, dimmed, with its plain reason. Dropped after rendering: none; considered
+and not built: hexagon grid, donut and percent rings (no arc preset in the engine), Gantt plan,
+swimlane (need ranges or lanes the slide text does not give).
