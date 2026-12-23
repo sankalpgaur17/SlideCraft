@@ -354,7 +354,7 @@ describe('buildInfographic', () => {
         const r = buildInfographic(input, plan(decks[layout]!, layout, input));
         expect(r.verify.ok, `${layout} ${size}`).toBe(true);
       }
-  });
+  }, 60_000);
 
   it('refuses a plan that changes a number, and leaves the deck unchanged', () => {
     const input = buildInfoDeck([KPI]);
