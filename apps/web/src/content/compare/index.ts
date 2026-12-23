@@ -1,6 +1,8 @@
 /** A fair, hedged comparison page. Content is data, rendered by one template. */
 export interface Comparison {
   slug: string;
+  /** Language of the page (English when absent). */
+  lang?: import('../langs').Lang;
   title: string;
   description: string;
   /** Short name of the other option, used as the table heading. */
@@ -20,7 +22,7 @@ export interface Comparison {
 export const NOTE =
   'Other products change their features and prices. This page describes them in general terms and is not a review; check their own sites for the current details.';
 
-export const COMPARISONS: readonly Comparison[] = [
+export const EN_COMPARISONS: readonly Comparison[] = [
   {
     slug: 'slidedeck-vs-fixing-by-hand',
     title: 'SlideDeck vs fixing a deck by hand in PowerPoint',
@@ -399,3 +401,9 @@ export const COMPARISONS: readonly Comparison[] = [
     tools: ['tighten-text', 'tone', 'speaker-notes'],
   },
 ];
+
+import { OTHER_COMPARISONS } from './i18n';
+
+export const COMPARISONS: readonly Comparison[] = [...EN_COMPARISONS, ...OTHER_COMPARISONS];
+export const comparisonsFor = (lang: import('../langs').Lang): Comparison[] =>
+  COMPARISONS.filter((c) => (c.lang ?? 'en') === lang);

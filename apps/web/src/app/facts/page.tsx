@@ -19,6 +19,7 @@ import {
   WHAT_IT_IS,
   WHO_FOR,
 } from '@/content/facts';
+import { FACTS_LANGS } from '@/components/guides/FactsTranslated';
 import { SUPPORT_EMAIL } from '@/lib/contact';
 import { PLAN_LABEL, PRICING } from '@/lib/pricing';
 import { breadcrumbJsonLd, faqJsonLd, pageMetadata, pageTitle, SITE_URL } from '@/lib/seo';
@@ -29,6 +30,11 @@ export const metadata: Metadata = pageMetadata({
   description:
     'Plain facts about SlideDeck, an AI PowerPoint editor: what it does and does not do, every tool and its plan, prices in INR and USD, privacy, languages and limits.',
   path: '/facts',
+  languages: {
+    en: '/facts',
+    ...Object.fromEntries(FACTS_LANGS.map((l) => [l, `/${l}/facts`])),
+    'x-default': '/facts',
+  },
 });
 
 const List = ({ items }: { items: readonly string[] }) => (
@@ -99,7 +105,7 @@ export default function FactsPage() {
           What it does
         </h2>
         <List items={DOES} />
-        <h3 className="mt-8 font-medium text-ink">What it does not do</h3>
+        <h3 className="mt-8 font-medium text-ink">What SlideDeck cannot do</h3>
         <List items={DOES_NOT} />
       </section>
 

@@ -156,8 +156,12 @@
   --color-warn-soft: var(--warn-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, 'Segoe UI', Arial, sans-serif;
-  --font-display: var(--font-fraunces), ui-serif, Georgia, 'Times New Roman', serif;
+  --font-sans:
+    var(--font-inter), ui-sans-serif, system-ui, 'Segoe UI', Arial, 'Hiragino Sans', 'Yu Gothic',
+    'Noto Sans CJK JP', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --font-display:
+    var(--font-fraunces), ui-serif, Georgia, 'Times New Roman', 'Songti SC', 'Noto Serif CJK SC',
+    'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif CJK JP', serif;
 }
 
 html {
@@ -684,4 +688,13 @@ textarea {
   .confetti {
     display: none;
   }
+}
+
+/* Translated content pages: break long words (German compounds) instead of overflowing on phones. */
+article[lang] {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+article[lang] :is(h1, h2, h3) {
+  overflow-wrap: anywhere;
 }

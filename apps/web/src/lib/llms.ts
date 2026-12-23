@@ -1,6 +1,8 @@
 import { LIVE_TOOLS, toolHref, type LiveTool } from './tools';
 import { SITE_NAME, SITE_URL } from './seo';
-import { COMPARISONS } from '@/content/compare';
+import { comparisonsFor } from '@/content/compare';
+import { LANG_INFO, langPath, OTHER_LANGS } from '@/content/langs';
+import { FACTS_TEXT } from '@/content/facts-i18n';
 import { guidePath, guidesFor } from '@/content/guides';
 import { priceNote, priceRows } from '@/content/facts';
 import { PLAN_LABEL as PLAN_NAME } from './pricing';
@@ -64,12 +66,31 @@ export function llmsTxt(): string {
     '',
     ...guidesFor('en').map((g) => `- [${g.title}](${SITE_URL}${guidePath(g)}): ${g.description}`),
     '',
-    ...guidesFor('hi').map((g) => `- [${g.title}](${SITE_URL}${guidePath(g)}): Hindi guide`),
   ].join('\n');
+  const translated = OTHER_LANGS.map((l) => {
+    const facts =
+      l in FACTS_TEXT
+        ? [
+            `- [${FACTS_TEXT[l as keyof typeof FACTS_TEXT].h1}](${SITE_URL}${langPath(l, '/facts')}): facts page`,
+          ]
+        : [];
+    return [
+      `## ${LANG_INFO[l].name} (${l}). The tool itself is in English.`,
+      '',
+      `- [Guides](${SITE_URL}${langPath(l, '/guides')})`,
+      ...facts,
+      ...guidesFor(l).map((g) => `- [${g.title}](${SITE_URL}${guidePath(g)})`),
+      ...comparisonsFor(l).map(
+        (c) => `- [${c.title}](${SITE_URL}${langPath(l, `/compare/${c.slug}`)})`,
+      ),
+    ].join('\n');
+  });
   const compare = [
     '## Comparisons',
     '',
-    ...COMPARISONS.map((c) => `- [${c.title}](${SITE_URL}/compare/${c.slug}): ${c.description}`),
+    ...comparisonsFor('en').map(
+      (c) => `- [${c.title}](${SITE_URL}/compare/${c.slug}): ${c.description}`,
+    ),
   ].join('\n');
   return (
     [
@@ -80,6 +101,7 @@ export function llmsTxt(): string {
       pages,
       guides,
       compare,
+      ...translated,
     ].join('\n\n') + '\n'
   );
 }
@@ -92,9 +114,9 @@ export function llmsFullTxt(): string {
   const guideDetail = guidesFor('en')
     .map((g) => `### ${g.title}\n\n- Link: ${SITE_URL}${guidePath(g)}\n- Answer: ${g.answer}`)
     .join('\n\n');
-  const compareDetail = COMPARISONS.map(
-    (c) => `### ${c.title}\n\n- Link: ${SITE_URL}/compare/${c.slug}\n- Summary: ${c.answer}`,
-  ).join('\n\n');
+  const compareDetail = comparisonsFor('en')
+    .map((c) => `### ${c.title}\n\n- Link: ${SITE_URL}/compare/${c.slug}\n- Summary: ${c.answer}`)
+    .join('\n\n');
   const prices = [
     priceNote(),
     ...priceRows().map(

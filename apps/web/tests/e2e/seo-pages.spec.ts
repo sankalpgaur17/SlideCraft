@@ -28,7 +28,9 @@ test.describe('guides, comparisons and facts', () => {
   }) => {
     const path = '/guides/compress-pptx-file';
     const { ld, errors } = await visit(page, path);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('How to compress a PPTX file');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'How to compress a PowerPoint without losing quality',
+    );
     expect(await canonical(page)).toBe(`https://slidedeck.in${path}`);
     expect(await page.locator('link[rel="alternate"][hreflang="hi"]').getAttribute('href')).toBe(
       'https://slidedeck.in/hi/guides/compress-pptx-file',
@@ -37,13 +39,19 @@ test.describe('guides, comparisons and facts', () => {
     expect(ld.find((x) => x['@type'] === 'HowTo')?.step).toHaveLength(5);
     await expect(page.getByTestId('guide').locator('ol > li')).toHaveCount(5);
     await expect(page.getByRole('heading', { name: 'Common problems' })).toBeVisible();
+    // real-question headings with a direct answer
+    await expect(
+      page.getByTestId('guide-qa').getByRole('heading', { level: 2 }).first(),
+    ).toContainText('?');
     // the whole page title uses a pipe, never a long dash
-    expect(await page.title()).toBe('How to compress a PPTX file | SlideDeck');
+    expect(await page.title()).toBe(
+      'How to compress a PowerPoint without losing quality | SlideDeck',
+    );
     expect(await page.locator('main').innerText()).not.toMatch(/[\u2013\u2014]/);
     // related guide link resolves
     await page
       .getByTestId('guide')
-      .getByRole('link', { name: /reduce PowerPoint file size/i })
+      .getByRole('link', { name: /PowerPoint too large to email/i })
       .click();
     await expect(page).toHaveURL(/\/guides\/reduce-powerpoint-file-size$/);
     await page.goBack();
@@ -78,6 +86,11 @@ test.describe('guides, comparisons and facts', () => {
     expect(await page.locator('main ul li a').count()).toBeGreaterThanOrEqual(6);
   });
 
+  test('footer links to the guides of every other language', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('footer-languages').getByRole('link')).toHaveCount(7);
+  });
+
   test('comparison: table, choose lists, JSON-LD, links', async ({ page }) => {
     const { ld, errors } = await visit(page, '/compare/canva-vs-slidedeck-fix-existing-deck');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
@@ -102,6 +115,7 @@ test.describe('guides, comparisons and facts', () => {
   }) => {
     const { ld, errors } = await visit(page, '/facts');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('SlideDeck facts');
+    await expect(page.getByRole('heading', { name: 'What SlideDeck cannot do' })).toBeVisible();
     expect(ld.map((x) => x['@type']).sort()).toEqual(
       ['BreadcrumbList', 'FAQPage', 'Organization', 'WebApplication'].sort(),
     );
@@ -126,6 +140,52 @@ test.describe('guides, comparisons and facts', () => {
     expect(sitemap).toContain('hreflang="hi"');
   });
 
+  const LANGS_CHECK = [
+    ['fr', 'Comment compresser un PowerPoint sans perdre en qualité'],
+    ['de', 'PowerPoint komprimieren ohne Qualitätsverlust'],
+    ['es', 'Cómo comprimir un PowerPoint sin perder calidad'],
+    ['zh', '如何压缩PPT文件而不明显损失画质'],
+    ['ja', 'パワーポイントを圧縮する方法：画質を落とさずファイルを軽くする'],
+    ['it', 'Come comprimere un PowerPoint senza perdere qualità'],
+  ] as const;
+
+  for (const [lang, h1] of LANGS_CHECK) {
+    test(`${lang}: guide, facts and comparison have the right language, hreflang and JSON-LD`, async ({
+      page,
+    }) => {
+      const g = await visit(page, `/${lang}/guides/compress-pptx-file`);
+      if (h1) await expect(page.getByRole('heading', { level: 1 })).toHaveText(h1);
+      await expect(page.getByTestId('guide')).toHaveAttribute('lang', lang);
+      if (STATIC) await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      expect(await canonical(page)).toBe(`https://slidedeck.in/${lang}/guides/compress-pptx-file`);
+      for (const l of ['en', 'hi', 'fr', 'de', 'es', 'zh', 'ja', 'it', 'x-default'])
+        expect(await page.locator(`link[rel="alternate"][hreflang="${l}"]`).count(), l).toBe(1);
+      await expect(page.getByTestId('tool-english')).toBeVisible();
+      expect(g.ld.map((x) => x['@type'])).toEqual([
+        'BreadcrumbList',
+        'Article',
+        'HowTo',
+        'FAQPage',
+      ]);
+      expect(g.errors).toEqual([]);
+
+      const f = await visit(page, `/${lang}/facts`);
+      expect(await canonical(page)).toBe(`https://slidedeck.in/${lang}/facts`);
+      await expect(page.getByTestId('facts-prices').locator('tbody tr')).toHaveCount(6);
+      await expect(page.getByTestId('tool-english')).toBeVisible();
+      expect(f.ld.map((x) => x['@type']).sort()).toEqual(
+        ['BreadcrumbList', 'FAQPage', 'Organization', 'WebApplication'].sort(),
+      );
+      if (STATIC) await expect(page.locator('html')).toHaveAttribute('lang', lang);
+
+      await visit(page, `/${lang}/compare/canva-vs-slidedeck-fix-existing-deck`);
+      await expect(page.getByRole('table')).toBeVisible();
+      expect(await page.locator('main').innerText()).not.toMatch(/[\u2013\u2014]/);
+      await visit(page, `/${lang}/guides`);
+      expect(await page.locator('main ul li a').count()).toBeGreaterThanOrEqual(8);
+    });
+  }
+
   test('mobile screenshots of a guide, a comparison and the facts page', async ({ browser }) => {
     await mkdir(DIR, { recursive: true });
     const context = await browser.newContext({
@@ -139,6 +199,12 @@ test.describe('guides, comparisons and facts', () => {
       ['guide-hi', '/hi/guides/fix-fonts-in-powerpoint'],
       ['compare', '/compare/slidedeck-vs-fixing-by-hand'],
       ['facts', '/facts'],
+      ['guide-zh', '/zh/guides/compress-pptx-file'],
+      ['guide-ja', '/ja/guides/translate-powerpoint'],
+      ['guide-de', '/de/guides/make-powerpoint-look-professional'],
+      ['facts-de', '/de/facts'],
+      ['compare-de', '/de/compare/slidedeck-vs-fixing-by-hand'],
+      ['facts-zh', '/zh/facts'],
     ] as const) {
       await page.goto(path);
       await page.evaluate(() => document.fonts.ready);

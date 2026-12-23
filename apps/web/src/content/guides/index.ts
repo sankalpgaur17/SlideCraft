@@ -27,7 +27,8 @@ export const GUIDES: readonly Guide[] = [
   ...IT_GUIDES,
 ].map((g) => {
   const qa = g.lang === 'en' ? QA[g.slug] : undefined;
-  return { ...g, pair: g.pair ?? g.slug, ...(qa ? { qa } : {}) };
+  const pair = g.pair ?? (g.slug === 'translate-powerpoint-to-hindi' ? 'translate' : g.slug);
+  return { ...g, pair, ...(qa ? { qa } : {}) };
 });
 
 export const guidesFor = (lang: GuideLang): Guide[] => GUIDES.filter((g) => g.lang === lang);

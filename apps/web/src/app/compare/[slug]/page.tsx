@@ -1,14 +1,14 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ComparePage, compareMeta } from '@/components/guides/ComparePage';
-import { COMPARISONS } from '@/content/compare';
+import { comparisonsFor } from '@/content/compare';
 import { pageMetadata } from '@/lib/seo';
 
 export const dynamicParams = false;
 
-export const generateStaticParams = () => COMPARISONS.map((c) => ({ slug: c.slug }));
+export const generateStaticParams = () => comparisonsFor('en').map((c) => ({ slug: c.slug }));
 
-const find = (slug: string) => COMPARISONS.find((c) => c.slug === slug);
+const find = (slug: string) => comparisonsFor('en').find((c) => c.slug === slug);
 
 export async function generateMetadata({
   params,

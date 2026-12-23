@@ -1,28 +1,46 @@
 import Link from 'next/link';
 import { JsonLd } from '@/components/JsonLd';
 import { PageHeader } from '@/components/PageHeader';
-import { NOTE, type Comparison } from '@/content/compare';
+import { COMPARISONS, type Comparison } from '@/content/compare';
+import { LANG_INFO, langPath, type Lang } from '@/content/langs';
+import { UI } from './labels';
 import { GUIDES_MODIFIED, GUIDES_PUBLISHED, guideBySlug, guidePath } from '@/content/guides';
 import { articleJsonLd, breadcrumbJsonLd, faqJsonLd, pageTitle } from '@/lib/seo';
 import { LIVE_TOOLS, toolHref } from '@/lib/tools';
 
-export const comparePath = (c: Pick<Comparison, 'slug'>): string => `/compare/${c.slug}`;
-export const compareMeta = (c: Comparison) => ({
-  title: pageTitle(c.title),
-  description: c.description,
-  path: comparePath(c),
-  ogType: 'article' as const,
-});
+export const compareLang = (c: Comparison): Lang => c.lang ?? 'en';
+export const comparePath = (c: Comparison): string =>
+  langPath(compareLang(c), `/compare/${c.slug}`);
+export const compareVersions = (c: Comparison): Comparison[] =>
+  COMPARISONS.filter((x) => x.slug === c.slug && x !== c);
+export function compareMeta(c: Comparison) {
+  const all = [c, ...compareVersions(c)];
+  const languages: Record<string, string> = {};
+  for (const x of all) languages[compareLang(x)] = comparePath(x);
+  const en = all.find((x) => compareLang(x) === 'en');
+  if (en) languages['x-default'] = comparePath(en);
+  return {
+    title: pageTitle(c.title),
+    description: c.description,
+    path: comparePath(c),
+    ogType: 'article' as const,
+    locale: LANG_INFO[compareLang(c)].locale,
+    ...(all.length > 1 ? { languages } : {}),
+  };
+}
 
 export function ComparePage({ item: c }: { item: Comparison }) {
-  const guides = c.guides.map((s) => guideBySlug('en', s)).filter((g) => !!g);
+  const lang = compareLang(c);
+  const ui = UI[lang];
+  const others = compareVersions(c);
+  const guides = c.guides.map((s) => guideBySlug(lang, s)).filter((g) => !!g);
   const tools = c.tools.map((s) => LIVE_TOOLS.find((t) => t.slug === s)).filter((t) => !!t);
   return (
-    <article data-testid="compare">
+    <article data-testid="compare" lang={lang}>
       <JsonLd
         data={breadcrumbJsonLd([
-          { name: 'Home', path: '/' },
-          { name: 'Compare', path: '/compare' },
+          { name: ui.home, path: '/' },
+          { name: ui.compare, path: langPath(lang, '/compare') },
           { name: c.title, path: comparePath(c) },
         ])}
       />
@@ -31,15 +49,15 @@ export function ComparePage({ item: c }: { item: Comparison }) {
           headline: c.title,
           description: c.description,
           path: comparePath(c),
-          lang: 'en',
+          lang,
           published: GUIDES_PUBLISHED,
           modified: GUIDES_MODIFIED,
         })}
       />
       <JsonLd data={faqJsonLd(c.faq)} />
       <nav aria-label="Breadcrumb" className="mb-4 text-sm text-muted">
-        <Link href="/compare" className="hover:text-brand-text">
-          Compare
+        <Link href={langPath(lang, '/compare')} className="hover:text-brand-text">
+          {ui.compare}
         </Link>
       </nav>
       <PageHeader title={c.title} lead={c.answer} />
@@ -50,11 +68,11 @@ export function ComparePage({ item: c }: { item: Comparison }) {
       </div>
       <section aria-labelledby="c-table" className="mt-12">
         <h2 id="c-table" className="section-title">
-          At a glance
+          {ui.glance}
         </h2>
         <div className="mt-5 hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[34rem] border-collapse text-left text-sm">
-            <caption className="sr-only">{c.otherName} compared with SlideDeck</caption>
+            <caption className="sr-only">{c.otherName} / SlideDeck</caption>
             <thead>
               <tr className="border-b border-line-strong">
                 <th scope="col" className="py-2 pr-4 font-medium text-muted">
@@ -96,11 +114,11 @@ export function ComparePage({ item: c }: { item: Comparison }) {
             </div>
           ))}
         </div>
-        <p className="mt-3 text-xs text-muted">{NOTE}</p>
+        <p className="mt-3 text-xs text-muted">{ui.compareNote}</p>
       </section>
       <section className="mt-12 grid gap-8 sm:grid-cols-2" aria-label="Which to choose">
         <div>
-          <h2 className="section-title">When {c.otherName} fits</h2>
+          <h2 className="section-title">{ui.whenOther.replace('{x}', c.otherName)}</h2>
           <ul className="mt-4 list-disc space-y-2 pl-5 text-muted">
             {c.chooseOther.map((x) => (
               <li key={x}>{x}</li>
@@ -108,7 +126,7 @@ export function ComparePage({ item: c }: { item: Comparison }) {
           </ul>
         </div>
         <div>
-          <h2 className="section-title">When SlideDeck fits</h2>
+          <h2 className="section-title">{ui.whenUs}</h2>
           <ul className="mt-4 list-disc space-y-2 pl-5 text-muted">
             {c.chooseUs.map((x) => (
               <li key={x}>{x}</li>
@@ -118,7 +136,7 @@ export function ComparePage({ item: c }: { item: Comparison }) {
       </section>
       <section aria-labelledby="c-faq" className="mt-12">
         <h2 id="c-faq" className="section-title">
-          Questions
+          {ui.faq}
         </h2>
         <dl className="mt-5 divide-y divide-line border-y border-line">
           {c.faq.map((f) => (
@@ -131,7 +149,7 @@ export function ComparePage({ item: c }: { item: Comparison }) {
       </section>
       <nav aria-labelledby="c-related" className="mt-12">
         <h2 id="c-related" className="section-title">
-          Related
+          {ui.relatedHeading}
         </h2>
         <ul className="mt-4 space-y-2">
           {tools.map((t) => (
@@ -150,12 +168,30 @@ export function ComparePage({ item: c }: { item: Comparison }) {
             </li>
           ))}
           <li>
-            <Link href="/facts" className="text-link">
-              SlideDeck facts: what it is, what it does, prices
+            <Link href={langPath(lang, '/facts')} className="text-link">
+              {ui.factsLink}
             </Link>
           </li>
         </ul>
       </nav>
+      {others.length > 0 && (
+        <nav aria-label={ui.languages} className="mt-10 text-sm" data-testid="compare-lang-switch">
+          <span className="text-muted">{ui.languages}: </span>
+          {others.map((o, idx) => (
+            <span key={compareLang(o)}>
+              {idx > 0 && <span aria-hidden="true"> | </span>}
+              <Link
+                href={comparePath(o)}
+                hrefLang={compareLang(o)}
+                lang={compareLang(o)}
+                className="text-link"
+              >
+                {LANG_INFO[compareLang(o)].name}
+              </Link>
+            </span>
+          ))}
+        </nav>
+      )}
     </article>
   );
 }
