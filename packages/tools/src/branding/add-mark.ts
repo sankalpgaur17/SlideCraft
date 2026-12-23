@@ -392,7 +392,13 @@ export function addMark(input: Uint8Array, options: AddMarkOptions): AddMarkResu
     // keep the chosen place unless it is taken on more than half of the slides
     if (avoid && order.length > 1 && (free.get(position) ?? 0) * 2 < chosen.length) {
       let top = free.get(position) ?? 0;
-      for (const p of order) if ((free.get(p) ?? 0) > top) ((top = free.get(p)!), (best = p));
+      for (const p of order) {
+        const n = free.get(p) ?? 0;
+        if (n > top) {
+          top = n;
+          best = p;
+        }
+      }
     }
     report.position = best;
     for (const i of chosen) {

@@ -105,7 +105,6 @@ function LogoPicker({
       </label>
       <div className="flex flex-wrap items-center gap-3">
         {url && logo && (
-          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={url}
             alt="Your logo"

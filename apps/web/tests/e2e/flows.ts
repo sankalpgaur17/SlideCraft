@@ -90,6 +90,26 @@ export const FLOWS: Record<string, (page: Page) => Promise<void>> = {
     await page.getByRole('button', { name: 'Extract', exact: true }).click();
     await expect(page.getByTestId('result-title')).toContainText('Extracted');
   },
+  'ppt-to-markdown': async (page) => {
+    await page.goto('/tools/ppt-to-markdown');
+    await upload(page, DECKS.convert());
+    await page.getByRole('button', { name: 'Convert to Markdown' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Your Markdown is ready');
+  },
+  'tables-to-excel': async (page) => {
+    await page.goto('/tools/tables-to-excel');
+    await upload(page, DECKS.convert());
+    await page.getByRole('button', { name: 'Convert tables to Excel' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Your Excel file is ready');
+  },
+  'add-logo-watermark': async (page) => {
+    await page.goto('/tools/add-logo-watermark');
+    await upload(page, DECKS.convert());
+    await page.getByTestId('logo-input').setInputFiles(DECKS.logo());
+    await expect(page.getByTestId('logo-preview')).toBeVisible();
+    await page.getByRole('button', { name: 'Add logo' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Logo added');
+  },
   compress: async (page) => {
     await page.goto('/tools/compress');
     await upload(page, DECKS.images());
