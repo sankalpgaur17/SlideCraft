@@ -9,6 +9,19 @@ import type { DrawColour, DrawShape } from './types.js';
 export interface DrawExpect {
   group: { name: string; altText?: string } | null;
   shapes: readonly DrawShape[];
+  /** A picture added with `addPicture` (then `group` is null and `shapes` empty). */
+  picture?: PictureExpect;
+}
+
+/** A picture an edit was expected to add (`addPicture`). */
+export interface PictureExpect {
+  name: string;
+  altText: string;
+  bounds: { x: number; y: number; cx: number; cy: number };
+  /** The image bytes; the output's media part must hold exactly these. */
+  bytes: Uint8Array;
+  /** Opacity percent (omitted or 100: opaque). */
+  opacity?: number;
 }
 
 interface Diff {
@@ -135,6 +148,45 @@ function checkShape(diffs: Diff[], b: Deck, s: Shape, want: DrawShape): void {
   });
 }
 
+function checkPicture(diffs: Diff[], b: Deck, s: Shape, want: PictureExpect): void {
+  if (s.kind !== 'picture') {
+    diffs.push({ kind: 'shapes', where: s.id, detail: `drawn as ${s.kind} (expected picture)` });
+    return;
+  }
+  if (s.name !== want.name || (s.altText ?? '') !== want.altText)
+    diffs.push({
+      kind: 'property',
+      where: s.id,
+      detail: `name/alt text "${s.name}" / ${JSON.stringify(s.altText)} (expected "${want.name}" / ${JSON.stringify(want.altText)})`,
+    });
+  const got = b.resolveShape(s.id).bounds.value;
+  if (!got || (['x', 'y', 'cx', 'cy'] as const).some((k) => Math.abs(got[k] - want.bounds[k]) > 1))
+    diffs.push({
+      kind: 'geometry',
+      where: s.id,
+      detail: `bounds ${JSON.stringify(got)} (expected ${JSON.stringify(want.bounds)})`,
+    });
+  const info = b.pictureInfo(s.id);
+  const part = info?.imagePart;
+  const bytes = part ? b.pkg.getBytes(part) : null;
+  if (!bytes || bytes.length !== want.bytes.length || bytes.some((x, i) => x !== want.bytes[i]))
+    diffs.push({ kind: 'property', where: s.id, detail: 'the picture holds different image data' });
+  const el = elementOf.get(s);
+  if (el) {
+    const v = nsView(b.pkg.getXml(b.slides[s.slideIndex - 1]!.partName));
+    const bf = v.child(el, NS.P, 'blipFill');
+    const blip = bf && v.child(bf, NS.A, 'blip');
+    const mod = blip && v.child(blip, NS.A, 'alphaModFix');
+    const amt = mod ? Number(v.attr(mod, 'amt')) / 1000 : 100;
+    if (Math.abs(amt - (want.opacity ?? 100)) > 0.5)
+      diffs.push({
+        kind: 'property',
+        where: s.id,
+        detail: `opacity ${amt}% (expected ${want.opacity ?? 100}%)`,
+      });
+  }
+}
+
 /**
  * Checks the shapes drawn on slide `ib` of `b` (new since slide `ia` of `a`) against what was
  * expected, in order: one group per grouped draw (name, alt text, children in order), each shape
@@ -163,11 +215,14 @@ export function checkAddedShapes(
   walk(added);
   type Want =
     | { kind: 'group'; group: { name: string; altText?: string }; shapes: readonly DrawShape[] }
-    | { kind: 'shape'; shape: DrawShape };
+    | { kind: 'shape'; shape: DrawShape }
+    | { kind: 'picture'; picture: PictureExpect };
   const want: Want[] = expected.flatMap((e): Want[] =>
-    e.group
-      ? [{ kind: 'group', group: e.group, shapes: e.shapes }]
-      : e.shapes.map((shape) => ({ kind: 'shape', shape })),
+    e.picture
+      ? [{ kind: 'picture', picture: e.picture }]
+      : e.group
+        ? [{ kind: 'group', group: e.group, shapes: e.shapes }]
+        : e.shapes.map((shape) => ({ kind: 'shape', shape })),
   );
   if (added.length !== want.length) {
     diffs.push({
@@ -181,6 +236,10 @@ export function checkAddedShapes(
     const s = added[i]!;
     if (w.kind === 'shape') {
       checkShape(list, b, s, w.shape);
+      return;
+    }
+    if (w.kind === 'picture') {
+      checkPicture(list, b, s, w.picture);
       return;
     }
     if (s.kind !== 'group' || s.name !== w.group.name) {

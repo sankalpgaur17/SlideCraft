@@ -120,14 +120,17 @@ export function unionBounds(shapes: readonly Pick<DrawShape, 'bounds'>[]): {
 }
 
 export function applyAddShapes(deck: Deck, op: AddShapes): Applied {
-  const slide = deck.slides[op.slide - 1];
-  if (!slide) return fail(ErrorCode.OP_INVALID, `No slide ${op.slide}`, { slide: op.slide });
-  const part = slide.partName;
+  const part =
+    op.master !== undefined ? deck.masterParts[op.master - 1] : deck.slides[op.slide - 1]?.partName;
+  if (!part)
+    return op.master !== undefined
+      ? fail(ErrorCode.OP_INVALID, `No slide master ${op.master}`, { master: op.master })
+      : fail(ErrorCode.OP_INVALID, `No slide ${op.slide}`, { slide: op.slide });
   const doc = xmlOf(deck, part);
   const v = nsView(doc);
   const cSld = v.child(doc.root, NS.P, 'cSld');
   const tree = cSld && v.child(cSld, NS.P, 'spTree');
-  if (!tree) return fail(ErrorCode.OP_INVALID, `Slide ${op.slide} has no shape tree`, { part });
+  if (!tree) return fail(ErrorCode.OP_INVALID, `${part} has no shape tree`, { part });
   const p = prefixed(qname(v, tree, NS.P, 'x', 'p'));
   const a = prefixed(qname(v, tree, NS.A, 'x', 'a'));
   let id = maxShapeId(v, tree) + 1;
@@ -159,7 +162,7 @@ export function applyAddShapes(deck: Deck, op: AddShapes): Applied {
     el: els[0]!,
     before: els[0]!,
     beforeXml: '',
-    summary: `Slide ${op.slide}: added ${what}`,
+    summary: `${op.master !== undefined ? `Slide master ${op.master}` : `Slide ${op.slide}`}: added ${what}`,
     undo: rec.done(),
     targets: [],
   };

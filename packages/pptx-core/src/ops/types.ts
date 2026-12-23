@@ -297,6 +297,26 @@ export type Operation =
       /** Wrap the shapes in one group with this name and alt text; null: loose shapes. */
       group: { name: string; altText?: string } | null;
       shapes: DrawShape[];
+      /** 1-based slide master (`Deck.masterParts`): draw there instead of on the slide. */
+      master?: number;
+    }
+  | {
+      /**
+       * Adds a picture (a PNG or JPEG kept as it is) as a native picture shape on top of a
+       * slide, or on a slide master. New `cNvPr` ids follow the largest of the shape tree.
+       */
+      op: 'addPicture';
+      /** 1-based slide index (ignored when `master` is set; pass 1). */
+      slide: number;
+      /** 1-based slide master (`Deck.masterParts`): add there instead of on the slide. */
+      master?: number;
+      name: string;
+      altText: string;
+      /** Slide coordinates in EMU. */
+      bounds: { x: number; y: number; cx: number; cy: number };
+      image: { bytes: Uint8Array; contentType: 'image/png' | 'image/jpeg' };
+      /** Opacity percent 1-100 (`a:alphaModFix`); omitted: opaque. */
+      opacity?: number;
     }
   | ({
       /**

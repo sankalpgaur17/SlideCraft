@@ -78,7 +78,7 @@ export {
 export type { ChartData } from './ops/apply-chart.js';
 export type { ChartExpect } from './ops/verify-chart.js';
 export { checkAddedShapes, newTopShapes } from './ops/verify-draw.js';
-export type { DrawExpect } from './ops/verify-draw.js';
+export type { DrawExpect, PictureExpect } from './ops/verify-draw.js';
 export type { ChartSpec, ChartType } from './ops/types.js';
 export { DRAW_GEOMETRIES } from './ops/types.js';
 export type {
