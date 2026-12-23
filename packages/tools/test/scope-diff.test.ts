@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { strFromU8 } from 'fflate';
 import { buildMessyDeck } from './helpers/messy-deck.js';
 import { patch } from '../../pptx-core/test/helpers/opc-patch.js';
-import { checkScope, diffDecks, scopeOf, SCOPES } from '../src/index.js';
+import { assertScope, checkScope, diffDecks, SCOPE_GUARD, scopeOf, SCOPES } from '../src/index.js';
+import type { ToolError } from '../src/index.js';
 
 const deck = buildMessyDeck();
 const edit = (fn: (p: ReturnType<typeof patch>, xml: string) => void): Uint8Array => {
@@ -129,5 +130,21 @@ describe('diffDecks', () => {
     const name = [...out.files.keys()].find((n) => /theme\/theme1\.xml$/.test(n))!;
     out.replace(name, /<a:srgbClr val="[0-9A-Fa-f]{6}"/, '<a:srgbClr val="123456"');
     expect(Object.keys(diffDecks(deck, out.bytes()).byFacet)).toEqual(['theme.colours']);
+  });
+
+  it('the runtime gate refuses an out-of-scope output with a plain reason', () => {
+    const out = edit((p, x) =>
+      p.setText('ppt/slides/slide1.xml', x.replace(/sz="\d+"/, 'sz="999"')),
+    );
+    expect(() => assertScope('fixFonts', deck, out)).toThrowError(/left as it was/);
+    try {
+      assertScope('fixFonts', deck, out);
+    } catch (e) {
+      expect((e as ToolError).code).toBe('OUT_OF_SCOPE');
+    }
+    expect(() => assertScope('fixFontSizes', deck, out)).not.toThrow();
+    SCOPE_GUARD.enabled = false;
+    expect(() => assertScope('fixFonts', deck, out)).not.toThrow();
+    SCOPE_GUARD.enabled = true;
   });
 });

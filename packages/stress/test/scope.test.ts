@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { checkScope, diffDecks, fixFonts, fixFontSizes, scopeOf } from '@slidecraft/tools';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  checkScope,
+  diffDecks,
+  fixFonts,
+  fixFontSizes,
+  SCOPE_GUARD,
+  scopeOf,
+} from '@slidecraft/tools';
 import { buildLongTitleDeck, buildTightDeck } from '../../tools/test/helpers/fit-deck.js';
 import { FAMILIES } from '../src/corpus/index.js';
 import { deckBytes } from '../src/harness/job.js';
@@ -31,7 +38,17 @@ const caseIds = (): string[] =>
 const only = process.env.SCOPE_TOOL;
 
 describe('scope guard matrix', () => {
-  const tools = TOOLS.filter((t) => scopeOf(t.tool, t.variant) && (!only || toolKey(t).startsWith(only)));
+  // the runtime gate would turn a violation into a refusal; the matrix wants the raw output
+  beforeAll(() => {
+    SCOPE_GUARD.enabled = false;
+  });
+  afterAll(() => {
+    SCOPE_GUARD.enabled = true;
+  });
+
+  const tools = TOOLS.filter(
+    (t) => scopeOf(t.tool, t.variant) && (!only || toolKey(t).startsWith(only)),
+  );
   for (const spec of tools) {
     it(`${toolKey(spec)} stays inside its scope`, { timeout: 1_800_000 }, async () => {
       const scope = scopeOf(spec.tool, spec.variant)!;
@@ -71,11 +88,14 @@ describe('typeface and size stay apart', () => {
     'devanagari-mixed-hi-mixed',
     'cjk-ja-mixed',
     'rtl-arabic-hebrew-ar-mixed',
-    'language-mix-per-slide', 'language-mix-indic-thai-shaping',
+    'language-mix-per-slide',
+    'language-mix-indic-thai-shaping',
   ];
   const decks = async (): Promise<Array<[string, Uint8Array]>> => [
     ...tempting.map(([n, b]) => [n, b()] as [string, Uint8Array]),
-    ...(await Promise.all(scripts.map(async (id) => [id, await deckBytes(id)] as [string, Uint8Array]))),
+    ...(await Promise.all(
+      scripts.map(async (id) => [id, await deckBytes(id)] as [string, Uint8Array]),
+    )),
   ];
 
   it('Fix fonts changes typefaces and never sizes', async () => {
@@ -83,7 +103,10 @@ describe('typeface and size stay apart', () => {
       for (const choice of [undefined, { heading: 'Verdana', body: 'Verdana' }]) {
         const r = await fixFonts(input, choice ? { choice } : {});
         const facets = Object.keys(diffDecks(input, r.bytes).byFacet);
-        expect(facets.filter((f) => !/run\.font$|theme\.fonts$/.test(f)), name).toEqual([]);
+        expect(
+          facets.filter((f) => !/run\.font$|theme\.fonts$/.test(f)),
+          name,
+        ).toEqual([]);
       }
     }
   });
@@ -92,7 +115,10 @@ describe('typeface and size stay apart', () => {
     for (const [name, input] of await decks()) {
       const r = fixFontSizes(input);
       const facets = Object.keys(diffDecks(input, r.bytes).byFacet);
-      expect(facets.filter((f) => !/run\.size$|body\.autofit$/.test(f)), name).toEqual([]);
+      expect(
+        facets.filter((f) => !/run\.size$|body\.autofit$/.test(f)),
+        name,
+      ).toEqual([]);
     }
   });
 });

@@ -330,10 +330,13 @@ export function shapes(b: Builder, container: string, parent: XmlElement): void 
     )
       continue;
     if (n === 'AlternateContent') {
-      const key = b.uniqueKey(`alt:${container}`);
-      b.anchor(key, 'shape.added');
-      b.put(key, 'shape.other', canon(el, b.rel));
-      ids.push(key);
+      // Choice and Fallback hold the same shapes twice: each branch is read like a shape tree
+      let i = 0;
+      for (const branch of kids(el)) {
+        const bk = `${container}~${i++}${local(branch.name)}`;
+        b.put(`alt:${bk}`, 'shape.other', canon({ ...branch, children: [] }, b.rel));
+        shapes(b, bk, branch);
+      }
       continue;
     }
     const nv = kids(el).find((c) => local(c.name).startsWith('nv'));

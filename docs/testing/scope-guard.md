@@ -36,27 +36,27 @@ changes a typeface.
 
 ## Per-tool scope
 
-| Tool | May change |
-| --- | --- |
-| Fix fonts | typeface only |
-| Font sizes | size and autofit only |
-| Colours & theme | colours only |
-| Alignment & spacing | shape position and size, paragraph spacing |
-| Stretched images | picture crop and fit, picture shape size |
-| Slide numbers & footer | footer, slide number, date placeholders only |
-| 4:3 to 16:9 | slide size, geometry, crops, text size scaling, backgrounds |
-| Fix Canva/Google exports | font names, merged boxes, promoted titles (pins the old look) |
-| Make it professional | union of the steps above plus spelling and consistency; never theme format, media, notes, animations, slide size |
-| Tighten, Tone, Better titles | words of targeted paragraphs |
-| Translate | words, notes, direction of translated paragraphs, shrink-on-overflow of its box |
-| Speaker notes | notes only |
-| Alt text | alternative text only |
-| Make charts | adds charts; replaced source table or list is removed |
-| Add logo or watermark | adds shapes (and the picture) |
-| Infographics | adds shapes or one slide |
-| Compress | picture bytes only (unused layouts only when the option is ticked, default off) |
-| Clean file | the chosen removal categories |
-| Split, Merge | slides kept or appended exactly as they were |
+| Tool                         | May change                                                                                                       |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Fix fonts                    | typeface only                                                                                                    |
+| Font sizes                   | size and autofit only                                                                                            |
+| Colours & theme              | colours only                                                                                                     |
+| Alignment & spacing          | shape position and size, paragraph spacing                                                                       |
+| Stretched images             | picture crop and fit, picture shape size                                                                         |
+| Slide numbers & footer       | footer, slide number, date placeholders only                                                                     |
+| 4:3 to 16:9                  | slide size, geometry, crops, text size scaling, backgrounds                                                      |
+| Fix Canva/Google exports     | font names, merged boxes, promoted titles (pins the old look)                                                    |
+| Make it professional         | union of the steps above plus spelling and consistency; never theme format, media, notes, animations, slide size |
+| Tighten, Tone, Better titles | words of targeted paragraphs                                                                                     |
+| Translate                    | words, notes, direction of translated paragraphs, shrink-on-overflow of its box                                  |
+| Speaker notes                | notes only                                                                                                       |
+| Alt text                     | alternative text only                                                                                            |
+| Make charts                  | adds charts; replaced source table or list is removed                                                            |
+| Add logo or watermark        | adds shapes (and the picture)                                                                                    |
+| Infographics                 | adds shapes or one slide                                                                                         |
+| Compress                     | picture bytes only (unused layouts only when the option is ticked, default off)                                  |
+| Clean file                   | the chosen removal categories                                                                                    |
+| Split, Merge                 | slides kept or appended exactly as they were                                                                     |
 
 ## Adding a tool
 

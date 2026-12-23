@@ -26,10 +26,6 @@ export function assertScope(
   if (!scope) return;
   const check = checkScope(diffDecks(input, output), scope, options);
   if (check.ok) return;
-  if ((globalThis as { process?: { env: Record<string, string> } }).process?.env.SCOPE_DEBUG)
-    (globalThis as { console?: { error(s: string): void } }).console?.error(
-      `SCOPE ${tool} ${JSON.stringify(check.counts)} ${JSON.stringify(check.violations.slice(0, 3).map((v) => v.change))}\n`,
-    );
   throw new ToolError(ToolErrorCode.OUT_OF_SCOPE, check.message, {
     tool,
     counts: check.counts,
