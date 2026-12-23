@@ -57,6 +57,8 @@ export type InfoJob =
       plan: InfoPlan;
       mode: 'add' | 'replace';
       palette: 'shades' | 'accents';
+      /** Set: the AI looks at the built slide once more and may polish it (safe edits only). */
+      ai?: GatewayConfig | null;
     };
 
 export type InfoSummary =
@@ -70,4 +72,10 @@ export type InfoSummary =
       notes: string[];
       usage: { calls: number; tokens: number };
     }
-  | { tool: 'infoApply'; report: FixReport; slide: number };
+  | {
+      tool: 'infoApply';
+      report: FixReport;
+      slide: number;
+      /** The AI's last look: what it changed (empty: nothing needed), or null when not asked. */
+      polish: { sentences: string[]; note: string | null } | null;
+    };

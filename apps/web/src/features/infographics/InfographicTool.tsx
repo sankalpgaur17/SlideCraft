@@ -82,6 +82,8 @@ type State =
       report: FixReport;
       slide: number;
       mode: Mode;
+      /** The AI's last look at the drawn slide (null: not asked). */
+      polish: { sentences: string[]; note: string | null } | null;
       download: Download | null;
       after: Uint8Array | null;
       /** The plan that was built, to try another style or edit the text. */
@@ -283,6 +285,7 @@ export function InfographicTool() {
         plan: s.plan,
         mode: s.settings.mode,
         palette: s.settings.palette,
+        ai: gateway ?? null,
       });
       if (r.summary.tool !== 'infoApply') throw new EngineError(null, 'Unexpected answer');
       setState({
@@ -290,6 +293,7 @@ export function InfographicTool() {
         name: s.file.name,
         report: r.summary.report,
         slide: r.summary.slide,
+        polish: r.summary.polish,
         mode: s.settings.mode,
         download: urlFor(r.download),
         after: r.download?.bytes ?? null,
@@ -426,6 +430,13 @@ function ResultView({
             {from.left > 0 &&
               ` ${plural(from.left, 'point is', 'points are')} left out (the style holds ${def.max}).`}
           </p>
+          {state.polish && (
+            <p className="text-sm text-muted" data-testid="review-polish">
+              {state.polish.sentences.length
+                ? `The AI looked at the finished slide and tidied it: ${state.polish.sentences.join('; ')}.`
+                : 'The AI looked at the finished slide and found nothing to tidy.'}
+            </p>
+          )}
           <div>
             <button type="button" className={btnSecondary} onClick={edit} data-testid="edit-text">
               Edit the text

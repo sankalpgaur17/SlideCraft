@@ -12,6 +12,7 @@ import { emptyReport, finish, flatShapes, inches, partSet, shapeLabel } from './
 import type { FixItem, FixResult } from './common.js';
 import { estimateFit } from '../fit/estimate.js';
 import type { RunOverride } from '../fit/estimate.js';
+import { leavesSlide } from '../fit/report.js';
 import { runJudged } from '../ai/judged.js';
 import type {
   AiOptions,
@@ -182,6 +183,28 @@ function planShape(
 const BAR_MAX = 0.03;
 /** Content this near an edge (as a share of the slide) keeps its margin's share. */
 const EDGE_NEAR = 0.1;
+/** Content that must move keeps at least this share of the new slide free at every edge. */
+const EDGE_ROOM = 0.04;
+/** A box nearer than this share of the slide to an edge (and was not before) is crowding it. */
+const EDGE_MIN = 0.02;
+/** The margin content keeps at one side: its share when near the edge, else the minimum room. */
+const margin = (m: number, f: number, t: number): number =>
+  m / f < EDGE_NEAR ? (m / f) * t : EDGE_ROOM * t;
+
+/**
+ * A box that now sits closer to an edge than the minimum room (or closer than it was, as a
+ * share of the slide, when it was nearer to begin with): a footer pushed against the bottom.
+ */
+function crowdsEdge(b: Bounds, nb: Bounds, from: SlideSize, to: SlideSize): boolean {
+  const gaps = (x: Bounds, s: SlideSize): number[] => [
+    x.x / s.cx,
+    (s.cx - x.x - x.cx) / s.cx,
+    x.y / s.cy,
+    (s.cy - x.y - x.cy) / s.cy,
+  ];
+  const g0 = gaps(b, from);
+  return gaps(nb, to).some((g, i) => g < Math.min(EDGE_MIN, g0[i]!) - 1e-3);
+}
 
 function keepOnSlide(
   moves: SizeMove[],
@@ -197,7 +220,7 @@ function keepOnSlide(
       !m.movedInside &&
       inside(m.from, from),
   );
-  if (!free.some((m) => !inside(m.to!, to))) return;
+  if (!free.some((m) => !inside(m.to!, to) || crowdsEdge(m.from!, m.to!, from, to))) return;
   // a bar keeps its stretch along the axis it spans; it is placed like the rest on the other
   // a full-width box with text (a poster's title band) is content, not a bar: it keeps its
   // stretch but its thickness and text scale with the rest
@@ -229,7 +252,7 @@ function keepOnSlide(
   // content near an edge (a footer, a slide number, a title) keeps its margin's share of the
   // slide: filling the whole new height would leave a footer flush with the edge
   const kept = (lo: number, hi: number, f: number, t: number): number =>
-    [lo, f - hi].reduce((n, m) => n + (m / f < EDGE_NEAR ? (m / f) * t : 0), 0);
+    [lo, f - hi].reduce((n, m) => n + margin(m, f, t), 0);
   const k = Math.min(
     1,
     w > 0 ? (to.cx - kept(x0, x1, from.cx, to.cx)) / w : 1,
@@ -243,8 +266,8 @@ function keepOnSlide(
     const lo = p;
     const hi = f - p - ext;
     const near = (m: number) => m / f < EDGE_NEAR;
-    const nLo = near(lo) ? (lo / f) * t : 0;
-    const nHi = near(hi) ? (hi / f) * t : 0;
+    const nLo = margin(lo, f, t);
+    const nHi = margin(hi, f, t);
     const extra = room - nLo - nHi;
     if (extra < 0) return Math.min(Math.max((p * room) / (f - ext), 0), room);
     const [wLo, wHi] = near(lo) && near(hi) ? [lo, hi] : [near(lo) ? 0 : lo, near(hi) ? 0 : hi];
@@ -374,6 +397,48 @@ function textFactor(deck: Deck, id: string, from: Bounds, to: Bounds): number {
   return floor;
 }
 
+/** The runs of a shape at `f` times their size (half points). */
+function runsAt(deck: Deck, id: string, f: number): Map<string, RunOverride> {
+  const runs = new Map<string, RunOverride>();
+  if (f < 1)
+    for (const p of deck.getShape(id).paragraphs)
+      for (const r of p.runs) {
+        const size = deck.resolveRun(r.id).size.value;
+        if (size) runs.set(r.id, { size: Math.max(1, Math.floor(size * f * 2) / 2) });
+      }
+  return runs;
+}
+
+/** Text is never scaled below this share of its size to keep it on the slide. */
+const SLIDE_FLOOR = 0.5;
+
+/**
+ * The text factor (at most `f0`) at which the text of a shape in its new box stays inside the
+ * new slide, edge margin included: text that does not wrap (it runs past its box) or a box
+ * crowding an edge. `f0` when it already does, or when no factor down to `SLIDE_FLOOR` helps.
+ */
+function slideFactor(
+  deck: Deck,
+  id: string,
+  bounds: Bounds,
+  f0: number,
+  from: SlideSize,
+  to: SlideSize,
+): number {
+  if (!deck.getShape(id).paragraphs.some((p) => p.runs.some((r) => r.text.trim()))) return f0;
+  const before = estimateFit(deck, id)?.ink;
+  if (!before) return f0;
+  const [a, b] = [
+    { w: from.cx / 12700, h: from.cy / 12700 },
+    { w: to.cx / 12700, h: to.cy / 12700 },
+  ];
+  for (let f = f0; f >= SLIDE_FLOOR - 1e-6; f -= TEXT_STEP) {
+    const e = estimateFit(deck, id, { bounds, runs: runsAt(deck, id, f) });
+    if (!e || !leavesSlide(before, e.ink, a, b)) return f;
+  }
+  return f0;
+}
+
 export function planSlideSize(
   deck: Deck,
   analysis: SlideSizeAnalysis,
@@ -409,7 +474,17 @@ export function planSlideSize(
     // a box made smaller by the new size (a bar or placeholder narrowed, a slide number box
     // flattened) keeps its text as it was: the text shrinks as little as needed, at most by
     // the box's own factor, so it fits (and keeps its lines) as well as before
-    const kf = k < 0.995 ? 1 : textFactor(deck, shape.id, m.from, m.to);
+    const kf =
+      k < 0.995
+        ? 1
+        : slideFactor(
+            deck,
+            shape.id,
+            m.to,
+            textFactor(deck, shape.id, m.from, m.to),
+            analysis.from,
+            analysis.to,
+          );
     if (kf < 0.995)
       for (const p of shape.paragraphs)
         for (const r of p.runs) {
@@ -435,11 +510,13 @@ export function planSlideSize(
             tb && tbox ? room(tbox.cy, tb.insets.t + tb.insets.b) : k,
           ),
         );
+        const tb2 = deck.resolveShape(t.id).bounds.value;
+        const kk = tb2 ? slideFactor(deck, t.id, map(tb2), kt, analysis.from, analysis.to) : kt;
         for (const p of t.paragraphs)
           for (const r of p.runs) {
             const size = deck.resolveRun(r.id).size.value;
             if (!size) continue;
-            const nsz = Math.max(1, Math.floor(size * kt * 2) / 2);
+            const nsz = Math.max(1, Math.floor(size * kk * 2) / 2);
             ops.push({ op: 'setFontSize', target: { kind: 'run', id: r.id }, size: nsz });
             expectedSizes.set(r.id, nsz);
           }

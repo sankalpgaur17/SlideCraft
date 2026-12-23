@@ -157,6 +157,12 @@ function checkOutput(req: AiRequest): unknown {
       };
     case 'reviewFontFix':
       return { findings: [] };
+    case 'slideEdit': {
+      // the slide looks fine: nothing to change
+      const asked = (req.input as { slides?: Array<{ slide: number }> }).slides ?? [];
+      const slides = asked.map((x) => ({ slide: x.slide, ops: [], done: true }));
+      return { slides };
+    }
     case 'reviewFix': {
       const align = (input.steps ?? []).find(
         (s) => s.step === 'alignment' && s.status === 'done' && s.changes > 0,

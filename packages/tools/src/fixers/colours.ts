@@ -492,6 +492,15 @@ function coloursCore(
   const plan = planColours(deck, analysis, options);
   const edit = beginEdit(deck);
   if (plan.ops.length) edit.apply(plan.ops);
+  // With a new palette, colours that were far from the old theme can now sit right on one of
+  // the new accents: map those in the same run (as a second run would), so the tool settles.
+  let late: ColourPlan | null = null;
+  if (plan.palette && (options.map ?? true)) {
+    const plain: ColourOptions = { ...options };
+    delete plain.palette;
+    late = planColours(deck, analyseColours(deck, plain, approved), plain);
+    if (late.ops.length) edit.apply(late.ops);
+  }
   // expectations come from the plan (never read back from the edited deck): the planned
   // theme colour, as the swapped palette defines it when its accents changed
   const planned = (c: ColourCandidate): string => {
@@ -507,6 +516,11 @@ function coloursCore(
       c.target.id,
       planned(c),
     );
+  for (const c of late?.mapped ?? [])
+    (c.target.kind === 'runText' ? runs : c.target.kind === 'shapeFill' ? fills : lines).set(
+      c.target.id,
+      c.nearest!.rgb,
+    );
   const themeChanged = plan.ops.some((o) => o.op === 'setThemeColours');
   const done = finish(input, edit, {
     allowedParts: partSet([
@@ -518,7 +532,23 @@ function coloursCore(
     expectedLineColours: lines,
     themeColoursChanged: themeChanged,
   });
-  return { ...done, report: reportOf(analysis, plan, options.map ?? true) };
+  const report = reportOf(analysis, plan, options.map ?? true);
+  if (late) {
+    const lateIds = new Set(late.mapped.map((c) => `${c.target.kind}:${c.target.id}`));
+    // what the late pass maps is no longer far from the theme
+    const gone = (i: { id: string; reason: string }): boolean =>
+      i.reason === 'offPalette' && [...lateIds].some((k) => k.endsWith(`:${i.id}`));
+    report.unsure = report.unsure.filter((i) => !gone(i));
+    for (const c of late.mapped)
+      report.fixed.push({
+        id: c.target.id,
+        slide: c.slide,
+        text: c.text,
+        reason: c.target.kind,
+        detail: `${WHAT[c.target.kind]} #${c.rgb} → theme colour ${c.nearest!.slot} (#${c.nearest!.rgb})`,
+      });
+  }
+  return { ...done, report };
 }
 
 export { COLOUR_PALETTES };

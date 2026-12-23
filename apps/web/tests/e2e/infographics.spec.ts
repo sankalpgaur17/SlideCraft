@@ -34,9 +34,10 @@ test.describe('Infographics', () => {
     await page.getByRole('button', { name: 'Make infographic' }).click();
     await expect(page.getByTestId('result-title')).toHaveText('Infographic added as slide 2');
     await expect(page.getByTestId('result-preview')).toBeVisible();
-    expect(seen.map((r) => r.task)).toEqual(['infographic']);
+    expect(seen.map((r) => r.task)).toEqual(['infographic', 'slideEdit']);
     await details(page);
     await expect(page.getByTestId('review-by')).toContainText('Our AI placed');
+    await expect(page.getByTestId('review-polish')).toContainText('found nothing to tidy');
     await page.getByTestId('edit-text').click();
     const items = page.getByTestId('mapping-item');
     await expect(items.first()).toBeVisible();

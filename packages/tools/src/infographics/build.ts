@@ -166,6 +166,11 @@ export function buildInfographic(
   const n = plan.items.length;
   if (n < (def.uses.groups ? 2 : def.min) || n > def.max)
     fail(`${def.name} needs ${def.min} to ${def.max} items (this plan has ${n})`, { items: n });
+  if (
+    def.uses.groups &&
+    !(plan.items.some((i) => i.group === 0) && plan.items.some((i) => i.group === 1))
+  )
+    fail('A comparison needs points in two columns. Pick another style for this slide.');
   const problems = planProblems(content, plan, mode);
   if (problems.length) fail(problems.join(' '), { problems });
 

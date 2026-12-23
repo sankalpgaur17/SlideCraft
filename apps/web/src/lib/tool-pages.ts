@@ -640,23 +640,23 @@ export const AI_PAGES = {
     ai: true,
     title: 'Turn a PowerPoint table into a chart with AI',
     description:
-      'Turn tables of numbers in a PowerPoint into native, editable charts: AI picks the chart type and title, every number comes from your table. Each chart is listed and can be left out; your file stays on your device.',
+      'Turn tables and numbers written on a PowerPoint slide into native, editable charts, no Excel file needed: AI picks the chart type and title, every number comes from your slide. Each chart is listed and can be left out; your file stays on your device.',
     path: '/tools/data-to-chart',
-    lead: 'Tables of numbers become clean, editable PowerPoint charts.',
+    lead: 'Tables and numbers written on your slides become clean, editable PowerPoint charts.',
     howTitle: 'How to make a chart from a table in PowerPoint',
     steps: [
       'Drop your .pptx file above, or choose it with the button.',
-      'Press Make charts. Every table of numbers becomes a native chart next to it.',
+      'Press Make charts. Every table, and every list like "Mobile: 45%", becomes a native chart next to it; with several lists on one slide the best one is charted.',
       'Download your deck. Each chart is shown under Details, where you can leave any out.',
     ],
     faq: [
       {
         q: 'Is my PowerPoint file uploaded?',
-        a: 'No. Your file stays on your device. Only each table’s labels and numbers are sent to our AI to choose a chart. We do not store them, but the free AI models we use first may keep what they receive.',
+        a: 'No. Your file stays on your device. Only the labels and numbers of each table or list are sent to our AI to choose a chart. We do not store them, but the free AI models we use first may keep what they receive.',
       },
       {
         q: 'Can the AI change my numbers?',
-        a: 'No. The AI only chooses the chart type and a title. Every number is taken straight from your table, and the chart is checked against it before you download.',
+        a: 'No. The AI only chooses the chart type and a title. Every number is taken straight from your slide, and the chart is checked against it before you download.',
       },
       {
         q: 'Can I edit the chart afterwards?',

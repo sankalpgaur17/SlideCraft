@@ -31,6 +31,10 @@ export const DEFAULT_STRETCH_THRESHOLD = 0.03;
 export const DEFAULT_MIN_PPI = 96;
 /** Distortion above this is likely deliberate (a band or texture): left for review. */
 export const HEAVY_STRETCH = 0.5;
+/** A slide-filling picture is cropped to fill when that trims at most this share of the image. */
+export const MAX_FILL_CROP = 0.15;
+/** A picture covering at least this share of the slide width and height fills the slide. */
+const FULL_SLIDE = 0.9;
 
 export interface PictureFitInfo {
   shapeId: string;
@@ -44,6 +48,8 @@ export interface PictureFitInfo {
   distortion: number | null;
   /** Bounds after the fit (fit inside the current box, centred), for `fix`. */
   newBounds: Bounds | null;
+  /** Crop after the fix when a slide-filling picture is cropped to fill instead of shrunk. */
+  newCrop: SrcRect | null;
   /** Effective resolution at the (new) displayed size, pixels per inch. */
   ppi: number | null;
   /**
@@ -60,6 +66,28 @@ export interface StretchAnalysis {
   pictures: PictureFitInfo[];
   threshold: number;
   minPpi: number;
+}
+
+/**
+ * The crop that makes the visible image (current crop `c`, ratio `image`) fill a box of ratio
+ * `box` evenly on both sides; null when that trims more than `MAX_FILL_CROP` of the image.
+ */
+function fillCrop(c: SrcRect, image: number, box: number): SrcRect | null {
+  const out = { ...c };
+  if (box > image) {
+    const trim = 1 - image / box; // share of the visible height to remove
+    if (trim > MAX_FILL_CROP) return null;
+    const each = Math.round((trim / 2) * (100000 - c.t - c.b));
+    out.t = c.t + each;
+    out.b = c.b + each;
+  } else {
+    const trim = 1 - box / image;
+    if (trim > MAX_FILL_CROP) return null;
+    const each = Math.round((trim / 2) * (100000 - c.l - c.r));
+    out.l = c.l + each;
+    out.r = c.r + each;
+  }
+  return out;
 }
 
 /**
@@ -98,6 +126,7 @@ export function analyseStretchedImages(
         bounds: r.bounds.value ?? null,
         distortion: null,
         newBounds: null,
+        newCrop: null,
         ppi: null,
         status: 'ok',
         reason: null,
@@ -138,7 +167,17 @@ export function analyseStretchedImages(
           Object.assign(p, { status: 'unsure', reason: 'heavyStretch' });
         else if (shape.noResize) kept('locked');
         else if (r.groupTransformed) kept('inTransformedGroup');
-        else {
+        else if (
+          b.cx >= deck.slideSize.cx * FULL_SLIDE &&
+          b.cy >= deck.slideSize.cy * FULL_SLIDE &&
+          fillCrop(c, image, b.cx / b.cy)
+        ) {
+          // a full-slide picture keeps filling the slide: trim the overhang instead of
+          // leaving bars (only when little of the image is lost)
+          p.newBounds = b;
+          p.newCrop = fillCrop(c, image, b.cx / b.cy);
+          p.status = 'fix';
+        } else {
           shown =
             b.cx / b.cy > image
               ? {
@@ -155,6 +194,13 @@ export function analyseStretchedImages(
           p.status = 'fix';
         }
       }
+      if (p.newCrop) {
+        const k = (1 - (p.newCrop.l + p.newCrop.r) / 100000) / (1 - (c.l + c.r) / 100000);
+        const m = (1 - (p.newCrop.t + p.newCrop.b) / 100000) / (1 - (c.t + c.b) / 100000);
+        p.ppi = Math.min((vw * k) / (b.cx / EMU_PER_INCH), (vh * m) / (b.cy / EMU_PER_INCH));
+        p.lowResolution = p.ppi < minPpi;
+        continue;
+      }
       p.ppi = Math.min(vw / (shown.cx / EMU_PER_INCH), vh / (shown.cy / EMU_PER_INCH));
       p.lowResolution = p.ppi < minPpi;
     }
@@ -164,15 +210,23 @@ export function analyseStretchedImages(
 export function planStretchedImages(analysis: StretchAnalysis): {
   ops: Operation[];
   expectedBounds: Map<string, Partial<Bounds>>;
+  expectedCrops: Map<string, SrcRect>;
 } {
   const ops: Operation[] = [];
   const expectedBounds = new Map<string, Partial<Bounds>>();
+  const expectedCrops = new Map<string, SrcRect>();
   for (const p of analysis.pictures)
     if (p.status === 'fix') {
-      ops.push({ op: 'setPictureFit', id: p.shapeId, bounds: { ...p.newBounds! } });
+      ops.push({
+        op: 'setPictureFit',
+        id: p.shapeId,
+        bounds: { ...p.newBounds! },
+        ...(p.newCrop ? { srcRect: p.newCrop } : {}),
+      });
       expectedBounds.set(p.shapeId, { ...p.newBounds! });
+      if (p.newCrop) expectedCrops.set(p.shapeId, p.newCrop);
     }
-  return { ops, expectedBounds };
+  return { ops, expectedBounds, expectedCrops };
 }
 
 const KEPT: Record<string, string> = {
@@ -250,8 +304,10 @@ function stretchCore(
     if (p.status === 'fix')
       report.fixed.push({
         ...base,
-        reason: 'aspectRestored',
-        detail: `Stretched by ${pct(p.distortion!)}; original proportions restored inside the same box`,
+        reason: p.newCrop ? 'croppedToFill' : 'aspectRestored',
+        detail: p.newCrop
+          ? `Stretched by ${pct(p.distortion!)}; trimmed the edges so the picture still fills the slide`
+          : `Stretched by ${pct(p.distortion!)}; original proportions restored inside the same box`,
       });
     else if (p.status === 'kept' && p.reason !== 'noImage')
       report.kept.push({ ...base, reason: p.reason!, detail: KEPT[p.reason!]! });
@@ -273,6 +329,7 @@ function stretchCore(
   const done = finish(input, edit, {
     allowedParts: partSet(deck.slides.map((s) => s.partName)),
     expectedBounds: plan.expectedBounds,
+    ...(plan.expectedCrops.size ? { expectedCrops: plan.expectedCrops } : {}),
   });
   return { ...done, report };
 }

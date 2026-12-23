@@ -278,14 +278,18 @@ export type {
   BrandRule,
 } from './checks/brand.js';
 export {
+  applyCautiousFixes,
   applySpellingFix,
   checkSpelling,
+  isCautious,
   MAX_SPELLING_ITEMS,
   rankSuggestions,
   SPELL_RULES,
   spellingVariants,
 } from './checks/spelling.js';
 export type {
+  CautiousFixed,
+  CautiousResult,
   EnglishVariant,
   SpellFix,
   SpellingOptions,
@@ -325,6 +329,7 @@ export type { AiRunInfo } from './ai-tools/run.js';
 export * from './ai-tools/data-to-chart.js';
 export {
   AI_LANGUAGES,
+  checkNumberWords,
   LANGUAGE_NAMES,
   LANGUAGE_TAGS,
   MAX_ALT_TEXT,
@@ -358,8 +363,12 @@ export {
   rankLayouts,
   readSlideContent,
   rulesMapping,
+  isMetric,
   splitLabel,
 } from './infographics/content.js';
+export { rankLayoutsFitted } from './infographics/rank.js';
+export { INFOGRAPHIC_POLISH_GOAL, polishInfographic } from './infographics/polish.js';
+export type { PolishOptions, PolishResult } from './infographics/polish.js';
 export type { LayoutFit, Mapping, SlideContent, SourceParagraph } from './infographics/content.js';
 export {
   buildInfographic,

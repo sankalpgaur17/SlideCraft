@@ -45,3 +45,5 @@ export type {
   ProposeEditsResult,
   RenderSlide,
 } from './propose.js';
+export { polishSlides, slidesNeedingALook } from './polish.js';
+export type { PolishInput, PolishResult } from './polish.js';

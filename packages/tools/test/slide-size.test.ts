@@ -19,6 +19,7 @@ import { patch } from '../../pptx-core/test/helpers/opc-patch.js';
 import { PNG, REL } from '../../pptx-core/test/helpers/structure-decks.js';
 import { slideXml } from '../../pptx-core/test/helpers/shape-deck.js';
 import { para, reopen, run } from './helpers.js';
+import { estimateFit } from '../src/index.js';
 import { deck43, presentation, rect } from './helpers/slide-size-deck.js';
 
 describe('aspectOf and options', () => {
@@ -160,6 +161,63 @@ describe('convertSlideSize 16:9 → 4:3', () => {
     expect(f).toBeGreaterThanOrEqual(Math.floor(10 * k * 0.8 * 2) / 2);
     expect(r.report.unsure).toEqual([]);
     expect(r.report.fixed[1]!.detail).toMatch(/3 shapes moved and scaled/);
+  });
+
+  it('shrinks text that does not wrap so it stays on the narrower slide', () => {
+    const long = 'Bookings with deposits, reminders, reviews and a quick condition check today';
+    const input = buildDeck({
+      slides: [
+        {
+          xml: slideXml(
+            sp({
+              id: 4,
+              name: 'Points',
+              xfrm: { x: 500000, y: 1500000, cx: 11000000, cy: 1200000 },
+              inner: txBody(para(run(long, ' sz="2800"')), { bodyPr: 'wrap="none"' }),
+            }),
+          ),
+        },
+      ],
+    });
+    const r = convertSlideSize(input, { to: '4:3' });
+    expect(r.verify.ok).toBe(true);
+    const out = reopen(r.bytes);
+    const size = out.resolveRun('s1-4/p0/r0').size.value!;
+    expect(size).toBeLessThan(28);
+    const e = estimateFit(out, 's1-4')!;
+    expect(e.ink.x).toBeGreaterThanOrEqual(0);
+    expect(e.ink.x + e.ink.w).toBeLessThanOrEqual(SLIDE_SIZES['4:3'].cx / 12700);
+  });
+
+  it('keeps a footer from being pushed against the bottom edge by the new height', () => {
+    const letter = { cx: 10058400, cy: 7772400 };
+    const input = buildDeck({
+      presentation: presentation(letter.cx, letter.cy),
+      slides: [
+        {
+          xml: slideXml(
+            sp({
+              id: 4,
+              name: 'Title',
+              xfrm: { x: 457200, y: 457200, cx: 9000000, cy: 800000 },
+              inner: txBody(para(run('Title', ' sz="3200"'))),
+            }) +
+              sp({
+                id: 5,
+                name: 'Footer',
+                xfrm: { x: 457200, y: 7000000, cx: 3000000, cy: 274320 },
+                inner: txBody(para(run('Page 1', ' sz="1000"'))),
+              }),
+          ),
+        },
+      ],
+    });
+    const r = convertSlideSize(input, { to: '16:9' });
+    expect(r.verify.ok).toBe(true);
+    const b = reopen(r.bytes).resolveShape('s1-5').bounds.value!;
+    expect(SLIDE_SIZES['16:9'].cy - (b.y + b.cy)).toBeGreaterThanOrEqual(
+      0.02 * SLIDE_SIZES['16:9'].cy - 1,
+    );
   });
 
   it('leaves an old 16:9 deck (10 × 5.63 in) unchanged when asked for 16:9', () => {

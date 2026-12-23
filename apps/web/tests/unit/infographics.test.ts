@@ -90,6 +90,27 @@ describe('Infographics worker jobs', () => {
     expect(deck.slides[1]!.shapes.map((s) => s.name)).toContain('Infographic');
   });
 
+  it('gives the AI a last look at the built slide and keeps the deck when it finds nothing', async () => {
+    const fetch = mockFetch();
+    const f = file();
+    const plan = await runJob(
+      { tool: 'infoPlan', file: f, slide: 1, layout: 'process', maxItems: 6, ai: null },
+      deps(fetch),
+      () => {},
+    );
+    if (plan.summary.tool !== 'infoPlan') throw new Error('wrong summary');
+    const out = await runJob(
+      { tool: 'infoApply', file: f, plan: plan.summary.plan, mode: 'add', palette: 'shades', ai },
+      deps(fetch),
+      () => {},
+    );
+    if (out.summary.tool !== 'infoApply') throw new Error('wrong summary');
+    const tasks = fetch.mock.calls.map((c) => (JSON.parse(c[1].body as string) as AiRequest).task);
+    expect(tasks).toEqual(['slideEdit']);
+    expect(out.summary.polish).toEqual({ sentences: [], note: null });
+    expect(verifyPackage(out.download!.bytes).ok).toBe(true);
+  });
+
   it('maps by rules without AI, and shows pass errors instead of falling back', async () => {
     const rules = await runJob(
       { tool: 'infoPlan', file: file(), slide: 2, layout: 'kpi', maxItems: 4, ai: null },

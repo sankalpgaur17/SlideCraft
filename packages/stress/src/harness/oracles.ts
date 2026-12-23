@@ -289,6 +289,12 @@ export function determinism(a: Uint8Array, b: Uint8Array): Finding[] {
 
 // ---- O10 report honesty ----
 
+/** What a run looks like, ignoring where each value comes from (pinning a value keeps the look). */
+const look = (x: unknown): string =>
+  JSON.stringify(x, (k, v) =>
+    k === 'source' || k === 'part' || k === 'reason' || k === 'fonts' ? undefined : v,
+  );
+
 function fingerprint(deck: Deck, id: string): string | null {
   try {
     // slide-level items (missing title, slide fitted) cannot be told apart from other edits
@@ -296,16 +302,13 @@ function fingerprint(deck: Deck, id: string): string | null {
     if (id.includes('#') || id.startsWith('/') || id.startsWith('ppt/')) return null;
     try {
       const r = deck.getRun(id);
-      return JSON.stringify([r.text, deck.resolveRun(id)]);
+      return look([r.text, deck.resolveRun(id)]);
     } catch {
       /* not a run */
     }
     try {
       const p = deck.getParagraph(id);
-      return JSON.stringify([
-        p.runs.map((r) => [r.text, deck.resolveRun(r.id)]),
-        deck.resolveParagraph(id),
-      ]);
+      return look([p.runs.map((r) => [r.text, deck.resolveRun(r.id)]), deck.resolveParagraph(id)]);
     } catch {
       /* not a paragraph */
     }
@@ -316,6 +319,7 @@ function fingerprint(deck: Deck, id: string): string | null {
         s.kind,
         s.altText,
         s.decorative,
+        s.placeholder?.type ?? null,
         s.hidden,
         r.bounds,
         r.fill,
@@ -365,6 +369,9 @@ export function honesty(
     const changed: string[] = [];
     for (const x of [...it.kept, ...it.unsure]) {
       if (fixedIds.has(x.id)) continue;
+      // a shape's fingerprint holds its runs' colours: a fixed run of the shape is not a change
+      // to the kept shape fill or line
+      if ([...fixedIds].some((id) => id.startsWith(`${x.id}/`))) continue;
       const fa = fingerprint(a, x.id);
       if (fa === null || fa === 'gone') continue;
       const fb = fingerprint(b, x.id);

@@ -1,5 +1,6 @@
 import { createPictureDeck, loadDeck, openPackage } from '@slidecraft/pptx-core';
 import {
+  applyCautiousFixes,
   applySpellingFix,
   brandKitFromDeck,
   checkBrand,
@@ -17,6 +18,7 @@ import {
   fixFooter,
   fixStretchedImages,
   makeProfessional,
+  polishSlides,
   mergeDecks,
   PRO_STEP_LABELS,
   PRO_STEPS,
@@ -26,7 +28,14 @@ import {
   scanReportMarkdown,
   splitDeck,
 } from '@slidecraft/tools';
-import type { AiProvider, FixResult, FooterOptions, ImageCodec, Speller } from '@slidecraft/tools';
+import type {
+  AiImage,
+  AiProvider,
+  FixResult,
+  FooterOptions,
+  ImageCodec,
+  Speller,
+} from '@slidecraft/tools';
 import { AiCheckProvider, withAiCheck } from '../ai-check/engine';
 import type { AiCheckOutcome } from '../ai-check/engine';
 import { runDeadline } from '../ai-tools/gateway';
@@ -99,6 +108,11 @@ export interface EngineDeps {
   renderPdf: PdfRenderer;
   /** Loads a spelling dictionary (from `/dict/` on the site); absent: consistency only. */
   speller?: (dictionary: 'en-US' | 'en-GB') => Promise<Speller>;
+  /**
+   * A picture of one slide of a deck for the AI's last look (the worker draws it); absent: the
+   * AI check works from the slide brief alone and the last look is skipped.
+   */
+  renderSlide?: (bytes: Uint8Array, slide: number) => Promise<AiImage | null>;
   /** The AI tools' gateway calls (tests pass a mock; the worker uses the global `fetch`). */
   fetch?: (input: string, init: RequestInit) => Promise<Response>;
   /** The clock of an AI run's soft deadline (tests pass a fake one; default `Date.now`). */
@@ -210,6 +224,31 @@ const colourOptions = (c: ColourChoices) => ({
   map: c.map,
   ...(c.palette === 'keep' ? {} : { palette: c.palette }),
 });
+
+/**
+ * The AI's last look at what the rules produced (4:3 / 16:9, Canva exports): slides that still
+ * show a problem are sent with a picture; the safe edits it proposes are verified by the engine.
+ * Never required: any failure keeps the rules' result and says so in the notes.
+ */
+async function withLastLook(
+  r: FixResult,
+  provider: AiProvider | undefined,
+  deps: EngineDeps,
+  goal: string,
+): Promise<FixResult> {
+  if (!provider || !deps.renderSlide) return r;
+  const render = deps.renderSlide;
+  const look = await polishSlides({
+    bytes: r.bytes,
+    provider,
+    goal,
+    render: (deck, slide) => render(deck, slide),
+  });
+  if (look.note) r.report.notes.push(look.note);
+  if (!look.applied) return r;
+  r.report.notes.push(...look.sentences.map((t) => `AI look: ${t}`));
+  return { ...r, bytes: look.bytes };
+}
 
 const fixed = (
   fixer: FixerName,
@@ -363,13 +402,27 @@ async function runTool(
       return fixed(
         'slideSize',
         job.file,
-        await convertSlideSize(job.file.bytes, { ...job.options, ...ai }),
+        await withLastLook(
+          await convertSlideSize(job.file.bytes, { ...job.options, ...ai }),
+          provider,
+          deps,
+          `The slide size was just changed to ${job.options.to}. Fix only text that is cut off, overlaps other text or touches a slide edge; keep every word and picture.`,
+        ),
         {
           suffix: job.options.to === '16:9' ? '16x9' : '4x3',
         },
       );
     case 'canva': {
-      const r = await fixCanvaExport(job.file.bytes, { ...job.options, ...ai });
+      const rules = await fixCanvaExport(job.file.bytes, { ...job.options, ...ai });
+      const r = {
+        ...(await withLastLook(
+          rules,
+          provider,
+          deps,
+          'This deck was exported from Canva or Google Slides and just cleaned up. Fix only text that is cut off, overlaps other text or looks broken into pieces; keep every word and picture.',
+        )),
+        offThemeFonts: rules.offThemeFonts,
+      };
       return fixed('canva', job.file, r, { offThemeFonts: r.offThemeFonts });
     }
     case 'pro': {
@@ -467,6 +520,31 @@ async function runTool(
       return {
         summary: { tool: 'spellFix', report: r.report, replaced: r.replaced },
         ...single({ name: outName(job.file.name, 'checked'), mime: PPTX_MIME, bytes: r.bytes }),
+      };
+    }
+    case 'spellAll': {
+      const dictionary = job.options.variant === 'en-US' ? 'en-US' : 'en-GB';
+      let speller: Speller | null = null;
+      if (job.options.dictionary && deps.speller) {
+        progress(0, 1, 'Loading the dictionary…');
+        try {
+          speller = await deps.speller(dictionary);
+        } catch {
+          speller = null;
+        }
+      }
+      progress(0, 1, 'Applying the cautious fixes…');
+      const r = applyCautiousFixes(job.file.bytes, { speller, variant: job.options.variant });
+      return {
+        summary: {
+          tool: 'spellAll',
+          report: r.report,
+          applied: r.applied.length,
+          remaining: r.remaining.length,
+        },
+        ...(r.applied.length
+          ? single({ name: outName(job.file.name, 'checked'), mime: PPTX_MIME, bytes: r.bytes })
+          : { download: null, files: [] }),
       };
     }
     case 'clean': {

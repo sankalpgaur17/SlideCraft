@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { generateAltText, generateSpeakerNotes, MAX_ALT_TEXT, NOTES_LIMITS } from '../src/index.js';
+import {
+  checkNumberWords,
+  generateAltText,
+  generateSpeakerNotes,
+  MAX_ALT_TEXT,
+  NOTES_LIMITS,
+} from '../src/index.js';
 import { FakeProvider } from '../src/ai/fake-provider.js';
 import { base64, sniffImage } from '../src/ai-tools/alt-text.js';
 import { patch } from '../../pptx-core/test/helpers/opc-patch.js';
@@ -292,6 +298,10 @@ describe('generateSpeakerNotes', () => {
       ['Too short.', 'tooShort'],
       ['x'.repeat(NOTES_LIMITS.short[1] + 1), 'tooLong'],
     ];
+    cases.push([
+      'We will open two offices and hire twenty people, and we expect ten thousand visitors by March 2027.',
+      'numbersChanged',
+    ]);
     for (const [notes, reason] of cases) {
       const provider = answering(() => ({ notes }));
       const res = await generateSpeakerNotes({
@@ -334,5 +344,20 @@ describe('generateSpeakerNotes', () => {
     });
     expect(res.changes).toEqual([]);
     expect(res.ai.failed).toBe(true);
+  });
+});
+
+describe('checkNumberWords', () => {
+  it('accepts words that match slide digits or words and refuses invented ones', () => {
+    const ctx = 'Open 2 new offices, hire 20 people, revenue 1,200,000, 25 cities, five steps';
+    expect(
+      checkNumberWords('We open two offices and hire twenty people in twenty-five cities.', ctx),
+    ).toBeNull();
+    expect(checkNumberWords('Over a million in revenue and five steps.', ctx)).toBeNull();
+    expect(checkNumberWords('We have one goal.', ctx)).toBeNull();
+    expect(checkNumberWords('We serve thirty clients.', ctx)?.reason).toBe('numbersChanged');
+    expect(checkNumberWords('A hundred partners joined.', 'Plan for June')?.reason).toBe(
+      'numbersChanged',
+    );
   });
 });

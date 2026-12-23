@@ -164,6 +164,7 @@ type BaseJob =
   | { tool: 'brand'; file: InFile; kit: BrandKit | null; reference?: InFile }
   | { tool: 'spelling'; file: InFile; options: SpellingChoices }
   | { tool: 'spellFix'; file: InFile; fix: SpellFix; replacement: string }
+  | { tool: 'spellAll'; file: InFile; options: SpellingChoices }
   | { tool: 'clean'; file: InFile; options: CleanChoices }
   | { tool: 'split'; file: InFile; mode: SplitMode }
   | { tool: 'extract'; file: InFile; options: ExtractChoices }
@@ -234,6 +235,7 @@ export type Summary =
       dictionaryNote?: string;
     }
   | { tool: 'spellFix'; report: FixReport; replaced: number }
+  | { tool: 'spellAll'; report: FixReport; applied: number; remaining: number }
   | { tool: 'clean'; report: CleanReport }
   | { tool: 'split'; slideCount: number; parts: SplitPart[] }
   | { tool: 'extract'; report: ExtractReport }

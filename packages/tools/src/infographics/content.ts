@@ -186,6 +186,17 @@ export function numberIn(text: string): string {
       )?.[0] ?? t.text);
 }
 
+/** A figure worth a KPI card: has a unit or separators, or is not a bare counter or a year. */
+export function isMetric(token: string): boolean {
+  if (!token) return false;
+  if (/[%$€£¥₹]|[a-z]/i.test(token)) return true; // 45%, $5, 3x, 2m
+  if (/[.,]\d/.test(token)) return true; // 1,200 and 3.1
+  const digits = token.replace(/\D/g, '');
+  if (digits.length < 2) return false; // "Step 2"
+  const year = Number(digits);
+  return !(digits.length === 4 && year >= 1900 && year <= 2100);
+}
+
 // ── rules mapping ────────────────────────────────────────────────────────────
 
 const words = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;
@@ -333,6 +344,10 @@ export interface LayoutFit {
   score: number;
   /** One plain line: why it fits, or why not. */
   why: string;
+  /** Text size (pt) the style ends at on this slide (set by the readability-aware ranking). */
+  level?: number;
+  /** Smallest text size (pt) of the drawing (same ranking). */
+  smallest?: number;
 }
 
 const KEYWORDS: Partial<Record<LayoutId, RegExp>> = {
@@ -361,7 +376,11 @@ export function rankLayouts(content: SlideContent): LayoutFit[] {
   const n = raws.length;
   const textOfRaw = (r: RawItem) => [r.head.text, ...r.rest.map((p) => p.text)].join(' ');
   const dated = n > 0 && raws.every((r) => dateIn(textOfRaw(r)) !== '');
-  const numbered = n > 0 && raws.every((r) => numberIn(textOfRaw(r)) !== '');
+  // a KPI card needs a real figure (45%, $1.2m, 1,200), not a year or a counter ("Step 2")
+  const numbered = n > 0 && raws.every((r) => isMetric(numberIn(textOfRaw(r))));
+  const avgWords = n > 0 ? raws.reduce((s, r) => s + words(textOfRaw(r)), 0) / n : 0;
+  // styles that give each point a small box read badly when every point is a sentence or two
+  const wordy = avgWords > 14 ? (avgWords > 24 ? -3 : -2) : 0;
   const out = LAYOUT_IDS.map((id): LayoutFit => {
     const def = LAYOUTS[id];
     const kw = KEYWORDS[id]?.test(all) ? 2 : 0;
@@ -386,7 +405,13 @@ export function rankLayouts(content: SlideContent): LayoutFit[] {
     const trimmed = n > def.max;
     const shown = Math.min(n, def.max);
     const tail = trimmed ? ` (shows the first ${def.max} of ${n})` : '';
-    const penalty = trimmed ? -2 : 0;
+    // showing only the first points of a dated or numbered series loses data
+    const penalty = trimmed
+      ? -Math.min(
+          6,
+          (n - shown) * (id === 'timeline' || id === 'kpi' || id === 'roadmap' ? 1 : 0.5),
+        )
+      : 0;
     switch (id) {
       case 'timeline':
         return dated
@@ -411,7 +436,7 @@ export function rankLayouts(content: SlideContent): LayoutFit[] {
           ? {
               layout: id,
               fits: true,
-              score: 6 + kw + penalty,
+              score: 6 + kw + penalty + wordy,
               why: `${plural(shown, 'point')}, each with a number${tail}`,
             }
           : { layout: id, fits: false, score: 0, why: 'Needs a number on each point' };
@@ -426,28 +451,28 @@ export function rankLayouts(content: SlideContent): LayoutFit[] {
         return {
           layout: id,
           fits: true,
-          score: 1.5 + kw + penalty,
+          score: 1.5 + kw + penalty + wordy,
           why: `${plural(shown, 'step')} in a loop${tail}`,
         };
       case 'funnel':
         return {
           layout: id,
           fits: true,
-          score: 1.5 + kw + penalty,
+          score: 1.5 + kw + penalty + wordy,
           why: `${plural(shown, 'stage')}, widest first${tail}`,
         };
       case 'pyramid':
         return {
           layout: id,
           fits: true,
-          score: 1.5 + kw + penalty,
+          score: 1.5 + kw + penalty + wordy,
           why: `${plural(shown, 'level')}, base at the bottom${tail}`,
         };
       case 'hub':
         return {
           layout: id,
           fits: true,
-          score: 2 + kw + penalty,
+          score: 2 + kw + penalty + wordy,
           why: `${content.title ? 'The title' : 'One idea'} with ${plural(shown, 'part')} around it${tail}`,
         };
       default:
