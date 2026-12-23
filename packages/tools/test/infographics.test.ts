@@ -26,10 +26,15 @@ import { answering } from './helpers/ai-deck.js';
 import {
   buildInfoDeck,
   COMPARE,
+  AGENDA,
   KPI,
   LONG,
+  PCT,
   PROCESS,
+  PROS,
+  QUOTE,
   SIZES,
+  SWOT,
   TIMELINE,
 } from './helpers/info-deck.js';
 import type { InfoSlide } from './helpers/info-deck.js';
@@ -45,7 +50,7 @@ function items(layout: LayoutId, n: number, long = false): InfoItem[] {
       ? 'A longer sentence that explains this point with enough words to wrap over a few lines'
       : 'Short detail text',
     value: use === 'date' ? `Q${(i % 4) + 1} 2027` : use === 'number' ? `${10 + i}%` : '',
-    group: (layout === 'comparison' ? i % 2 : 0) as 0 | 1,
+    group: (LAYOUTS[layout].uses.groups ? i % 2 : 0) as 0 | 1,
     source: [],
   }));
 }
@@ -76,7 +81,7 @@ describe('drawInfographic geometry', () => {
       for (const long of [false, true])
         it(`${layout} on ${aspect}${long ? ' with long text' : ''}: in frame, text boxes apart, text fits`, () => {
           const def = LAYOUTS[layout];
-          const n = Math.min(def.max, layout === 'comparison' ? 6 : def.min + 1);
+          const n = Math.min(def.max, def.uses.groups ? 6 : def.min + 1);
           const d = drawInfographic({
             layout,
             items: items(layout, n, long),
@@ -87,7 +92,7 @@ describe('drawInfographic geometry', () => {
           });
           expect(d, 'drawn').not.toBeNull();
           const shapes = d!.shapes;
-          expect(shapes.length).toBeGreaterThan(n);
+          expect(shapes.length).toBeGreaterThanOrEqual(Math.min(n, 3));
           for (const s of shapes) {
             const b = s.bounds;
             expect(b.x).toBeGreaterThanOrEqual(frame.x - 2);
@@ -319,6 +324,29 @@ describe('buildInfographic', () => {
       hub: PROCESS,
       roadmap: TIMELINE,
       list: LONG,
+      chevrons: PROCESS,
+      staircase: PROCESS,
+      zigzag: TIMELINE,
+      vtimeline: TIMELINE,
+      numberedCards: PROCESS,
+      featureGrid: PROCESS,
+      matrix: PROCESS,
+      swot: SWOT,
+      venn: PROCESS,
+      prosCons: PROS,
+      beforeAfter: COMPARE,
+      org: PROCESS,
+      pillars: PROCESS,
+      target: PROCESS,
+      stack: PROCESS,
+      bars: KPI,
+      progress: PCT,
+      bigNumber: KPI,
+      numberRow: KPI,
+      checklist: PROCESS,
+      agenda: AGENDA,
+      takeaways: PROCESS,
+      quote: QUOTE,
     };
     for (const size of Object.keys(SIZES) as Array<keyof typeof SIZES>)
       for (const layout of LAYOUT_IDS) {

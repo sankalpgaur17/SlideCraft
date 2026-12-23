@@ -165,3 +165,36 @@ export const LONG: InfoSlide = {
     'Operations: mapping how work flows, removing steps nobody needs and measuring what matters each month',
   ],
 };
+
+export const PCT: InfoSlide = {
+  title: 'Where we are',
+  body: ['Design: 80% done', 'Build: 55% done', 'Launch: 20% done'],
+};
+
+export const SWOT: InfoSlide = {
+  title: 'Where we stand',
+  body: [
+    'Strengths: a loyal base of 5,000 customers',
+    'Weaknesses: one office and a small team',
+    'Opportunities: new markets in the south',
+    'Threats: two larger rivals cutting prices',
+  ],
+};
+
+export const QUOTE: InfoSlide = {
+  title: 'Our promise',
+  body: ['“We build tools that get out of the way, so your team can think about the work.”'],
+};
+
+export const AGENDA: InfoSlide = {
+  title: 'Agenda for today',
+  body: ['Welcome and goals', 'Results of the pilot', 'What we learned', 'Next steps and owners'],
+};
+
+export const PROS: InfoSlide = {
+  title: 'Pros and cons of moving to the cloud',
+  body: [
+    ['Pros', 'Lower upfront cost', 'Scales in minutes'],
+    ['Cons', 'Ongoing fees', 'Needs new skills'],
+  ],
+};
