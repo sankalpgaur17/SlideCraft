@@ -106,8 +106,9 @@ export function fallbackOrder(from: MarkPosition): MarkPosition[] {
   const corner = (p: MarkPosition): number => (POS[p][0] !== 1 && POS[p][1] !== 1 ? 0 : 1);
   return MARK_POSITIONS.filter((p) => p !== from && p !== 'c').sort(
     (a, b) =>
-      Math.hypot(POS[a][0] - fx, POS[a][1] - fy) - Math.hypot(POS[b][0] - fx, POS[b][1] - fy) ||
       corner(a) - corner(b) ||
+      Math.hypot(POS[a][0] - fx, POS[a][1] - fy) - Math.hypot(POS[b][0] - fx, POS[b][1] - fy) ||
+      Math.abs(POS[a][1] - fy) - Math.abs(POS[b][1] - fy) ||
       MARK_POSITIONS.indexOf(a) - MARK_POSITIONS.indexOf(b),
   );
 }
@@ -339,6 +340,7 @@ export function addMark(input: Uint8Array, options: AddMarkOptions): AddMarkResu
     },
   });
 
+  const masterBefore = markCounts(pkg, deck.masterParts, kind === 'logo' ? NAME_LOGO : NAME_TEXT);
   const edit = beginEdit(deck);
   const expected = new Map<number, DrawExpect[]>();
   const expect = (slide: number, p: MarkPosition): DrawExpect => {
@@ -387,7 +389,8 @@ export function addMark(input: Uint8Array, options: AddMarkOptions): AddMarkResu
     for (const p of order)
       free.set(p, chosen.filter((i) => !hits(rectAt(p), busy.get(i) ?? [])).length);
     let best = position;
-    if (avoid && order.length > 1 && (free.get(position) ?? 0) < chosen.length) {
+    // keep the chosen place unless it is taken on more than half of the slides
+    if (avoid && order.length > 1 && (free.get(position) ?? 0) * 2 < chosen.length) {
       let top = free.get(position) ?? 0;
       for (const p of order) if ((free.get(p) ?? 0) > top) ((top = free.get(p)!), (best = p));
     }
@@ -436,22 +439,16 @@ export function addMark(input: Uint8Array, options: AddMarkOptions): AddMarkResu
   assertEditOk(verify);
   if (place === 'master')
     checkMasters(
-      pkg,
-      openPackage(bytes),
-      deck.masterParts,
-      kind === 'logo' ? NAME_LOGO : NAME_TEXT,
+      masterBefore,
+      markCounts(openPackage(bytes), deck.masterParts, kind === 'logo' ? NAME_LOGO : NAME_TEXT),
     );
   return { bytes, report, verify };
 }
 
-/** Every master got exactly one new shape of the mark's name. */
-function checkMasters(
-  before: PptxPackage,
-  after: PptxPackage,
-  parts: readonly string[],
-  name: string,
-): void {
-  const count = (pkg: PptxPackage, part: string): number => {
+/** How many shapes of the mark's name each master part holds. */
+function markCounts(pkg: PptxPackage, parts: readonly string[], name: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const part of parts) {
     let n = 0;
     const walk = (el: XmlDocument['root']): void => {
       if (
@@ -462,9 +459,14 @@ function checkMasters(
       for (const c of el.children) if (c.type === 'element') walk(c);
     };
     walk(pkg.getXml(part).root);
-    return n;
-  };
-  for (const part of parts)
-    if (count(after, part) !== count(before, part) + 1)
+    out.set(part, n);
+  }
+  return out;
+}
+
+/** Every master got exactly one new shape of the mark's name. */
+function checkMasters(before: Map<string, number>, after: Map<string, number>): void {
+  for (const [part, n] of before)
+    if (after.get(part) !== n + 1)
       throw new ToolError(ToolErrorCode.RECHECK_FAILED, `The mark is missing on ${part}`, { part });
 }
