@@ -4,7 +4,7 @@ import { setTheme, theme } from './helpers';
 
 const CATEGORIES: [string, number][] = [
   ['Fix & polish', 10],
-  ['AI studio', 7],
+  ['PPT Intelligence', 7],
   ['Check', 3],
   ['File toolsFree', 4],
   ['Convert & extractFree', 3],
