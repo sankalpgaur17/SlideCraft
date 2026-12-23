@@ -687,6 +687,7 @@ async function runTool(
     }
     case 'infoRead':
     case 'infoSlide':
+    case 'infoChoose':
     case 'infoPlan':
     case 'infoApply': {
       const { summary, bytes } = await runInfoJob(job, deps);

@@ -419,6 +419,7 @@ export type {
   ChooseOptions,
   ChooseResult,
   ChooseSuggestion,
+  ChooseSuggestionAnswer,
   ContentKind,
   StyleFact,
 } from './infographics/choose.js';

@@ -1,4 +1,6 @@
 import type {
+  ChooseSuggestion,
+  ContentKind,
   FixReport,
   Frame,
   InfoPlan,
@@ -43,6 +45,14 @@ export type InfoJob =
   | { tool: 'infoRead'; file: InFile }
   | { tool: 'infoSlide'; file: InFile; slide: number }
   | {
+      tool: 'infoChoose';
+      file: InFile;
+      slide: number;
+      maxItems: number;
+      /** Null: no AI here, the page uses the rules' ranking and no call is made. */
+      ai: GatewayConfig | null;
+    }
+  | {
       tool: 'infoPlan';
       file: InFile;
       slide: number;
@@ -64,6 +74,16 @@ export type InfoJob =
 export type InfoSummary =
   | { tool: 'infoRead'; slides: InfoSlideLine[] }
   | { tool: 'infoSlide'; detail: InfoSlideDetail }
+  | {
+      tool: 'infoChoose';
+      by: 'ai' | 'rules';
+      kind: ContentKind | null;
+      noneFit: boolean;
+      noneReason: string;
+      suggestions: ChooseSuggestion[];
+      notes: string[];
+      usage: { calls: number; tokens: number };
+    }
   | {
       tool: 'infoPlan';
       plan: InfoPlan;

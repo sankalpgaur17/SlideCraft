@@ -184,14 +184,12 @@ export function styleFacts(
   const content = readSlideContent(deck, slide);
   const facts = rankLayoutsFitted(deck, content)
     .filter((f) => f.fits)
-    .map(
-      (f, rank): StyleFact => ({
-        layout: f.layout,
-        textPt: f.smallest ?? f.level ?? 0,
-        rank,
-        why: f.why,
-      }),
-    );
+    .map((f, rank): StyleFact => ({
+      layout: f.layout,
+      textPt: f.smallest ?? f.level ?? 0,
+      rank,
+      why: f.why,
+    }));
   return { content, facts };
 }
 
