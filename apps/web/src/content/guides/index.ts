@@ -2,7 +2,15 @@ import { AI_GUIDES } from './ai-tools';
 import { FILE_GUIDES } from './file-tools';
 import { FIX_GUIDES } from './fix-tools';
 import { HINDI_GUIDES } from './hindi';
-import type { Guide, GuideGroup, GuideLang } from './types';
+import { DE_GUIDES } from './de';
+import { ES_GUIDES } from './es';
+import { FR_GUIDES } from './fr';
+import { IT_GUIDES } from './it';
+import { JA_GUIDES } from './ja';
+import { ZH_GUIDES } from './zh';
+import { langPath } from '../langs';
+import { QA } from './qa';
+import type { Guide, GuideLang } from './types';
 
 export * from './types';
 
@@ -11,21 +19,23 @@ export const GUIDES: readonly Guide[] = [
   ...FIX_GUIDES,
   ...AI_GUIDES,
   ...HINDI_GUIDES,
-];
+  ...FR_GUIDES,
+  ...DE_GUIDES,
+  ...ES_GUIDES,
+  ...ZH_GUIDES,
+  ...JA_GUIDES,
+  ...IT_GUIDES,
+].map((g) => {
+  const qa = g.lang === 'en' ? QA[g.slug] : undefined;
+  return { ...g, pair: g.pair ?? g.slug, ...(qa ? { qa } : {}) };
+});
 
 export const guidesFor = (lang: GuideLang): Guide[] => GUIDES.filter((g) => g.lang === lang);
 export const guideBySlug = (lang: GuideLang, slug: string): Guide | undefined =>
   GUIDES.find((g) => g.lang === lang && g.slug === slug);
-/** The same guide in the other language, if there is one. */
-export const counterpart = (g: Guide): Guide | undefined =>
-  GUIDES.find((x) => x.slug === g.slug && x.lang !== g.lang);
+/** The same guide in the other languages (same pair key). */
+export const versions = (g: Guide): Guide[] => GUIDES.filter((x) => x.pair === g.pair && x !== g);
 export const guidePath = (g: Pick<Guide, 'lang' | 'slug'>): string =>
-  g.lang === 'hi' ? `/hi/guides/${g.slug}` : `/guides/${g.slug}`;
+  langPath(g.lang, `/guides/${g.slug}`);
 export const guidesForTool = (tool: string): Guide[] =>
   GUIDES.filter((g) => g.lang === 'en' && g.tool === tool);
-
-export const GROUP_LABEL: Record<GuideGroup, string> = {
-  file: 'File tools',
-  fix: 'Fix and check',
-  ai: 'AI tools',
-};

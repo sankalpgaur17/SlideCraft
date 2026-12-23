@@ -10,7 +10,7 @@ export const AI_GUIDES: readonly Guide[] = [
     slug: 'translate-powerpoint-to-hindi',
     lang: 'en',
     group: 'ai',
-    title: 'How to translate a PowerPoint to Hindi and other languages',
+    title: 'How to translate PowerPoint to Hindi and keep formatting',
     description:
       'Translate a PowerPoint into Hindi, Arabic, Chinese, Japanese, French, Spanish, German, Portuguese, Italian or English with the layout kept. Review every line before download.',
     tool: 'translate',
@@ -141,7 +141,7 @@ export const AI_GUIDES: readonly Guide[] = [
     slug: 'change-tone-of-powerpoint-text',
     lang: 'en',
     group: 'ai',
-    title: 'How to change the tone of PowerPoint text with AI',
+    title: 'How to change the tone of a presentation with AI',
     description:
       'Rewrite slide text to sound formal, friendly, persuasive or neutral with AI while the facts stay exactly the same. Every change is listed and can be left out.',
     tool: 'tone',
@@ -205,7 +205,7 @@ export const AI_GUIDES: readonly Guide[] = [
     slug: 'write-speaker-notes-with-ai',
     lang: 'en',
     group: 'ai',
-    title: 'How to write PowerPoint speaker notes with AI',
+    title: 'How to generate speaker notes with AI',
     description:
       'Draft speaker notes for every slide with AI, short, medium or detailed, from what is on the slide. Existing notes are kept unless you choose to replace them.',
     tool: 'speaker-notes',
@@ -273,7 +273,7 @@ export const AI_GUIDES: readonly Guide[] = [
     slug: 'turn-numbers-into-charts-powerpoint',
     lang: 'en',
     group: 'ai',
-    title: 'How to turn numbers on a slide into a chart in PowerPoint',
+    title: 'How to convert a table to a chart in PowerPoint',
     description:
       'Turn a table, or a list like Mobile: 45%, on a PowerPoint slide into a native, editable chart. No Excel file needed. Every number is taken from your slide.',
     tool: 'data-to-chart',
@@ -340,7 +340,7 @@ export const AI_GUIDES: readonly Guide[] = [
     slug: 'turn-slide-into-infographic',
     lang: 'en',
     group: 'ai',
-    title: 'How to turn a PowerPoint slide into an infographic',
+    title: 'How to turn bullet points into an infographic in PowerPoint',
     description:
       'Turn a slide of bullet points into a clean infographic made of native, editable PowerPoint shapes. Pick a style, review how your text is placed, then build.',
     tool: 'infographics',

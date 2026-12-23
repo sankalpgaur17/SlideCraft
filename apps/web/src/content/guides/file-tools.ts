@@ -5,7 +5,7 @@ export const FILE_GUIDES: readonly Guide[] = [
     slug: 'compress-pptx-file',
     lang: 'en',
     group: 'file',
-    title: 'How to compress a PPTX file',
+    title: 'How to compress a PowerPoint without losing quality',
     description:
       'Compress a PPTX file in your browser: pictures are resized to the size they are shown at, duplicates stored once, unused parts removed. Free, no sign-up.',
     tool: 'compress',
@@ -75,7 +75,7 @@ export const FILE_GUIDES: readonly Guide[] = [
     slug: 'reduce-powerpoint-file-size',
     lang: 'en',
     group: 'file',
-    title: 'How to reduce PowerPoint file size',
+    title: 'PowerPoint too large to email? How to reduce file size',
     description:
       'Why a PowerPoint file gets so big and the quickest ways to make it smaller: resize pictures, remove unused layouts, clean hidden data. A free tool does it in your browser.',
     tool: 'compress',
@@ -141,7 +141,7 @@ export const FILE_GUIDES: readonly Guide[] = [
     slug: 'merge-ppt-files',
     lang: 'en',
     group: 'file',
-    title: 'How to merge PPT files into one deck',
+    title: 'How to merge PowerPoint files into one (free, online)',
     description:
       'Merge several PowerPoint files into one deck and keep each deck’s own design. Choose the order, get one section per file. Free, in your browser, no sign-up.',
     tool: 'merge',
@@ -211,7 +211,7 @@ export const FILE_GUIDES: readonly Guide[] = [
     slug: 'split-powerpoint-presentation',
     lang: 'en',
     group: 'file',
-    title: 'How to split a PowerPoint presentation',
+    title: 'How to split a PowerPoint into separate files',
     description:
       'Split a PowerPoint into several files by slide ranges, by sections or one file per slide. Design and notes are kept. Free, in your browser, no sign-up.',
     tool: 'split',
@@ -274,7 +274,7 @@ export const FILE_GUIDES: readonly Guide[] = [
     slug: 'extract-images-from-pptx',
     lang: 'en',
     group: 'file',
-    title: 'How to extract images from a PPTX file',
+    title: 'How to extract images, text and notes from a PowerPoint',
     description:
       'Save every picture from a PowerPoint at full quality, plus the slide text and speaker notes. Free, in your browser, no sign-up and no watermark.',
     tool: 'extract',
@@ -337,7 +337,7 @@ export const FILE_GUIDES: readonly Guide[] = [
     slug: 'pdf-to-powerpoint',
     lang: 'en',
     group: 'file',
-    title: 'How to convert PDF to PowerPoint',
+    title: 'How to convert PDF to PowerPoint online for free',
     description:
       'Turn every page of a PDF into a PowerPoint slide in your browser. Pages look exactly like the PDF and the page text goes into the speaker notes. Free, no sign-up.',
     tool: 'pdf-to-ppt',
@@ -400,7 +400,7 @@ export const FILE_GUIDES: readonly Guide[] = [
     slug: 'remove-metadata-from-powerpoint',
     lang: 'en',
     group: 'file',
-    title: 'How to remove metadata and hidden data from PowerPoint',
+    title: 'How to remove metadata, comments and hidden slides from PowerPoint',
     description:
       'Remove comments, author details, speaker notes, hidden slides and macros from a PowerPoint before you share it. Free, in your browser, with a check against the original.',
     tool: 'clean-file',

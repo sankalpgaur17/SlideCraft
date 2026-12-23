@@ -2,13 +2,13 @@ import Link from 'next/link';
 import { JsonLd } from '@/components/JsonLd';
 import { PageHeader } from '@/components/PageHeader';
 import {
-  GROUP_LABEL,
   guidePath,
   guidesFor,
   type Guide,
   type GuideGroup,
   type GuideLang,
 } from '@/content/guides';
+import { LANGS, LANG_INFO, langPath } from '@/content/langs';
 import { breadcrumbJsonLd, absoluteUrl } from '@/lib/seo';
 import { UI } from './labels';
 
@@ -18,13 +18,13 @@ const GROUPS: GuideGroup[] = ['file', 'fix', 'ai'];
 export function GuideIndex({ lang }: { lang: GuideLang }) {
   const ui = UI[lang];
   const all = guidesFor(lang);
-  const path = lang === 'hi' ? '/hi/guides' : '/guides';
+  const path = langPath(lang, '/guides');
   const byGroup = (g: GuideGroup): Guide[] => all.filter((x) => x.group === g);
   return (
     <div lang={lang}>
       <JsonLd
         data={breadcrumbJsonLd([
-          { name: UI.en.home, path: '/' },
+          { name: ui.home, path: '/' },
           { name: ui.guides, path },
         ])}
       />
@@ -40,26 +40,14 @@ export function GuideIndex({ lang }: { lang: GuideLang }) {
           })),
         }}
       />
-      <PageHeader
-        eyebrow={ui.guides}
-        title={
-          lang === 'hi'
-            ? 'PowerPoint के लिए आसान गाइड'
-            : 'PowerPoint guides: fix, clean and rewrite decks'
-        }
-        lead={
-          lang === 'hi'
-            ? 'PowerPoint फ़ाइलें छोटी करना, जोड़ना, ठीक करना और अनुवाद करना: सीधे जवाब और चरण।'
-            : 'Short how-to guides for the PowerPoint problems people search for most. Each gives the answer first, then the steps, common problems and the tool that does it.'
-        }
-      />
+      <PageHeader eyebrow={ui.indexEyebrow} title={ui.indexTitle} lead={ui.indexLead} />
       {GROUPS.map((group) => {
         const items = byGroup(group);
         if (!items.length) return null;
         return (
           <section key={group} className="mt-12" aria-labelledby={`gi-${group}`}>
             <h2 id={`gi-${group}`} className="section-title">
-              {GROUP_LABEL[group]}
+              {ui.groups[group]}
             </h2>
             <ul className="mt-5 divide-y divide-line border-y border-line">
               {items.map((g) => (
@@ -78,17 +66,32 @@ export function GuideIndex({ lang }: { lang: GuideLang }) {
           </section>
         );
       })}
-      <p className="mt-10 text-sm">
-        {lang === 'en' ? (
-          <Link href="/hi/guides" hrefLang="hi" lang="hi" className="text-link">
-            हिन्दी गाइड
-          </Link>
-        ) : (
-          <Link href="/guides" hrefLang="en" lang="en" className="text-link">
-            All guides in English
-          </Link>
-        )}
-      </p>
+      <nav aria-label={ui.languages} className="mt-10 text-sm">
+        <span className="text-muted">{ui.languages}: </span>
+        {LANGS.filter((l) => l !== lang && guidesFor(l).length > 0).map((l, idx) => (
+          <span key={l}>
+            {idx > 0 && <span aria-hidden="true"> | </span>}
+            <Link href={langPath(l, '/guides')} hrefLang={l} lang={l} className="text-link">
+              {LANG_INFO[l].name}
+            </Link>
+          </span>
+        ))}
+      </nav>
     </div>
   );
+}
+
+/** Metadata inputs of a guides index page, with hreflang to the other languages. */
+export function indexMeta(lang: GuideLang) {
+  const ui = UI[lang];
+  const languages: Record<string, string> = {};
+  for (const l of LANGS) if (guidesFor(l).length > 0) languages[l] = langPath(l, '/guides');
+  languages['x-default'] = '/guides';
+  return {
+    title: `${ui.indexEyebrow} PowerPoint | SlideDeck`,
+    description: ui.indexDescription,
+    path: langPath(lang, '/guides'),
+    locale: LANG_INFO[lang].locale,
+    languages,
+  };
 }

@@ -5,7 +5,7 @@ export const FIX_GUIDES: readonly Guide[] = [
     slug: 'fix-fonts-in-powerpoint',
     lang: 'en',
     group: 'fix',
-    title: 'How to fix mixed fonts in PowerPoint',
+    title: 'How to change all fonts in PowerPoint',
     description:
       'Make every slide use one heading font and one body font. Fix mixed fonts in a PowerPoint in one pass, with code and symbol fonts kept. Runs in your browser, no sign-up.',
     tool: 'fix-fonts',
@@ -75,7 +75,7 @@ export const FIX_GUIDES: readonly Guide[] = [
     slug: 'uneven-text-sizes-in-powerpoint',
     lang: 'en',
     group: 'fix',
-    title: 'How to fix uneven text sizes in PowerPoint',
+    title: 'PowerPoint different font sizes? How to make them even',
     description:
       'Give every slide the same title and body sizes and nothing too small to read. How to fix uneven font sizes in PowerPoint, with text kept inside its boxes.',
     tool: 'font-sizes',
@@ -141,7 +141,7 @@ export const FIX_GUIDES: readonly Guide[] = [
     slug: 'fix-text-overflowing-boxes-in-powerpoint',
     lang: 'en',
     group: 'fix',
-    title: 'How to fix text overflowing a box in PowerPoint',
+    title: 'Text overflowing in PowerPoint: how to fix it',
     description:
       'Text running outside its box or over other text on a PowerPoint slide: how to find it and fix it by shortening the words, with every change listed and numbers kept exactly.',
     tool: 'tighten-text',
@@ -207,7 +207,7 @@ export const FIX_GUIDES: readonly Guide[] = [
     slug: 'fix-stretched-images-in-powerpoint',
     lang: 'en',
     group: 'fix',
-    title: 'How to fix stretched images in PowerPoint',
+    title: 'PowerPoint images stretched? How to fix them',
     description:
       'Fix squashed or stretched pictures in a PowerPoint without cropping them: each picture gets its real proportions back, and blurry ones are listed. Runs in your browser.',
     tool: 'stretched-images',
@@ -338,6 +338,72 @@ export const FIX_GUIDES: readonly Guide[] = [
     ],
   },
   {
+    slug: 'align-shapes-in-powerpoint',
+    lang: 'en',
+    group: 'fix',
+    title: 'How to align shapes and even out spacing in PowerPoint',
+    description:
+      'Align shapes in PowerPoint on every slide at once: nearly lined-up edges snap together and gaps in rows and columns are evened out, with every move listed.',
+    tool: 'alignment-and-spacing',
+    cta: 'Align my slides',
+    answer:
+      'To align shapes in PowerPoint on every slide at once, drop your deck into the Alignment and spacing tool. Edges that almost line up are snapped together, and the gaps between boxes in rows and columns are evened out.',
+    why: [
+      'Slides built by hand drift by a few points. A card sits slightly lower than its neighbours, a gap is wider on one side, and the eye notices even when nobody can say why. PowerPoint has Align and Distribute commands under Arrange, but you must select shapes slide by slide.',
+      'The tool only moves shapes whose edges are within a small snap distance of each other, and middle boxes in an evenly spaced row or column. Everything else stays where you put it, so deliberate layouts are not disturbed.',
+    ],
+    steps: [
+      'Open the Alignment and spacing tool and drop your .pptx file.',
+      'Press Fix alignment.',
+      'Read Details. It lists which shapes moved and by how much, and what was left for review.',
+      'Check the slides with the most boxes, such as card layouts and tables of shapes.',
+      'Download the deck and keep the original until you are happy.',
+    ],
+    check: [
+      'Look at rows of cards and icons. Their tops and gaps should now match.',
+      'Check shapes with connectors. Straight connectors follow a moved box, but bent connectors are listed for you to check.',
+      'Check text boxes that sit near each other, to be sure nothing now overlaps.',
+      'Run the Quality scan to see whether overlapping or off-slide shapes remain.',
+    ],
+    problems: [
+      {
+        problem: 'A shape did not move.',
+        fix: 'Rotated, locked and grouped shapes stay where they are, and so do shapes whose edges are far from any neighbour.',
+      },
+      {
+        problem: 'A bent connector looks wrong after a move.',
+        fix: 'Bent connectors are not re-routed. They are listed so you can adjust them by hand.',
+      },
+      {
+        problem: 'Two boxes overlap.',
+        fix: 'Overlaps are listed for you to decide. A change that would make text overflow or cover other text is never made.',
+      },
+      {
+        problem: 'You want a different layout, not a tidier one.',
+        fix: 'This tool tidies what you built. To restructure a slide, try the Infographics tool or rebuild it by hand.',
+      },
+    ],
+    faq: [
+      {
+        q: 'Which shapes move?',
+        a: 'Only shapes whose edges are within the snap distance of each other, and middle boxes in an evenly spaced row or column. Rotated, locked and grouped shapes stay where they are.',
+      },
+      {
+        q: 'Do connectors follow?',
+        a: 'Straight connectors attached to a moved box follow it. Bent connectors are listed for review.',
+      },
+      {
+        q: 'Do I need a pass?',
+        a: 'Alignment and spacing comes with a Premium pass. The file tools and the Quality scan are free.',
+      },
+    ],
+    related: [
+      'make-powerpoint-look-professional',
+      'uneven-text-sizes-in-powerpoint',
+      'check-powerpoint-quality-before-sharing',
+    ],
+  },
+  {
     slug: 'convert-4-3-to-16-9-powerpoint',
     lang: 'en',
     group: 'fix',
@@ -408,7 +474,7 @@ export const FIX_GUIDES: readonly Guide[] = [
     slug: 'fix-canva-powerpoint-export',
     lang: 'en',
     group: 'fix',
-    title: 'How to fix a Canva or Google Slides export in PowerPoint',
+    title: 'Canva PPTX fonts wrong? Fix Canva and Google Slides exports',
     description:
       'Decks exported from Canva or Google Slides often have one text box per line, font names like Montserrat Bold and missing titles. Here is how to repair them.',
     tool: 'fix-canva-google-exports',
