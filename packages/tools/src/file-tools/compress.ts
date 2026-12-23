@@ -1,3 +1,4 @@
+import { assertScope } from '../scope/guard.js';
 import {
   assertEditOk,
   deduplicateMedia,
@@ -396,6 +397,7 @@ export async function compressDeck(
   });
   checkImageRels(opkg, openPackage(out), moved, removeUnused, verify);
   assertEditOk(verify);
+  assertScope(removeUnused ? 'compressDeck:removeUnused' : 'compressDeck', bytes, out);
   return {
     bytes: out,
     fileName,

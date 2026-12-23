@@ -16,6 +16,7 @@ import type {
   EditSession,
   FontSlot,
 } from '@slidecraft/pptx-core';
+import { assertScope } from '../scope/guard.js';
 import { AI_CALL_TIMEOUT_MS } from '../ai/provider.js';
 import type { AiProvider, Usage } from '../ai/provider.js';
 import { classifyUnsure } from '../ai/classify.js';
@@ -386,6 +387,7 @@ export async function fixFonts(
   };
   const verify = verifyEdit(input, bytes, expectations);
   assertEditOk(verify);
+  assertScope('fixFonts', input, bytes);
   const revertedSet = new Set(reverted);
   return {
     bytes,

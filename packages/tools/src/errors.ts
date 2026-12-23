@@ -4,6 +4,8 @@ export const ToolErrorCode = {
   INVALID_OPTION: 'INVALID_OPTION',
   /** An output re-check found a planned change missing. */
   RECHECK_FAILED: 'RECHECK_FAILED',
+  /** The output changed something the tool is not meant to change (scope guard). */
+  OUT_OF_SCOPE: 'OUT_OF_SCOPE',
   /** Find & replace: the search text or pattern is not usable. */
   INVALID_QUERY: 'INVALID_QUERY',
   /** Find & replace: the regular expression does not compile (with the `u` flag). */

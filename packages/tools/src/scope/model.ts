@@ -93,7 +93,8 @@ export function paraBuckets(
   if (!el) return { buckets: b };
   for (const [k, v] of sortedAttrs(el)) {
     if (k === 'algn') b.align = v;
-    else if (k === 'marL' || k === 'marR' || k === 'indent' || k === 'lvl') b.indent += `${k}=${v};`;
+    else if (k === 'marL' || k === 'marR' || k === 'indent' || k === 'lvl')
+      b.indent += `${k}=${v};`;
     else if (k === 'rtl') b.rtl = v;
     else b.other += `${k}=${v};`;
   }
@@ -153,7 +154,8 @@ function paragraph(b: Builder, g: string, p: XmlElement): void {
       else
         for (const t of kids(c))
           if (local(t.name) === 't')
-            for (const x of t.children) if (x.type === 'text' || x.type === 'cdata') text += x.value;
+            for (const x of t.children)
+              if (x.type === 'text' || x.type === 'cdata') text += x.value;
       items.push({ text, r: runBuckets(kid(c, 'rPr'), b.rel) });
     } else other += canon(c, b.rel);
   }
@@ -227,7 +229,14 @@ function xfrm(b: Builder, g: string, x: XmlElement | undefined): void {
     kid(x, 'chExt') ? canon(kid(x, 'chExt')!, b.rel) : '',
   ].join('|');
   b.put(g, 'shape.resize', size === '||' ? '' : size);
-  b.put(g, 'shape.rotate', `${attr(x, 'rot') ?? ''},${attr(x, 'flipH') ?? ''},${attr(x, 'flipV') ?? ''}`.replace(/^,,$/, ''));
+  b.put(
+    g,
+    'shape.rotate',
+    `${attr(x, 'rot') ?? ''},${attr(x, 'flipH') ?? ''},${attr(x, 'flipV') ?? ''}`.replace(
+      /^,,$/,
+      '',
+    ),
+  );
 }
 
 function shapeProps(b: Builder, g: string, sp: XmlElement | undefined): void {
@@ -245,7 +254,15 @@ function shapeProps(b: Builder, g: string, sp: XmlElement | undefined): void {
     const s = canon(c, b.rel);
     if (n === 'xfrm') continue;
     if (n === 'prstGeom' || n === 'custGeom') add('shape.geometry', s);
-    else if (FILLS.has(n)) add('shape.fill', s);
+    else if (n === 'blipFill') {
+      // a picture used as a fill: its crop is a crop, the rest is the fill
+      const crop = kids(c).filter((x) => local(x.name) === 'srcRect');
+      add('picture.crop', canonAll(crop, b.rel));
+      add(
+        'shape.fill',
+        canon({ ...c, children: c.children.filter((x) => !crop.includes(x as never)) }, b.rel),
+      );
+    } else if (FILLS.has(n)) add('shape.fill', s);
     else if (n === 'ln') add('shape.line', s);
     else if (n === 'effectLst' || n === 'effectDag' || n === 'scene3d' || n === 'sp3d')
       add('shape.effects', s);
@@ -255,7 +272,8 @@ function shapeProps(b: Builder, g: string, sp: XmlElement | undefined): void {
 }
 
 function table(b: Builder, g: string, tbl: XmlElement): void {
-  b.put(g, 'table.style', canon(kid(tbl, 'tblPr') ?? tbl, b.rel).replace(/^<tblPr/, '<tblPr'));
+  const tblPr = kid(tbl, 'tblPr');
+  b.put(g, 'table.style', tblPr ? canon(tblPr, b.rel) : '');
   const grid = kid(tbl, 'tblGrid');
   b.put(g, 'table.size', grid ? canon(grid, b.rel) : '');
   let r = 0;
@@ -267,7 +285,13 @@ function table(b: Builder, g: string, tbl: XmlElement): void {
       if (local(tc.name) !== 'tc') continue;
       const cg = `${g}/r${r}c${c}`;
       b.anchor(cg, 'table.structure');
-      b.put(cg, 'table.structure', sortedAttrs(tc).map(([k, v]) => `${k}=${v}`).join(';'));
+      b.put(
+        cg,
+        'table.structure',
+        sortedAttrs(tc)
+          .map(([k, v]) => `${k}=${v}`)
+          .join(';'),
+      );
       const pr = kid(tc, 'tcPr');
       b.put(cg, 'table.cell', pr ? canon(pr, b.rel) : '');
       const tx = kid(tc, 'txBody');
@@ -299,7 +323,11 @@ export function shapes(b: Builder, container: string, parent: XmlElement): void 
   const ids: string[] = [];
   for (const el of kids(parent)) {
     const n = local(el.name);
-    if (!['sp', 'pic', 'cxnSp', 'graphicFrame', 'grpSp', 'contentPart', 'AlternateContent'].includes(n))
+    if (
+      !['sp', 'pic', 'cxnSp', 'graphicFrame', 'grpSp', 'contentPart', 'AlternateContent'].includes(
+        n,
+      )
+    )
       continue;
     if (n === 'AlternateContent') {
       const key = b.uniqueKey(`alt:${container}`);
@@ -316,9 +344,18 @@ export function shapes(b: Builder, container: string, parent: XmlElement): void 
     b.put(key, 'shape.exists', n);
     if (!b.flat.meta.has(key)) b.flat.meta.set(key, n);
     b.put(key, 'shape.name', attr(cNvPr, 'name') ?? '');
-    b.put(key, 'shape.alt', `${attr(cNvPr, 'descr') ?? ''}|${attr(cNvPr, 'title') ?? ''}`.replace(/^\|$/, ''));
+    b.put(
+      key,
+      'shape.alt',
+      `${attr(cNvPr, 'descr') ?? ''}|${attr(cNvPr, 'title') ?? ''}`.replace(/^\|$/, ''),
+    );
     b.put(key, 'shape.hidden', attr(cNvPr, 'hidden') ?? '');
-    if (cNvPr) b.put(key, 'shape.link', canonAll(kids(cNvPr), b.rel));
+    for (const c of cNvPr ? kids(cNvPr) : []) {
+      const cn = local(c.name);
+      if (cn === 'hlinkClick' || cn === 'hlinkHover') b.put(key, 'shape.link', canon(c, b.rel));
+      else if (cn === 'extLst') b.put(key, 'shape.alt', canon(c, b.rel));
+      else b.put(key, 'shape.other', canon(c, b.rel));
+    }
     for (const c of nv ? kids(nv) : []) {
       const cn = local(c.name);
       if (cn === 'cNvPr') continue;
@@ -326,7 +363,14 @@ export function shapes(b: Builder, container: string, parent: XmlElement): void 
         const ph = kid(c, 'ph');
         b.put(key, 'shape.placeholder', ph ? canon(ph, b.rel) : '');
         if (ph) b.flat.meta.set(key, `ph:${attr(ph, 'type') ?? 'body'}`);
-        b.put(key, 'shape.other', canonAll(kids(c).filter((x) => local(x.name) !== 'ph'), b.rel));
+        b.put(
+          key,
+          'shape.other',
+          canonAll(
+            kids(c).filter((x) => local(x.name) !== 'ph'),
+            b.rel,
+          ),
+        );
       } else b.put(key, 'shape.other', canon(c, b.rel));
     }
     for (const c of kids(el)) {
@@ -342,7 +386,13 @@ export function shapes(b: Builder, container: string, parent: XmlElement): void 
         const tbl = kid(data, 'tbl');
         if (tbl) table(b, key, tbl);
         else b.put(key, 'shape.content', canon(c, b.rel));
-      } else if (cn === 'sp' || cn === 'pic' || cn === 'grpSp' || cn === 'cxnSp' || cn === 'graphicFrame') {
+      } else if (
+        cn === 'sp' ||
+        cn === 'pic' ||
+        cn === 'grpSp' ||
+        cn === 'cxnSp' ||
+        cn === 'graphicFrame'
+      ) {
         // children of a group are handled below
       } else b.put(key, 'shape.other', canon(c, b.rel));
     }

@@ -1,4 +1,5 @@
 import { unionExpectations } from './settle.js';
+import { assertScope } from '../scope/guard.js';
 import { assertEditOk, loadDeck, openPackage, verifyEdit } from '@slidecraft/pptx-core';
 import type { EditExpectations, EditReport } from '@slidecraft/pptx-core';
 import { ToolError, ToolErrorCode } from '../errors.js';
@@ -734,6 +735,7 @@ export async function makeProfessional(
   if (bytes === input) bytes = input.slice();
   const verify = verifyEdit(input, bytes, unionExpectations(checked.allowances));
   assertEditOk(verify);
+  assertScope('makeProfessional', input, bytes);
   const count = (k: 'fixed' | 'kept' | 'unsure') => steps.reduce((n, s) => n + s[k].length, 0);
   return {
     bytes,

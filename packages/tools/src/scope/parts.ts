@@ -71,7 +71,11 @@ function shapePart(b: Builder, loc: Location, root: XmlElement): void {
     else if (n === 'timing') b.put(g, 'animation', canon(c, b.rel));
     else if (n === 'AlternateContent') {
       const s = canon(c, b.rel);
-      b.put(g, /<transition[ >]/.test(s) ? 'transition' : /<timing[ >]/.test(s) ? 'animation' : 'other', s);
+      b.put(
+        g,
+        /<transition[ >]/.test(s) ? 'transition' : /<timing[ >]/.test(s) ? 'animation' : 'other',
+        s,
+      );
     } else if (n === 'txStyles') {
       for (const st of kids(c)) levels(b, `tx:${local(st.name)}`, st);
     } else if (n === 'notesStyle') levels(b, 'tx:notes', c);
@@ -114,7 +118,13 @@ function themePart(b: Builder, root: XmlElement): void {
       const n = local(e.name);
       b.put(
         g,
-        n === 'clrScheme' ? 'colours' : n === 'fontScheme' ? 'fonts' : n === 'fmtScheme' ? 'format' : 'other',
+        n === 'clrScheme'
+          ? 'colours'
+          : n === 'fontScheme'
+            ? 'fonts'
+            : n === 'fmtScheme'
+              ? 'format'
+              : 'other',
         canon(e, b.rel),
       );
     }
@@ -122,7 +132,8 @@ function themePart(b: Builder, root: XmlElement): void {
 }
 
 /** Relationship types that tie a part into the deck's structure (media targets show up as pictures). */
-const STRUCTURAL_REL = /\/(slideLayout|slideMaster|theme|notesSlide|notesMaster|slide|handoutMaster)$/;
+const STRUCTURAL_REL =
+  /\/(slideLayout|slideMaster|theme|notesSlide|notesMaster|slide|handoutMaster)$/;
 
 export function flattenPart(
   root: XmlElement,

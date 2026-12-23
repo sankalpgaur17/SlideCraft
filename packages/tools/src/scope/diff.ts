@@ -162,11 +162,20 @@ function diffFlat(
   emit: (facet: string, target?: string, detail?: string) => void,
 ): void {
   const gone = new Set<string>();
-  const groups = new Set([...a.anchors.keys(), ...b.anchors.keys()]);
+  const groups = [...new Set([...a.anchors.keys(), ...b.anchors.keys()])].sort(
+    (x, y) => x.length - y.length,
+  );
   for (const g of groups) {
     const inA = a.anchors.has(g);
     const inB = b.anchors.has(g);
     if (inA === inB) continue;
+    // inside a shape or paragraph that came or went as a whole: reported once, at the top
+    if (
+      prefixes(g)
+        .slice(1)
+        .some((x) => gone.has(x))
+    )
+      continue;
     gone.add(g);
     const f = (a.anchors.get(g) ?? b.anchors.get(g))!;
     if (f === 'shape.added') emit(inB ? 'shape.added' : 'shape.removed', g);
@@ -202,6 +211,27 @@ function diffFlat(
     if (sa !== sb) emit('shape.order', c);
   }
   void loc;
+}
+
+/** Parts no relationship chain from the package root reaches (dead weight in the file). */
+function unreachable(pkg: PptxPackage): Set<string> {
+  const seen = new Set<string>();
+  const todo: string[] = ['/'];
+  while (todo.length) {
+    const from = todo.pop()!;
+    for (const r of pkg.relationships(from)) {
+      const t = pkg.resolve(from, r);
+      if (!t || seen.has(t.toLowerCase())) continue;
+      seen.add(t.toLowerCase());
+      if (pkg.hasPart(t)) todo.push(t);
+    }
+  }
+  return new Set(
+    pkg
+      .listParts()
+      .filter((p) => !seen.has(p.toLowerCase()))
+      .map((p) => p.toLowerCase()),
+  );
 }
 
 function structuralRels(pkg: PptxPackage, part: string): string[] {
@@ -262,13 +292,17 @@ export function diffDecks(original: Uint8Array, output: Uint8Array): DeckDiff {
     });
   };
 
+  let orphans: Set<string> | undefined;
+  const isOrphan = (part: string): boolean => (orphans ??= unreachable(a)).has(part.toLowerCase());
+
   const names = new Map<string, { a?: string; b?: string }>();
   for (const n of a.listParts()) if (!n.endsWith('.rels')) names.set(n.toLowerCase(), { a: n });
   for (const n of b.listParts())
     if (!n.endsWith('.rels')) names.set(n.toLowerCase(), { ...names.get(n.toLowerCase()), b: n });
 
   for (const { a: na, b: nb } of names.values()) {
-    if (na && !nb) add(`part.removed.${kindOf(na)}`, na, [a]);
+    if (na && !nb)
+      add(isOrphan(na) ? 'part.removed.orphan' : `part.removed.${kindOf(na)}`, na, [a]);
     else if (nb && !na) add(`part.added.${kindOf(nb)}`, nb, [b]);
     else if (na && nb) {
       compared++;

@@ -37,7 +37,7 @@ SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint d
 
 ## Non-negotiables
 
-Never modify the original file. Output is native, editable PowerPoint. AI never edits the file; it proposes schema-validated operations. Numbers, dates, names, currency, %, URLs always preserved (automatic check). Unsupported features: preserve, skip, report.
+Never modify the original file. Output is native, editable PowerPoint. AI never edits the file; it proposes schema-validated operations. Numbers, dates, names, currency, %, URLs always preserved (automatic check). Unsupported features: preserve, skip, report. A tool changes only what it is meant to change (template, fonts, colours, everything else stay); enforced by the scope guard tests and gate (`docs/testing/scope-guard.md`).
 
 ## How we work
 
@@ -126,6 +126,8 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 - 2026-12-23: **Infographic styles 10 to 33** (branch `claude/infographic-styles`, not merged): 23 new styles in 6 gallery groups (Process, Compare, Numbers, Hierarchy, Time, Lists) with ranking rules, dimmed styles keep a plain reason, RTL checked for every style, LibreOffice renders of every style at 16:9, 4:3 and portrait (short, long, Arabic). Mapping prompt unchanged, so no gateway redeploy needed. Details in the infographics design doc.
 
 - 2026-12-23: **Three free browser tools** (branch `claude/ppt-to-markdown`, not merged): PPT to Markdown (`pptToMarkdown`, .md or ZIP with `images/`), Tables to Excel (`tablesToExcel`, own xlsx writer, numbers as numbers, merges kept), Add logo or watermark (`addMark`, per slide or master, 9-point grid, next free corner via the fit guard, verified; SVG logos rasterised in the page). Engine: op `addPicture`, `addShapes.master`, verifier `partMayBeAdded` and `DrawExpect.picture`. All FREE, no AI; guides added; Slidey catalogue updated. Weak spots: multi-column reading order can interleave, SmartArt layout not kept, master mode cannot show where a layout hides master shapes. **Redeploy the AI gateway after merge (Slidey allow-list changed).**
+
+- 2026-12-23: **Scope guard** (branch `claude/scope-guard`, not merged): `packages/tools/src/scope` (`diffDecks`, per-tool `SCOPES` by property class, `checkScope`, runtime `assertScope` gate), matrix test over every tool variant and generated decks in `packages/stress/test/scope.test.ts`. Compress no longer removes unused layouts unless the option is ticked (default off). Docs: `docs/testing/scope-guard.md`.
 
 ## Monetization (revised 2026-12-09, supersedes the 2026-12-07 tool-level table; growth first, not profit)
 

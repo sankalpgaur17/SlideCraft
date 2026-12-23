@@ -1,3 +1,4 @@
+import { assertScope } from '../scope/guard.js';
 import {
   assertEditOk,
   beginEdit,
@@ -64,6 +65,16 @@ export type AiEdit =
       after: string | null;
       decorative: boolean;
     };
+
+/** Scope of each AI tool, by the reason code it reports. */
+const SCOPE_OF_REASON: Record<string, string> = {
+  tightenText: 'tightenText',
+  changeTone: 'changeTone',
+  betterTitles: 'betterTitles',
+  translate: 'translateDeck',
+  speakerNotes: 'generateSpeakerNotes',
+  altText: 'generateAltText',
+};
 
 export interface ApplyOptions {
   /** Smallest font scale (%) a box may shrink to so longer text fits; default 60. */
@@ -462,6 +473,8 @@ export function applyAiEdits(
     verify = verifyEdit(input, bytes, expectations);
   }
   assertEditOk(verify);
+  const scope = SCOPE_OF_REASON[options.reason];
+  if (scope) assertScope(scope, input, bytes);
 
   const applied = edits.filter((e) => done.has(e));
   for (const e of applied)

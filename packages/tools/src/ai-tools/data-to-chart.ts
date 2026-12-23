@@ -1,3 +1,4 @@
+import { assertScope } from '../scope/guard.js';
 import { analyseEmptyPlaceholders } from '../fixers/empty-placeholders.js';
 import { estimateFit } from '../fit/estimate.js';
 import { beginEdit, PptxError, verifyEdit } from '@slidecraft/pptx-core';
@@ -946,6 +947,7 @@ export async function dataToChart(
           : summaryOf(CHART_WORDS, 0, unsure.length, ai),
     };
   }
+  assertScope('dataToChart', input.deck, bytes);
   return {
     bytes,
     changes: [...edit.changes()],

@@ -70,7 +70,8 @@ export interface ToolScope {
   note?: string;
 }
 
-const flat = (...groups: ReadonlyArray<readonly string[]>): string[] => groups.flatMap((g) => [...g]);
+const flat = (...groups: ReadonlyArray<readonly string[]>): string[] =>
+  groups.flatMap((g) => [...g]);
 
 const FOOTER_SHAPES = ['ph:ftr', 'ph:sldNum', 'ph:dt'];
 
@@ -104,24 +105,23 @@ export const SCOPES: Record<string, ToolScope> = {
   fixFooter: {
     id: 'fixFooter',
     summary: 'Footer, slide number and date placeholders only.',
-    allow: flat(
-      CLASS.shapes,
-      CLASS.geometry,
-      CLASS.text,
-      CLASS.placeholder,
-      CLASS.paragraph,
-      ['*.run.*', '*.shape.name', '*.shape.other', '*.shape.style', '*.headerFooter', '*.body.*'],
-    ),
+    allow: flat(CLASS.shapes, CLASS.geometry, CLASS.text, CLASS.placeholder, CLASS.paragraph, [
+      '*.run.*',
+      '*.shape.name',
+      '*.shape.other',
+      '*.shape.style',
+      '*.headerFooter',
+      '*.body.*',
+    ]),
     restrict: [
       {
-        facets: flat(
-          CLASS.shapes,
-          CLASS.geometry,
-          CLASS.text,
-          CLASS.placeholder,
-          CLASS.paragraph,
-          ['*.run.*', '*.shape.name', '*.shape.other', '*.shape.style', '*.body.*'],
-        ),
+        facets: flat(CLASS.shapes, CLASS.geometry, CLASS.text, CLASS.placeholder, CLASS.paragraph, [
+          '*.run.*',
+          '*.shape.name',
+          '*.shape.other',
+          '*.shape.style',
+          '*.body.*',
+        ]),
         shapes: FOOTER_SHAPES,
       },
     ],
@@ -129,14 +129,12 @@ export const SCOPES: Record<string, ToolScope> = {
   convertSlideSize: {
     id: 'convertSlideSize',
     summary: 'Slide size, and the geometry, picture crops and text size that follow from it.',
-    allow: flat(
-      CLASS.slideSize,
-      CLASS.geometry,
-      CLASS.pictureFit,
-      CLASS.size,
-      CLASS.spacing,
-      ['*.background', '*.body.insets', '*.shape.line', '*.shape.effects'],
-    ),
+    allow: flat(CLASS.slideSize, CLASS.geometry, CLASS.pictureFit, CLASS.size, CLASS.spacing, [
+      '*.background',
+      '*.body.insets',
+      '*.shape.line',
+      '*.shape.effects',
+    ]),
     note: 'Text, line widths and insets are scaled with the slide; backgrounds are cropped.',
   },
   fixCanvaExport: {
@@ -151,13 +149,22 @@ export const SCOPES: Record<string, ToolScope> = {
       CLASS.paragraph,
       CLASS.size,
       CLASS.runStyle,
-      ['*.shape.name', '*.shape.style', '*.shape.other', '*.shape.fill', '*.shape.line', '*.run.colour', '*.body.*'],
+      [
+        '*.shape.name',
+        '*.shape.style',
+        '*.shape.other',
+        '*.shape.fill',
+        '*.shape.line',
+        '*.run.colour',
+        '*.body.*',
+      ],
     ),
     note: 'Merging boxes and promoting titles pins the look the text had (size, colour, spacing).',
   },
   makeProfessional: {
     id: 'makeProfessional',
-    summary: 'The union of its steps (fonts, sizes, colours, alignment, images, footer, spelling, consistency).',
+    summary:
+      'The union of its steps (fonts, sizes, colours, alignment, images, footer, spelling, consistency).',
     allow: flat(
       CLASS.typeface,
       CLASS.size,
@@ -169,7 +176,14 @@ export const SCOPES: Record<string, ToolScope> = {
       CLASS.placeholder,
       CLASS.pictureFit,
       CLASS.runStyle,
-      ['*.shape.name', '*.shape.style', '*.shape.other', '*.body.*', '*.headerFooter', '*.shape.order'],
+      [
+        '*.shape.name',
+        '*.shape.style',
+        '*.shape.other',
+        '*.body.*',
+        '*.headerFooter',
+        '*.shape.order',
+      ],
     ),
     note: 'Only tool allowed to combine classes; never theme format, media, notes, animations or slide size.',
   },
@@ -191,8 +205,12 @@ export const SCOPES: Record<string, ToolScope> = {
   translateDeck: {
     id: 'translateDeck',
     summary: 'Words (and notes) and the direction of translated paragraphs.',
-    allow: flat(CLASS.text, ['*.para.rtl', '*.para.align', '*.run.lang', '*.body.autofit'], ['notes.*']),
-    note: 'Right-to-left languages flip paragraph direction and alignment; translated text that grows gets shrink-on-overflow on its own box.',
+    allow: flat(
+      CLASS.text,
+      ['*.para.rtl', '*.para.align', '*.run.lang', '*.body.autofit', '*.shape.alt'],
+      ['notes.*'],
+    ),
+    note: 'Right-to-left languages flip paragraph direction and alignment; translated text that grows gets shrink-on-overflow on its own box; picture alt text is translated with the rest.',
   },
   generateAltText: {
     id: 'generateAltText',
@@ -218,12 +236,19 @@ export const SCOPES: Record<string, ToolScope> = {
   infographics: {
     id: 'infographics',
     summary: 'Adds (or replaces) one slide with drawn shapes; other slides stay.',
-    allow: flat(CLASS.shapes, ['presentation.slides', 'part.added.slide', 'part.removed.slide', '*.relation', 'part.changed.docprops']),
+    allow: flat(CLASS.shapes, [
+      'presentation.slides',
+      'part.added.slide',
+      'part.removed.slide',
+      '*.relation',
+      'part.changed.docprops',
+    ]),
   },
   addMark: {
     id: 'addMark',
-    summary: 'Adds a logo or text mark on the chosen slides (or master); nothing else moves.',
-    allow: flat(CLASS.shapes, ['part.added.media', '*.relation']),
+    summary: 'Adds a logo or text mark on the chosen slides (or master).',
+    allow: flat(CLASS.shapes, ['part.added.media', '*.relation', '*.shape.move']),
+    note: 'A shape that would sit under the mark (page numbers in a corner) may move out of its way; the report lists each move.',
   },
   checkAccessibility: {
     id: 'checkAccessibility',
@@ -233,13 +258,18 @@ export const SCOPES: Record<string, ToolScope> = {
   compressDeck: {
     id: 'compressDeck',
     summary: 'Picture bytes only; no structural change.',
-    allow: flat(CLASS.media, ['part.changed.docprops']),
-    note: 'Re-encoded pictures can change file type, so part names and picture references change.',
+    allow: flat(CLASS.media, [
+      'part.changed.docprops',
+      'part.removed.docprops',
+      'part.removed.orphan',
+    ]),
+    note: 'Re-encoded pictures can change file type, so part names and picture references change; a thumbnail identical to a picture is stored once with it.',
   },
   'compressDeck:removeUnused': {
     id: 'compressDeck:removeUnused',
     summary: 'Picture bytes, and (only when asked) unused layouts and pictures.',
     allow: flat(CLASS.media, [
+      'part.removed.orphan',
       'part.changed.docprops',
       'part.removed.*',
       'master.layouts',
@@ -249,21 +279,51 @@ export const SCOPES: Record<string, ToolScope> = {
   },
   cleanFile: {
     id: 'cleanFile',
-    summary: 'Removes only the categories chosen (notes, comments, metadata, macros, hidden slides, links, unused layouts).',
+    summary:
+      'Removes only the categories chosen (notes, comments, metadata, macros, hidden slides, links, unused layouts).',
     allow: flat(
       ['part.removed.*', 'part.changed.docprops', 'part.changed.comments', '*.relation'],
-      ['slide.run.link', 'slide.shape.link', 'slide.hidden', 'slide.animation', 'presentation.slides', 'presentation.masters', 'presentation.sections', 'presentation.other', 'master.layouts', 'part.changed.other'],
+      [
+        'slide.run.link',
+        'slide.shape.link',
+        'slide.hidden',
+        'slide.animation',
+        'presentation.slides',
+        'presentation.masters',
+        'presentation.sections',
+        'presentation.other',
+        'master.layouts',
+        'part.changed.other',
+      ],
     ),
   },
   splitDeck: {
     id: 'splitDeck',
     summary: 'Keeps the chosen slides exactly as they were.',
-    allow: ['part.removed.*', 'part.changed.docprops', 'presentation.slides', 'presentation.sections', 'presentation.masters', 'presentation.other', 'master.layouts', '*.relation'],
+    allow: [
+      'part.removed.*',
+      'part.changed.docprops',
+      'presentation.slides',
+      'presentation.sections',
+      'presentation.masters',
+      'presentation.other',
+      'master.layouts',
+      '*.relation',
+    ],
   },
   mergeDecks: {
     id: 'mergeDecks',
     summary: 'The first deck stays as it was; the others are appended.',
-    allow: ['part.added.*', 'part.changed.docprops', 'presentation.slides', 'presentation.sections', 'presentation.masters', 'presentation.other', 'master.layouts', '*.relation'],
+    allow: [
+      'part.added.*',
+      'part.changed.docprops',
+      'presentation.slides',
+      'presentation.sections',
+      'presentation.masters',
+      'presentation.other',
+      'master.layouts',
+      '*.relation',
+    ],
   },
 };
 
@@ -307,7 +367,11 @@ export interface ScopeOptions {
 }
 
 /** Returns the changes of `diff` that fall outside `scope`. */
-export function checkScope(diff: DeckDiff, scope: ToolScope, options: ScopeOptions = {}): ScopeCheck {
+export function checkScope(
+  diff: DeckDiff,
+  scope: ToolScope,
+  options: ScopeOptions = {},
+): ScopeCheck {
   const violations: ScopeViolation[] = [];
   const counts: Record<string, number> = {};
   const slides = options.slides ? new Set(options.slides) : undefined;
@@ -327,7 +391,8 @@ export function checkScope(diff: DeckDiff, scope: ToolScope, options: ScopeOptio
       bump({ change: c, reason: 'shape' });
       continue;
     }
-    if (slides && c.slide !== undefined && !slides.has(c.slide)) bump({ change: c, reason: 'slide' });
+    if (slides && c.slide !== undefined && !slides.has(c.slide))
+      bump({ change: c, reason: 'slide' });
   }
   // changes beyond the listed cap are counted by facet only
   for (const [facet, n] of Object.entries(diff.byFacet)) {

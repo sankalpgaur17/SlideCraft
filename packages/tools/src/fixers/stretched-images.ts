@@ -326,10 +326,15 @@ function stretchCore(
         signals: { ppi: Math.round(p.ppi!) },
       });
   }
-  const done = finish(input, edit, {
-    allowedParts: partSet(deck.slides.map((s) => s.partName)),
-    expectedBounds: plan.expectedBounds,
-    ...(plan.expectedCrops.size ? { expectedCrops: plan.expectedCrops } : {}),
-  });
+  const done = finish(
+    input,
+    edit,
+    {
+      allowedParts: partSet(deck.slides.map((s) => s.partName)),
+      expectedBounds: plan.expectedBounds,
+      ...(plan.expectedCrops.size ? { expectedCrops: plan.expectedCrops } : {}),
+    },
+    'fixStretchedImages',
+  );
   return { ...done, report };
 }

@@ -548,9 +548,14 @@ function alignmentOnce(
         reason: 'connectorNotFollowed',
         detail: note,
       });
-  const done = finish(input, edit, {
-    allowedParts: partSet(deck.slides.map((s) => s.partName)),
-    expectedBounds: plan.expectedBounds,
-  });
+  const done = finish(
+    input,
+    edit,
+    {
+      allowedParts: partSet(deck.slides.map((s) => s.partName)),
+      expectedBounds: plan.expectedBounds,
+    },
+    'fixAlignment',
+  );
   return { ...done, report };
 }

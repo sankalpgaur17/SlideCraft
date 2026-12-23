@@ -36,25 +36,43 @@ describe('diffDecks', () => {
   });
 
   it('names each kind of change', () => {
-    const font = edit((p, x) => p.setText('ppt/slides/slide1.xml', x.replace('Comic Sans MS', 'Arial')));
+    const font = edit((p, x) =>
+      p.setText('ppt/slides/slide1.xml', x.replace('Comic Sans MS', 'Arial')),
+    );
     expect(facets(font)).toEqual(['slide.run.font']);
-    const size = edit((p, x) => p.setText('ppt/slides/slide1.xml', x.replace(/sz="\d+"/, 'sz="999"')));
+    const size = edit((p, x) =>
+      p.setText('ppt/slides/slide1.xml', x.replace(/sz="\d+"/, 'sz="999"')),
+    );
     expect(facets(size)).toEqual(['slide.run.size']);
-    const colour = edit((p, x) => p.setText('ppt/slides/slide1.xml', x.replace('4070C0', '111111')));
+    const colour = edit((p, x) =>
+      p.setText('ppt/slides/slide1.xml', x.replace('4070C0', '111111')),
+    );
     expect(facets(colour)).toEqual(['slide.run.colour']);
     const move = edit2((x) => x.replace(/<a:off x="(\d+)"/, '<a:off x="1$1"'));
     expect(facets(move)).toEqual(['slide.shape.move']);
-    const words = edit((p, x) => p.setText('ppt/slides/slide1.xml', x.replace(/<a:t>([^<]+)<\/a:t>/, '<a:t>$1 more</a:t>')));
+    const words = edit((p, x) =>
+      p.setText('ppt/slides/slide1.xml', x.replace(/<a:t>([^<]+)<\/a:t>/, '<a:t>$1 more</a:t>')),
+    );
     expect(facets(words)).toEqual(['slide.text.content']);
   });
 
   it('a style change in only part of a paragraph is still found', () => {
-    const out = edit((p, x) => p.setText('ppt/slides/slide1.xml', x.replace(/<a:rPr lang="en-US"( ?)/, '<a:rPr lang="en-US" b="1"$1')));
+    const out = edit((p, x) =>
+      p.setText(
+        'ppt/slides/slide1.xml',
+        x.replace(/<a:rPr lang="en-US"( ?)/, '<a:rPr lang="en-US" b="1"$1'),
+      ),
+    );
     expect(facets(out)).toEqual(['slide.run.style']);
   });
 
   it('changing the typeface changes no size and vice versa', () => {
-    const out = edit((p, x) => p.setText('ppt/slides/slide1.xml', x.replace(/<a:latin typeface="[^"]+"\/>/, '<a:latin typeface="Verdana"/>')));
+    const out = edit((p, x) =>
+      p.setText(
+        'ppt/slides/slide1.xml',
+        x.replace(/<a:latin typeface="[^"]+"\/>/, '<a:latin typeface="Verdana"/>'),
+      ),
+    );
     const check = checkScope(diffDecks(deck, out), SCOPES.fixFontSizes!);
     expect(check.ok).toBe(false);
     expect(check.counts).toEqual({ 'slide.run.font': 1 });
@@ -80,8 +98,36 @@ describe('diffDecks', () => {
   });
 
   it('limits changes to the slides a tool was asked to work on', () => {
-    const out = edit((p, x) => p.setText('ppt/slides/slide1.xml', x.replace('Comic Sans MS', 'Arial')));
+    const out = edit((p, x) =>
+      p.setText('ppt/slides/slide1.xml', x.replace('Comic Sans MS', 'Arial')),
+    );
     expect(checkScope(diffDecks(deck, out), SCOPES.fixFonts!, { slides: [2] }).ok).toBe(false);
     expect(checkScope(diffDecks(deck, out), SCOPES.fixFonts!, { slides: [1] }).ok).toBe(true);
+  });
+
+  it('reports added and removed shapes, animations and paragraph spacing separately', () => {
+    expect(facets(edit2((x) => x.replace(/<p:sp>.*?<\/p:sp>/s, '')))).toEqual([
+      'slide.shape.removed',
+    ]);
+    expect(facets(edit2((x) => x.replace('</p:sld>', '<p:timing/></p:sld>')))).toEqual([
+      'slide.animation',
+    ]);
+    expect(
+      facets(
+        edit2((x) =>
+          x.replace(
+            '<a:p><a:r>',
+            '<a:p><a:pPr><a:spcBef><a:spcPts val="600"/></a:spcBef></a:pPr><a:r>',
+          ),
+        ),
+      ),
+    ).toEqual(['slide.para.spacing']);
+  });
+
+  it('a notes-only or theme-only deck change does not show up as slide changes', () => {
+    const out = patch(deck);
+    const name = [...out.files.keys()].find((n) => /theme\/theme1\.xml$/.test(n))!;
+    out.replace(name, /<a:srgbClr val="[0-9A-Fa-f]{6}"/, '<a:srgbClr val="123456"');
+    expect(Object.keys(diffDecks(deck, out.bytes()).byFacet)).toEqual(['theme.colours']);
   });
 });
