@@ -154,7 +154,7 @@ export const FACTS_TEXT: Record<T, FactsText> = {
       },
       {
         q: 'SlideDeck est-il gratuit ?',
-        a: 'Les outils de fichiers (Compress, Merge, Split, Clean file, PDF to PPT, Extract) et le Quality scan sont gratuits et sans inscription. Les outils de correction et l’IA légère demandent un pass Premium. Translate, Speaker notes, Make charts, Infographics et Brand compliance demandent un pass Max.',
+        a: 'Les outils de fichiers (Compress, Merge, Split, Clean file, PDF to PPT, Extract), le Quality scan et cinq outils de correction (Fix fonts, Font sizes, Alignment & spacing, Slide numbers & footer, 4:3 to 16:9) sont gratuits et sans inscription. Les autres outils de correction et l’IA légère demandent un pass Premium. Translate, Speaker notes, Make charts, Infographics et Brand compliance demandent un pass Max.',
       },
       {
         q: 'SlideDeck envoie-t-il mon fichier PowerPoint ?',
@@ -264,7 +264,7 @@ export const FACTS_TEXT: Record<T, FactsText> = {
       },
       {
         q: 'Ist SlideDeck kostenlos?',
-        a: 'Die Dateiwerkzeuge (Compress, Merge, Split, Clean file, PDF to PPT, Extract) und der Quality scan sind kostenlos und ohne Anmeldung. Korrekturwerkzeuge und leichte KI brauchen einen Premium-Pass. Translate, Speaker notes, Make charts, Infographics und Brand compliance brauchen einen Max-Pass.',
+        a: 'Die Dateiwerkzeuge (Compress, Merge, Split, Clean file, PDF to PPT, Extract), der Quality scan und fünf Korrekturwerkzeuge (Fix fonts, Font sizes, Alignment & spacing, Slide numbers & footer, 4:3 to 16:9) sind kostenlos und ohne Anmeldung. Die übrigen Korrekturwerkzeuge und leichte KI brauchen einen Premium-Pass. Translate, Speaker notes, Make charts, Infographics und Brand compliance brauchen einen Max-Pass.',
       },
       {
         q: 'Lädt SlideDeck meine PowerPoint-Datei hoch?',
@@ -378,7 +378,7 @@ export const FACTS_TEXT: Record<T, FactsText> = {
       },
       {
         q: '¿SlideDeck es gratis?',
-        a: 'Las herramientas de archivos (Compress, Merge, Split, Clean file, PDF to PPT, Extract) y el Quality scan son gratuitos y sin registro. Las herramientas de corrección y la IA ligera necesitan un pase Premium. Translate, Speaker notes, Make charts, Infographics y Brand compliance necesitan un pase Max.',
+        a: 'Las herramientas de archivos (Compress, Merge, Split, Clean file, PDF to PPT, Extract), el Quality scan y cinco herramientas de corrección (Fix fonts, Font sizes, Alignment & spacing, Slide numbers & footer, 4:3 to 16:9) son gratuitos y sin registro. Las demás herramientas de corrección y la IA ligera necesitan un pase Premium. Translate, Speaker notes, Make charts, Infographics y Brand compliance necesitan un pase Max.',
       },
       {
         q: '¿SlideDeck sube mi archivo de PowerPoint?',
@@ -488,7 +488,7 @@ export const FACTS_TEXT: Record<T, FactsText> = {
       },
       {
         q: 'SlideDeck è gratis?',
-        a: 'Gli strumenti per i file (Compress, Merge, Split, Clean file, PDF to PPT, Extract) e il Quality scan sono gratuiti e senza registrazione. Gli strumenti di correzione e l’IA leggera richiedono un pass Premium. Translate, Speaker notes, Make charts, Infographics e Brand compliance richiedono un pass Max.',
+        a: 'Gli strumenti per i file (Compress, Merge, Split, Clean file, PDF to PPT, Extract), il Quality scan e cinque strumenti di correzione (Fix fonts, Font sizes, Alignment & spacing, Slide numbers & footer, 4:3 to 16:9) sono gratuiti e senza registrazione. Gli altri strumenti di correzione e l’IA leggera richiedono un pass Premium. Translate, Speaker notes, Make charts, Infographics e Brand compliance richiedono un pass Max.',
       },
       {
         q: 'SlideDeck carica il mio file PowerPoint?',
@@ -591,7 +591,7 @@ export const FACTS_TEXT: Record<T, FactsText> = {
       },
       {
         q: 'SlideDeck 免费吗？',
-        a: '文件工具（Compress、Merge、Split、Clean file、PDF to PPT、Extract）和 Quality scan 免费，无需注册。修复工具和轻量 AI 需要 Premium 通行证。Translate、Speaker notes、Make charts、Infographics 和 Brand compliance 需要 Max 通行证。',
+        a: '文件工具（Compress、Merge、Split、Clean file、PDF to PPT、Extract）、Quality scan 以及五个修复工具（Fix fonts、Font sizes、Alignment & spacing、Slide numbers & footer、4:3 to 16:9）免费，无需注册。其他修复工具和轻量 AI 需要 Premium 通行证。Translate、Speaker notes、Make charts、Infographics 和 Brand compliance 需要 Max 通行证。',
       },
       {
         q: 'SlideDeck 会上传我的 PowerPoint 文件吗？',
@@ -697,7 +697,7 @@ export const FACTS_TEXT: Record<T, FactsText> = {
       },
       {
         q: 'SlideDeck は無料ですか。',
-        a: 'ファイルツール（Compress、Merge、Split、Clean file、PDF to PPT、Extract）と Quality scan は無料で、登録も不要です。修正ツールと軽い AI には Premium パスが必要です。Translate、Speaker notes、Make charts、Infographics、Brand compliance には Max パスが必要です。',
+        a: 'ファイルツール（Compress、Merge、Split、Clean file、PDF to PPT、Extract）、Quality scan、および 5 つの修正ツール（Fix fonts、Font sizes、Alignment & spacing、Slide numbers & footer、4:3 to 16:9）は無料で、登録も不要です。その他の修正ツールと軽い AI には Premium パスが必要です。Translate、Speaker notes、Make charts、Infographics、Brand compliance には Max パスが必要です。',
       },
       {
         q: 'SlideDeck は PowerPoint ファイルをアップロードしますか。',

@@ -121,7 +121,7 @@ export const FACTS_FAQ = [
   },
   {
     q: 'Is SlideDeck free?',
-    a: 'The file tools (Compress, Merge, Split, Clean file, PDF to PPT, Extract) and the Quality scan are free with no sign-up. Fix tools and light AI (shorten text, change tone) need a Premium pass. Translate, Speaker notes, Make charts, Infographics and Brand compliance need a Max pass. Passes last a day, a month or a year.',
+    a: 'The file tools (Compress, Merge, Split, Clean file, PDF to PPT, Extract), the Quality scan and five fix tools (Fix fonts, Font sizes, Alignment & spacing, Slide numbers & footer, 4:3 to 16:9) are free with no sign-up. The other fix tools and light AI (shorten text, change tone) need a Premium pass. Translate, Speaker notes, Make charts, Infographics and Brand compliance need a Max pass. Passes last a day, a month or a year.',
   },
   {
     q: 'Does SlideDeck upload my PowerPoint file?',

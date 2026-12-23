@@ -56,7 +56,7 @@ export const FIX_GUIDES: readonly Guide[] = [
       },
       {
         q: 'Do I need a pass?',
-        a: 'Fix fonts comes with a Premium pass. The file tools and the Quality scan are free.',
+        a: 'Fix fonts is free, with no sign-up. A Premium or Max pass adds an AI check on top of the rules.',
       },
     ],
     check: [
@@ -122,7 +122,7 @@ export const FIX_GUIDES: readonly Guide[] = [
       },
       {
         q: 'Do I need a pass?',
-        a: 'Font sizes comes with a Premium pass. The file tools and the Quality scan are free.',
+        a: 'Font sizes is free, with no sign-up. A Premium or Max pass adds an AI check on top of the rules.',
       },
     ],
     check: [
@@ -322,7 +322,7 @@ export const FIX_GUIDES: readonly Guide[] = [
       },
       {
         q: 'Do I need a pass?',
-        a: 'Slide numbers and footer comes with a Premium pass. The file tools and the Quality scan are free.',
+        a: 'Slide numbers and footer is free, with no sign-up. A Premium or Max pass adds an AI check on top of the rules.',
       },
     ],
     check: [
@@ -394,7 +394,7 @@ export const FIX_GUIDES: readonly Guide[] = [
       },
       {
         q: 'Do I need a pass?',
-        a: 'Alignment and spacing comes with a Premium pass. The file tools and the Quality scan are free.',
+        a: 'Alignment and spacing is free, with no sign-up. A Premium or Max pass adds an AI check on top of the rules.',
       },
     ],
     related: [
@@ -455,7 +455,7 @@ export const FIX_GUIDES: readonly Guide[] = [
       },
       {
         q: 'Do I need a pass?',
-        a: 'The 4:3 to 16:9 tool comes with a Premium pass. The file tools and the Quality scan are free.',
+        a: 'The 4:3 to 16:9 tool is free, with no sign-up. A Premium or Max pass adds an AI check on top of the rules.',
       },
     ],
     check: [

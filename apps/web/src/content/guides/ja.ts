@@ -289,7 +289,7 @@ export const JA_GUIDES: readonly Guide[] = [
       },
       {
         q: 'パスは必要ですか。',
-        a: 'Fix fonts は Premium パスに含まれます。ファイルツールと Quality scan は無料です。',
+        a: 'Fix fonts は無料で、登録は不要です。Premium または Max パスを使うと、ルールに加えて AI チェックが付きます。',
       },
     ],
     qa: [

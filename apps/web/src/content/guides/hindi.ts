@@ -101,7 +101,7 @@ export const HINDI_GUIDES: readonly Guide[] = [
       },
       {
         q: 'क्या पास चाहिए?',
-        a: 'Fix fonts Premium पास के साथ आता है। फ़ाइल टूल और Quality scan मुफ़्त हैं।',
+        a: 'Fix fonts मुफ़्त है, साइन-अप की ज़रूरत नहीं। Premium या Max पास नियमों के ऊपर AI जाँच जोड़ता है।',
       },
     ],
     related: ['compress-pptx-file', 'translate-powerpoint-to-hindi'],

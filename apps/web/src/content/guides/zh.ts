@@ -289,7 +289,7 @@ export const ZH_GUIDES: readonly Guide[] = [
       },
       {
         q: '需要通行证吗？',
-        a: 'Fix fonts 包含在 Premium 通行证中。文件工具和 Quality scan 免费。',
+        a: 'Fix fonts 免费，无需注册。Premium 或 Max 通行证会在规则之外增加 AI 检查。',
       },
     ],
     qa: [

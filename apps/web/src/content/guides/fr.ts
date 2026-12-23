@@ -289,7 +289,7 @@ export const FR_GUIDES: readonly Guide[] = [
       },
       {
         q: 'Faut-il un pass ?',
-        a: 'Fix fonts est inclus avec un pass Premium. Les outils de fichiers et le Quality scan sont gratuits.',
+        a: 'Fix fonts est gratuit, sans inscription. Un pass Premium ou Max ajoute une vérification par IA en plus des règles.',
       },
     ],
     qa: [
