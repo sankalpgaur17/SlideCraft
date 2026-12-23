@@ -21,6 +21,14 @@ export const attr = (el: XmlElement | undefined, name: string): string | undefin
 /** Maps a relationship id to a stable description of what it points at. */
 export type RelResolver = (id: string) => string;
 
+/**
+ * Pictures a canonical string refers to (`r:embed`, `r:pict`), in order. The string itself says
+ * only `IMG`, so a picture file that was re-encoded and renamed is a picture change (collected by
+ * `Builder.put` under `picture.image`), not a change of whatever draws with it (fill, background,
+ * bullet, theme).
+ */
+export const imageSink: string[] = [];
+
 const REL_ATTRS = new Set(['id', 'embed', 'link', 'pict', 'dm', 'lo', 'qs', 'cs']);
 /** Attributes that only record editing history; never a change. */
 const NOISE_ATTRS = new Set(['dirty', 'err', 'smtClean']);
@@ -40,6 +48,10 @@ export function canon(el: XmlElement, rel: RelResolver): string {
     .filter(([k]) => !isNs(k) && !NOISE_ATTRS.has(local(k)))
     .map(([k, v]): [string, string] => {
       const isRel = k.startsWith('r:') && REL_ATTRS.has(local(k));
+      if (isRel && (local(k) === 'embed' || local(k) === 'pict')) {
+        imageSink.push(rel(v));
+        return [local(k), 'IMG'];
+      }
       return [local(k), isRel ? rel(v) : v];
     })
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));

@@ -1,4 +1,4 @@
-import { attr, canon, canonAll, kid, kids, local } from './canon.js';
+import { attr, canon, canonAll, imageSink, kid, kids, local } from './canon.js';
 import type { RelResolver, XmlElement } from './canon.js';
 
 /** One comparable fact of a part. `facet` is the kind of change a difference means. */
@@ -28,6 +28,11 @@ export class Builder {
   constructor(readonly rel: RelResolver) {}
 
   put(group: string, facet: string, v: string, extra?: Partial<Ent>): void {
+    if (imageSink.length && facet !== 'picture.image') {
+      const images = imageSink.splice(0).join(',');
+      this.put(group, 'picture.image', images);
+    }
+    if (facet === 'picture.image') v = `${v}${imageSink.splice(0).join(',')}`;
     if (v === '' && !extra?.loose) return;
     const key = `${group}${SEP}${facet}`;
     const old = this.flat.ents.get(key);

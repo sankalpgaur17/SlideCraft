@@ -1,4 +1,4 @@
-import { attr, canon, canonAll, kid, kids, local } from './canon.js';
+import { attr, canon, canonAll, imageSink, kid, kids, local } from './canon.js';
 import type { RelResolver, XmlElement } from './canon.js';
 import { Builder, levels, shapes, textBody } from './model.js';
 import type { Flat } from './model.js';
@@ -142,6 +142,7 @@ export function flattenPart(
 ): { loc: Location; flat: Flat } | undefined {
   const loc = locationOf(root);
   if (!loc) return undefined;
+  imageSink.length = 0;
   const b = new Builder(rel);
   if (loc === 'presentation') presentationPart(b, root);
   else if (loc === 'theme') themePart(b, root);

@@ -288,6 +288,7 @@ export const SCOPES: Record<string, ToolScope> = {
         'slide.shape.link',
         'slide.hidden',
         'slide.animation',
+        'slide.other',
         'presentation.slides',
         'presentation.masters',
         'presentation.sections',
@@ -296,12 +297,15 @@ export const SCOPES: Record<string, ToolScope> = {
         'part.changed.other',
       ],
     ),
+    note: 'Controls (ActiveX) are removed by default; slide jump links to removed slides go with them (also in Split).',
   },
   splitDeck: {
     id: 'splitDeck',
     summary: 'Keeps the chosen slides exactly as they were.',
     allow: [
       'part.removed.*',
+      '*.run.link',
+      '*.shape.link',
       'part.changed.docprops',
       'presentation.slides',
       'presentation.sections',
@@ -315,6 +319,11 @@ export const SCOPES: Record<string, ToolScope> = {
     id: 'mergeDecks',
     summary: 'The first deck stays as it was; the others are appended.',
     allow: [
+      '*.picture.image',
+      'part.removed.media',
+      'part.removed.other',
+      'part.changed.comments',
+      'slide.other',
       'part.added.*',
       'part.changed.docprops',
       'presentation.slides',
@@ -324,6 +333,7 @@ export const SCOPES: Record<string, ToolScope> = {
       'master.layouts',
       '*.relation',
     ],
+    note: 'Identical pictures of the first deck are stored once with the appended decks; macros and controls cannot be carried into a merged .pptx.',
   },
 };
 
