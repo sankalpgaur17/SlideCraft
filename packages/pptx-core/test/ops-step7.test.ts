@@ -1,3 +1,4 @@
+import { patch } from './helpers/opc-patch.js';
 import { describe, expect, it } from 'vitest';
 import {
   aspectChange,
@@ -187,7 +188,7 @@ describe('setSlideSize', () => {
     // title placeholder 838200 → ×4/3
     expect(master).toContain('<a:off x="1117600" y="365125"/><a:ext cx="14020800" cy="1325563"/>');
     expect(master).toContain('<a:off x="0" y="6400000"/><a:ext cx="12192000" cy="100000"/>'); // bar
-    expect(master).toContain('<a:off x="9524000" y="100000"/><a:ext cx="900000" cy="300000"/>'); // logo
+    expect(master).toContain('<a:off x="11048000" y="100000"/><a:ext cx="900000" cy="300000"/>'); // logo keeps its distance from the right edge
     expect(master).toContain('<a:off x="1524000" y="0"/><a:ext cx="9144000" cy="500000"/>'); // picture
     expect(master).toContain(
       '<a:off x="1524000" y="0"/><a:ext cx="9144000" cy="10"/><a:chOff x="0" y="0"/>',
@@ -214,6 +215,28 @@ describe('setSlideSize', () => {
       expectedSlideSize: { cx: 9144000, cy: 5143500 },
     });
     expect(ok.differences).toEqual([]);
+  });
+
+  it('verifies that no master picture or shape ends past the new slide edge unless it did before', () => {
+    const input = deck43();
+    const edit = beginEdit(reopen(input));
+    edit.apply([{ op: 'setSlideSize', cx: 12192000, cy: 6858000 }]);
+    const out = edit.write();
+    const expectations: EditExpectations = {
+      allowedParts: () => true,
+      expectedSlideSize: { cx: 12192000, cy: 6858000 },
+    };
+    expect(verifyEdit(input, out, expectations).differences).toEqual([]);
+    const bad = patch(out)
+      .replace(
+        MASTER.slice(1),
+        '<a:off x="11048000" y="100000"/>',
+        '<a:off x="11800000" y="100000"/>',
+      )
+      .bytes();
+    expect(verifyEdit(input, bad, expectations).differences.map((d) => d.detail)).toEqual([
+      'Logo now reaches past the edge of the new slide',
+    ]);
   });
 
   it('refuses a presentation without a slide size', () => {

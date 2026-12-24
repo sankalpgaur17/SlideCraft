@@ -87,8 +87,9 @@ export function aspectOf(size: SlideSize): SlideAspect | 'other' {
 }
 
 const TOL = 12700; // 1 pt
-const inside = (b: Bounds, s: SlideSize): boolean =>
-  b.x >= -TOL && b.y >= -TOL && b.x + b.cx <= s.cx + TOL && b.y + b.cy <= s.cy + TOL;
+const insideX = (b: Bounds, s: SlideSize): boolean => b.x >= -TOL && b.x + b.cx <= s.cx + TOL;
+const insideY = (b: Bounds, s: SlideSize): boolean => b.y >= -TOL && b.y + b.cy <= s.cy + TOL;
+const inside = (b: Bounds, s: SlideSize): boolean => insideX(b, s) && insideY(b, s);
 
 /** `b` at the proportions of `like`, as large as fits inside `box`, centred. */
 function fitInside(box: Bounds, like: Bounds): Bounds {
@@ -218,9 +219,19 @@ function keepOnSlide(
       m.from &&
       m.to &&
       !m.movedInside &&
-      inside(m.from, from),
+      // inside the old slide along at least one axis: a box whose autofit height ends past the
+      // bottom is still held to the slide's width
+      (insideX(m.from, from) || insideY(m.from, from)),
   );
-  if (!free.some((m) => !inside(m.to!, to) || crowdsEdge(m.from!, m.to!, from, to))) return;
+  const troubled = (m: SizeMove): boolean => {
+    const [a, b] = [m.from!, m.to!];
+    return (
+      (insideX(a, from) && !insideX(b, to)) ||
+      (insideY(a, from) && !insideY(b, to)) ||
+      (inside(a, from) && crowdsEdge(a, b, from, to))
+    );
+  };
+  if (!free.some(troubled)) return;
   // a bar keeps its stretch along the axis it spans; it is placed like the rest on the other
   // a full-width box with text (a poster's title band) is content, not a bar: it keeps its
   // stretch but its thickness and text scale with the rest
@@ -237,13 +248,14 @@ function keepOnSlide(
           Math.max(...list.map((m) => m.from![pos] + m.from![ext])),
         ]
       : [0, 0];
+  // a box that sticks out of the old slide along an axis does not set that axis's range
   const [x0, x1] = range(
-    free.filter((m) => !spansX(m)),
+    free.filter((m) => !spansX(m) && insideX(m.from!, from)),
     'x',
     'cx',
   );
   const [y0, y1] = range(
-    free.filter((m) => !spansY(m)),
+    free.filter((m) => !spansY(m) && insideY(m.from!, from)),
     'y',
     'cy',
   );
