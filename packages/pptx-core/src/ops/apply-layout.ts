@@ -21,21 +21,95 @@ export interface ResizeHow {
   scale: boolean;
   /** May stretch along an axis it (nearly) spans (plain shapes and lines, not rotated). */
   stretchable: boolean;
+  /**
+   * Small objects near an edge keep their distance from it (masters and layouts: a logo at the
+   * right stays at the right) instead of being re-centred with the rest of a slide's content.
+   */
+  anchor?: boolean;
+}
+
+/** An object at most this share of the slide's extent is "small": a logo, a number, a footer. */
+export const SMALL_EXTENT = 0.4;
+/** A small object nearer than this share of the slide's extent to an edge is anchored to it. */
+export const ANCHOR_NEAR = 0.1;
+
+/**
+ * Where one axis of a box goes: a small box near one edge keeps its distance from that edge
+ * (a logo at the right stays at the right), the rest of the free boxes are re-centred.
+ * `anchored` tells when the first rule applied.
+ */
+export function anchoredAxis(
+  pos: number,
+  ext: number,
+  f: number,
+  t: number,
+): { pos: number; anchored: boolean } {
+  const lo = pos;
+  const hi = f - pos - ext;
+  if (ext <= SMALL_EXTENT * f && Math.min(lo, hi) < ANCHOR_NEAR * f)
+    return { pos: lo <= hi ? pos : pos + (t - f), anchored: true };
+  return { pos: pos + (t - f) / 2, anchored: false };
 }
 
 /**
  * Where a shape goes when the slide changes size: placeholders stretch with the slide;
- * full-width (full-height) bars stretch along that axis; everything else keeps its size and
- * is re-centred (moved by half the change of the slide's width and height).
+ * full-width (full-height) bars stretch along that axis; with `anchor`, small objects near an
+ * edge keep their distance from it; everything else keeps its size and is re-centred (moved by
+ * half the change of the slide's width and height).
  */
 export function resizedBounds(b: Bounds, from: SlideSize, to: SlideSize, how: ResizeHow): Bounds {
   const axis = (pos: number, ext: number, f: number, t: number): [number, number] => {
     const stretch = how.scale || (how.stretchable && ext >= FULL_EXTENT * f);
-    return stretch ? [(pos * t) / f, (ext * t) / f] : [pos + (t - f) / 2, ext];
+    return stretch
+      ? [(pos * t) / f, (ext * t) / f]
+      : [how.anchor ? anchoredAxis(pos, ext, f, t).pos : pos + (t - f) / 2, ext];
   };
   const [x, cx] = axis(b.x, b.cx, from.cx, to.cx);
   const [y, cy] = axis(b.y, b.cy, from.cy, to.cy);
   return { x: Math.round(x), y: Math.round(y), cx: Math.round(cx), cy: Math.round(cy) };
+}
+
+/** Whether two boxes share area. */
+const meets = (a: Bounds, b: Bounds): boolean =>
+  Math.min(a.x + a.cx, b.x + b.cx) > Math.max(a.x, b.x) &&
+  Math.min(a.y + a.cy, b.y + b.cy) > Math.max(a.y, b.y);
+
+/**
+ * Objects anchored to an edge can collide when the slide gets narrower (a logo at each side).
+ * When boxes that were apart now overlap, all the boxes of the part that are anchored are
+ * squeezed together: positions and sizes are scaled between the nearest edge distances (`k`,
+ * both axes, around the box's centre on the other one, so pictures keep their aspect).
+ * Returns the new boxes (`to` unchanged when nothing collides).
+ */
+export function squeezeAnchored(
+  items: Array<{ b: Bounds; nb: Bounds; anchored: boolean }>,
+  from: SlideSize,
+  to: SlideSize,
+): Bounds[] {
+  const out = items.map((i) => i.nb);
+  const group = items.map((i, n) => (i.anchored ? n : -1)).filter((n) => n >= 0);
+  const collides = group.some((a) =>
+    group.some((b) => b > a && !meets(items[a]!.b, items[b]!.b) && meets(out[a]!, out[b]!)),
+  );
+  if (!collides) return out;
+  const lo = Math.min(...group.map((n) => items[n]!.b.x));
+  const hi = Math.min(...group.map((n) => from.cx - items[n]!.b.x - items[n]!.b.cx));
+  const room = to.cx - lo - hi;
+  const had = from.cx - lo - hi;
+  if (!(room > 0) || !(had > 0)) return out;
+  const k = Math.min(1, room / had);
+  for (const n of group) {
+    const b = items[n]!.b;
+    const nb = items[n]!.nb;
+    const cy = b.cy * k;
+    out[n] = {
+      x: Math.round(lo + (b.x - lo) * k),
+      y: Math.round(nb.y + (nb.cy - cy) / 2),
+      cx: Math.round(b.cx * k),
+      cy: Math.round(cy),
+    };
+  }
+  return out;
 }
 
 /**
@@ -104,6 +178,7 @@ function howFor(s: Shape, rot: number): ResizeHow {
   return {
     scale: !!s.placeholder && s.kind !== 'picture' && s.kind !== 'group',
     stretchable: frame && rot === 0,
+    anchor: true,
   };
 }
 
@@ -145,6 +220,14 @@ export function applySlideSize(
     const prec = new Rec();
     let moved = 0;
     let cropped = 0;
+    const planned: Array<{
+      s: Shape;
+      e: XmlElement;
+      x: XmlElement;
+      b: Bounds;
+      nb: Bounds;
+      anchored: boolean;
+    }> = [];
     for (const s of deck.partShapes(part)) {
       const e = elementOf.get(s);
       const x = e && xfrmElementOf(pv, e);
@@ -166,12 +249,38 @@ export function applySlideSize(
         cx: info.local.ext[0],
         cy: info.local.ext[1],
       };
-      const nb = resizedBounds(b, from, to, howFor(s, info.rot));
-      if (writeXfrm(prec, pv, x, nb, s.kind !== 'group')) moved++;
-      // a stretched picture fill is cropped so that it is not distorted
-      if (s.kind === 'shape' && cropFill(prec, pv, blipFillOf(pv, e), aspectChange(b, nb)))
-        cropped++;
+      const how = howFor(s, info.rot);
+      const nb = resizedBounds(b, from, to, how);
+      const fixedFrame = !how.scale && nb.cx === b.cx && nb.cy === b.cy;
+      const anchored =
+        fixedFrame &&
+        (anchoredAxis(b.x, b.cx, from.cx, to.cx).anchored ||
+          anchoredAxis(b.y, b.cy, from.cy, to.cy).anchored);
+      planned.push({ s, e, x, b, nb, anchored });
     }
+    const squeezed = squeezeAnchored(planned, from, to);
+    planned.forEach((p, n) => {
+      let nb = squeezed[n]!;
+      // never past the slide edge unless it was already: moved back inside when it fits
+      const wasIn =
+        p.b.x >= 0 && p.b.x + p.b.cx <= from.cx && p.b.y >= 0 && p.b.y + p.b.cy <= from.cy;
+      if (wasIn && !p.s.placeholder && p.s.kind !== 'group') {
+        // bigger than the new slide: scaled down at its proportions
+        const f = Math.min(1, to.cx / Math.max(nb.cx, 1), to.cy / Math.max(nb.cy, 1));
+        const cx = Math.floor(nb.cx * f);
+        const cy = Math.floor(nb.cy * f);
+        nb = {
+          x: Math.min(Math.max(nb.x + Math.round((nb.cx - cx) / 2), 0), to.cx - cx),
+          y: Math.min(Math.max(nb.y + Math.round((nb.cy - cy) / 2), 0), to.cy - cy),
+          cx,
+          cy,
+        };
+      }
+      if (writeXfrm(prec, pv, p.x, nb, p.s.kind !== 'group')) moved++;
+      // a stretched picture fill is cropped so that it is not distorted
+      if (p.s.kind === 'shape' && cropFill(prec, pv, blipFillOf(pv, p.e), aspectChange(p.b, nb)))
+        cropped++;
+    });
     if (cropFill(prec, pv, backgroundBlip(pv, pdoc.root), slideK)) cropped++;
     if (prec.steps.length === 0) continue;
     const tree =

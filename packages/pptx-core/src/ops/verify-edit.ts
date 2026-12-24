@@ -3,6 +3,7 @@ import { loadDeck } from '../model/deck.js';
 import type { Deck } from '../model/deck.js';
 import { NS, nsView } from '../model/ns.js';
 import { elementOf } from '../model/shapes.js';
+import { readXfrm, xfrmElementOf } from '../model/geometry.js';
 import type {
   Bounds,
   Fill,
@@ -1347,6 +1348,7 @@ export function verifyEdit(
       where: '',
       detail: `slide size ${a.slideSize.cx}×${a.slideSize.cy} → ${b.slideSize.cx}×${b.slideSize.cy}${expectations.expectedSlideSize ? ` (expected ${wantSize.cx}×${wantSize.cy})` : ''}`,
     });
+  if (expectations.expectedSlideSize) checkDesignEdges(diffs, a, b);
   if (a.slides.length + inserted.length !== b.slides.length) {
     diffs.push({
       kind: 'slideCount',
@@ -1850,4 +1852,48 @@ export function assertEditOk(report: EditReport): void {
     `The edited file failed verification (${report.differences.length} difference(s); first: ${first.kind} at ${first.where}: ${first.detail})`,
     { differences: report.differences },
   );
+}
+
+/**
+ * After a slide size change, no picture or shape of a master or layout (they draw on every
+ * slide) may reach past the new slide's edges unless it already did past the old one's. Groups
+ * (which keep their frame) and placeholders (stretched with the slide) are not checked.
+ */
+function checkDesignEdges(diffs: EditDifference[], a: Deck, b: Deck): void {
+  const box = (deck: Deck, part: string, i: number) => {
+    const s = deck.partShapes(part)[i];
+    const e = s && elementOf.get(s);
+    const doc = deck.softXml(part);
+    const x = e && doc && xfrmElementOf(nsView(doc), e);
+    if (!s || !x || !doc) return null;
+    const info = readXfrm(nsView(doc), x);
+    return {
+      s,
+      b: {
+        x: info.local.off[0],
+        y: info.local.off[1],
+        cx: info.local.ext[0],
+        cy: info.local.ext[1],
+      },
+    };
+  };
+  const out = (
+    r: { x: number; y: number; cx: number; cy: number },
+    s: { cx: number; cy: number },
+  ) => r.x < -1 || r.y < -1 || r.x + r.cx > s.cx + 1 || r.y + r.cy > s.cy + 1;
+  for (const part of [...b.masterParts, ...b.layoutParts]) {
+    if (!a.softXml(part) || !b.softXml(part)) continue;
+    const n = Math.min(a.partShapes(part).length, b.partShapes(part).length);
+    for (let i = 0; i < n; i++) {
+      const before = box(a, part, i);
+      const after = box(b, part, i);
+      if (!before || !after || after.s.placeholder || after.s.kind === 'group') continue;
+      if (!out(before.b, a.slideSize) && out(after.b, b.slideSize))
+        diffs.push({
+          kind: 'geometry',
+          where: part,
+          detail: `${after.s.name || after.s.kind} now reaches past the edge of the new slide`,
+        });
+    }
+  }
 }
