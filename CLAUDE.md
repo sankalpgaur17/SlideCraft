@@ -37,7 +37,7 @@ SlideCraft: a website that fixes, cleans and redesigns **existing** PowerPoint d
 
 ## Non-negotiables
 
-Never modify the original file. Output is native, editable PowerPoint. AI never edits the file; it proposes schema-validated operations. Numbers, dates, names, currency, %, URLs always preserved (automatic check). Unsupported features: preserve, skip, report.
+Never modify the original file. Output is native, editable PowerPoint. AI never edits the file; it proposes schema-validated operations. Numbers, dates, names, currency, %, URLs always preserved (automatic check). Unsupported features: preserve, skip, report. A tool changes only what it is meant to change (template, fonts, colours, everything else stay); enforced by the scope guard tests and gate (`docs/testing/scope-guard.md`).
 
 ## How we work
 
@@ -127,6 +127,7 @@ Never modify the original file. Output is native, editable PowerPoint. AI never 
 
 - 2026-12-23: **Three free browser tools** (branch `claude/ppt-to-markdown`, not merged): PPT to Markdown (`pptToMarkdown`, .md or ZIP with `images/`), Tables to Excel (`tablesToExcel`, own xlsx writer, numbers as numbers, merges kept), Add logo or watermark (`addMark`, per slide or master, 9-point grid, next free corner via the fit guard, verified; SVG logos rasterised in the page). Engine: op `addPicture`, `addShapes.master`, verifier `partMayBeAdded` and `DrawExpect.picture`. All FREE, no AI; guides added; Slidey catalogue updated. Weak spots: multi-column reading order can interleave, SmartArt layout not kept, master mode cannot show where a layout hides master shapes. **Redeploy the AI gateway after merge (Slidey allow-list changed).**
 
+- 2026-12-23: **Scope guard** (branch `claude/scope-guard`, not merged): `packages/tools/src/scope` (`diffDecks`, per-tool `SCOPES` by property class, `checkScope`, runtime `assertScope` gate), matrix test over every tool variant and generated decks in `packages/stress/test/scope.test.ts`. Compress no longer removes unused layouts unless the option is ticked (default off). Docs: `docs/testing/scope-guard.md`.
 - 2026-12-24: **Infographic chooser** (branch `claude/infographic-chooser`, not merged; design `docs/superpowers/specs/2026-12-24-infographic-chooser-and-composer.md`): the AI looks at the slide (picture plus text) and suggests up to 5 of the 33 styles with a plain reason and the text already placed (task `infographicChoose`, fast, Max, one picture), checked by the rules (fit at a readable size, words copied, numbers untouched), rules fallback unchanged; page shows "Suggested for this slide" with Chosen by AI or by our rules; scope guard test diffs every package part. Composer for no-fit slides is planned only. **Redeploy the AI gateway after merge** (new task, allow-list changed).
 
 ## Monetization (revised 2026-12-09, supersedes the 2026-12-07 tool-level table; growth first, not profit)

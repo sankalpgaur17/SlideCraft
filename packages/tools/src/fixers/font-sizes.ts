@@ -896,7 +896,12 @@ function fontSizesOnce(
     ...deck.masterParts,
     pkg.mainPart,
   ]);
-  const done = finish(input, edit, { allowedParts: allowed, expectedSizes: plan.expectedSizes });
+  const done = finish(
+    input,
+    edit,
+    { allowedParts: allowed, expectedSizes: plan.expectedSizes },
+    'fixFontSizes',
+  );
   return { ...done, report };
 }
 

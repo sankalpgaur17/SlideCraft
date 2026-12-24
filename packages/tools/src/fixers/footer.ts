@@ -336,15 +336,20 @@ function footerCore(
     edit = beginEdit(loadDeck(openPackage(input)));
     records = edit.apply(opsFor());
   }
-  const done = finish(input, edit, {
-    allowedParts: partSet([...deck.slides.map((s) => s.partName), ...deck.masterParts]),
-    footerMayChange: (i) => chosen.has(i),
-    footerTypes: new Set([
-      ...(options.slideNumber !== undefined ? (['sldNum'] as const) : []),
-      ...(options.footerText !== undefined ? (['ftr'] as const) : []),
-      ...(options.date !== undefined ? (['dt'] as const) : []),
-    ]),
-  });
+  const done = finish(
+    input,
+    edit,
+    {
+      allowedParts: partSet([...deck.slides.map((s) => s.partName), ...deck.masterParts]),
+      footerMayChange: (i) => chosen.has(i),
+      footerTypes: new Set([
+        ...(options.slideNumber !== undefined ? (['sldNum'] as const) : []),
+        ...(options.footerText !== undefined ? (['ftr'] as const) : []),
+        ...(options.date !== undefined ? (['dt'] as const) : []),
+      ]),
+    },
+    'fixFooter',
+  );
   const after = analyseFooter(loadDeck(openPackage(done.bytes)));
   const skip = options.skipTitleSlides ?? true;
   const report = emptyReport();

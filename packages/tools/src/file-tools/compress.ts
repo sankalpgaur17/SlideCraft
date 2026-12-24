@@ -1,3 +1,4 @@
+import { assertScope } from '../scope/guard.js';
 import {
   assertEditOk,
   deduplicateMedia,
@@ -37,7 +38,7 @@ export interface CompressOptions {
   fileName?: string;
   /** Default `balanced`. */
   level?: CompressLevel;
-  /** Remove unused layouts (and masters) and images nothing shows (default true). */
+  /** Remove unused layouts (and masters) and images nothing shows (default false: a template is never changed unless asked). */
   removeUnused?: boolean;
   /** Convert opaque, photo-like PNG images to JPEG (default true). */
   pngToJpeg?: boolean;
@@ -191,7 +192,7 @@ export async function compressDeck(
   codec: ImageCodec,
 ): Promise<CompressResult> {
   const level = levelOf(options);
-  const removeUnused = flag(options, 'removeUnused', true);
+  const removeUnused = flag(options, 'removeUnused', false);
   const pngToJpeg = flag(options, 'pngToJpeg', true);
   const { ppi, quality } = COMPRESS_LEVELS[level];
 
@@ -396,6 +397,7 @@ export async function compressDeck(
   });
   checkImageRels(opkg, openPackage(out), moved, removeUnused, verify);
   assertEditOk(verify);
+  assertScope(removeUnused ? 'compressDeck:removeUnused' : 'compressDeck', bytes, out);
   return {
     bytes: out,
     fileName,

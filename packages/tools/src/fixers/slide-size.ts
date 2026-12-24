@@ -688,14 +688,19 @@ function slideSizeCore(
     });
   const parts = [...deck.slides.map((s) => s.partName), ...deck.layoutParts, ...deck.masterParts];
   const listed = partSet(parts);
-  const done = finish(input, edit, {
-    // the slide size lives in the main part (presentation.xml)
-    allowedParts: (p) => listed(p) || /\/presentation\.xml$/i.test(p),
-    expectedBounds: plan.expectedBounds,
-    expectedCrops: plan.expectedCrops,
-    expectedSizes: plan.expectedSizes,
-    expectedBackgroundCrops: analysis.backgroundCrops,
-    ...(analysis.unchanged ? {} : { expectedSlideSize: analysis.to }),
-  });
+  const done = finish(
+    input,
+    edit,
+    {
+      // the slide size lives in the main part (presentation.xml)
+      allowedParts: (p) => listed(p) || /\/presentation\.xml$/i.test(p),
+      expectedBounds: plan.expectedBounds,
+      expectedCrops: plan.expectedCrops,
+      expectedSizes: plan.expectedSizes,
+      expectedBackgroundCrops: analysis.backgroundCrops,
+      ...(analysis.unchanged ? {} : { expectedSlideSize: analysis.to }),
+    },
+    'convertSlideSize',
+  );
   return { ...done, report };
 }

@@ -522,16 +522,21 @@ function coloursCore(
       c.nearest!.rgb,
     );
   const themeChanged = plan.ops.some((o) => o.op === 'setThemeColours');
-  const done = finish(input, edit, {
-    allowedParts: partSet([
-      ...deck.slides.map((s) => s.partName),
-      ...(themeChanged ? deck.themeParts : []),
-    ]),
-    expectedRunColours: runs,
-    expectedFillColours: fills,
-    expectedLineColours: lines,
-    themeColoursChanged: themeChanged,
-  });
+  const done = finish(
+    input,
+    edit,
+    {
+      allowedParts: partSet([
+        ...deck.slides.map((s) => s.partName),
+        ...(themeChanged ? deck.themeParts : []),
+      ]),
+      expectedRunColours: runs,
+      expectedFillColours: fills,
+      expectedLineColours: lines,
+      themeColoursChanged: themeChanged,
+    },
+    'fixColours',
+  );
   const report = reportOf(analysis, plan, options.map ?? true);
   if (late) {
     const lateIds = new Set(late.mapped.map((c) => `${c.target.kind}:${c.target.id}`));

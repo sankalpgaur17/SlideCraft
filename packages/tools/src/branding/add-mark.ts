@@ -7,6 +7,7 @@ import type {
   PptxPackage,
   XmlDocument,
 } from '@slidecraft/pptx-core';
+import { assertScope } from '../scope/guard.js';
 import { assertEditOk } from '@slidecraft/pptx-core';
 import { ToolError, ToolErrorCode } from '../errors.js';
 import { parseRanges } from '../file-tools/split.js';
@@ -443,6 +444,7 @@ export function addMark(input: Uint8Array, options: AddMarkOptions): AddMarkResu
     ...(place === 'slides' ? { expectedAddedShapes: expected } : {}),
   });
   assertEditOk(verify);
+  assertScope('addMark', input, bytes);
   if (place === 'master')
     checkMasters(
       masterBefore,

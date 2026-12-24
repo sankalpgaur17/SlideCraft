@@ -866,13 +866,18 @@ function canvaOnce(
     report.notes.push(
       `Fonts outside the theme: ${a.offThemeFonts.join(', ')}. Use Fix fonts to make them one heading and one body font.`,
     );
-  const done = finish(input, edit, {
-    allowedParts: partSet(deck.slides.map((s) => s.partName)),
-    expectedFonts,
-    expectedRunProps,
-    expectedMerges,
-    expectedBounds,
-    expectedPlaceholders,
-  });
+  const done = finish(
+    input,
+    edit,
+    {
+      allowedParts: partSet(deck.slides.map((s) => s.partName)),
+      expectedFonts,
+      expectedRunProps,
+      expectedMerges,
+      expectedBounds,
+      expectedPlaceholders,
+    },
+    'fixCanvaExport',
+  );
   return { ...done, report, offThemeFonts: a.offThemeFonts };
 }

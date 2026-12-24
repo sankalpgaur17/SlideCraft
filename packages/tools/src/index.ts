@@ -428,3 +428,4 @@ export type {
 export * from './ai-edit/index.js';
 export { describeFileError, inspectFile, MAX_INPUT_BYTES } from './file-tools/inspect.js';
 export type { FileInfo, FileProblem, InspectResult } from './file-tools/inspect.js';
+export * from './scope/index.js';

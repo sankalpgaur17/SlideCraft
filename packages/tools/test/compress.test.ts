@@ -24,8 +24,16 @@ const byPart = (r: CompressResult) => new Map(r.report.images.map((i) => [i.part
 const skipped = (r: CompressResult) =>
   Object.fromEntries(r.report.skipped.map((s) => [s.part, s.reason]));
 
-describe('compressDeck (balanced, defaults)', async () => {
-  const r = await run();
+describe('compressDeck default keeps the template', () => {
+  it('leaves unused layouts alone unless asked', async () => {
+    const r = await run();
+    expect(r.report.layoutsRemoved).toEqual([]);
+    expect(unzipSync(r.bytes)['ppt/slideLayouts/slideLayout2.xml']).toBeDefined();
+  });
+});
+
+describe('compressDeck (balanced, unused layouts and media removed on request)', async () => {
+  const r = await run({ removeUnused: true });
   const files = unzipSync(r.bytes);
 
   it('makes the file much smaller and passes verification', () => {

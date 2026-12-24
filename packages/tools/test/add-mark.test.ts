@@ -211,3 +211,19 @@ describe('addMark: options', () => {
     ).toThrow(/readable/);
   });
 });
+
+describe('addMark: scope', () => {
+  it('only adds the mark (and the picture file), moving at most the shapes in its way', async () => {
+    const { checkScope, diffDecks, SCOPES } = await import('../src/index.js');
+    const src = input(body(cornerText), body());
+    const r = addMark(src, { logo: LOGO, fileName: 'x.pptx' });
+    const diff = diffDecks(src, r.bytes);
+    expect(checkScope(diff, SCOPES.addMark!).ok).toBe(true);
+    expect(Object.keys(diff.byFacet).sort()).toEqual(
+      ['part.added.media', 'slide.relation', 'slide.shape.added', 'slide.shape.move'].filter(
+        (f) => f in diff.byFacet,
+      ),
+    );
+    expect(diff.byFacet['slide.shape.added']).toBe(2);
+  });
+});

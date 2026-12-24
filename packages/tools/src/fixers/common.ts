@@ -8,6 +8,7 @@ import type {
   Paragraph,
   Shape,
 } from '@slidecraft/pptx-core';
+import { assertScope } from '../scope/guard.js';
 import type { AiReport } from '../ai/judged.js';
 import type { FitCheck } from '../fit/guard.js';
 import { ToolError, ToolErrorCode } from '../errors.js';
@@ -130,6 +131,7 @@ export function finish(
   input: Uint8Array,
   edit: EditSession,
   expectations: EditExpectations,
+  scope?: string,
 ): {
   bytes: Uint8Array;
   verify: EditReport;
@@ -139,6 +141,7 @@ export function finish(
   const bytes = edit.write();
   const verify = verifyEdit(input, bytes, expectations);
   assertEditOk(verify);
+  if (scope) assertScope(scope, input, bytes);
   return { bytes, verify, changes: [...edit.changes()], expectations };
 }
 
