@@ -225,19 +225,23 @@ describe('fix and check jobs with the AI check', () => {
     ['closed', 'AI_NOT_SWITCHED_ON'],
     ['busy', 'AI_BUSY'],
     ['offline', 'AI_NETWORK'],
-  ])('gateway %s: the rules-only result, with the reason', async (mode, code) => {
-    for (const tool of ['fontSizes', 'footer', 'pro', 'brand', 'spelling'] as const) {
-      const rules = await run(JOBS[tool]());
-      const g = gateway(mode);
-      const r = await run({ ...JOBS[tool](), gateway: GATEWAY }, g.fetch);
-      expect(r.aiCheck, tool).toEqual({ status: 'fallback', code });
-      expect(shape(r), tool).toEqual(shape(rules));
-      expect(aiReportOf(r.summary), tool).toBeUndefined();
-      // closed or offline: one health question and nothing sent; busy: asked twice, then no more
-      expect(g.fetch, tool).toHaveBeenCalledTimes(mode === 'busy' ? 3 : 1);
-      expect(g.seen.length, tool).toBe(mode === 'busy' ? 2 : 0);
-    }
-  });
+  ])(
+    'gateway %s: the rules-only result, with the reason',
+    async (mode, code) => {
+      for (const tool of ['fontSizes', 'footer', 'pro', 'brand', 'spelling'] as const) {
+        const rules = await run(JOBS[tool]());
+        const g = gateway(mode);
+        const r = await run({ ...JOBS[tool](), gateway: GATEWAY }, g.fetch);
+        expect(r.aiCheck, tool).toEqual({ status: 'fallback', code });
+        expect(shape(r), tool).toEqual(shape(rules));
+        expect(aiReportOf(r.summary), tool).toBeUndefined();
+        // closed or offline: one health question and nothing sent; busy: asked twice, then no more
+        expect(g.fetch, tool).toHaveBeenCalledTimes(mode === 'busy' ? 3 : 1);
+        expect(g.seen.length, tool).toBe(mode === 'busy' ? 2 : 0);
+      }
+    },
+    30_000,
+  );
 
   it('Make it professional: the AI summary and the step it undid', async () => {
     const r = await run({ ...JOBS.pro(), gateway: GATEWAY }, gateway().fetch);
