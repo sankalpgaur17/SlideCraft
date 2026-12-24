@@ -55,6 +55,7 @@ export const TASK_PLAN: Record<Exclude<AiTask, 'slidey' | 'scanJudge'>, Plan> = 
   speakerNotes: 'max',
   dataToChart: 'max',
   infographic: 'max',
+  infographicChoose: 'max',
   slideEdit: 'premium',
 };
 

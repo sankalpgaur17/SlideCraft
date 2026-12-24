@@ -1,6 +1,7 @@
 import { loadDeck, openPackage } from '@slidecraft/pptx-core';
 import {
   buildInfographic,
+  chooseInfographics,
   frameFor,
   LAYOUT_IDS,
   polishInfographic,
@@ -86,6 +87,33 @@ export async function runInfoJob(
             frames: { add: frameFor(deck, c, 'add'), replace: frameFor(deck, c, 'replace') },
             style: styleFor(deck, c),
             slideSize: deck.slideSize,
+          },
+        },
+        bytes: null,
+      };
+    }
+    case 'infoChoose': {
+      const provider = job.ai
+        ? new GatewayProvider(job.ai, deps.fetch, runDeadline(deps.now))
+        : null;
+      const c = await chooseInfographics(job.file.bytes, job.slide, provider, {
+        ...(job.maxItems ? { maxItems: job.maxItems } : {}),
+        render: pictureOf,
+      });
+      if (c.ai.failed && provider?.lastError && SHOWN.has(provider.lastError.code))
+        throw provider.lastError;
+      return {
+        summary: {
+          tool: 'infoChoose',
+          by: c.by,
+          kind: c.kind,
+          noneFit: c.noneFit,
+          noneReason: c.noneReason,
+          suggestions: c.suggestions,
+          notes: c.notes,
+          usage: {
+            calls: c.ai.usage.calls,
+            tokens: c.ai.usage.inputTokens + c.ai.usage.outputTokens,
           },
         },
         bytes: null,

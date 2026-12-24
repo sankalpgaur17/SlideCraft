@@ -21,6 +21,7 @@ export const AI_TASKS = [
   'translate',
   'dataToChart',
   'infographic',
+  'infographicChoose',
   'reviewFix',
   'judgeItems',
   'slidey',

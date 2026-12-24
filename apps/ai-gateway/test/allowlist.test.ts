@@ -26,10 +26,16 @@ describe('prompt allow-list', () => {
     expect(promptCatalogue().some((e) => e.task === 'altText' || e.task === 'betterTitles')).toBe(
       false,
     );
-    // pictures only with the slide-picture task, on the strong tier
-    expect(Object.values(PROMPT_ALLOWLIST).filter((v) => v.images)).toEqual([
-      { tier: 'strong', images: true },
-    ]);
+    // pictures only with the slide-picture tasks: slideEdit (strong) and the style chooser (fast)
+    expect(Object.values(PROMPT_ALLOWLIST).filter((v) => v.images)).toEqual(
+      expect.arrayContaining([
+        { tier: 'strong', images: true },
+        { tier: 'fast', images: true },
+      ]),
+    );
+    expect(Object.values(PROMPT_ALLOWLIST).filter((v) => v.images)).toHaveLength(2);
+    const choose = promptCatalogue().find((e) => e.task === 'infographicChoose')!;
+    expect(await allowedPrompt(choose)).toEqual({ tier: 'fast', images: true });
     const slides = promptCatalogue().find((e) => e.task === 'slideEdit')!;
     expect(await allowedPrompt(slides)).toEqual({ tier: 'strong', images: true });
     const tight = promptCatalogue().find((e) => e.task === 'tightenText')!;

@@ -76,10 +76,11 @@ describe('adapter helpers', () => {
     expect(tierOf({ task: 'translate', tier: 'fast' })).toBe('fast');
     expect(tierOf({ task: 'slidey' })).toBe('fast');
     expect(tierOf({ task: 'infographic' })).toBe('fast');
+    expect(tierOf({ task: 'infographicChoose' })).toBe('fast');
     expect(tierOf({ task: 'scanJudge' })).toBe('fast');
     // slide pictures: the strong tier, a picture task (only providers that see images)
     expect(tierOf({ task: 'slideEdit' })).toBe('strong');
     expect(needsImages({ task: 'slideEdit' })).toBe(true);
-    expect(Object.keys(TASK_TIERS)).toHaveLength(15);
+    expect(Object.keys(TASK_TIERS)).toHaveLength(16);
   });
 });

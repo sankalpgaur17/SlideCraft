@@ -12,6 +12,7 @@ export const TASK_TIERS: Record<AiTask, AiTier> = {
   translate: 'strong',
   dataToChart: 'strong',
   infographic: 'fast',
+  infographicChoose: 'fast',
   reviewFix: 'strong',
   judgeItems: 'strong',
   slidey: 'fast',

@@ -50,15 +50,20 @@ export const INFOGRAPHIC_ANSWER_SCHEMA: JsonSchema = {
   additionalProperties: false,
 };
 
+/** How an item's slots are filled from its paragraphs (shared with the style chooser). */
+export const SLOT_RULES: readonly string[] = [
+  "detail: the item's text copied exactly from its paragraphs (whole paragraphs or the part after a heading, lines joined with \\n). Never reword, shorten, translate or add to it.",
+  'label: a short heading of at most 5 words, taken from the paragraph (the words before a colon) or written by you from its words; empty when the detail is already short. No numbers in a label unless the paragraph has them.',
+  "value: only when the style shows a value, the number (with its unit, currency or percent sign) or the date copied exactly from the item's paragraphs; else empty. Never round or change a number.",
+  "group: 0 or 1, the column of a comparison (0 left, 1 right); 0 for every other style. groupTitles: the two column headings copied from the slide (empty strings when it has none). centre: the hub style's centre text (the slide title or a few of its words), else empty.",
+];
+
 export const INFOGRAPHIC_SYSTEM = [
   "You map a presentation slide's text into the slots of an infographic style. You never write new content.",
   SYSTEM_DATA_RULE,
   'The item has the slide title, its paragraphs (id, level, text) in reading order, and the style: name, min and max items, and what each item shows (value: a number or a date; groups: two columns; centre: one centre text).',
   "Make between min and max items, in the slide's order. Each item lists the ids of the paragraphs it comes from (a point and the deeper points under it); use each paragraph at most once and use as many as fit.",
-  "detail: the item's text copied exactly from its paragraphs (whole paragraphs or the part after a heading, lines joined with \\n). Never reword, shorten, translate or add to it.",
-  'label: a short heading of at most 5 words, taken from the paragraph (the words before a colon) or written by you from its words; empty when the detail is already short. No numbers in a label unless the paragraph has them.',
-  "value: only when the style shows a value, the number (with its unit, currency or percent sign) or the date copied exactly from the item's paragraphs; else empty. Never round or change a number.",
-  "group: 0 or 1, the column of a comparison (0 left, 1 right); 0 for every other style. groupTitles: the two column headings copied from the slide (empty strings when it has none). centre: the hub style's centre text (the slide title or a few of its words), else empty.",
+  ...SLOT_RULES,
   'Answer with {"items": [...]}, one entry with the item id.',
 ].join('\n');
 
