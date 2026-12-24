@@ -24,6 +24,7 @@ import {
 import { TRANSLATE_BATCH_ITEMS, TRANSLATE_ITEM_SCHEMA, TRANSLATE_SYSTEM } from './translate.js';
 import { AI_LANGUAGES } from './validate.js';
 import { INFOGRAPHIC_ANSWER_SCHEMA, INFOGRAPHIC_SYSTEM } from '../infographics/ai.js';
+import { CHOOSE_ANSWER_SCHEMA, CHOOSE_SYSTEM } from '../infographics/choose.js';
 import { SLIDE_EDIT_SCHEMA, SLIDE_EDIT_SYSTEM } from './slide-edit.js';
 
 /** One prompt the tools can send: the task, its fixed system prompt and its output schema. */
@@ -47,6 +48,7 @@ export const TASK_SHAPE: Record<AiTask, { tier?: AiTier; images: boolean }> = {
   translate: { tier: 'strong', images: false },
   dataToChart: { tier: 'strong', images: false },
   infographic: { tier: 'fast', images: false },
+  infographicChoose: { tier: 'fast', images: true },
   judgeItems: { tier: 'strong', images: false },
   reviewFix: { tier: 'strong', images: false },
   classifyFontRoles: { images: false },
@@ -93,6 +95,7 @@ export function promptCatalogue(): PromptEntry[] {
     itemsOutputSchema(CHART_ANSWER_SCHEMA, CHART_BATCH_ITEMS),
   );
   add('infographic', INFOGRAPHIC_SYSTEM, itemsOutputSchema(INFOGRAPHIC_ANSWER_SCHEMA, 1));
+  add('infographicChoose', CHOOSE_SYSTEM, itemsOutputSchema(CHOOSE_ANSWER_SCHEMA, 1));
   add('classifyFontRoles', CLASSIFY_SYSTEM, CLASSIFY_OUTPUT_SCHEMA);
   add('reviewFontFix', REVIEW_SYSTEM, REVIEW_OUTPUT_SCHEMA);
   add('judgeItems', JUDGE_SYSTEM, itemsOutputSchema(JUDGE_ITEM_SCHEMA, JUDGE_BATCH_ITEMS));

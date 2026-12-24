@@ -1,9 +1,11 @@
 import { expect, test } from './fixtures';
 import { loadDeck } from '@slidecraft/pptx-core';
+import type { AiRequest } from '@slidecraft/tools';
+import { mockAnswer } from '../unit/ai-mock';
 import { mockGateway } from './ai';
 import { checkDeck, DECKS, download } from './files';
 import { infographicFlow } from './flows';
-import { customise, details, upload, watchRequests } from './helpers';
+import { customise, details, MOCK_GATEWAY_PATH, upload, watchRequests } from './helpers';
 
 const groupText = (bytes: Uint8Array, slide: number): string[] => {
   const deck = loadDeck(checkDeck(bytes));
@@ -32,12 +34,21 @@ test.describe('Infographics', () => {
     await expect(page.getByTestId('style-kpi')).toBeDisabled();
     await expect(page.getByTestId('style-kpi')).toContainText('Needs a number on each point');
     await expect(page.getByRole('img', { name: 'Process steps preview' })).toBeVisible();
+    // the AI looked at the slide: suggestions with a plain reason each, best one preselected
+    await expect(page.getByTestId('chosen-by')).toHaveText('Chosen by AI');
+    const suggested = page.getByTestId('suggested');
+    await expect(suggested).toContainText('Suggested for this slide');
+    await expect(suggested.getByTestId('suggest-reason').first()).toContainText(
+      'points in order suit',
+    );
+    await expect(suggested.getByRole('radio').first()).toHaveAttribute('aria-checked', 'true');
     await page.getByRole('button', { name: 'Make infographic' }).click();
     await expect(page.getByTestId('result-title')).toHaveText('Infographic added as slide 2');
     await expect(page.getByTestId('result-preview')).toBeVisible();
-    expect(seen.map((r) => r.task)).toEqual(['infographic', 'slideEdit']);
+    // one call chose the style and placed the text, one last look at the built slide
+    expect(seen.map((r) => r.task)).toEqual(['infographicChoose', 'slideEdit']);
     await details(page);
-    await expect(page.getByTestId('review-by')).toContainText('Our AI placed');
+    await expect(page.getByTestId('review-by')).toContainText('Our AI chose this style');
     await expect(page.getByTestId('review-polish')).toContainText('found nothing to tidy');
     await page.getByTestId('edit-text').click();
     const items = page.getByTestId('mapping-item');
@@ -114,7 +125,109 @@ test.describe('Infographics', () => {
     await page.getByRole('button', { name: 'Make infographic' }).click();
     await expect(page.getByTestId('result-title')).toBeVisible({ timeout: 30_000 });
     await details(page);
-    await expect(page.getByTestId('review-by')).toContainText('by our rules');
+    await expect(page.getByTestId('review-by')).toContainText('Our rules chose this style');
+  });
+
+  test('another suggestion can be picked and is built from the AI text without a second call', async ({
+    page,
+  }) => {
+    const seen = await mockGateway(page);
+    await page.goto('/tools/infographics');
+    await upload(page, DECKS.info());
+    await expect(page.getByTestId('chosen-by')).toHaveText('Chosen by AI');
+    const cards = page.getByTestId('suggested').getByRole('radio');
+    expect(await cards.count()).toBeGreaterThan(1);
+    const second = cards.nth(1);
+    const name = (await second.locator('.font-medium').textContent()) ?? '';
+    await second.click();
+    await expect(second).toHaveAttribute('aria-checked', 'true');
+    await expect(cards.first()).toHaveAttribute('aria-checked', 'false');
+    await page.getByRole('button', { name: 'Make infographic' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Infographic added as slide 2');
+    await expect(page.getByTestId('result-summary')).toContainText(name);
+    expect(seen.map((r) => r.task)).toEqual(['infographicChoose', 'slideEdit']);
+  });
+
+  test('when no style suits, the AI says so and the best standard styles are offered', async ({
+    page,
+  }) => {
+    await mockGateway(page);
+    await page.context().route(`**${MOCK_GATEWAY_PATH}/v1/complete`, async (route) => {
+      const req = JSON.parse(route.request().postData() ?? '{}') as AiRequest;
+      if (req.task !== 'infographicChoose')
+        return route.fulfill({ status: 200, json: mockAnswer(req) });
+      const id = (req.input as { items: Array<{ id: string }> }).items[0]!.id;
+      return route.fulfill({
+        status: 200,
+        json: {
+          output: {
+            items: [
+              {
+                id,
+                kind: 'other',
+                noneFit: true,
+                noneReason: 'It is one long story with no steps or figures',
+                suggestions: [],
+              },
+            ],
+          },
+          usage: { inputTokens: 10, outputTokens: 10 },
+          model: 'mock-model',
+          provider: 'mock',
+        },
+      });
+    });
+    await page.goto('/tools/infographics');
+    await upload(page, DECKS.info());
+    await expect(page.getByTestId('none-fit')).toContainText('No style suits this slide perfectly');
+    await expect(page.getByTestId('none-fit')).toContainText('one long story');
+    await expect(page.getByTestId('suggested').getByRole('radio').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Make infographic' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Infographic added as slide 2');
+  });
+
+  test('an AI choice with invented text is refused and our rules choose', async ({ page }) => {
+    await mockGateway(page);
+    await page.context().route(`**${MOCK_GATEWAY_PATH}/v1/complete`, async (route) => {
+      const req = JSON.parse(route.request().postData() ?? '{}') as AiRequest;
+      const ok = mockAnswer(req) as { output: { items: Array<Record<string, unknown>> } };
+      if (req.task === 'infographicChoose')
+        for (const item of ok.output.items)
+          for (const sug of item.suggestions as Array<{
+            items: Array<{ detail: string }>;
+          }>)
+            sug.items[0]!.detail = 'A promise the slide never made';
+      return route.fulfill({ status: 200, json: ok });
+    });
+    await page.goto('/tools/infographics');
+    await upload(page, DECKS.info());
+    await expect(page.getByTestId('chosen-by')).toHaveText('Chosen by our rules');
+    await expect(page.getByTestId('suggested').getByRole('radio').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Make infographic' }).click();
+    await expect(page.getByTestId('result-title')).toHaveText('Infographic added as slide 2');
+  });
+
+  test('without a pass or gateway the rules suggest styles and no AI call is made', async ({
+    page,
+  }) => {
+    await page.goto('/tools/infographics');
+    await upload(page, DECKS.info());
+    await expect(page.getByTestId('chosen-by')).toHaveText('Chosen by our rules');
+    await expect(page.getByTestId('suggested').getByRole('radio')).toHaveCount(3);
+  });
+
+  test('suggestions fit a phone screen', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await mockGateway(page);
+    await page.goto('/tools/infographics');
+    await upload(page, DECKS.info());
+    await expect(page.getByTestId('chosen-by')).toHaveText('Chosen by AI');
+    await page.getByTestId('suggested').scrollIntoViewIfNeeded();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: testInfo.outputPath('suggestions-mobile.png'), fullPage: true });
   });
 
   test('the flow used by the screenshots ends with a download; another style can be tried', async ({

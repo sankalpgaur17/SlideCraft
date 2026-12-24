@@ -66,6 +66,43 @@ function answer(task: string, item: Item): Record<string, unknown> | undefined {
         categoriesIn: 'firstColumn',
         reason: 'Compares the values side by side',
       };
+    case 'infographicChoose': {
+      // the first plain styles (no value, groups or centre), the slide's points copied in order
+      const paras = (item.paragraphs ?? []) as { id: string; text: string }[];
+      const styles = (item.styles ?? []) as Array<{
+        id: string;
+        name: string;
+        min: number;
+        max: number;
+        shows: { value: string; groups: boolean; centre: boolean };
+      }>;
+      const plain = styles.filter(
+        (s) =>
+          s.shows.value === 'none' && !s.shows.groups && !s.shows.centre && paras.length >= s.min,
+      );
+      return {
+        kind: 'process',
+        noneFit: false,
+        noneReason: '',
+        suggestions: plain.slice(0, 3).map((s) => ({
+          style: s.id,
+          reason: `${Math.min(paras.length, s.max)} points in order suit ${s.name}`,
+          confidence: 0.9,
+          items: paras.slice(0, s.max).map((p) => {
+            const at = p.text.indexOf(':');
+            return {
+              paragraphs: [p.id],
+              label: at > 0 ? p.text.slice(0, at) : '',
+              detail: at > 0 ? p.text.slice(at + 1).trim() : p.text,
+              value: '',
+              group: 0,
+            };
+          }),
+          groupTitles: ['', ''],
+          centre: '',
+        })),
+      };
+    }
     case 'infographic': {
       // one item per top-level point: the words before a colon as its heading
       const paras = (item.paragraphs ?? []) as { id: string; text: string }[];

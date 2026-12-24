@@ -98,7 +98,10 @@ export const MAX_IMAGES = 6;
 /** Bytes of one picture before base64. */
 export const MAX_IMAGE_BYTES = 1_000_000;
 /** Output budget limits of single tasks, below `MAX_OUTPUT_TOKENS`. */
-export const TASK_MAX_OUTPUT_TOKENS: Partial<Record<AiTask, number>> = { slideEdit: 4000 };
+export const TASK_MAX_OUTPUT_TOKENS: Partial<Record<AiTask, number>> = {
+  slideEdit: 4000,
+  infographicChoose: 4000,
+};
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
 /** Worker environment: plain vars plus secrets (`*_API_KEY`, `DEV_TOKEN`). All optional. */

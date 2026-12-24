@@ -56,6 +56,52 @@ describe('Infographics worker jobs', () => {
     expect(d.slideSize).toEqual({ cx: 12192000, cy: 6858000 });
   });
 
+  it('asks the AI once for the choice and the mapping, then builds the first suggestion', async () => {
+    const fetch = mockFetch();
+    const f = file();
+    const r = await runJob(
+      { tool: 'infoChoose', file: f, slide: 1, maxItems: 0, ai },
+      deps(fetch),
+      () => {},
+    );
+    if (r.summary.tool !== 'infoChoose') throw new Error('wrong summary');
+    expect(r.summary.by).toBe('ai');
+    expect(r.summary.kind).toBe('process');
+    expect(r.summary.suggestions.length).toBeGreaterThan(0);
+    expect(r.summary.suggestions[0]!.reason).toMatch(/points in order suit/);
+    expect(fetch.mock.calls).toHaveLength(1);
+    const sent = JSON.parse(fetch.mock.calls[0]![1].body as string) as AiRequest;
+    expect(sent.task).toBe('infographicChoose');
+    const first = r.summary.suggestions[0]!;
+    const out = await runJob(
+      { tool: 'infoApply', file: f, plan: first.plan, mode: 'add', palette: 'shades' },
+      deps(),
+      () => {},
+    );
+    expect(verifyPackage(out.download!.bytes).ok).toBe(true);
+    expect(fetch.mock.calls).toHaveLength(1);
+  });
+
+  it('chooses by rules without AI (no call), and shows pass errors', async () => {
+    const fetch = mockFetch();
+    const r = await runJob(
+      { tool: 'infoChoose', file: file(), slide: 2, maxItems: 0, ai: null },
+      deps(fetch),
+      () => {},
+    );
+    if (r.summary.tool !== 'infoChoose') throw new Error('wrong summary');
+    expect(r.summary.by).toBe('rules');
+    expect(r.summary.suggestions[0]!.layout).toBe('kpi');
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(
+      runJob(
+        { tool: 'infoChoose', file: file(), slide: 1, maxItems: 0, ai },
+        deps(mockFetch(403)),
+        () => {},
+      ),
+    ).rejects.toMatchObject({ code: 'PLAN_TOO_LOW' });
+  });
+
   it('asks the AI for the mapping, then builds a verified new slide', async () => {
     const fetch = mockFetch();
     const f = file();

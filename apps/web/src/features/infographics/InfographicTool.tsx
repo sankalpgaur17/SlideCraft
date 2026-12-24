@@ -32,7 +32,7 @@ import { ReportGroups } from '../fix-tools/report';
 import { useAccess } from '../pass/access';
 import { PassNeeded, usePagePlan } from '../pass/ui';
 import { InfographicPreview } from './Preview';
-import type { InfoSlideDetail, InfoSlideLine } from './protocol';
+import type { InfoSlideDetail, InfoSlideLine, InfoSummary } from './protocol';
 
 type Mode = 'add' | 'replace';
 type Palette = 'shades' | 'accents';
@@ -45,6 +45,23 @@ interface Settings {
 }
 
 const DEFAULTS: Settings = { mode: 'add', palette: 'shades', maxItems: 0 };
+
+/** What the AI (or our rules) suggested for one slide. */
+type ChooseData = Omit<Extract<InfoSummary, { tool: 'infoChoose' }>, 'tool' | 'usage'>;
+type Choice =
+  | { slide: number; status: 'loading' }
+  | { slide: number; status: 'done'; data: ChooseData }
+  /** No AI call here (not switched on, or no pass yet): our rules rank the styles. */
+  | { slide: number; status: 'off' };
+
+/** One suggested style as the page shows it. `plan` is set when the AI already placed the text. */
+interface Suggestion {
+  layout: LayoutId;
+  reason: string;
+  by: 'ai' | 'rules';
+  plan: InfoPlan | null;
+  left: number;
+}
 
 type PassCode = 'PASS_REQUIRED' | 'PLAN_TOO_LOW' | 'PASS_EXPIRED';
 const PASS_CODES: ReadonlySet<string> = new Set(['PASS_REQUIRED', 'PLAN_TOO_LOW', 'PASS_EXPIRED']);
@@ -60,6 +77,10 @@ type State =
       slide: number | null;
       detail: InfoSlideDetail | null;
       settings: Settings;
+      /** The suggestions for the picked slide (null: not asked yet). */
+      choice: Choice | null;
+      /** The suggested style the main button builds (null: the first). */
+      selected: LayoutId | null;
     }
   | { step: 'running'; name: string; label: string }
   | {
@@ -72,9 +93,12 @@ type State =
       plan: InfoPlan;
       original: InfoPlan;
       by: 'ai' | 'rules';
+      /** Who picked the style: the AI, our rules, or the user from the gallery. */
+      picked: 'ai' | 'rules' | 'you';
       notes: string[];
       left: number;
       buildError: string | null;
+      choice: Choice | null;
     }
   | {
       step: 'result';
@@ -97,6 +121,18 @@ type ReviewState = Extract<State, { step: 'review' }>;
 
 const frameOf = (d: InfoSlideDetail, mode: Mode): Frame | null =>
   (mode === 'replace' ? d.frames.replace : d.frames.add) ?? d.frames.add;
+
+/** Who chose the style and who placed the text, in one plain sentence. */
+const byLine = (by: 'ai' | 'rules', picked: 'ai' | 'rules' | 'you'): string =>
+  picked === 'ai'
+    ? 'Our AI chose this style and placed your slide’s text into it. '
+    : picked === 'rules'
+      ? by === 'ai'
+        ? 'Our rules chose this style and our AI placed your slide’s text into it. '
+        : 'Our rules chose this style and placed your slide’s text into it. '
+      : by === 'ai'
+        ? 'Our AI placed your slide’s text into the style. '
+        : 'Your slide’s text was placed into the style by our rules. ';
 
 const capItems = (items: InfoItem[], layout: LayoutId, max: number): InfoItem[] => {
   const def = LAYOUTS[layout];
@@ -223,6 +259,8 @@ export function InfographicTool() {
           slide: first?.slide ?? null,
           detail: null,
           settings: DEFAULTS,
+          choice: null,
+          selected: null,
         });
         if (first) void loadSlide(file, first.slide);
       } catch (e) {
@@ -234,14 +272,41 @@ export function InfographicTool() {
 
   const pickSlide = (slide: number) => {
     if (state.step !== 'ready') return;
-    setState({ ...state, slide, detail: null });
+    setState({ ...state, slide, detail: null, selected: null });
     void loadSlide(state.file, slide);
   };
+
+  // The AI looks at the picked slide once and suggests styles with the text already placed.
+  const ask =
+    state.step === 'ready' && state.detail && state.slide !== null
+      ? { file: state.file, slide: state.slide, has: state.choice?.slide === state.slide }
+      : null;
+  useEffect(() => {
+    if (!ask || ask.has || gateway === undefined) return;
+    const { file, slide } = ask;
+    const set = (choice: Choice) =>
+      setState((s) => (s.step === 'ready' && s.slide === slide ? { ...s, choice } : s));
+    if (!gateway || access === 'locked') return set({ slide, status: 'off' });
+    if (access === 'checking') return;
+    set({ slide, status: 'loading' });
+    void run({ tool: 'infoChoose', file, slide, maxItems: 0, ai: gateway }).then(
+      (r) => {
+        if (r.summary.tool !== 'infoChoose') return set({ slide, status: 'off' });
+        const { tool: _tool, usage: _usage, ...data } = r.summary;
+        void _tool;
+        void _usage;
+        set({ slide, status: 'done', data });
+      },
+      // not blocking: the rules rank the styles, and building shows any pass message
+      () => set({ slide, status: 'off' }),
+    );
+  }, [ask?.file, ask?.slide, ask?.has, gateway, access, run]);
 
   const pickStyle = async (
     s: Extract<State, { step: 'ready' }>,
     detail: InfoSlideDetail,
     layout: LayoutId,
+    picked: 'rules' | 'you' = 'you',
   ) => {
     if (gateway && access === 'locked') return setState({ step: 'pass', code: 'PASS_REQUIRED' });
     setState({ step: 'running', name: s.file.name, label: 'Fitting your text into the style…' });
@@ -267,13 +332,42 @@ export function InfographicTool() {
         plan,
         original: plan,
         by,
+        picked,
         notes,
         left: left.length,
         buildError: null,
+        choice: s.choice,
       });
     } catch (e) {
       fail(e);
     }
+  };
+
+  /** Builds a suggestion: the AI's own mapping when it has one, else the usual mapping step. */
+  const buildSuggestion = async (
+    s: Extract<State, { step: 'ready' }>,
+    detail: InfoSlideDetail,
+    sug: Suggestion,
+  ) => {
+    if (!sug.plan) return pickStyle(s, detail, sug.layout, 'rules');
+    if (gateway && access === 'locked') return setState({ step: 'pass', code: 'PASS_REQUIRED' });
+    const plan = { ...sug.plan, items: capItems(sug.plan.items, sug.layout, s.settings.maxItems) };
+    await build({
+      step: 'review',
+      file: s.file,
+      size: s.size,
+      slides: s.slides,
+      detail,
+      settings: s.settings,
+      plan,
+      original: plan,
+      by: sug.by,
+      picked: sug.by,
+      notes: [],
+      left: sug.left,
+      buildError: null,
+      choice: s.choice,
+    });
   };
 
   /** The next style that fits after the one just built (wraps round). */
@@ -291,6 +385,8 @@ export function InfographicTool() {
         slide: from.detail.slide,
         detail: from.detail,
         settings: from.settings,
+        choice: from.choice,
+        selected: next,
       },
       from.detail,
       next,
@@ -337,6 +433,8 @@ export function InfographicTool() {
       slide: s.detail.slide,
       detail: s.detail,
       settings: s.settings,
+      choice: s.choice,
+      selected: null,
     });
 
   const reset = () => {
@@ -383,6 +481,7 @@ export function InfographicTool() {
           setState={setState}
           pickSlide={pickSlide}
           pickStyle={(layout) => state.detail && void pickStyle(state, state.detail, layout)}
+          buildSuggestion={(sug) => state.detail && void buildSuggestion(state, state.detail, sug)}
           reset={reset}
         />
       )}
@@ -444,9 +543,7 @@ function ResultView({
       details={
         <>
           <p className="text-sm text-muted" data-testid="review-by">
-            {from.by === 'ai'
-              ? 'Our AI placed your slide’s text into the style. '
-              : 'Your slide’s text was placed into the style by our rules. '}
+            {byLine(from.by, from.picked)}
             Numbers and dates were checked against your slide.
             {from.left > 0 &&
               ` ${plural(from.left, 'point is', 'points are')} left out (the style holds ${def.max}).`}
@@ -504,25 +601,32 @@ function PickView({
   setState,
   pickSlide,
   pickStyle,
+  buildSuggestion,
   reset,
 }: {
   state: Extract<State, { step: 'ready' }>;
   setState: (s: State) => void;
   pickSlide: (n: number) => void;
   pickStyle: (layout: LayoutId) => void;
+  buildSuggestion: (sug: Suggestion) => void;
   reset: () => void;
 }) {
   const { detail, settings } = state;
+  const suggested = useMemo(
+    () => (detail ? suggestionsOf(detail, state.choice) : []),
+    [detail, state.choice],
+  );
+  const chosen = suggested.find((x) => x.layout === state.selected) ?? suggested[0];
   const usable = state.slides.filter((s) => s.paragraphs > 0);
   const set = (p: Partial<Settings>) => setState({ ...state, settings: { ...settings, ...p } });
-  const best = detail ? fittingLayouts(detail, settings)[0] : undefined;
+  const best = chosen?.layout;
   return (
     <StartCard
       file={state.file}
       facts={`${plural(state.slides.length, 'slide')} · ${formatSize(state.size)}`}
       heading="Turn a slide into an infographic"
       startLabel={detail ? 'Make infographic' : 'Reading the slide…'}
-      start={() => best && pickStyle(best)}
+      start={() => chosen && buildSuggestion(chosen)}
       reset={reset}
       disabled={!best}
       testId="info-options"
@@ -604,24 +708,148 @@ function PickView({
           No slide in this deck has text under its title to turn into an infographic.
         </p>
       ) : (
-        <label className="block">
-          <span className="text-sm font-medium text-ink">Slide</span>
-          <select
-            data-testid="slide-picker"
-            value={state.slide ?? ''}
-            onChange={(e) => pickSlide(Number(e.target.value))}
-            className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-ink"
-          >
-            {usable.map((s) => (
-              <option key={s.slide} value={s.slide}>
-                {`Slide ${s.slide}: ${s.title || s.first}`.slice(0, 90)}
-                {` (${plural(s.paragraphs, 'point')})`}
-              </option>
-            ))}
-          </select>
-        </label>
+        <>
+          <label className="block">
+            <span className="text-sm font-medium text-ink">Slide</span>
+            <select
+              data-testid="slide-picker"
+              value={state.slide ?? ''}
+              onChange={(e) => pickSlide(Number(e.target.value))}
+              className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-ink"
+            >
+              {usable.map((s) => (
+                <option key={s.slide} value={s.slide}>
+                  {`Slide ${s.slide}: ${s.title || s.first}`.slice(0, 90)}
+                  {` (${plural(s.paragraphs, 'point')})`}
+                </option>
+              ))}
+            </select>
+          </label>
+          {detail && (
+            <Suggested
+              detail={detail}
+              settings={settings}
+              choice={state.choice}
+              items={suggested}
+              selected={chosen?.layout ?? null}
+              select={(layout) => setState({ ...state, selected: layout })}
+            />
+          )}
+        </>
       )}
     </StartCard>
+  );
+}
+
+/** The suggestions of a slide: the AI's when it answered, else our rules' best three. */
+function suggestionsOf(detail: InfoSlideDetail, choice: Choice | null): Suggestion[] {
+  if (choice?.status === 'done' && choice.data.suggestions.length)
+    return choice.data.suggestions.map((x) => ({
+      layout: x.layout,
+      reason: x.reason,
+      by: x.by,
+      plan: x.plan,
+      left: x.left.length,
+    }));
+  return detail.fits
+    .filter((f) => f.fits)
+    .slice(0, 3)
+    .map((f) => ({ layout: f.layout, reason: f.why, by: 'rules' as const, plan: null, left: 0 }));
+}
+
+function Suggested({
+  detail,
+  settings,
+  choice,
+  items,
+  selected,
+  select,
+}: {
+  detail: InfoSlideDetail;
+  settings: Settings;
+  choice: Choice | null;
+  items: Suggestion[];
+  selected: LayoutId | null;
+  select: (layout: LayoutId) => void;
+}) {
+  const loading = !choice || choice.status === 'loading';
+  const data = choice?.status === 'done' ? choice.data : null;
+  const byAi = !!data && data.by === 'ai';
+  const cards = useMemo(
+    () =>
+      items.map((x) => {
+        const m = detail.mappings[x.layout];
+        const src = x.plan ?? { ...m, layout: x.layout };
+        const shapes = shapesOf(
+          detail,
+          { ...src, items: capItems(src.items, x.layout, settings.maxItems) },
+          settings,
+        );
+        return { ...x, shapes };
+      }),
+    [items, detail, settings],
+  );
+  if (!loading && cards.length === 0) return null;
+  return (
+    <section data-testid="suggested" aria-labelledby="suggested-h" className="mt-1">
+      <h3 id="suggested-h" className="text-sm font-medium text-ink">
+        Suggested for this slide
+      </h3>
+      <p className="text-sm text-muted" data-testid="chosen-by" aria-live="polite">
+        {loading ? 'Looking at your slide…' : byAi ? 'Chosen by AI' : 'Chosen by our rules'}
+      </p>
+      {data?.noneFit && (
+        <p className="mt-1 text-sm text-muted" data-testid="none-fit">
+          No style suits this slide perfectly
+          {data.noneReason ? `: ${data.noneReason.replace(/[.]+$/, '')}` : ''}. These are the
+          closest standard styles.
+        </p>
+      )}
+      {!loading && (
+        <div
+          role="radiogroup"
+          aria-labelledby="suggested-h"
+          className="mt-2 grid gap-3 sm:grid-cols-2"
+        >
+          {cards.map((c) => {
+            const def = LAYOUTS[c.layout];
+            const on = c.layout === selected;
+            return (
+              <button
+                key={c.layout}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => select(c.layout)}
+                data-testid={`suggest-${c.layout}`}
+                className={`rounded-xl border bg-surface p-2 text-left transition hover:border-brand focus-visible:border-brand ${on ? 'border-brand ring-1 ring-brand' : 'border-line'}`}
+              >
+                {c.shapes ? (
+                  <InfographicPreview
+                    shapes={c.shapes}
+                    style={{ ...detail.style, palette: settings.palette }}
+                    slideSize={detail.slideSize}
+                    title={detail.title}
+                    label={`${def.name} suggestion`}
+                  />
+                ) : (
+                  <div
+                    className="flex items-center justify-center rounded-md border border-dashed border-line bg-bg text-sm text-muted"
+                    style={{ aspectRatio: `${detail.slideSize.cx} / ${detail.slideSize.cy}` }}
+                  >
+                    {def.blurb}
+                  </div>
+                )}
+                <span className="mt-2 block font-medium text-ink">{def.name}</span>
+                <span className="block text-sm text-muted" data-testid="suggest-reason">
+                  {c.reason}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -724,9 +952,7 @@ function ReviewView({
           {`${def.name} with ${plural(plan.items.length, 'item')}`}
         </StepHeading>
         <p className="mt-2 text-muted" data-testid="review-by">
-          {state.by === 'ai'
-            ? 'Our AI placed your slide’s text into the style. '
-            : 'Your slide’s text was placed into the style by our rules. '}
+          {byLine(state.by, state.picked)}
           Check each item, change or remove it, then build. Numbers and dates are checked against
           your slide.
           {state.left > 0 &&
