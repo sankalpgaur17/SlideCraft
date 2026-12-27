@@ -28,12 +28,12 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.11.0",
-    "@playwright/test": "1.63.0",
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "^22.0.0",
     "@types/nspell": "2.1.6",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "fflate": "0.8.3",
     "pptxgenjs": "^4.0.1",
