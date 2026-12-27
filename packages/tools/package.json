@@ -38,7 +38,7 @@
     "@vitest/coverage-v8": "^5.0.0",
     "dictionary-en": "4.0.0",
     "dictionary-en-gb": "3.0.0",
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "jpeg-js": "^0.4.4",
     "nspell": "2.1.5",
     "pngjs": "^7.0.0",
