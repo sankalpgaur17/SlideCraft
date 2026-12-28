@@ -1,0 +1,68 @@
+name: Grant owner pass
+
+# Manual: gives the owner a Max year pass on the production gateway, for testing, without paying.
+# One-time setup (nothing is written in this repository):
+#   1. Make a token (32 random bytes as base64url, 43 characters) with this command, on a computer
+#      you trust: openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n'
+#      Do not paste it in chat, issues or logs.
+#   2. Repository Settings, Secrets and variables, Actions, new secret OWNER_PASS_TOKEN = that token.
+#   3. Actions, Grant owner pass, Run workflow. The token is never printed (only its hash is stored).
+#   4. In your browser on https://slidedeck.in open the console and run:
+#        localStorage.setItem('slidedeck.pass', '<the token>'); location.reload()
+# Run it again to renew the year. It only touches one pass (id owner-pass) and refuses to run
+# without the secret. Revoke: set the pass status to revoked in D1 or delete the secret and
+# rotate the pass with a new token.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_VERSION: 4.171.0
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  grant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: grant-owner-pass
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Grant
+        working-directory: apps/ai-gateway
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OWNER_PASS_TOKEN: ${{ secrets.OWNER_PASS_TOKEN }}
+        run: |
+          set +x
+          if ! printf '%s' "$OWNER_PASS_TOKEN" | grep -Eq '^[A-Za-z0-9_-]{43}$'; then
+            echo "::error::set the OWNER_PASS_TOKEN secret to 43 characters of letters, digits, - and _ (see the comment at the top of this workflow)"; exit 1
+          fi
+          HASH=$(printf '%s' "$OWNER_PASS_TOKEN" | sha256sum | cut -d' ' -f1)
+          NOW=$(($(date +%s) * 1000))
+          END=$((NOW + 31536000000))
+          cat > grant.sql <<SQL
+          INSERT INTO passes (id, email, email_key, plan, period, status, starts_at, expires_at, provider, provider_ref, created_at)
+          VALUES ('owner-pass', 'owner@slidedeck.in', 'owner@slidedeck.in', 'max', 'year', 'active', $NOW, $END, 'owner', 'owner-grant', $NOW)
+          ON CONFLICT(provider_ref) DO UPDATE SET plan = 'max', period = 'year', status = 'active', starts_at = $NOW, expires_at = $END;
+          INSERT INTO payments (provider_ref, pass_id, plan, period, duration_ms, status, created_at)
+          VALUES ('owner-grant', 'owner-pass', 'max', 'year', 31536000000, 'paid', $NOW)
+          ON CONFLICT(provider_ref) DO UPDATE SET status = 'paid', created_at = $NOW;
+          INSERT INTO devices (id, pass_id, token_hash, label, created_at, last_seen_at)
+          VALUES ('owner-device', 'owner-pass', '$HASH', 'owner', $NOW, $NOW)
+          ON CONFLICT(id) DO UPDATE SET token_hash = '$HASH', revoked_at = NULL;
+          SQL
+          DB_NAME=slidedeck-passes-production
+          W=(npx --yes "wrangler@$WRANGLER_VERSION")
+          DB_ID=$("${W[@]}" d1 list --json | jq -r --arg n "$DB_NAME" '.[] | select(.name == $n) | .uuid' | head -1)
+          if [ -z "$DB_ID" ]; then echo "::error::$DB_NAME not found: deploy the production gateway in mode pass first"; exit 1; fi
+          node scripts/with-d1.mjs production "$DB_NAME" "$DB_ID"
+          "${W[@]}" d1 execute DB --remote --env production --config wrangler.deploy.json --file grant.sql > /dev/null
+          rm -f grant.sql
+          echo "### Owner pass granted: Max, year, until $(date -u -d "@$((END / 1000))" +%F)" >> "$GITHUB_STEP_SUMMARY"
